@@ -13,7 +13,10 @@
   - `lectures.html#rubber` → `playlist.html#lectures-rubber` (유튜브 설명란 옛 링크 보호) — 손으로 고치지 않음
 - 영상 갱신 검사: 새 id가 `playlist.html`·`ko/playlist.html`에 있는지 확인
 
-## 툴 `tools.html` (CAD · OFFICE · 시편 주문 · CAM)
+## 툴 `tools.html` (큰 분류 3개: CAD · OFFICE · 시편 주문)
+- 2026-11-29: 위 줄은 큰 분류만, CAD 분류 안에 CAD 뷰어 · Starworks CAD-Pro(개발 중 안내) · CAM · CAE(예정) · Composite CAD(예정). 분류를 누르면 아래에 선택 창(카드), 항목이 하나뿐인 분류(시편 주문)는 바로 그 화면
+  - 분류 주소 `#g-cad` · `#g-office` · `#g-order`, 새 주소 `#cadpro`. `PROGRAMS`의 `soon`=예정(못 누름), `info`=안내 화면만, `icon`=카드 그림(`tools/icons/`)
+  - 기획서: `_tools/홈페이지_툴_분류메뉴·CAD-Pro_v1.md`
 - CAD: CAD 뷰어(`tools/sw_viewer.html`) — 2D DWG·DXF + 3D STEP·IGES·STL 통합 (2026-11-27, 옛 DXF 뷰어·3D CAD 뷰어를 합침)
   - 파일 열기 버튼: 다운로드 · 카카오톡(폴더 기억) · 다른 위치, 여러 파일 ◀ ▶, 한 파일의 여러 시트 ◀ ▶
   - 겹친 선은 한 개만 표시(도면 겹쳐 열기 기능 없음)
