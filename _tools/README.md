@@ -17,6 +17,9 @@
 - 2026-11-29: 위 줄은 큰 분류만, CAD 분류 안에 CAD 뷰어 · Starworks CAD-Pro(개발 중 안내) · CAM · CAE(예정) · Composite CAD(예정). 분류를 누르면 아래에 선택 창(카드), 항목이 하나뿐인 분류(시편 주문)는 바로 그 화면
   - 분류 주소 `#g-cad` · `#g-office` · `#g-order`, 새 주소 `#cadpro`. `PROGRAMS`의 `soon`=예정(못 누름), `info`=안내 화면만, `icon`=카드 그림(`tools/icons/`)
   - 기획서: `_tools/홈페이지_툴_분류메뉴·CAD-Pro_v1.md`
+- CAD: Starworks CAD-Pro(`tools/cadpro/index.html`) — 2026-11-30 대표 지시로 43판 게시(웹 화면 + WASM 엔진, 서버 계산 없음, 새 창으로 엶)
+  - 화면 맨 위 노란 띠(`#devnote`)와 툴의 여는 화면에 「아직 완성되지 않은 버전입니다. 기능 보완을 위해 계속 개발 중인 내용입니다.」 (영어 함께)
+  - 새 판 게시: `tools/cadpro/` 파일을 새 판으로 통째로 바꾼 뒤 index.html 에 제목·안내 띠를 다시 넣음. 원본: 대표 PC `StarworksCADPro\cad-shell\web` · 인계 폴더 `StarworksCADPro_인계`
 - CAD: CAD 뷰어(`tools/sw_viewer.html`) — 2D DWG·DXF + 3D STEP·IGES·STL 통합 (2026-11-27, 옛 DXF 뷰어·3D CAD 뷰어를 합침)
   - 파일 열기 버튼: 다운로드 · 카카오톡(폴더 기억) · 다른 위치, 여러 파일 ◀ ▶, 한 파일의 여러 시트 ◀ ▶
   - 겹친 선은 한 개만 표시(도면 겹쳐 열기 기능 없음)

@@ -43,13 +43,16 @@ PROGRAMS = [
      "video": ("https://youtu.be/N5tZ6Nz3il0", "https://youtu.be/G-vAhCOF7eA"),   # 소개 영상(한국어판, 영어판) 2026-11-27
      "points": (("다운로드 · 카카오톡 폴더에서 바로 열기", "여러 장 도면: 시트별 확대", "끝점 기준 치수 재기"),
                 ("Open straight from the Downloads folder", "Multi-sheet drawings: jump sheet to sheet", "Endpoint-snap measuring"))},
-    # 2026-11-29 대표 지시: 개발 중인 새 CAD — 지금은 안내 화면만(로고 금색 띠 CAD-PRO). 미리보기 게시는 대표 확인 뒤
+    # 2026-11-30 대표 지시: 완벽하지 않아도 지금 판(43판)을 게시 — tools/cadpro/ (웹 화면 + WASM 엔진, 서버 계산 없음). 화면 맨 위와 여는 화면에 "개발 중" 안내
+    #   원본: 아티팩트 게시 43판 그대로 + index.html 에 안내 띠·제목만 더함. 새 판은 tools/cadpro/ 를 통째로 바꾸고 안내 띠(#devnote)를 다시 넣음
     {"key": "cadpro", "group": "cad", "name": ("Starworks CAD-Pro", "Starworks CAD-Pro"),
      "desc": ("3D 모델링 CAD · 개발 중", "3D modeling CAD · in development"),
-     "info": True, "icon": "tools/icons/cadpro-192.png", "badge": ("개발 중", "In development"),
-     "note": ("미리보기를 준비하고 있습니다.", "A preview is being prepared."),
-     "points": (("Part Design · Sketcher · 서피스 · Assembly · Drafting 작업대", "대용량 어셈블리를 목표로 한 Rust 엔진", "PC 설치판과 웹을 같은 화면으로"),
-                ("Part Design · Sketcher · Surface · Assembly · Drafting workbenches", "Rust engine aimed at large assemblies", "One interface for the desktop app and the web"))},
+     "fmt": "Part Design · Sketcher · GSD · Assembly · Drafting",
+     "src": "tools/cadpro/index.html", "launch": True, "icon": "tools/icons/cadpro-192.png", "badge": ("개발 중", "In development"),
+     "note": ("아직 완성되지 않은 버전입니다. 기능 보완을 위해 계속 개발 중인 내용입니다.",
+              "This version is not finished yet. It is still under development to fill in missing features."),
+     "points": (("설치 없이 브라우저에서 실행 (PC 크롬 · 엣지 권장)", "계산은 모두 내 기기 안에서 — 서버로 보내지 않음", "써 보시고 의견을 보내 주세요"),
+                ("Runs in the browser, no install (desktop Chrome · Edge recommended)", "All computation stays on your device — nothing is uploaded", "Try it and send us your feedback"))},
     {"key": "cam", "group": "cad", "name": ("CAM (조각기)", "CAM (Router)"),
      "desc": ("RichAuto 시편 가공 · NC · 시뮬레이션", "RichAuto · NC · simulation"),
      "src": "coupon-tool/cam.html", "icon": "tools/icons/cam-192.png"},
@@ -235,7 +238,7 @@ def build(L):
             if p.get("launch"):   # 새 창으로 여는 프로그램: 버튼 자체가 새 창 링크
                 btns.append(
                     f'<a href="{src(L, p, False)}" target="_blank" rel="noopener" data-launch id="tp-{p["key"]}" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage" title="{t(L, "새 창으로 열기", "Opens in a new window")}">'
-                    f'<span class="tpn">{name}<span class="tpx" aria-hidden="true">↗</span></span><span class="tpd">{desc}</span></a>')
+                    f'<span class="tpn">{name}<span class="tpx" aria-hidden="true">↗</span>{badge(p)}</span><span class="tpd">{desc}</span></a>')
             else:
                 btns.append(
                     f'<a href="#{p["key"]}" id="tp-{p["key"]}" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage">'
@@ -250,14 +253,16 @@ def build(L):
                 f'<div class="tcards">\n' + "\n".join(cards) + '\n</div></div></section>')
 
     def card(p):   # 아래 창의 여는 화면(launch) · 안내 화면(info)
-        ico = f'<img class="tl-ico" src="{A}{p["icon"]}" width="96" height="96" alt="">' if p.get("icon") and p.get("info") else ""
+        ico = f'<img class="tl-ico" src="{A}{p["icon"]}" width="96" height="96" alt="">' if p.get("icon") and (p.get("info") or p.get("badge")) else ""
         eye = e(gname[p["group"]]) + (f' · {e(p["badge"][ix])}' if p.get("badge") else "")
         s = (f'<section class="tlaunch" id="tl-{p["key"]}" aria-label="{e(p["name"][ix])}"><div class="tl-in">{ico}'
              f'<p class="tl-eye">{eye}</p><h1>{e(p["name"][ix])}</h1><p class="tl-fmt">{e(p.get("fmt", p["desc"][ix if p.get("info") else 0]))}</p>')
+        if p.get("note") and p.get("launch"):
+            s += f'<p class="tl-note" style="margin-bottom:12px">{e(p["note"][ix])}</p>'
         if p.get("launch"):
             s += (f'<a class="tl-go" href="{src(L, p, False)}" target="_blank" rel="noopener">{t(L, "새 창에서 크게 열기", "Open full size in a new window")} ↗</a>'
                   f'<button type="button" class="tl-here" data-embed="{p["key"]}">{t(L, "이 화면에서 열기", "Open here instead")}</button>')
-        if p.get("note"):
+        if p.get("note") and not p.get("launch"):
             s += f'<p class="tl-note">{e(p["note"][ix])}</p>'
         if p.get("video"):
             s += f'<a class="tl-vid" href="{p["video"][ix]}" target="_blank" rel="noopener">▶ {t(L, "무료 · 소개 영상 보기 (3분 반) · 설치 방법", "Free · watch the 3-minute intro video · how to install")}</a>'
