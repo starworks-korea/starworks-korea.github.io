@@ -56,7 +56,7 @@ PROGRAMS = [
     {"key": "cae", "group": "cad", "name": ("CAE", "CAE"), "desc": ("구조 해석", "Structural analysis"),
      "soon": True, "icon": "tools/icons/cae-192.png"},
     {"key": "composite", "group": "cad", "name": ("Composite CAD", "Composite CAD"), "desc": ("복합재 설계", "Composite design"),
-     "soon": True},
+     "soon": True, "icon": "tools/icons/composite-192.png"},
     # 2026-11-28 대표 지시: 문서 뷰어를 OFFICE 로 (이름 「STAR Works 오피스 뷰어」, 아이콘 초록 띠 OFFICE)
     {"key": "office", "group": "office", "name": ("오피스 뷰어 (한글·MS)", "Office Viewer"),
      "desc": ("한글 · 워드 · 엑셀 · PPT · PDF", "HWP · Word · Excel · PPT · PDF"),
@@ -67,10 +67,10 @@ PROGRAMS = [
     # 2026-11-28 대표 지시: 워드→한글 변환기(원본 대표 PC docx_hwpx_converter, 변환 엔진만 공개 — 키 보관함·AI·분석기는 PC 전용)
     {"key": "convert", "group": "office", "name": ("워드→한글 변환", "Word → HWP"),
      "desc": ("DOCX → HWPX · 기기 안 변환", "DOCX → HWPX · on-device"),
-     "src": "tools/convert/docx2hwpx.html"},
+     "src": "tools/convert/docx2hwpx.html", "icon": "tools/icons/convert-192.png"},
     {"key": "coupon", "group": "order", "name": ("시편 설계·견적", "Specimen Design"),
      "desc": ("물성 예상 · 재단 배치 · 주문", "Properties · nesting · order"),
-     "src": "coupon-tool.html", "embed": "?embed=1", "both": True},
+     "src": "coupon-tool.html", "embed": "?embed=1", "both": True, "icon": "tools/icons/coupon-192.png"},
 ]
 
 CSS = """body{margin:0;background:#F4F6F9;word-break:keep-all;overflow-wrap:anywhere}
