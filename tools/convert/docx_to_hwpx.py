@@ -844,6 +844,12 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                                 cy_emu = int(ext_el.get("cy", "1800000")) if ext_el is not None else 1800000
                                 w_hwp = max(100, int(round(cx_emu / 127.0)))
                                 h_hwp = max(100, int(round(cy_emu / 127.0)))
+                                # 트림(자르기) 절대 금지: 한글은 imgDim = 원본 픽셀 × 75 HWPUNIT(DPI 무관)을
+                                # 기준 좌표로 보고 imgClip 범위만 그린다. 표시 크기를 넣으면 왼쪽 위만 잘려 보임.
+                                # → imgClip·imgDim은 항상 원본 전체, 틀(sz·orgSz·curSz·imgRect)만 표시 크기 = 크기만 변경.
+                                # 워드의 a:srcRect(자르기)도 적용하지 않는다.
+                                org_w = max(1, int(pw)) * 75
+                                org_h = max(1, int(ph)) * 75
                                 pid = next_id()
                                 parts.append(
                                     f'<hp:pic id="{pid}" zOrder="0" numberingType="PICTURE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="{pid}" reverse="0">'
@@ -855,9 +861,9 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                                     '<hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/></hp:renderingInfo>'
                                     f'<hc:img binaryItemIDRef="{bid}" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/>'
                                     f'<hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="{w_hwp}" y="0"/><hc:pt2 x="{w_hwp}" y="{h_hwp}"/><hc:pt3 x="0" y="{h_hwp}"/></hp:imgRect>'
-                                    f'<hp:imgClip left="0" right="{w_hwp}" top="0" bottom="{h_hwp}"/>'
+                                    f'<hp:imgClip left="0" right="{org_w}" top="0" bottom="{org_h}"/>'
                                     '<hp:inMargin left="0" right="0" top="0" bottom="0"/>'
-                                    f'<hp:imgDim dimwidth="{w_hwp}" dimheight="{h_hwp}"/>'
+                                    f'<hp:imgDim dimwidth="{org_w}" dimheight="{org_h}"/>'
                                     '<hp:effects/>'
                                     f'<hp:sz width="{w_hwp}" widthRelTo="ABSOLUTE" height="{h_hwp}" heightRelTo="ABSOLUTE" protect="0"/>'
                                     '<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>'
