@@ -48,14 +48,14 @@ PROGRAMS = [
     {"key": "cadpro", "group": "cad", "name": ("Starworks CAD-Pro", "Starworks CAD-Pro"),
      "desc": ("3D 모델링 CAD · 개발 중", "3D modeling CAD · in development"),
      "fmt": "Part Design · Sketcher · GSD · Assembly · Drafting",
-     "src": "tools/cadpro/index.html", "launch": True, "icon": "tools/icons/cadpro-192.png", "badge": ("개발 중", "In development"),
+     "src": "tools/cadpro/index.html", "launch": True, "review": True, "icon": "tools/icons/cadpro-192.png", "badge": ("개발 중", "In development"),
      "note": ("아직 완성되지 않은 버전입니다. 기능 보완을 위해 계속 개발 중인 내용입니다.",
               "This version is not finished yet. It is still under development to fill in missing features."),
      "points": (("설치 없이 브라우저에서 실행 (PC 크롬 · 엣지 권장)", "계산은 모두 내 기기 안에서 — 서버로 보내지 않음", "써 보시고 의견을 보내 주세요"),
                 ("Runs in the browser, no install (desktop Chrome · Edge recommended)", "All computation stays on your device — nothing is uploaded", "Try it and send us your feedback"))},
     {"key": "cam", "group": "cad", "name": ("CAM (조각기)", "CAM (Router)"),
      "desc": ("RichAuto 시편 가공 · NC · 시뮬레이션", "RichAuto · NC · simulation"),
-     "src": "coupon-tool/cam.html", "icon": "tools/icons/cam-192.png"},
+     "src": "coupon-tool/cam.html", "launch": True, "icon": "tools/icons/cam-192.png"},
     {"key": "cae", "group": "cad", "name": ("CAE", "CAE"), "desc": ("구조 해석", "Structural analysis"),
      "soon": True, "icon": "tools/icons/cae-192.png"},
     {"key": "composite", "group": "cad", "name": ("Composite CAD", "Composite CAD"), "desc": ("복합재 설계", "Composite design"),
@@ -70,10 +70,10 @@ PROGRAMS = [
     # 2026-11-28 대표 지시: 워드→한글 변환기(원본 대표 PC docx_hwpx_converter, 변환 엔진만 공개 — 키 보관함·AI·분석기는 PC 전용)
     {"key": "convert", "group": "office", "name": ("워드→한글 변환", "Word → HWP"),
      "desc": ("DOCX → HWPX · 기기 안 변환", "DOCX → HWPX · on-device"),
-     "src": "tools/convert/docx2hwpx.html", "icon": "tools/icons/convert-192.png"},
+     "src": "tools/convert/docx2hwpx.html", "launch": True, "icon": "tools/icons/convert-192.png"},
     {"key": "coupon", "group": "order", "name": ("시편 설계·견적", "Specimen Design"),
      "desc": ("물성 예상 · 재단 배치 · 주문", "Properties · nesting · order"),
-     "src": "coupon-tool.html", "embed": "?embed=1", "both": True, "icon": "tools/icons/coupon-192.png"},
+     "src": "coupon-tool.html", "embed": "?embed=1", "both": True, "launch": True, "icon": "tools/icons/coupon-192.png"},
 ]
 
 CSS = """body{margin:0;background:#F4F6F9;word-break:keep-all;overflow-wrap:anywhere}
@@ -198,6 +198,166 @@ route();
 </script>"""
 
 
+# ── 툴 리뷰 게시판 (2026-11-30 대표 지시: CAD-Pro 를 써 본 사람이 리뷰 + 화면 캡처를 남김, 시편 주문처럼 구글 시트로 모음)
+#   저장소: 구글 시트 + 앱스 스크립트 웹 앱(_tools/feedback_apps_script.gs, 맨 위 주석에 배포 순서). 사진은 대표 메일 첨부로만 감(페이지에는 「사진 n장」)
+#   FEEDBACK_API 가 비면 버튼·창을 만들지 않음. PROGRAMS 의 "review": True 인 프로그램 여는 화면에 버튼
+FEEDBACK_API = os.environ.get("SW_FEEDBACK_API", "")
+FB = {
+    "ko": {"open": "리뷰 남기기 · 화면 캡처 첨부", "kicker": "리뷰 게시판", "close": "닫기", "name": "이름", "name_ph": "이름 또는 닉네임",
+           "contact": "연락처 (선택 · 공개 안 됨)", "contact_ph": "답을 받을 메일 주소",
+           "where": "어느 상황이었나요", "where_ph": "예: Sketcher 에서 원을 그린 뒤 Pad 를 눌렀을 때",
+           "text": "리뷰 · 문제 내용", "text_ph": "좋았던 점, 안 되는 점, 바라는 점을 적어 주세요",
+           "img": "화면 캡처 (최대 3장)", "img_help": "파일을 고르거나, 캡처한 뒤 이 창에서 Ctrl+V 로 붙여 넣으세요.", "img_pick": "사진 고르기", "img_del": "지우기",
+           "send": "리뷰 남기기", "sending": "보내는 중…", "ok": "리뷰가 등록되었습니다. 감사합니다!",
+           "empty": "아직 리뷰가 없습니다. 첫 리뷰를 남겨 주세요.", "loading": "리뷰를 불러오는 중…",
+           "loaderr": "리뷰 목록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.",
+           "needname": "이름을 적어 주세요.", "needtext": "내용을 2자 이상 적어 주세요.", "dup": "같은 리뷰가 이미 등록되어 있습니다.",
+           "rate": "지금 리뷰가 많이 들어오고 있습니다. 1분 뒤 다시 시도해 주세요.", "badimg": "사진을 보내지 못했습니다. 사진을 줄이거나 빼고 다시 시도해 주세요.",
+           "fail": "등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "pics": "사진 {n}장",
+           "note": "이름·상황·내용은 이 페이지에 공개됩니다. 사진과 연락처는 공개되지 않고 스타웍스에만 전달됩니다."},
+    "en": {"open": "Leave a review · attach screenshots", "kicker": "REVIEWS", "close": "Close", "name": "Name", "name_ph": "Your name or nickname",
+           "contact": "Contact (optional · not shown)", "contact_ph": "Email for a reply",
+           "where": "What were you doing?", "where_ph": "e.g. Drew a circle in Sketcher, then clicked Pad",
+           "text": "Review · problem", "text_ph": "What worked, what didn't, what you'd like to see",
+           "img": "Screenshots (up to 3)", "img_help": "Choose files, or take a screenshot and press Ctrl+V in this window.", "img_pick": "Choose images", "img_del": "Remove",
+           "send": "Post review", "sending": "Sending…", "ok": "Thank you! Your review has been posted.",
+           "empty": "No reviews yet. Be the first to write one.", "loading": "Loading reviews…",
+           "loaderr": "Couldn't load reviews. Please open this again in a moment.",
+           "needname": "Please enter your name.", "needtext": "Please write at least 2 characters.", "dup": "This review has already been posted.",
+           "rate": "Too many reviews right now. Please try again in a minute.", "badimg": "Couldn't send the images. Please remove or shrink them and try again.",
+           "fail": "Couldn't post your review. Please try again in a moment.", "pics": "{n} image(s)",
+           "note": "Your name, situation and review are shown publicly on this page. Images and contact details are not shown; they go to STAR Works only."},
+}
+FB_CSS = """.tl-rv{margin-top:10px;width:100%;min-height:48px;padding:8px 16px;border:0;border-radius:10px;background:#FACC15;color:#1E3252;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.tl-rv:hover{background:#EAB308}
+.tl-rv:focus-visible{outline:3px solid #0070C0;outline-offset:2px}
+#fbdlg{width:min(680px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:0;border:0;border-radius:12px;background:#FFFFFF;box-shadow:0 20px 60px rgba(30,50,82,.35);font-family:'Noto Sans KR',sans-serif;color:#1E3252}
+#fbdlg::backdrop{background:rgba(22,38,63,.62)}
+.fbbox{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto}
+.fbhead{position:sticky;top:0;z-index:1;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px 20px;background:#1E3252;color:#FFFFFF}
+.fbhead p{margin:0;font-size:12px;letter-spacing:2px;color:#9CC3E8}
+.fbhead h2{margin:4px 0 0;font-size:18px;font-weight:900;line-height:1.4}
+.fbx{flex:none;width:44px;height:44px;margin:-6px -10px 0 0;font-size:28px;line-height:1;color:#FFFFFF;background:transparent;border:0;border-radius:8px;cursor:pointer}
+.fbx:hover{background:rgba(255,255,255,.14)}
+.fblist{padding:6px 20px;background:#F8FAFC;border-bottom:1px solid #DCE1E8;max-height:38vh;overflow-y:auto}
+.fbitem{padding:12px 0;border-bottom:1px solid #DCE1E8}
+.fbitem:last-child{border-bottom:0}
+.fbmeta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:15px}
+.fbmeta b{font-weight:700}.fbmeta span{font-size:13px;color:#5A6478}
+.fbw{margin:4px 0 0;font-size:13px;color:#0B4F8A;white-space:pre-wrap;overflow-wrap:anywhere}
+.fbt{margin:4px 0 0;font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.fbstate{margin:0;padding:14px 0;font-size:15px;color:#5A6478}
+.fbform{padding:16px 20px 20px;display:flex;flex-direction:column;gap:10px}
+.fbform label{font-size:14px;font-weight:700}
+.fbform input[type=text],.fbform input[type=email],.fbform textarea{width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;font:inherit;font-size:16px;color:#1E3252;background:#FFFFFF;border:1px solid #8A94A6;border-radius:8px}
+.fbform textarea{min-height:96px;resize:vertical}
+.fbrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fbhp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.fbimg{padding:12px;border:2px dashed #8A94A6;border-radius:10px;background:#F8FAFC}
+.fbimg.over{border-color:#0070C0;background:#EAF3FB}
+.fbimg p{margin:0 0 8px;font-size:13px;font-weight:400;color:#5A6478}
+.fbpick{min-height:44px;padding:8px 16px;border:1px solid #1E3252;border-radius:8px;background:#FFFFFF;color:#1E3252;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.fbthumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fbthumbs:empty{display:none}
+.fbth{position:relative;width:132px;height:90px;border:1px solid #C9D3E0;border-radius:8px;overflow:hidden;background:#0B1120}
+.fbth img{width:100%;height:100%;object-fit:contain}
+.fbth button{position:absolute;right:4px;top:4px;min-width:44px;min-height:28px;padding:2px 8px;border:0;border-radius:6px;background:rgba(15,23,42,.85);color:#FFFFFF;font:inherit;font-size:12px;cursor:pointer}
+.fbmsg{margin:0;min-height:22px;font-size:14px;font-weight:700}
+.fbmsg.err{color:#B91C1C}.fbmsg.ok{color:#15803D}
+.fbsend{min-height:52px;border:0;border-radius:10px;background:#1E3252;color:#FFFFFF;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.fbsend:hover{background:#0070C0}.fbsend[disabled]{opacity:.6;cursor:default}
+.fbnote{margin:0;font-size:13px;line-height:1.6;color:#5A6478}
+.fbform :focus-visible,.fbx:focus-visible{outline:3px solid #0070C0;outline-offset:2px}
+@media (max-width:560px){.fbrow{grid-template-columns:1fr}}
+"""
+FB_JS = """<script>
+(function(){
+var API=@API@, T=@T@, LANG=@LANG@, NAMES=@NAMES@, MAXN=3, MAXPX=1600;
+var dlg=document.getElementById('fbdlg'), list=document.getElementById('fblist'), form=document.getElementById('fbform'), msg=document.getElementById('fbmsg'),
+    thumbs=document.getElementById('fbthumbs'), file=document.getElementById('fbfile'), zone=document.getElementById('fbzone'), send=document.getElementById('fbsend');
+var tool=null, imgs=[], cache={};
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function say(k,ok){msg.textContent=k?(T[k]||T.fail):'';msg.className='fbmsg'+(k?(ok?' ok':' err'):'')}
+function day(t){var d=new Date(t);return isNaN(d)?'':d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function draw(a){
+  list.textContent=''; if(!a.length){list.appendChild(el('p','fbstate',T.empty));return}
+  a.slice().sort(function(x,y){return y.t-x.t}).forEach(function(r){
+    var it=el('div','fbitem'), m=el('div','fbmeta'); m.appendChild(el('b','',r.name)); m.appendChild(el('span','',day(r.t)));
+    if(r.img) m.appendChild(el('span','','📷 '+T.pics.replace('{n}',r.img)));
+    it.appendChild(m); if(r.where) it.appendChild(el('p','fbw',r.where)); it.appendChild(el('p','fbt',r.text)); list.appendChild(it)});
+}
+function load(){
+  if(cache[tool]) return draw(cache[tool]);
+  list.textContent=''; list.appendChild(el('p','fbstate',T.loading)); var k=tool;
+  fetch(API+'?tool='+encodeURIComponent(k),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+    if(!j.ok) throw 0; cache[k]=j.reviews||[]; if(tool===k) draw(cache[k])
+  }).catch(function(){if(tool===k){list.textContent='';list.appendChild(el('p','fbstate',T.loaderr))}});
+}
+function thumbsDraw(){
+  thumbs.textContent='';
+  imgs.forEach(function(im,i){var b=el('div','fbth'), g=el('img'), x=el('button','',T.img_del); g.src=im.url; g.alt=''; x.type='button';
+    x.onclick=function(){imgs.splice(i,1);thumbsDraw()}; b.appendChild(g); b.appendChild(x); thumbs.appendChild(b)});
+}
+function add(f){   // 큰 캡처는 줄여서(긴 변 1600) JPEG 로 — 보내는 양을 줄임
+  if(!f||!/^image\\//.test(f.type)||imgs.length>=MAXN) return;
+  var u=URL.createObjectURL(f), im=new Image();
+  im.onload=function(){
+    var k=Math.min(1,MAXPX/Math.max(im.width,im.height)), c=document.createElement('canvas'); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+    var x=c.getContext('2d'); x.fillStyle='#FFFFFF'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u);
+    var d=c.toDataURL('image/jpeg',0.85); if(imgs.length<MAXN){imgs.push({url:d,type:'image/jpeg',data:d.slice(d.indexOf(',')+1)});thumbsDraw()}
+  };
+  im.onerror=function(){URL.revokeObjectURL(u)}; im.src=u;
+}
+function addAll(fs){for(var i=0;i<fs.length;i++) add(fs[i])}
+function open(k){tool=k;document.getElementById('fbh').textContent=NAMES[k]||k;say('');load();if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','')}
+document.addEventListener('click',function(ev){var b=ev.target.closest?ev.target.closest('[data-review]'):null;if(b)open(b.getAttribute('data-review'))});
+document.getElementById('fbx').onclick=function(){dlg.close()};
+dlg.addEventListener('click',function(ev){if(ev.target===dlg)dlg.close()});
+document.getElementById('fbpick').onclick=function(){file.click()};
+file.onchange=function(){addAll(file.files);file.value=''};
+dlg.addEventListener('paste',function(ev){var it=(ev.clipboardData||{}).items||[],n=0;for(var i=0;i<it.length;i++)if(it[i].kind==='file'){var f=it[i].getAsFile();if(f&&/^image\\//.test(f.type)){add(f);n++}}if(n)ev.preventDefault()});
+zone.addEventListener('dragover',function(ev){ev.preventDefault();zone.classList.add('over')});
+zone.addEventListener('dragleave',function(){zone.classList.remove('over')});
+zone.addEventListener('drop',function(ev){ev.preventDefault();zone.classList.remove('over');addAll(ev.dataTransfer.files)});
+form.addEventListener('submit',function(ev){
+  ev.preventDefault(); var f=form.elements, name=f.name.value.trim(), text=f.text.value.trim();
+  if(!name){say('needname');f.name.focus();return} if(text.length<2){say('needtext');f.text.focus();return}
+  send.disabled=true; send.textContent=T.sending; say('');
+  var k=tool, body={tool:k,lang:LANG,name:name,contact:f.contact.value.trim(),where:f.where.value.trim(),text:text,website:f.website.value,
+    images:imgs.map(function(im){return {type:im.type,data:im.data}})};
+  fetch(API,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(j){
+    if(!j.ok){say(j.error||'fail');return}
+    (cache[k]=cache[k]||[]).push(j.review); if(tool===k) draw(cache[k]); f.where.value='';f.text.value='';imgs=[];thumbsDraw(); say('ok',true); list.scrollTop=0;
+  }).catch(function(){say('fail')}).then(function(){send.disabled=false;send.textContent=T.send});
+});
+})();
+</script>"""
+
+
+def feedback_html(L):
+    T = FB[L]
+    names = {p["key"]: p["name"][0 if L == "ko" else 1] for p in PROGRAMS if p.get("review")}
+    js = (FB_JS.replace("@API@", json.dumps(FEEDBACK_API)).replace("@T@", json.dumps(T, ensure_ascii=False))
+          .replace("@LANG@", json.dumps(L)).replace("@NAMES@", json.dumps(names, ensure_ascii=False)))
+    return f"""<dialog id="fbdlg" aria-labelledby="fbh"><div class="fbbox">
+<div class="fbhead"><div><p>{e(T["kicker"])}</p><h2 id="fbh"></h2></div><button type="button" class="fbx" id="fbx" aria-label="{e(T["close"])}">×</button></div>
+<div class="fblist" id="fblist" aria-live="polite"></div>
+<form class="fbform" id="fbform" novalidate>
+<div class="fbrow"><label>{e(T["name"])}<input type="text" name="name" maxlength="30" autocomplete="nickname" placeholder="{e(T["name_ph"])}"></label>
+<label>{e(T["contact"])}<input type="email" name="contact" maxlength="80" autocomplete="email" placeholder="{e(T["contact_ph"])}"></label></div>
+<label>{e(T["where"])}<input type="text" name="where" maxlength="300" placeholder="{e(T["where_ph"])}"></label>
+<label>{e(T["text"])}<textarea name="text" maxlength="2000" placeholder="{e(T["text_ph"])}"></textarea></label>
+<input class="fbhp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<div class="fbimg" id="fbzone"><label for="fbfile">{e(T["img"])}</label><p>{e(T["img_help"])}</p>
+<button type="button" class="fbpick" id="fbpick">{e(T["img_pick"])}</button><input type="file" id="fbfile" accept="image/*" multiple hidden>
+<div class="fbthumbs" id="fbthumbs"></div></div>
+<p class="fbmsg" id="fbmsg" role="status"></p>
+<button type="submit" class="fbsend" id="fbsend">{e(T["send"])}</button>
+<p class="fbnote">{e(T["note"])}</p>
+</form></div></dialog>
+{js}"""
+
+
 def src(L, p, embed=True):
     s = p["src"] if p.get("both") else i18n.asset(L) + p["src"]
     return s + (p.get("embed", "") if embed else "")
@@ -235,14 +395,10 @@ def build(L):
                 btns.append(f'<span class="tprog soon" aria-disabled="true"><span class="tpn">{name}{badge(p)}</span><span class="tpd">{desc}</span></span>')
                 cards.append(f'<div class="tcard soon" aria-disabled="true">{pic}<b>{name}</b><span class="tc-d">{desc}</span>{badge(p)}</div>')
                 continue
-            if p.get("launch"):   # 새 창으로 여는 프로그램: 버튼 자체가 새 창 링크
-                btns.append(
-                    f'<a href="{src(L, p, False)}" target="_blank" rel="noopener" data-launch id="tp-{p["key"]}" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage" title="{t(L, "새 창으로 열기", "Opens in a new window")}">'
-                    f'<span class="tpn">{name}<span class="tpx" aria-hidden="true">↗</span>{badge(p)}</span><span class="tpd">{desc}</span></a>')
-            else:
-                btns.append(
-                    f'<a href="#{p["key"]}" id="tp-{p["key"]}" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage">'
-                    f'<span class="tpn">{name}{badge(p)}</span><span class="tpd">{desc}</span></a>')
+            # 2026-11-30 대표 지시: 탭을 눌러도 바로 실행하지 않음 — 아래 여는 화면에서 「이 화면 / 새 창」을 고름
+            btns.append(
+                f'<a href="#{p["key"]}" id="tp-{p["key"]}" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage">'
+                f'<span class="tpn">{name}{badge(p)}</span><span class="tpd">{desc}</span></a>')
             cards.append(f'<a class="tcard" href="#{p["key"]}">{pic}<b>{name}</b><span class="tc-d">{desc}</span>{badge(p)}</a>')
         hide = "" if multi[g["key"]] else ' style="display:none"'
         subs.append(f'<div class="tsub" id="ts-{g["key"]}" hidden{hide}><div class="tsub-in" role="tablist" aria-label="{e(g["name"][ix])}">\n' + "\n".join(btns) + '\n</div></div>')
@@ -256,7 +412,7 @@ def build(L):
         ico = f'<img class="tl-ico" src="{A}{p["icon"]}" width="96" height="96" alt="">' if p.get("icon") and (p.get("info") or p.get("badge")) else ""
         eye = e(gname[p["group"]]) + (f' · {e(p["badge"][ix])}' if p.get("badge") else "")
         s = (f'<section class="tlaunch" id="tl-{p["key"]}" aria-label="{e(p["name"][ix])}"><div class="tl-in">{ico}'
-             f'<p class="tl-eye">{eye}</p><h1>{e(p["name"][ix])}</h1><p class="tl-fmt">{e(p.get("fmt", p["desc"][ix if p.get("info") else 0]))}</p>')
+             f'<p class="tl-eye">{eye}</p><h1>{e(p["name"][ix])}</h1><p class="tl-fmt">{e(p.get("fmt", p["desc"][ix]))}</p>')
         if p.get("note") and p.get("launch"):
             s += f'<p class="tl-note" style="margin-bottom:12px">{e(p["note"][ix])}</p>'
         if p.get("launch"):
@@ -264,6 +420,8 @@ def build(L):
                   f'<button type="button" class="tl-here" data-embed="{p["key"]}">{t(L, "이 화면에서 열기", "Open here instead")}</button>')
         if p.get("note") and not p.get("launch"):
             s += f'<p class="tl-note">{e(p["note"][ix])}</p>'
+        if p.get("review") and FEEDBACK_API:
+            s += f'<button type="button" class="tl-rv" data-review="{p["key"]}">💬 {e(FB[L]["open"])}</button>'
         if p.get("video"):
             s += f'<a class="tl-vid" href="{p["video"][ix]}" target="_blank" rel="noopener">▶ {t(L, "무료 · 소개 영상 보기 (3분 반) · 설치 방법", "Free · watch the 3-minute intro video · how to install")}</a>'
         return s + '<ul class="tl-pts">' + "".join(f"<li>{e(x)}</li>" for x in p.get("points", ((), ()))[ix]) + '</ul></div></section>'
@@ -278,9 +436,10 @@ def build(L):
     title = t(L, "스타웍스 툴", "STAR Works — Tools")
     desc = t(L, "CAD: 2D·3D 통합 뷰어(DWG · DXF · SVG · AI · PDF · STEP · IGES · STL) · 조각기 CAM / OFFICE: 한글·워드·엑셀·PPT·PDF 문서 뷰어·워드→한글 변환 / 시편 주문: 설계·견적 — 설치 없이 브라우저에서 바로",
              "CAD: 2D/3D viewer (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), router CAM / OFFICE: HWP · Word · Excel · PPT · PDF viewer, Word → HWP converter / Specimens: design, quote & order — right in your browser, no install")
+    fb = feedback_html(L) if FEEDBACK_API else ""
     js = (JS.replace("@PR@", json.dumps(pr, ensure_ascii=False)).replace("@GR@", json.dumps(gr, ensure_ascii=False))
           .replace("@KEEP@", PS.KEEP_HASH_JS))
-    return PS.head(L, FILE, title, desc, CSS, robots="") + f"""
+    return PS.head(L, FILE, title, desc, CSS + (FB_CSS if FEEDBACK_API else ""), robots="") + f"""
 <body>
 <div style="width: 100%; {F}; color: #1E3252; background: #F4F6F9">
 <div class="hub">
@@ -303,6 +462,7 @@ def build(L):
 </div>
 {PS.footer(L)}
 </div>
+{fb}
 {js}
 </body>
 </html>

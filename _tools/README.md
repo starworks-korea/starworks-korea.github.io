@@ -17,6 +17,10 @@
 - 2026-11-29: 위 줄은 큰 분류만, CAD 분류 안에 CAD 뷰어 · Starworks CAD-Pro(개발 중 안내) · CAM · CAE(예정) · Composite CAD(예정). 분류를 누르면 아래에 선택 창(카드), 항목이 하나뿐인 분류(시편 주문)는 바로 그 화면
   - 분류 주소 `#g-cad` · `#g-office` · `#g-order`, 새 주소 `#cadpro`. `PROGRAMS`의 `soon`=예정(못 누름), `info`=안내 화면만, `icon`=카드 그림(`tools/icons/`)
   - 기획서: `_tools/홈페이지_툴_분류메뉴·CAD-Pro_v1.md`
+- 2026-11-30: 탭을 눌러도 바로 실행하지 않음 — 모든 프로그램이 아래 여는 화면에서 「새 창에서 크게 열기 / 이 화면에서 열기」를 고름 (`PROGRAMS` 전부 `launch`)
+- 리뷰 게시판(2026-11-30): `PROGRAMS`의 `"review": True` 프로그램(지금 CAD-Pro) 여는 화면에 「리뷰 남기기 · 화면 캡처 첨부」 — 이름·연락처·상황·내용 + 사진 3장(붙여 넣기 가능, 긴 변 1600 으로 줄여 보냄)
+  - 저장소: 구글 시트 + 앱스 스크립트 `_tools/feedback_apps_script.gs`(시편 주문과 같은 방식, 맨 위 주석에 배포 순서). 글은 시트·페이지에, 사진·연락처는 대표 메일로만
+  - 연결: `make_tools.py`의 `FEEDBACK_API`에 웹 앱 URL → `python3 _tools/make_tools.py` → push. 비어 있으면 버튼·창을 만들지 않음
 - CAD: Starworks CAD-Pro(`tools/cadpro/index.html`) — 2026-11-30 대표 지시로 43판 게시(웹 화면 + WASM 엔진, 서버 계산 없음, 새 창으로 엶)
   - 화면 맨 위 노란 띠(`#devnote`)와 툴의 여는 화면에 「아직 완성되지 않은 버전입니다. 기능 보완을 위해 계속 개발 중인 내용입니다.」 (영어 함께)
   - 새 판 게시: `tools/cadpro/` 파일을 새 판으로 통째로 바꾼 뒤 index.html 에 제목·안내 띠를 다시 넣음. 원본: 대표 PC `StarworksCADPro\cad-shell\web` · 인계 폴더 `StarworksCADPro_인계`
