@@ -4,15 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>STAR Works 워드→한글 변환기 — DOCX를 HWPX로 (브라우저 안에서 변환)</title>
-<meta name="description" content="MS 워드(.docx)를 한글(.hwpx)로 바꿉니다. 여백·머리말·행간·자간·장평·표 병합·그림까지 옮기며, 파일은 서버로 보내지 않고 기기 안에서 변환합니다.">
+<meta name="description" content="MS 워드(.docx)를 한글(.hwpx)로 바꿉니다. 여백·머리말·행간·자간·장평·표 병합·그림까지 옮기며(그림은 자르지 않고 크기만 맞춤), 파일은 서버로 보내지 않고 기기 안에서 변환합니다.">
 <link rel="icon" href="../office/web/icons/doc-192.png">
 <meta name="theme-color" content="#1E3252">
 <!--
-  STAR Works 워드→한글 변환기 (2026-11-28)
+  STAR Works 워드→한글 변환기 (2026-11-28, 2026-11-30 그림 트림 금지)
   - 변환 엔진: docx_to_hwpx.py (대표 PC 00-유투브제작\docx_hwpx_converter 원본과 같은 코드)
   - 브라우저 안 파이썬(Pyodide) + lxml·Pillow 로 그대로 실행 — 파일은 서버로 가지 않음
   - 출력 일치도 분석·자동 보정·AI 보정(키 보관함)은 PC 전용, 홈페이지에 올리지 않음
   - 기획서: _tools/홈페이지_워드한글변환기_v1.md
+  - 그림: 자르기(트림) 절대 안 함 — imgClip·imgDim = 원본 전체(픽셀×75), 크기만 변경
+  - 엔진은 cache:no-cache 로 받으므로 docx_to_hwpx.py만 바꾸면 화면에 바로 반영
 -->
 <style>
 :root{--navy:#1E3252;--green:#16A34A;--bg:#F1F5F9;--card:#fff;--line:#D7DEE8;--ink:#0F172A;--sub:#5B6B82;--blue:#2563EB}
@@ -56,7 +58,7 @@ h1{margin:0 0 6px;font-size:24px;text-align:center}
 <div class="card">
   <h1>워드(.docx) → 한글(.hwpx)</h1>
   <p class="lead">워드 문서를 한글 파일로 바꿉니다.<br>파일은 이 기기 안에서만 변환합니다.</p>
-  <div class="chips"><i>여백·머리말·꼬리말</i><i>행간·자간·장평</i><i>들여쓰기·내어쓰기</i><i>표 병합·열 폭</i><i>그림</i></div>
+  <div class="chips"><i>여백·머리말·꼬리말</i><i>행간·자간·장평</i><i>들여쓰기·내어쓰기</i><i>표 병합·열 폭</i><i>그림(자르기 없음·크기만 맞춤)</i></div>
   <label id="drop" for="file"><strong>📄 .docx 파일을 여기에 끌어 놓기</strong><small>여러 개를 한꺼번에 넣을 수 있습니다</small></label>
   <input id="file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
   <button id="pick" type="button">워드 파일 고르기</button>
@@ -66,6 +68,7 @@ h1{margin:0 0 6px;font-size:24px;text-align:center}
     <b>알아 두실 점</b>
     <ul>
       <li>바꾼 .hwpx는 한글에서 엽니다.</li>
+      <li>그림은 자르지 않고 크기만 맞춥니다.</li>
       <li>휴대폰은 <a href="../office/doc_viewer.html" target="_blank" rel="noopener">오피스 뷰어 ↗</a>로 봅니다.</li>
       <li>줄바꿈이 워드와 조금 다를 수 있습니다.</li>
       <li>제출 문서는 한글에서 꼭 확인하세요.</li>
@@ -77,7 +80,7 @@ h1{margin:0 0 6px;font-size:24px;text-align:center}
 </main>
 <script>
 (function(){
-  var ENGINE = 'docx_to_hwpx.py?v=20261130';
+  var ENGINE = 'docx_to_hwpx.py?v=' + Date.now();   // 항상 최신 엔진
   var PYODIDE = ['https://cdn.jsdelivr.net/pyodide/v0.27.7/full/', 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'];
   var $ = function(id){ return document.getElementById(id); };
   var state = $('state'), pick = $('pick'), file = $('file'), drop = $('drop'), list = $('list');
