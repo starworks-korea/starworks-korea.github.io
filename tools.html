@@ -126,6 +126,11 @@ a.tcard:hover{border-color:#0EA5E9}
 .fbsend{min-height:52px;border:0;border-radius:10px;background:#1E3252;color:#FFFFFF;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
 .fbsend:hover{background:#0070C0}.fbsend[disabled]{opacity:.6;cursor:default}
 .fbnote{margin:0;font-size:13px;line-height:1.6;color:#5A6478}
+.fbpriv{margin:0;white-space:pre-line;font-size:13px;line-height:1.6;padding:10px 12px;border:1px solid #C9D3E0;border-radius:8px;background:#F8FAFC;color:#334155}
+.fbagree{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.5;cursor:pointer}
+.fbagree input{flex:none;width:22px;height:22px;margin:1px 0 0}
+.fbform em{font-style:normal;font-weight:700;font-size:12px;color:#B91C1C;margin-left:4px}
+.fbform input[type=tel]{width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;font:inherit;font-size:16px;color:#1E3252;background:#FFFFFF;border:1px solid #8A94A6;border-radius:8px}
 .fbform :focus-visible,.fbx:focus-visible{outline:3px solid #0070C0;outline-offset:2px}
 @media (max-width:560px){.fbrow{grid-template-columns:1fr}}
 
@@ -212,21 +217,31 @@ a.tcard:hover{border-color:#0EA5E9}
 <div class="fbhead"><div><p>REVIEWS</p><h2 id="fbh"></h2></div><button type="button" class="fbx" id="fbx" aria-label="Close">×</button></div>
 <div class="fblist" id="fblist" aria-live="polite"></div>
 <form class="fbform" id="fbform" novalidate>
-<div class="fbrow"><label>Name<input type="text" name="name" maxlength="30" autocomplete="nickname" placeholder="Your name or nickname"></label>
-<label>Contact (optional · not shown)<input type="email" name="contact" maxlength="80" autocomplete="email" placeholder="Email for a reply"></label></div>
+<div class="fbrow"><label>Name<em>required</em><input type="text" name="name" maxlength="30" autocomplete="name" required placeholder="Your name or nickname"></label>
+<label>Company or school (not shown)<em>required</em><input type="text" name="org" maxlength="60" autocomplete="organization" required placeholder="Company or school"></label></div>
+<div class="fbrow"><label>Email (not shown)<em>required</em><input type="email" name="contact" maxlength="80" autocomplete="email" required placeholder="Email for a reply"></label>
+<label>Phone (not shown)<em>required</em><input type="tel" name="phone" maxlength="30" autocomplete="tel" inputmode="tel" required placeholder="+82 10 0000 0000"></label></div>
 <label>What were you doing?<input type="text" name="where" maxlength="300" placeholder="e.g. Drew a circle in Sketcher, then clicked Pad"></label>
-<label>Review · problem<textarea name="text" maxlength="2000" placeholder="What worked, what didn&#x27;t, what you&#x27;d like to see"></textarea></label>
+<label>Review · problem<em>required</em><textarea name="text" maxlength="2000" placeholder="What worked, what didn&#x27;t, what you&#x27;d like to see"></textarea></label>
 <input class="fbhp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 <div class="fbimg" id="fbzone"><label for="fbfile">Screenshots (up to 3)</label><p>Choose files, or take a screenshot and press Ctrl+V in this window.</p>
 <button type="button" class="fbpick" id="fbpick">Choose images</button><input type="file" id="fbfile" accept="image/*" multiple hidden>
 <div class="fbthumbs" id="fbthumbs"></div></div>
+<p class="fbpriv">Notice on collection and use of personal data (Korean Personal Information Protection Act, Art. 15)
+· Items: name, company or school, email address, phone number, review text, screenshots
+· Purpose: reading reviews, fixing problems and improving features, replying to you
+· Retention: one year after submission
+· You may refuse consent; if you do, the review cannot be posted.
+· Your name, situation and review are shown on this board. Email, phone, organisation and images are not shown.
+· STAR Works keeps the data in Google Sheets and Gmail and does not provide it to third parties.</p>
+<label class="fbagree"><input type="checkbox" name="agree" required><span>I have read the notice above and agree to the collection and use of my personal data. (required)</span></label>
 <p class="fbmsg" id="fbmsg" role="status"></p>
 <button type="submit" class="fbsend" id="fbsend">Post review</button>
-<p class="fbnote">Your name, situation and review are shown publicly on this page. Images and contact details are not shown; they go to STAR Works only.</p>
+<p class="fbnote">Name, email, phone and organisation are all required, together with your consent.</p>
 </form></div></dialog>
 <script>
 (function(){
-var API="https://script.google.com/macros/s/AKfycbxLuoJ7qhhnw3HDSNzX57SBU9vmIcRdfW3iC5Wc71-ladmgoQZ_WTvh8C9g0ehp3_xM/exec", T={"open": "Leave a review · attach screenshots", "kicker": "REVIEWS", "close": "Close", "name": "Name", "name_ph": "Your name or nickname", "contact": "Contact (optional · not shown)", "contact_ph": "Email for a reply", "where": "What were you doing?", "where_ph": "e.g. Drew a circle in Sketcher, then clicked Pad", "text": "Review · problem", "text_ph": "What worked, what didn't, what you'd like to see", "img": "Screenshots (up to 3)", "img_help": "Choose files, or take a screenshot and press Ctrl+V in this window.", "img_pick": "Choose images", "img_del": "Remove", "send": "Post review", "sending": "Sending…", "ok": "Thank you! Your review has been posted.", "empty": "No reviews yet. Be the first to write one.", "loading": "Loading reviews…", "loaderr": "Couldn't load reviews. Please open this again in a moment.", "needname": "Please enter your name.", "needtext": "Please write at least 2 characters.", "dup": "This review has already been posted.", "rate": "Too many reviews right now. Please try again in a minute.", "badimg": "Couldn't send the images. Please remove or shrink them and try again.", "fail": "Couldn't post your review. Please try again in a moment.", "pics": "{n} image(s)", "note": "Your name, situation and review are shown publicly on this page. Images and contact details are not shown; they go to STAR Works only."}, LANG="en", NAMES={"cadpro": "Starworks CAD-Pro"}, MAXN=3, MAXPX=1600;
+var API="https://script.google.com/macros/s/AKfycbxLuoJ7qhhnw3HDSNzX57SBU9vmIcRdfW3iC5Wc71-ladmgoQZ_WTvh8C9g0ehp3_xM/exec", T={"open": "Leave a review · attach screenshots", "kicker": "REVIEWS", "close": "Close", "name": "Name", "name_ph": "Your name or nickname", "contact": "Email (not shown)", "contact_ph": "Email for a reply", "phone": "Phone (not shown)", "phone_ph": "+82 10 0000 0000", "org": "Company or school (not shown)", "org_ph": "Company or school", "req": "required", "priv": "Notice on collection and use of personal data (Korean Personal Information Protection Act, Art. 15)\n· Items: name, company or school, email address, phone number, review text, screenshots\n· Purpose: reading reviews, fixing problems and improving features, replying to you\n· Retention: one year after submission\n· You may refuse consent; if you do, the review cannot be posted.\n· Your name, situation and review are shown on this board. Email, phone, organisation and images are not shown.\n· STAR Works keeps the data in Google Sheets and Gmail and does not provide it to third parties.", "agree": "I have read the notice above and agree to the collection and use of my personal data. (required)", "needmail": "Check the email address.", "needphone": "Enter a phone number (at least 9 digits).", "needorg": "Enter your company or school.", "needagree": "Consent is required.", "where": "What were you doing?", "where_ph": "e.g. Drew a circle in Sketcher, then clicked Pad", "text": "Review · problem", "text_ph": "What worked, what didn't, what you'd like to see", "img": "Screenshots (up to 3)", "img_help": "Choose files, or take a screenshot and press Ctrl+V in this window.", "img_pick": "Choose images", "img_del": "Remove", "send": "Post review", "sending": "Sending…", "ok": "Thank you! Your review has been posted.", "empty": "No reviews yet. Be the first to write one.", "loading": "Loading reviews…", "loaderr": "Couldn't load reviews. Please open this again in a moment.", "needname": "Please enter your name.", "needtext": "Please write at least 2 characters.", "dup": "This review has already been posted.", "rate": "Too many reviews right now. Please try again in a minute.", "badimg": "Couldn't send the images. Please remove or shrink them and try again.", "fail": "Couldn't post your review. Please try again in a moment.", "pics": "{n} image(s)", "note": "Name, email, phone and organisation are all required, together with your consent."}, LANG="en", NAMES={"cadpro": "Starworks CAD-Pro"}, MAXN=3, MAXPX=1600;
 var dlg=document.getElementById('fbdlg'), list=document.getElementById('fblist'), form=document.getElementById('fbform'), msg=document.getElementById('fbmsg'),
     thumbs=document.getElementById('fbthumbs'), file=document.getElementById('fbfile'), zone=document.getElementById('fbzone'), send=document.getElementById('fbsend');
 var tool=null, imgs=[], cache={};
@@ -276,9 +291,13 @@ zone.addEventListener('dragleave',function(){zone.classList.remove('over')});
 zone.addEventListener('drop',function(ev){ev.preventDefault();zone.classList.remove('over');addAll(ev.dataTransfer.files)});
 form.addEventListener('submit',function(ev){
   ev.preventDefault(); var f=form.elements, name=f.name.value.trim(), text=f.text.value.trim();
-  if(!name){say('needname');f.name.focus();return} if(text.length<2){say('needtext');f.text.focus();return}
+  var org=f.org.value.trim(), mail=f.contact.value.trim(), phone=f.phone.value.trim();
+  if(!name){say('needname');f.name.focus();return} if(!org){say('needorg');f.org.focus();return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)){say('needmail');f.contact.focus();return}
+  if(phone.replace(/\D/g,'').length<9){say('needphone');f.phone.focus();return}
+  if(text.length<2){say('needtext');f.text.focus();return} if(!f.agree.checked){say('needagree');f.agree.focus();return}
   send.disabled=true; send.textContent=T.sending; say('');
-  var k=tool, body={tool:k,lang:LANG,name:name,contact:f.contact.value.trim(),where:f.where.value.trim(),text:text,website:f.website.value,
+  var k=tool, body={tool:k,lang:LANG,name:name,org:org,email:mail,phone:phone,agree:true,where:f.where.value.trim(),text:text,website:f.website.value,
     images:imgs.map(function(im){return {type:im.type,data:im.data}})};
   fetch(API,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(j){
     if(!j.ok){say(j.error||'fail');return}

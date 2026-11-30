@@ -2027,13 +2027,14 @@ Object.assign(I18N, {
   odMetalNote: ['금속 시편은 주문 제작이며 사급을 기본으로 합니다. 소재가 필요하시면 판매처에서 직접 구매해 저희 쪽으로 보내 주시면 됩니다. 일본 판매처는 배송대행(예: 몰테일)을 거쳐 받을 수 있습니다. 보내실 곳: 경북 경산시 남매공원로2길 10, 1층 스타웍스. 금액은 주문을 보내 주시면 회신합니다.', 'Metal coupons are made to order and customer-supplied by default. If you need material, buy it from a supplier and have it shipped to us. Japanese suppliers can be reached through a forwarding service such as Malltail. Ship to: STAR Works, 1F, 10 Nammaegongwon-ro 2-gil, Gyeongsan-si, Gyeongsangbuk-do, Korea. Send the order and we will reply with the price.'],
   odMetalShop: ['소재 판매처 예: 非鉄金属.com (일본)', 'Example supplier: 非鉄金属.com (Japan)'],
   odNone: ['수량이 있는 시편이 없습니다.', 'No coupons with a quantity.'],
-  odName: ['이름', 'Name'], odOrg: ['회사·기관', 'Company'], odPhone: ['전화번호', 'Phone'], odMail: ['메일', 'Email'], odDue: ['납기 희망일', 'Requested date'], odMemo: ['요청 사항', 'Notes'],
+  odName: ['이름', 'Name'], odOrg: ['회사명 또는 학교', 'Company or school'], odPhone: ['전화번호', 'Phone'], odMail: ['메일', 'Email'], odDue: ['납기 희망일', 'Requested date'], odMemo: ['요청 사항', 'Notes'],
   odReq: ['필수', 'required'], odSpecial: ['특수 소재이거나 다른 조건이 있습니다 (별도 연락 요청)', 'Special material or other conditions (please contact me)'],
-  odAgree: ['개인정보 수집·이용에 동의합니다. 항목: 이름, 회사, 전화번호, 메일. 목적: 견적과 주문 상담. 보관: 상담 종료 뒤 1년.', 'I agree to the collection and use of my personal data. Items: name, company, phone, email. Purpose: quotation and order handling. Retention: one year after the enquiry closes.'],
+  odPriv: ['개인정보 수집·이용 안내 (개인정보 보호법 제15조)\n· 수집 항목: 이름, 회사명 또는 학교, 전화번호, 메일 주소\n· 수집·이용 목적: 견적, 주문 접수와 상담, 제작·납품 연락\n· 보유·이용 기간: 상담 또는 거래 종료 뒤 1년 (관계 법령이 더 길게 정한 기록은 그 기간)\n· 동의를 거부할 수 있습니다. 다만 거부하면 주문을 접수할 수 없습니다.\n· 수집한 정보는 ㈜스타웍스가 Google 스프레드시트·Gmail에 보관하며, 제3자에게 제공하지 않습니다.', 'Notice on collection and use of personal data (Korean Personal Information Protection Act, Art. 15)\n· Items: name, company or school, phone number, email address\n· Purpose: quotation, order intake and consultation, contact about production and delivery\n· Retention: one year after the enquiry or transaction closes (longer where the law requires records to be kept)\n· You may refuse consent; if you do, we cannot accept the order.\n· STAR Works keeps the data in Google Sheets and Gmail and does not provide it to third parties.'],
+  odAgree: ['위 안내를 읽었으며 개인정보 수집·이용에 동의합니다. (필수)', 'I have read the notice above and agree to the collection and use of my personal data. (required)'],
   odSend: ['주문하기', 'Place order'], odSending: ['보내는 중입니다', 'Sending'], odDone: ['주문을 보냈습니다. 확인 뒤 연락드리겠습니다.', 'Order sent. We will contact you after review.'],
   odFail: ['전송에 실패했습니다. 아래 버튼으로 메일을 보내 주세요.', 'Sending failed. Please use the button below to send it by email.'], odMailto: ['메일 프로그램으로 보내기', 'Send with your mail app'],
   odMailOpen: ['메일 프로그램을 열었습니다. 열린 메일을 그대로 보내 주세요. 열리지 않으면 shindongwoo@gmail.com 으로 보내 주세요.', 'Your mail app was opened. Send the prepared message as it is. If nothing opened, write to shindongwoo@gmail.com.'],
-  odErrName: ['이름을 넣어 주세요.', 'Enter your name.'], odErrPhone: ['전화번호를 넣어 주세요 (숫자 9자리 이상).', 'Enter a phone number (at least 9 digits).'], odErrMail: ['메일 주소를 확인해 주세요.', 'Check the email address.'], odErrAgree: ['개인정보 동의가 필요합니다.', 'Consent is required.'], odErrNone: ['수량이 있는 시편이 없습니다.', 'There are no coupons to order.'],
+  odErrName: ['이름을 넣어 주세요.', 'Enter your name.'], odErrOrg: ['회사명 또는 학교를 넣어 주세요.', 'Enter your company or school.'], odErrPhone: ['전화번호를 넣어 주세요 (숫자 9자리 이상).', 'Enter a phone number (at least 9 digits).'], odErrMail: ['메일 주소를 확인해 주세요.', 'Check the email address.'], odErrAgree: ['개인정보 동의가 필요합니다.', 'Consent is required.'], odErrNone: ['수량이 있는 시편이 없습니다.', 'There are no coupons to order.'],
   odSubj: ['시편 주문', 'Coupon order'], odSpecialTag: ['별도 협의', 'needs contact'], odPcs: ['개', 'pcs'], odPanel: ['판 크기', 'Panel'], odLayup: ['재질', 'Material'], odCond: ['조건', 'Terms']
 });
 var Order = (function () {
@@ -2178,7 +2179,7 @@ var Order = (function () {
     var o = cur, q = lastQ;
     return {
       lang: U.getLang(), page: location.href.slice(0, 200),
-      name: val('odName'), org: val('odOrg'), phone: val('odPhone'), email: val('odMail'), due: val('odDue'), memo: val('odMemo'),
+      agree: !!$('odAgree').checked, name: val('odName'), org: val('odOrg'), phone: val('odPhone'), email: val('odMail'), due: val('odDue'), memo: val('odMemo'),
       special: $('odSpecial').checked, panelNo: q.pN > 1 ? String(q.pN) : '', supply: opt.supply, tab: opt.tab && q.hasTab, material: matName(o), kind: o.kind,
       panel: Math.ceil(o.lay.L) + ' x ' + Math.ceil(o.lay.W) + ' x ' + U.fix(o.h, 2) + ' mm' + (q.ply ? ' (' + q.ply.n + ' plies: CF ' + q.ply.nc + ', GF ' + q.ply.ng + ')' : '') + (q.pN > 1 && !q.panelN ? ', ' + T('odPanelNo') + ' × ' + q.pN : '') + (q.panelN ? ', ' + T('odPcsU') + ' × ' + q.panelN + ' = ' + (q.panelUnit === null ? T('odAsk') : won(q.panelSum)) : '') + (q.setup ? ', ' + T('odSetup') + ' ' + won(q.setup) + ' ' + T('odFrom') : ''), panelN: q.panelN, panelSum: q.panelSum, thick: q.thick || q.panelOver, consult: q.consultAll || q.consultMat,
       sum: q.sum, vat: q.vat, total: q.total, count: q.n,
@@ -2189,6 +2190,7 @@ var Order = (function () {
   function check(p) {
     if (!cur || !lastQ || !lastQ.items.length) return ['odErrNone', null];
     if (p.name.length < 1) return ['odErrName', 'odName'];
+    if (p.org.length < 1) return ['odErrOrg', 'odOrg'];   // 2026-11-30 대표 지시: 이름·소속·전화·메일 모두 필수
     if (p.phone.replace(/\D/g, '').length < 9) return ['odErrPhone', 'odPhone'];
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email)) return ['odErrMail', 'odMail'];
     if (!$('odAgree').checked) return ['odErrAgree', 'odAgree'];

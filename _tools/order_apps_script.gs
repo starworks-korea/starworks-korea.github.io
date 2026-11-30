@@ -56,7 +56,9 @@ function doPost(e) {
   var name = line_(d.name, 40), org = line_(d.org, 60), phone = line_(d.phone, 30), email = line_(d.email, 80);
   var due = line_(d.due, 20), memo = clean_(d.memo, 1000), material = line_(d.material, 120), panel = line_(d.panel, 60);
   var lang = d.lang === 'en' ? 'en' : 'ko';
+  if (d.agree !== true) return out_({ ok: false, error: 'needagree' });   // 2026-11-30: 개인정보 동의·이름·소속·전화·메일 모두 필수 (화면을 거치지 않은 요청도 막음)
   if (!name) return out_({ ok: false, error: 'needname' });
+  if (!org) return out_({ ok: false, error: 'needorg' });
   if (phone.replace(/\D/g, '').length < 9) return out_({ ok: false, error: 'needphone' });
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/.test(email)) return out_({ ok: false, error: 'needmail' });
   var items = Array.isArray(d.items) ? d.items.slice(0, MAX_ITEMS) : [];

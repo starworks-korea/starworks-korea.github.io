@@ -163,13 +163,14 @@
         </div>
         <form id="ordForm" class="ord-form" novalidate>
           <label><span><span data-i="odName"></span> <em data-i="odReq"></em></span><input id="odName" name="name" type="text" maxlength="40" autocomplete="name" required></label>
-          <label><span data-i="odOrg"></span><input id="odOrg" name="org" type="text" maxlength="60" autocomplete="organization"></label>
+          <label><span><span data-i="odOrg"></span> <em data-i="odReq"></em></span><input id="odOrg" name="org" type="text" maxlength="60" autocomplete="organization" required></label>
           <label><span><span data-i="odPhone"></span> <em data-i="odReq"></em></span><input id="odPhone" name="phone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel" required></label>
           <label><span><span data-i="odMail"></span> <em data-i="odReq"></em></span><input id="odMail" name="email" type="email" maxlength="80" autocomplete="email" required></label>
           <label><span data-i="odDue"></span><input id="odDue" name="due" type="date"></label>
           <label class="wide"><span data-i="odMemo"></span><textarea id="odMemo" name="memo" rows="3" maxlength="1000"></textarea></label>
           <label class="hp" aria-hidden="true">Website<input id="odWeb" name="website" type="text" tabindex="-1" autocomplete="off"></label>
           <label class="chk wide"><input id="odSpecial" type="checkbox"> <span data-i="odSpecial"></span></label>
+          <p class="wide" data-i="odPriv" style="margin:0;white-space:pre-line;font-size:13px;line-height:1.6;padding:10px 12px;border:1px solid #C9D3E0;border-radius:8px;background:#F8FAFC;color:#334155"></p>
           <label class="chk wide"><input id="odAgree" type="checkbox" required> <span data-i="odAgree"></span></label>
           <div class="wide ord-act">
             <button type="submit" class="btn big solid" id="odSend" data-i="odSend"></button>
@@ -213,6 +214,6 @@
   </div>
 </div>
 <script>window.SITE = { lang: "en", cam: "coupon-tool/cam.html", order: "https://script.google.com/macros/s/AKfycbwmkvTcOvSbOy0W_XmykC-2fsJGGhr3XOMinzKHik3CZU1JaNteMpDvLLpbcWVFVBM/exec" };</script>
-<script src="coupon-tool/app.js?v=54e50ac0"></script>
+<script src="coupon-tool/app.js?v=1130priv"></script>
 </body>
 </html>

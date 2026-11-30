@@ -204,7 +204,11 @@ route();
 FEEDBACK_API = os.environ.get("SW_FEEDBACK_API", "https://script.google.com/macros/s/AKfycbxLuoJ7qhhnw3HDSNzX57SBU9vmIcRdfW3iC5Wc71-ladmgoQZ_WTvh8C9g0ehp3_xM/exec")   # 2026-11-30 배포: 구글 시트 「스타웍스 툴 리뷰」
 FB = {
     "ko": {"open": "리뷰 남기기 · 화면 캡처 첨부", "kicker": "리뷰 게시판", "close": "닫기", "name": "이름", "name_ph": "이름 또는 닉네임",
-           "contact": "연락처 (선택 · 공개 안 됨)", "contact_ph": "답을 받을 메일 주소",
+           "contact": "메일 주소 (공개 안 됨)", "contact_ph": "답을 받을 메일 주소", "phone": "전화번호 (공개 안 됨)", "phone_ph": "010-0000-0000",
+           "org": "회사명 또는 학교 (공개 안 됨)", "org_ph": "회사명 또는 학교", "req": "필수",
+           "priv": "개인정보 수집·이용 안내 (개인정보 보호법 제15조)\n· 수집 항목: 이름, 회사명 또는 학교, 메일 주소, 전화번호, 리뷰 내용, 화면 캡처\n· 수집·이용 목적: 리뷰 확인, 오류 수정과 기능 개선, 답변 연락\n· 보유·이용 기간: 접수 뒤 1년\n· 동의를 거부할 수 있습니다. 다만 거부하면 리뷰를 등록할 수 없습니다.\n· 이름·상황·내용은 이 게시판에 공개됩니다. 메일 주소·전화번호·소속·사진은 공개하지 않습니다.\n· 수집한 정보는 ㈜스타웍스가 Google 스프레드시트·Gmail에 보관하며, 제3자에게 제공하지 않습니다.",
+           "agree": "위 안내를 읽었으며 개인정보 수집·이용에 동의합니다. (필수)",
+           "needmail": "메일 주소를 확인해 주세요.", "needphone": "전화번호를 넣어 주세요 (숫자 9자리 이상).", "needorg": "회사명 또는 학교를 넣어 주세요.", "needagree": "개인정보 수집·이용 동의가 필요합니다.",
            "where": "어느 상황이었나요", "where_ph": "예: Sketcher 에서 원을 그린 뒤 Pad 를 눌렀을 때",
            "text": "리뷰 · 문제 내용", "text_ph": "좋았던 점, 안 되는 점, 바라는 점을 적어 주세요",
            "img": "화면 캡처 (최대 3장)", "img_help": "파일을 고르거나, 캡처한 뒤 이 창에서 Ctrl+V 로 붙여 넣으세요.", "img_pick": "사진 고르기", "img_del": "지우기",
@@ -214,9 +218,13 @@ FB = {
            "needname": "이름을 적어 주세요.", "needtext": "내용을 2자 이상 적어 주세요.", "dup": "같은 리뷰가 이미 등록되어 있습니다.",
            "rate": "지금 리뷰가 많이 들어오고 있습니다. 1분 뒤 다시 시도해 주세요.", "badimg": "사진을 보내지 못했습니다. 사진을 줄이거나 빼고 다시 시도해 주세요.",
            "fail": "등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "pics": "사진 {n}장",
-           "note": "이름·상황·내용은 이 페이지에 공개됩니다. 사진과 연락처는 공개되지 않고 스타웍스에만 전달됩니다."},
+           "note": "이름·메일·전화·소속을 모두 적고 동의해야 등록됩니다."},
     "en": {"open": "Leave a review · attach screenshots", "kicker": "REVIEWS", "close": "Close", "name": "Name", "name_ph": "Your name or nickname",
-           "contact": "Contact (optional · not shown)", "contact_ph": "Email for a reply",
+           "contact": "Email (not shown)", "contact_ph": "Email for a reply", "phone": "Phone (not shown)", "phone_ph": "+82 10 0000 0000",
+           "org": "Company or school (not shown)", "org_ph": "Company or school", "req": "required",
+           "priv": "Notice on collection and use of personal data (Korean Personal Information Protection Act, Art. 15)\n· Items: name, company or school, email address, phone number, review text, screenshots\n· Purpose: reading reviews, fixing problems and improving features, replying to you\n· Retention: one year after submission\n· You may refuse consent; if you do, the review cannot be posted.\n· Your name, situation and review are shown on this board. Email, phone, organisation and images are not shown.\n· STAR Works keeps the data in Google Sheets and Gmail and does not provide it to third parties.",
+           "agree": "I have read the notice above and agree to the collection and use of my personal data. (required)",
+           "needmail": "Check the email address.", "needphone": "Enter a phone number (at least 9 digits).", "needorg": "Enter your company or school.", "needagree": "Consent is required.",
            "where": "What were you doing?", "where_ph": "e.g. Drew a circle in Sketcher, then clicked Pad",
            "text": "Review · problem", "text_ph": "What worked, what didn't, what you'd like to see",
            "img": "Screenshots (up to 3)", "img_help": "Choose files, or take a screenshot and press Ctrl+V in this window.", "img_pick": "Choose images", "img_del": "Remove",
@@ -226,7 +234,7 @@ FB = {
            "needname": "Please enter your name.", "needtext": "Please write at least 2 characters.", "dup": "This review has already been posted.",
            "rate": "Too many reviews right now. Please try again in a minute.", "badimg": "Couldn't send the images. Please remove or shrink them and try again.",
            "fail": "Couldn't post your review. Please try again in a moment.", "pics": "{n} image(s)",
-           "note": "Your name, situation and review are shown publicly on this page. Images and contact details are not shown; they go to STAR Works only."},
+           "note": "Name, email, phone and organisation are all required, together with your consent."},
 }
 FB_CSS = """.tl-rv{margin-top:10px;width:100%;min-height:48px;padding:8px 16px;border:0;border-radius:10px;background:#FACC15;color:#1E3252;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
 .tl-rv:hover{background:#EAB308}
@@ -267,6 +275,11 @@ FB_CSS = """.tl-rv{margin-top:10px;width:100%;min-height:48px;padding:8px 16px;b
 .fbsend{min-height:52px;border:0;border-radius:10px;background:#1E3252;color:#FFFFFF;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
 .fbsend:hover{background:#0070C0}.fbsend[disabled]{opacity:.6;cursor:default}
 .fbnote{margin:0;font-size:13px;line-height:1.6;color:#5A6478}
+.fbpriv{margin:0;white-space:pre-line;font-size:13px;line-height:1.6;padding:10px 12px;border:1px solid #C9D3E0;border-radius:8px;background:#F8FAFC;color:#334155}
+.fbagree{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.5;cursor:pointer}
+.fbagree input{flex:none;width:22px;height:22px;margin:1px 0 0}
+.fbform em{font-style:normal;font-weight:700;font-size:12px;color:#B91C1C;margin-left:4px}
+.fbform input[type=tel]{width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;font:inherit;font-size:16px;color:#1E3252;background:#FFFFFF;border:1px solid #8A94A6;border-radius:8px}
 .fbform :focus-visible,.fbx:focus-visible{outline:3px solid #0070C0;outline-offset:2px}
 @media (max-width:560px){.fbrow{grid-template-columns:1fr}}
 """
@@ -322,9 +335,13 @@ zone.addEventListener('dragleave',function(){zone.classList.remove('over')});
 zone.addEventListener('drop',function(ev){ev.preventDefault();zone.classList.remove('over');addAll(ev.dataTransfer.files)});
 form.addEventListener('submit',function(ev){
   ev.preventDefault(); var f=form.elements, name=f.name.value.trim(), text=f.text.value.trim();
-  if(!name){say('needname');f.name.focus();return} if(text.length<2){say('needtext');f.text.focus();return}
+  var org=f.org.value.trim(), mail=f.contact.value.trim(), phone=f.phone.value.trim();
+  if(!name){say('needname');f.name.focus();return} if(!org){say('needorg');f.org.focus();return}
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(mail)){say('needmail');f.contact.focus();return}
+  if(phone.replace(/\\D/g,'').length<9){say('needphone');f.phone.focus();return}
+  if(text.length<2){say('needtext');f.text.focus();return} if(!f.agree.checked){say('needagree');f.agree.focus();return}
   send.disabled=true; send.textContent=T.sending; say('');
-  var k=tool, body={tool:k,lang:LANG,name:name,contact:f.contact.value.trim(),where:f.where.value.trim(),text:text,website:f.website.value,
+  var k=tool, body={tool:k,lang:LANG,name:name,org:org,email:mail,phone:phone,agree:true,where:f.where.value.trim(),text:text,website:f.website.value,
     images:imgs.map(function(im){return {type:im.type,data:im.data}})};
   fetch(API,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(j){
     if(!j.ok){say(j.error||'fail');return}
@@ -344,14 +361,18 @@ def feedback_html(L):
 <div class="fbhead"><div><p>{e(T["kicker"])}</p><h2 id="fbh"></h2></div><button type="button" class="fbx" id="fbx" aria-label="{e(T["close"])}">×</button></div>
 <div class="fblist" id="fblist" aria-live="polite"></div>
 <form class="fbform" id="fbform" novalidate>
-<div class="fbrow"><label>{e(T["name"])}<input type="text" name="name" maxlength="30" autocomplete="nickname" placeholder="{e(T["name_ph"])}"></label>
-<label>{e(T["contact"])}<input type="email" name="contact" maxlength="80" autocomplete="email" placeholder="{e(T["contact_ph"])}"></label></div>
+<div class="fbrow"><label>{e(T["name"])}<em>{e(T["req"])}</em><input type="text" name="name" maxlength="30" autocomplete="name" required placeholder="{e(T["name_ph"])}"></label>
+<label>{e(T["org"])}<em>{e(T["req"])}</em><input type="text" name="org" maxlength="60" autocomplete="organization" required placeholder="{e(T["org_ph"])}"></label></div>
+<div class="fbrow"><label>{e(T["contact"])}<em>{e(T["req"])}</em><input type="email" name="contact" maxlength="80" autocomplete="email" required placeholder="{e(T["contact_ph"])}"></label>
+<label>{e(T["phone"])}<em>{e(T["req"])}</em><input type="tel" name="phone" maxlength="30" autocomplete="tel" inputmode="tel" required placeholder="{e(T["phone_ph"])}"></label></div>
 <label>{e(T["where"])}<input type="text" name="where" maxlength="300" placeholder="{e(T["where_ph"])}"></label>
-<label>{e(T["text"])}<textarea name="text" maxlength="2000" placeholder="{e(T["text_ph"])}"></textarea></label>
+<label>{e(T["text"])}<em>{e(T["req"])}</em><textarea name="text" maxlength="2000" placeholder="{e(T["text_ph"])}"></textarea></label>
 <input class="fbhp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 <div class="fbimg" id="fbzone"><label for="fbfile">{e(T["img"])}</label><p>{e(T["img_help"])}</p>
 <button type="button" class="fbpick" id="fbpick">{e(T["img_pick"])}</button><input type="file" id="fbfile" accept="image/*" multiple hidden>
 <div class="fbthumbs" id="fbthumbs"></div></div>
+<p class="fbpriv">{e(T["priv"])}</p>
+<label class="fbagree"><input type="checkbox" name="agree" required><span>{e(T["agree"])}</span></label>
 <p class="fbmsg" id="fbmsg" role="status"></p>
 <button type="submit" class="fbsend" id="fbsend">{e(T["send"])}</button>
 <p class="fbnote">{e(T["note"])}</p>
