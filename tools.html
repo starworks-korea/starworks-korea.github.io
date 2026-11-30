@@ -87,6 +87,47 @@ a.tcard:hover{border-color:#0EA5E9}
 .nojs a{color:#9CC3E8;text-decoration:underline}
 @media (max-width:1100px){.tprog .tpd{display:none}}
 @media (max-width:820px){.hub{height:auto}.stage{flex:none;height:86vh;height:86dvh}.tbar-in{padding:8px 12px;gap:6px;flex-wrap:wrap}.tcats{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tcat{min-width:0;min-height:46px;padding:5px 6px;align-items:center;text-align:center}.tcat b{font-size:15px;letter-spacing:0}.tcat small{display:none}.tsub-in{padding:6px 12px;gap:6px}.tprog{flex:1 1 40%;align-items:center;text-align:center;padding:5px 6px}.tprog .tpn{font-size:14px;white-space:normal}.topen{margin-left:auto;min-height:34px;padding:4px 12px;font-size:13px}.tlaunch,.tchoose{padding:14px;align-items:flex-start}.tl-in{padding:26px 18px}.tl-in h1{font-size:23px}.tl-go{font-size:18px}.tc-in h1{font-size:22px}.tcards{grid-template-columns:repeat(2,1fr);gap:10px}.tcard{min-height:0;padding:14px}.tcard b{font-size:15px}}
+.tl-rv{margin-top:10px;width:100%;min-height:48px;padding:8px 16px;border:0;border-radius:10px;background:#FACC15;color:#1E3252;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.tl-rv:hover{background:#EAB308}
+.tl-rv:focus-visible{outline:3px solid #0070C0;outline-offset:2px}
+#fbdlg{width:min(680px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:0;border:0;border-radius:12px;background:#FFFFFF;box-shadow:0 20px 60px rgba(30,50,82,.35);font-family:'Noto Sans KR',sans-serif;color:#1E3252}
+#fbdlg::backdrop{background:rgba(22,38,63,.62)}
+.fbbox{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto}
+.fbhead{position:sticky;top:0;z-index:1;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px 20px;background:#1E3252;color:#FFFFFF}
+.fbhead p{margin:0;font-size:12px;letter-spacing:2px;color:#9CC3E8}
+.fbhead h2{margin:4px 0 0;font-size:18px;font-weight:900;line-height:1.4}
+.fbx{flex:none;width:44px;height:44px;margin:-6px -10px 0 0;font-size:28px;line-height:1;color:#FFFFFF;background:transparent;border:0;border-radius:8px;cursor:pointer}
+.fbx:hover{background:rgba(255,255,255,.14)}
+.fblist{padding:6px 20px;background:#F8FAFC;border-bottom:1px solid #DCE1E8;max-height:38vh;overflow-y:auto}
+.fbitem{padding:12px 0;border-bottom:1px solid #DCE1E8}
+.fbitem:last-child{border-bottom:0}
+.fbmeta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:15px}
+.fbmeta b{font-weight:700}.fbmeta span{font-size:13px;color:#5A6478}
+.fbw{margin:4px 0 0;font-size:13px;color:#0B4F8A;white-space:pre-wrap;overflow-wrap:anywhere}
+.fbt{margin:4px 0 0;font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.fbstate{margin:0;padding:14px 0;font-size:15px;color:#5A6478}
+.fbform{padding:16px 20px 20px;display:flex;flex-direction:column;gap:10px}
+.fbform label{font-size:14px;font-weight:700}
+.fbform input[type=text],.fbform input[type=email],.fbform textarea{width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;font:inherit;font-size:16px;color:#1E3252;background:#FFFFFF;border:1px solid #8A94A6;border-radius:8px}
+.fbform textarea{min-height:96px;resize:vertical}
+.fbrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fbhp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.fbimg{padding:12px;border:2px dashed #8A94A6;border-radius:10px;background:#F8FAFC}
+.fbimg.over{border-color:#0070C0;background:#EAF3FB}
+.fbimg p{margin:0 0 8px;font-size:13px;font-weight:400;color:#5A6478}
+.fbpick{min-height:44px;padding:8px 16px;border:1px solid #1E3252;border-radius:8px;background:#FFFFFF;color:#1E3252;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.fbthumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fbthumbs:empty{display:none}
+.fbth{position:relative;width:132px;height:90px;border:1px solid #C9D3E0;border-radius:8px;overflow:hidden;background:#0B1120}
+.fbth img{width:100%;height:100%;object-fit:contain}
+.fbth button{position:absolute;right:4px;top:4px;min-width:44px;min-height:28px;padding:2px 8px;border:0;border-radius:6px;background:rgba(15,23,42,.85);color:#FFFFFF;font:inherit;font-size:12px;cursor:pointer}
+.fbmsg{margin:0;min-height:22px;font-size:14px;font-weight:700}
+.fbmsg.err{color:#B91C1C}.fbmsg.ok{color:#15803D}
+.fbsend{min-height:52px;border:0;border-radius:10px;background:#1E3252;color:#FFFFFF;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.fbsend:hover{background:#0070C0}.fbsend[disabled]{opacity:.6;cursor:default}
+.fbnote{margin:0;font-size:13px;line-height:1.6;color:#5A6478}
+.fbform :focus-visible,.fbx:focus-visible{outline:3px solid #0070C0;outline-offset:2px}
+@media (max-width:560px){.fbrow{grid-template-columns:1fr}}
 
 </style>
 </head>
@@ -147,7 +188,7 @@ a.tcard:hover{border-color:#0EA5E9}
 <a class="tcard" href="#convert"><img src="tools/icons/convert-192.png" width="56" height="56" alt=""><b>Word → HWP</b><span class="tc-d">DOCX → HWPX · on-device</span></a>
 </div></div></section>
 <section class="tlaunch" id="tl-viewer" aria-label="CAD Viewer (2D·3D)"><div class="tl-in"><p class="tl-eye">CAD</p><h1>CAD Viewer (2D·3D)</h1><p class="tl-fmt">DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</p><a class="tl-go" href="tools/sw_viewer.html" target="_blank" rel="noopener">Open full size in a new window ↗</a><button type="button" class="tl-here" data-embed="viewer">Open here instead</button><a class="tl-vid" href="https://youtu.be/G-vAhCOF7eA" target="_blank" rel="noopener">▶ Free · watch the 3-minute intro video · how to install</a><ul class="tl-pts"><li>Open straight from the Downloads folder</li><li>Multi-sheet drawings: jump sheet to sheet</li><li>Endpoint-snap measuring</li></ul></div></section>
-<section class="tlaunch" id="tl-cadpro" aria-label="Starworks CAD-Pro"><div class="tl-in"><img class="tl-ico" src="tools/icons/cadpro-192.png" width="96" height="96" alt=""><p class="tl-eye">CAD · In development</p><h1>Starworks CAD-Pro</h1><p class="tl-fmt">Part Design · Sketcher · GSD · Assembly · Drafting</p><p class="tl-note" style="margin-bottom:12px">This version is not finished yet. It is still under development to fill in missing features.</p><a class="tl-go" href="tools/cadpro/index.html" target="_blank" rel="noopener">Open full size in a new window ↗</a><button type="button" class="tl-here" data-embed="cadpro">Open here instead</button><ul class="tl-pts"><li>Runs in the browser, no install (desktop Chrome · Edge recommended)</li><li>All computation stays on your device — nothing is uploaded</li><li>Try it and send us your feedback</li></ul></div></section>
+<section class="tlaunch" id="tl-cadpro" aria-label="Starworks CAD-Pro"><div class="tl-in"><img class="tl-ico" src="tools/icons/cadpro-192.png" width="96" height="96" alt=""><p class="tl-eye">CAD · In development</p><h1>Starworks CAD-Pro</h1><p class="tl-fmt">Part Design · Sketcher · GSD · Assembly · Drafting</p><p class="tl-note" style="margin-bottom:12px">This version is not finished yet. It is still under development to fill in missing features.</p><a class="tl-go" href="tools/cadpro/index.html" target="_blank" rel="noopener">Open full size in a new window ↗</a><button type="button" class="tl-here" data-embed="cadpro">Open here instead</button><button type="button" class="tl-rv" data-review="cadpro">💬 Leave a review · attach screenshots</button><ul class="tl-pts"><li>Runs in the browser, no install (desktop Chrome · Edge recommended)</li><li>All computation stays on your device — nothing is uploaded</li><li>Try it and send us your feedback</li></ul></div></section>
 <section class="tlaunch" id="tl-cam" aria-label="CAM (Router)"><div class="tl-in"><p class="tl-eye">CAD</p><h1>CAM (Router)</h1><p class="tl-fmt">RichAuto · NC · simulation</p><a class="tl-go" href="coupon-tool/cam.html" target="_blank" rel="noopener">Open full size in a new window ↗</a><button type="button" class="tl-here" data-embed="cam">Open here instead</button><ul class="tl-pts"></ul></div></section>
 <section class="tlaunch" id="tl-office" aria-label="Office Viewer"><div class="tl-in"><p class="tl-eye">OFFICE</p><h1>Office Viewer</h1><p class="tl-fmt">HWP · HWPX · PDF · DOC · DOCX · PPT · PPTX · XLS · XLSX · CSV</p><a class="tl-go" href="tools/office/doc_viewer.html" target="_blank" rel="noopener">Open full size in a new window ↗</a><button type="button" class="tl-here" data-embed="office">Open here instead</button><ul class="tl-pts"><li>Korean HWP · HWPX files</li><li>Open files shared from KakaoTalk</li><li>Processed on your device only — no upload</li></ul></div></section>
 <section class="tlaunch" id="tl-convert" aria-label="Word → HWP"><div class="tl-in"><p class="tl-eye">OFFICE</p><h1>Word → HWP</h1><p class="tl-fmt">DOCX → HWPX · on-device</p><a class="tl-go" href="tools/convert/docx2hwpx.html" target="_blank" rel="noopener">Open full size in a new window ↗</a><button type="button" class="tl-here" data-embed="convert">Open here instead</button><ul class="tl-pts"></ul></div></section>
@@ -167,7 +208,85 @@ a.tcard:hover{border-color:#0EA5E9}
 </div>
 </footer>
 </div>
-
+<dialog id="fbdlg" aria-labelledby="fbh"><div class="fbbox">
+<div class="fbhead"><div><p>REVIEWS</p><h2 id="fbh"></h2></div><button type="button" class="fbx" id="fbx" aria-label="Close">×</button></div>
+<div class="fblist" id="fblist" aria-live="polite"></div>
+<form class="fbform" id="fbform" novalidate>
+<div class="fbrow"><label>Name<input type="text" name="name" maxlength="30" autocomplete="nickname" placeholder="Your name or nickname"></label>
+<label>Contact (optional · not shown)<input type="email" name="contact" maxlength="80" autocomplete="email" placeholder="Email for a reply"></label></div>
+<label>What were you doing?<input type="text" name="where" maxlength="300" placeholder="e.g. Drew a circle in Sketcher, then clicked Pad"></label>
+<label>Review · problem<textarea name="text" maxlength="2000" placeholder="What worked, what didn&#x27;t, what you&#x27;d like to see"></textarea></label>
+<input class="fbhp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<div class="fbimg" id="fbzone"><label for="fbfile">Screenshots (up to 3)</label><p>Choose files, or take a screenshot and press Ctrl+V in this window.</p>
+<button type="button" class="fbpick" id="fbpick">Choose images</button><input type="file" id="fbfile" accept="image/*" multiple hidden>
+<div class="fbthumbs" id="fbthumbs"></div></div>
+<p class="fbmsg" id="fbmsg" role="status"></p>
+<button type="submit" class="fbsend" id="fbsend">Post review</button>
+<p class="fbnote">Your name, situation and review are shown publicly on this page. Images and contact details are not shown; they go to STAR Works only.</p>
+</form></div></dialog>
+<script>
+(function(){
+var API="https://script.google.com/macros/s/AKfycbxLuoJ7qhhnw3HDSNzX57SBU9vmIcRdfW3iC5Wc71-ladmgoQZ_WTvh8C9g0ehp3_xM/exec", T={"open": "Leave a review · attach screenshots", "kicker": "REVIEWS", "close": "Close", "name": "Name", "name_ph": "Your name or nickname", "contact": "Contact (optional · not shown)", "contact_ph": "Email for a reply", "where": "What were you doing?", "where_ph": "e.g. Drew a circle in Sketcher, then clicked Pad", "text": "Review · problem", "text_ph": "What worked, what didn't, what you'd like to see", "img": "Screenshots (up to 3)", "img_help": "Choose files, or take a screenshot and press Ctrl+V in this window.", "img_pick": "Choose images", "img_del": "Remove", "send": "Post review", "sending": "Sending…", "ok": "Thank you! Your review has been posted.", "empty": "No reviews yet. Be the first to write one.", "loading": "Loading reviews…", "loaderr": "Couldn't load reviews. Please open this again in a moment.", "needname": "Please enter your name.", "needtext": "Please write at least 2 characters.", "dup": "This review has already been posted.", "rate": "Too many reviews right now. Please try again in a minute.", "badimg": "Couldn't send the images. Please remove or shrink them and try again.", "fail": "Couldn't post your review. Please try again in a moment.", "pics": "{n} image(s)", "note": "Your name, situation and review are shown publicly on this page. Images and contact details are not shown; they go to STAR Works only."}, LANG="en", NAMES={"cadpro": "Starworks CAD-Pro"}, MAXN=3, MAXPX=1600;
+var dlg=document.getElementById('fbdlg'), list=document.getElementById('fblist'), form=document.getElementById('fbform'), msg=document.getElementById('fbmsg'),
+    thumbs=document.getElementById('fbthumbs'), file=document.getElementById('fbfile'), zone=document.getElementById('fbzone'), send=document.getElementById('fbsend');
+var tool=null, imgs=[], cache={};
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function say(k,ok){msg.textContent=k?(T[k]||T.fail):'';msg.className='fbmsg'+(k?(ok?' ok':' err'):'')}
+function day(t){var d=new Date(t);return isNaN(d)?'':d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function draw(a){
+  list.textContent=''; if(!a.length){list.appendChild(el('p','fbstate',T.empty));return}
+  a.slice().sort(function(x,y){return y.t-x.t}).forEach(function(r){
+    var it=el('div','fbitem'), m=el('div','fbmeta'); m.appendChild(el('b','',r.name)); m.appendChild(el('span','',day(r.t)));
+    if(r.img) m.appendChild(el('span','','📷 '+T.pics.replace('{n}',r.img)));
+    it.appendChild(m); if(r.where) it.appendChild(el('p','fbw',r.where)); it.appendChild(el('p','fbt',r.text)); list.appendChild(it)});
+}
+function load(){
+  if(cache[tool]) return draw(cache[tool]);
+  list.textContent=''; list.appendChild(el('p','fbstate',T.loading)); var k=tool;
+  fetch(API+'?tool='+encodeURIComponent(k),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+    if(!j.ok) throw 0; cache[k]=j.reviews||[]; if(tool===k) draw(cache[k])
+  }).catch(function(){if(tool===k){list.textContent='';list.appendChild(el('p','fbstate',T.loaderr))}});
+}
+function thumbsDraw(){
+  thumbs.textContent='';
+  imgs.forEach(function(im,i){var b=el('div','fbth'), g=el('img'), x=el('button','',T.img_del); g.src=im.url; g.alt=''; x.type='button';
+    x.onclick=function(){imgs.splice(i,1);thumbsDraw()}; b.appendChild(g); b.appendChild(x); thumbs.appendChild(b)});
+}
+function add(f){   // 큰 캡처는 줄여서(긴 변 1600) JPEG 로 — 보내는 양을 줄임
+  if(!f||!/^image\//.test(f.type)||imgs.length>=MAXN) return;
+  var u=URL.createObjectURL(f), im=new Image();
+  im.onload=function(){
+    var k=Math.min(1,MAXPX/Math.max(im.width,im.height)), c=document.createElement('canvas'); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+    var x=c.getContext('2d'); x.fillStyle='#FFFFFF'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u);
+    var d=c.toDataURL('image/jpeg',0.85); if(imgs.length<MAXN){imgs.push({url:d,type:'image/jpeg',data:d.slice(d.indexOf(',')+1)});thumbsDraw()}
+  };
+  im.onerror=function(){URL.revokeObjectURL(u)}; im.src=u;
+}
+function addAll(fs){for(var i=0;i<fs.length;i++) add(fs[i])}
+function open(k){tool=k;document.getElementById('fbh').textContent=NAMES[k]||k;say('');load();if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','')}
+document.addEventListener('click',function(ev){var b=ev.target.closest?ev.target.closest('[data-review]'):null;if(b)open(b.getAttribute('data-review'))});
+document.getElementById('fbx').onclick=function(){dlg.close()};
+if(/[?&]review=1/.test(location.search)&&NAMES[location.hash.slice(1)]) open(location.hash.slice(1));   // CAD-Pro 화면의 「리뷰 남기기」 링크로 들어온 경우 바로 엶
+dlg.addEventListener('click',function(ev){if(ev.target===dlg)dlg.close()});
+document.getElementById('fbpick').onclick=function(){file.click()};
+file.onchange=function(){addAll(file.files);file.value=''};
+dlg.addEventListener('paste',function(ev){var it=(ev.clipboardData||{}).items||[],n=0;for(var i=0;i<it.length;i++)if(it[i].kind==='file'){var f=it[i].getAsFile();if(f&&/^image\//.test(f.type)){add(f);n++}}if(n)ev.preventDefault()});
+zone.addEventListener('dragover',function(ev){ev.preventDefault();zone.classList.add('over')});
+zone.addEventListener('dragleave',function(){zone.classList.remove('over')});
+zone.addEventListener('drop',function(ev){ev.preventDefault();zone.classList.remove('over');addAll(ev.dataTransfer.files)});
+form.addEventListener('submit',function(ev){
+  ev.preventDefault(); var f=form.elements, name=f.name.value.trim(), text=f.text.value.trim();
+  if(!name){say('needname');f.name.focus();return} if(text.length<2){say('needtext');f.text.focus();return}
+  send.disabled=true; send.textContent=T.sending; say('');
+  var k=tool, body={tool:k,lang:LANG,name:name,contact:f.contact.value.trim(),where:f.where.value.trim(),text:text,website:f.website.value,
+    images:imgs.map(function(im){return {type:im.type,data:im.data}})};
+  fetch(API,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json()}).then(function(j){
+    if(!j.ok){say(j.error||'fail');return}
+    (cache[k]=cache[k]||[]).push(j.review); if(tool===k) draw(cache[k]); f.where.value='';f.text.value='';imgs=[];thumbsDraw(); say('ok',true); list.scrollTop=0;
+  }).catch(function(){say('fail')}).then(function(){send.disabled=false;send.textContent=T.send});
+});
+})();
+</script>
 <script>
 (function(){
 var PR={"viewer": {"name": "CAD Viewer (2D·3D)", "group": "cad", "src": "tools/sw_viewer.html", "open": "tools/sw_viewer.html", "card": 1}, "cadpro": {"name": "Starworks CAD-Pro", "group": "cad", "src": "tools/cadpro/index.html", "open": "tools/cadpro/index.html", "card": 1}, "cam": {"name": "CAM (Router)", "group": "cad", "src": "coupon-tool/cam.html", "open": "coupon-tool/cam.html", "card": 1}, "office": {"name": "Office Viewer", "group": "office", "src": "tools/office/doc_viewer.html", "open": "tools/office/doc_viewer.html", "card": 1}, "convert": {"name": "Word → HWP", "group": "office", "src": "tools/convert/docx2hwpx.html", "open": "tools/convert/docx2hwpx.html", "card": 1}, "coupon": {"name": "Specimen Design", "group": "order", "src": "coupon-tool.html?embed=1", "open": "coupon-tool.html", "card": 1}}, GR={"cad": {"name": "CAD", "keys": ["viewer", "cadpro", "cam"]}, "office": {"name": "OFFICE", "keys": ["office", "convert"]}, "order": {"name": "Specimens", "keys": ["coupon"]}}, KEYS=Object.keys(PR), GK=Object.keys(GR), cur=null, made={};

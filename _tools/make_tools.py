@@ -201,7 +201,7 @@ route();
 # ── 툴 리뷰 게시판 (2026-11-30 대표 지시: CAD-Pro 를 써 본 사람이 리뷰 + 화면 캡처를 남김, 시편 주문처럼 구글 시트로 모음)
 #   저장소: 구글 시트 + 앱스 스크립트 웹 앱(_tools/feedback_apps_script.gs, 맨 위 주석에 배포 순서). 사진은 대표 메일 첨부로만 감(페이지에는 「사진 n장」)
 #   FEEDBACK_API 가 비면 버튼·창을 만들지 않음. PROGRAMS 의 "review": True 인 프로그램 여는 화면에 버튼
-FEEDBACK_API = os.environ.get("SW_FEEDBACK_API", "")
+FEEDBACK_API = os.environ.get("SW_FEEDBACK_API", "https://script.google.com/macros/s/AKfycbxLuoJ7qhhnw3HDSNzX57SBU9vmIcRdfW3iC5Wc71-ladmgoQZ_WTvh8C9g0ehp3_xM/exec")   # 2026-11-30 배포: 구글 시트 「스타웍스 툴 리뷰」
 FB = {
     "ko": {"open": "리뷰 남기기 · 화면 캡처 첨부", "kicker": "리뷰 게시판", "close": "닫기", "name": "이름", "name_ph": "이름 또는 닉네임",
            "contact": "연락처 (선택 · 공개 안 됨)", "contact_ph": "답을 받을 메일 주소",
@@ -312,6 +312,7 @@ function addAll(fs){for(var i=0;i<fs.length;i++) add(fs[i])}
 function open(k){tool=k;document.getElementById('fbh').textContent=NAMES[k]||k;say('');load();if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','')}
 document.addEventListener('click',function(ev){var b=ev.target.closest?ev.target.closest('[data-review]'):null;if(b)open(b.getAttribute('data-review'))});
 document.getElementById('fbx').onclick=function(){dlg.close()};
+if(/[?&]review=1/.test(location.search)&&NAMES[location.hash.slice(1)]) open(location.hash.slice(1));   // CAD-Pro 화면의 「리뷰 남기기」 링크로 들어온 경우 바로 엶
 dlg.addEventListener('click',function(ev){if(ev.target===dlg)dlg.close()});
 document.getElementById('fbpick').onclick=function(){file.click()};
 file.onchange=function(){addAll(file.files);file.value=''};
