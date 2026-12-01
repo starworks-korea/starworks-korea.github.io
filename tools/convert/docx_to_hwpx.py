@@ -246,8 +246,10 @@ class StyleRegistry:
         nxt = max(0, int(round(props.get("next", 0))))
         ls_type = props.get("ls_type", "PERCENT")
         ls_val = max(50, int(round(props.get("ls_val", 160))))
-        # 한글 줄나눔: KEEP_WORD = 어절 단위, BREAK_WORD = 글자 단위 (Word w:wordWrap 그대로 옮김)
-        brk = "BREAK_WORD" if props.get("break_char") else "KEEP_WORD"
+        # 한글 줄나눔 (2026-12-01 실측: 한글이 저장한 hwpx·hwp 비교)
+        #   breakNonLatinWord KEEP_WORD = 글자 단위, BREAK_WORD = 어절 단위
+        # Word w:wordWrap val=0(한글 단어 잘림 허용 끔) → 어절, 그 밖(없음·1) → 글자
+        brk = "KEEP_WORD" if props.get("break_char", True) else "BREAK_WORD"
         key = (align, left, right, intent, prev, nxt, ls_type, ls_val, brk)
         if key in self.pp_map:
             return self.pp_map[key]
@@ -752,7 +754,7 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                 "next": p_props["after"] * 5,
                 "ls_type": ls_type,
                 "ls_val": ls_val,
-                "break_char": bool(p_props.get("break_char")),
+                "break_char": p_props.get("break_char", True),
             })
 
         def make_hwp_char_pr(r_props: Dict[str, Any]) -> int:
@@ -804,7 +806,7 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                 ppr_id = reg.get_para_pr({
                     "align": p_props["align"], "left": p_props["left"] * 5, "right": p_props["right"] * 5,
                     "intent": 0, "prev": p_props["before"] * 5, "next": p_props["after"] * 5,
-                    "ls_type": "PERCENT", "ls_val": 100, "break_char": bool(p_props.get("break_char")),
+                    "ls_type": "PERCENT", "ls_val": 100, "break_char": p_props.get("break_char", True),
                 })
             else:
                 ppr_id = make_hwp_para_pr(p_props, dom_font, dom_sz, in_table=inside_table)
