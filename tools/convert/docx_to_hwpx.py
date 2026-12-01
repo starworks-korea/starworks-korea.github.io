@@ -246,14 +246,16 @@ class StyleRegistry:
         nxt = max(0, int(round(props.get("next", 0))))
         ls_type = props.get("ls_type", "PERCENT")
         ls_val = max(50, int(round(props.get("ls_val", 160))))
-        key = (align, left, right, intent, prev, nxt, ls_type, ls_val)
+        # 한글 줄나눔: KEEP_WORD = 어절 단위, BREAK_WORD = 글자 단위 (Word w:wordWrap 그대로 옮김)
+        brk = "BREAK_WORD" if props.get("break_char") else "KEEP_WORD"
+        key = (align, left, right, intent, prev, nxt, ls_type, ls_val, brk)
         if key in self.pp_map:
             return self.pp_map[key]
         pid = len(self.para_prs)
         self.pp_map[key] = pid
         self.para_prs.append((pid, {
             "align": align, "left": left, "right": right, "intent": intent,
-            "prev": prev, "next": nxt, "ls_type": ls_type, "ls_val": ls_val,
+            "prev": prev, "next": nxt, "ls_type": ls_type, "ls_val": ls_val, "brk": brk,
         }))
         return pid
 
@@ -305,7 +307,7 @@ class StyleRegistry:
                 f'<hh:paraPr id="{pid}" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="0" suppressLineNumbers="0" checked="0">'
                 f'<hh:align horizontal="{p["align"]}" vertical="BASELINE"/>'
                 '<hh:heading type="NONE" idRef="0" level="0"/>'
-                '<hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="BREAK_WORD" widowOrphan="0" keepWithNext="0" keepLines="0" pageBreakBefore="0" lineWrap="BREAK"/>'
+                f'<hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="{p["brk"]}" widowOrphan="0" keepWithNext="0" keepLines="0" pageBreakBefore="0" lineWrap="BREAK"/>'
                 '<hh:autoSpacing eAsianEng="0" eAsianNum="0"/>'
                 '<hp:switch><hp:case hp:required-namespace="http://www.hancom.co.kr/hwpml/2016/HwpUnitChar">'
                 '<hh:margin>'
@@ -472,6 +474,10 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                     out["numId"] = _w_str(nid, "val", "0")
                 if lvl is not None:
                     out["ilvl"] = _w_int(lvl, "val", 0)
+            ww = ppr_el.find(W + "wordWrap")
+            if ww is not None:
+                # Word 「한글 단어 잘림 허용」: 켜짐(1) = 글자 단위, 꺼짐(0) = 어절 단위
+                out["break_char"] = _w_str(ww, "val", "1").lower() not in ("0", "false", "off")
             pbb = ppr_el.find(W + "pageBreakBefore")
             if pbb is not None:
                 out["pageBreakBefore"] = _w_str(pbb, "val", "1").lower() not in ("0", "false", "off")
@@ -704,7 +710,7 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
             obj_id_counter[0] += 1
             return obj_id_counter[0]
 
-        def make_hwp_para_pr(p_props: Dict[str, Any], dom_font: str, dom_sz_half: int) -> int:
+        def make_hwp_para_pr(p_props: Dict[str, Any], dom_font: str, dom_sz_half: int, in_table: bool = False) -> int:
             font_pt = max(6.0, dom_sz_half / 2.0)
             lr = p_props["lineRule"]
             lv = p_props["line"]
@@ -716,6 +722,10 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
             elif lr == "atLeast":
                 ls_type = "AT_LEAST"
                 ls_val = int(round(lv * 5 * ls_scale))
+            elif in_table:
+                # 표 셀: Word 배수 줄간격(1줄=240) → 한글 비율 줄간격(100 %) 그대로 옮김
+                ls_type = "PERCENT"
+                ls_val = int(round(lv / 240.0 * 100.0))
             else:
                 # Word auto: H_line = font_pt * K_font * (lv / 240)
                 k_font = get_font_line_ratio(dom_font)
@@ -742,6 +752,7 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                 "next": p_props["after"] * 5,
                 "ls_type": ls_type,
                 "ls_val": ls_val,
+                "break_char": bool(p_props.get("break_char")),
             })
 
         def make_hwp_char_pr(r_props: Dict[str, Any]) -> int:
@@ -793,10 +804,10 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                 ppr_id = reg.get_para_pr({
                     "align": p_props["align"], "left": p_props["left"] * 5, "right": p_props["right"] * 5,
                     "intent": 0, "prev": p_props["before"] * 5, "next": p_props["after"] * 5,
-                    "ls_type": "PERCENT", "ls_val": 100,
+                    "ls_type": "PERCENT", "ls_val": 100, "break_char": bool(p_props.get("break_char")),
                 })
             else:
-                ppr_id = make_hwp_para_pr(p_props, dom_font, dom_sz)
+                ppr_id = make_hwp_para_pr(p_props, dom_font, dom_sz, in_table=inside_table)
 
             run_xmls = []
             if extra_prefix_xml:
@@ -908,6 +919,12 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                 col_widths_hwp = [int(w) for w in forced_col_widths]
             else:
                 col_widths_hwp = [w * 5 for w in col_widths_twip]
+            # 표 폭은 본문 폭을 넘지 않음: 넘으면 열 폭을 같은 비율로 줄임 (열 비율은 그대로)
+            body_w_hwp = max(1000, (pg_w_twip - m_left - m_right - m_gutter) * 5)
+            if sum(col_widths_hwp) > body_w_hwp:
+                k = body_w_hwp / float(sum(col_widths_hwp))
+                col_widths_hwp = [max(200, int(w * k)) for w in col_widths_hwp]
+                col_widths_hwp[-1] -= max(0, sum(col_widths_hwp) - body_w_hwp)
             total_w_hwp = sum(col_widths_hwp)
 
             # 표 기본 테두리 & 셀 안여백 (02 MD §2.5)
@@ -924,8 +941,10 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
             cm_l, cm_r, cm_t, cm_b = 540, 540, 0, 0
             tcm = tbl_pr.find(W + "tblCellMar") if tbl_pr is not None else None
             if tcm is not None:
-                cm_l = _w_int(tcm.find(W + "left"), "w", 108) * 5
-                cm_r = _w_int(tcm.find(W + "right"), "w", 108) * 5
+                _l = tcm.find(W + "left") if tcm.find(W + "left") is not None else tcm.find(W + "start")
+                _r = tcm.find(W + "right") if tcm.find(W + "right") is not None else tcm.find(W + "end")
+                cm_l = _w_int(_l, "w", 108) * 5
+                cm_r = _w_int(_r, "w", 108) * 5
                 cm_t = max(0, _w_int(tcm.find(W + "top"), "w", 0) * 5 + table_vmargin_delta)
                 cm_b = max(0, _w_int(tcm.find(W + "bottom"), "w", 0) * 5 + table_vmargin_delta)
 
@@ -941,7 +960,8 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
             for r_idx, tr in enumerate(trs):
                 tr_pr = tr.find(W + "trPr")
                 rh_el = tr_pr.find(W + "trHeight") if tr_pr is not None else None
-                rh_hwp = _w_int(rh_el, "val", 360) * 5
+                # 행 높이 지정이 없으면 최소 높이 1000(3.53 mm) — 한글이 내용에 맞춰 늘림
+                rh_hwp = _w_int(rh_el, "val", 200) * 5
                 row_heights_hwp.append(max(200, rh_hwp))
                 if tr_pr is not None and tr_pr.find(W + "tblHeader") is not None:
                     repeat_hdr = "1"
@@ -960,10 +980,20 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                     va_el = tc_pr.find(W + "vAlign") if tc_pr is not None else None
                     va_map = {"top": "TOP", "center": "CENTER", "bottom": "BOTTOM"}
                     va = va_map.get(_w_str(va_el, "val", "top").lower(), "TOP")
+                    # 셀별 안여백(tcMar)이 있으면 그 값, 없으면 표 기본값(tblCellMar)
+                    mar = [cm_l, cm_r, cm_t, cm_b]
+                    tcm_el = tc_pr.find(W + "tcMar") if tc_pr is not None else None
+                    if tcm_el is not None:
+                        for i, side in enumerate(("left", "right", "top", "bottom")):
+                            se = tcm_el.find(W + side)
+                            if se is None and side in ("left", "right"):
+                                se = tcm_el.find(W + ("start" if side == "left" else "end"))
+                            if se is not None:
+                                mar[i] = max(0, _w_int(se, "w", 0) * 5)
 
                     row_cells.append({
                         "col": col_cursor, "row": r_idx, "colspan": cs, "rowspan": 1,
-                        "vm": vm_val, "fill": fill, "va": va, "tc": tc, "skip": False,
+                        "vm": vm_val, "fill": fill, "va": va, "tc": tc, "skip": False, "mar": mar,
                     })
                     col_cursor += cs
                 grid_rows.append(row_cells)
@@ -1011,7 +1041,7 @@ def convert_docx_to_hwpx(docx_path: Path, hwpx_path: Path, cal: Optional[Dict[st
                         + f'<hp:cellAddr colAddr="{c0}" rowAddr="{r0}"/>'
                         + f'<hp:cellSpan colSpan="{cs}" rowSpan="{rs}"/>'
                         + f'<hp:cellSz width="{cw}" height="{ch}"/>'
-                        + f'<hp:cellMargin left="{cm_l}" right="{cm_r}" top="{cm_t}" bottom="{cm_b}"/>'
+                        + f'<hp:cellMargin left="{cell["mar"][0]}" right="{cell["mar"][1]}" top="{cell["mar"][2]}" bottom="{cell["mar"][3]}"/>'
                         + "</hp:tc>"
                     )
                 tr_xmls.append("<hp:tr>" + "".join(tc_xmls) + "</hp:tr>")

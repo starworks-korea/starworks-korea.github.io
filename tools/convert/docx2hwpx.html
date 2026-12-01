@@ -13,6 +13,7 @@
   - 브라우저 안 파이썬(Pyodide) + lxml·Pillow 로 그대로 실행 — 파일은 서버로 가지 않음
   - 출력 일치도 분석·자동 보정·AI 보정(키 보관함)은 PC 전용, 홈페이지에 올리지 않음
   - 기획서: _tools/홈페이지_워드한글변환기_v1.md
+  - 표: 워드 셀 여백·정렬·줄간격(1줄→100 %)·어절 줄나눔·장평·자간 그대로, 본문 폭 넘침 없음 (2026-12-01)
   - 그림: 자르기(트림) 절대 안 함 — imgClip·imgDim = 원본 전체(픽셀×75), 크기만 변경
   - 엔진은 cache:no-cache 로 받으므로 docx_to_hwpx.py만 바꾸면 화면에 바로 반영
 -->
@@ -58,7 +59,7 @@ h1{margin:0 0 6px;font-size:24px;text-align:center}
 <div class="card">
   <h1>워드(.docx) → 한글(.hwpx)</h1>
   <p class="lead">워드 문서를 한글 파일로 바꿉니다.<br>파일은 이 기기 안에서만 변환합니다.</p>
-  <div class="chips"><i>여백·머리말·꼬리말</i><i>행간·자간·장평</i><i>들여쓰기·내어쓰기</i><i>표 병합·열 폭</i><i>그림(자르기 없음·크기만 맞춤)</i></div>
+  <div class="chips"><i>여백·머리말·꼬리말</i><i>행간·자간·장평</i><i>들여쓰기·내어쓰기</i><i>표 병합·열 폭·셀 여백·정렬</i><i>그림(자르기 없음·크기만 맞춤)</i></div>
   <label id="drop" for="file"><strong>📄 .docx 파일을 여기에 끌어 놓기</strong><small>여러 개를 한꺼번에 넣을 수 있습니다</small></label>
   <input id="file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
   <button id="pick" type="button">워드 파일 고르기</button>
