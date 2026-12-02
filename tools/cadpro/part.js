@@ -61,6 +61,15 @@
   const skClosed = () => skAll().filter(x => x.closed !== false);
   const curvesAll = () => skAll().concat((P && P.curves) || []);
   const surfAll = () => ((P && P.surfaces) || []);
+  // PowerCopy 용: 트리에서 숫자 id 가 있는 줄들 (스케치·기준 요소·바디 줄은 뺌)
+  const treeRows = () => { const o = [], st = window.SW && SW.state && SW.state(); (function w(n) { if (!n) return; if (typeof n.id === 'number' && n.label) o.push({ id: n.id, label: n.label }); (n.c || []).forEach(w); })(st && st.tree); return o; };
+  const pcList = () => treeRows().filter(r => /^PowerCopy\.\d+/.test(r.label));
+  const pcCands = () => {
+    const gsdNames = new Set([...surfAll(), ...((P && P.curves) || []), ...((P && P.points) || []), ...((P && P.axes) || [])].map(x => x && x.name));
+    const seen = new Set();
+    return treeRows().filter(r => !seen.has(r.id) && seen.add(r.id) && !gsdNames.has(r.label)
+      && !/^(Sketch|Plane|Point|Line|Axis|Curve|Spline|Helix|PowerCopy|Pad|Multi-Pad|Mirror|RectPattern|CircPattern|UserPattern|Rectangular Pattern|Circular Pattern|User Pattern|연속선|Multi-sections Solid|Body|PartBody|Part\d|Product|Geometrical Set|xy plane|yz plane|zx plane)\b/i.test(r.label));
+  };
   const sendPart = o => { if (window.SW && SW.send) SW.send(Object.assign({ t: 'part' }, o)); else { const f = raw(); if (f) f(Object.assign({ t: 'part' }, o)); } };
   function edgeOp(command, edgesCmd, label, key, spec, dflt, objLabel, does) {
     const xyz = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -810,6 +819,65 @@
         if (bad(m.a0, 0, 60) || bad(m.a1, 0, 60)) return 'Angle 은 0 ~ 60°';
         if (!m.editing && !(P && P.selFace)) return '3D 에서 기울일 평평한 옆면을 먼저 찍으세요';
         return ['ApplyVariableDraft', { angle_start: m.a0, angle_end: m.a1 }];
+      },
+    },
+    // PowerCopy (36번 04 Part Design, 기획서 94): 고른 피처들을 틀로 기억(형상은 안 바뀜) → 다른 면·자리에 다시 넣기
+    pd_powercopy_create: {
+      noPreview: true,
+      init: () => {
+        const sel = new Set([...((window.SW && SW.selection && SW.selection()) || []).map(s => s.id), ...((P && P.selIds) || []), ...(P && P.selId != null ? [P.selId] : [])].filter(x => typeof x === 'number'));
+        return { pick: pcCands().filter(c => sel.has(c.id)).map(c => c.id) };
+      },
+      dec(d, m) {
+        const body = d.querySelector('.db'); if (!body) return;
+        let wrap = body.querySelector('[data-pc-wrap]');
+        if (!wrap) { body.innerHTML = ''; wrap = el('div', ''); wrap.dataset.pcWrap = '1'; body.append(wrap); }
+        const cs = pcCands();
+        wrap.innerHTML = `<fieldset><legend>파워카피에 담을 피처 (Components)</legend>` +
+          (cs.length ? cs.map(c => `<label class="ck"><input type="checkbox" data-id="${c.id}" ${m.pick.includes(c.id) ? 'checked' : ''}>${esc(c.label)}</label>`).join('')
+            : '<div class="f">담을 피처가 없습니다. Hole·Pocket·Fillet 등을 먼저 만드세요</div>') +
+          `<div class="f" style="opacity:.75">트리에서 Ctrl 로 고르고 창을 열면 미리 체크됩니다. Hole·Pocket·Shaft/Groove·Rib/Slot·Stiffener·Fillet·Chamfer·Draft·Shell·Thickness·Remove Face·Thread 를 담을 수 있습니다 (Pad·Mirror·Pattern 은 안 됨). 형상은 바뀌지 않고 트리에 PowerCopy 가 생깁니다</div></fieldset>`;
+        wrap.querySelectorAll('input[data-id]').forEach(i => { i.onchange = () => { const id = +i.dataset.id; m.pick = i.checked ? [...new Set([...m.pick, id])] : m.pick.filter(x => x !== id); }; });
+      },
+      ok: m => {
+        if (!(P && P.powerCopy)) return '엔진에 아직 없습니다 (새 엔진이 실리면 됩니다)';
+        if (!m.pick.length) return '담을 피처를 하나 이상 체크하세요';
+        return ['CreatePowerCopy', { features: m.pick }];
+      },
+    },
+    pd_powercopy_instantiate: {
+      solid: true, noEdit: true,
+      init: (_, ed) => {
+        const list = pcList(), v = ed && ed.v;
+        const sel = (P && P.selId != null && list.find(x => x.id === P.selId)) || null;
+        return { pc: (v && v.powercopy) || (sel && sel.id) || (list.length ? list[list.length - 1].id : 0), names: (v && v.names) || null, at: null, atName: '', angle: 0 };
+      },
+      dec(d, m) {
+        const body = d.querySelector('.db'); if (!body) return;
+        let wrap = body.querySelector('[data-pci-wrap]');
+        if (!wrap) { body.innerHTML = ''; wrap = el('div', ''); wrap.dataset.pciWrap = '1'; body.append(wrap); }
+        const list = pcList();
+        wrap.innerHTML = `<fieldset><legend>파워카피 넣기 (Insert Object)</legend>` +
+          `<div class="f"><label>Reference</label><select data-k="pc">` +
+          (list.length ? list.map(x => `<option value="${x.id}" ${x.id === m.pc ? 'selected' : ''}>${esc(x.label)}</option>`).join('') : '<option value="0">PowerCopy 없음</option>') + `</select></div>` +
+          (m.names && m.names.length ? `<div class="f" style="opacity:.75">담긴 피처: ${esc(m.names.join(', '))}</div>` : '') +
+          `<div class="f"><label>Position</label><span data-k="at">${esc(m.at ? (m.atName || '찍은 자리') + ` (${m.at.map(n => (+n).toFixed(1)).join(', ')})` : '3D 에서 면이나 점을 찍으세요 (안 찍으면 고른 면 가운데)')}</span></div>` +
+          `<div class="f"><label>Angle</label><input type="number" data-k="ang" min="-360" max="360" step="5" value="${m.angle}"><span class="u">deg</span></div>` +
+          `<div class="f" style="opacity:.75">면 법선을 축으로 Angle 만큼 돌려 넣습니다. 스케치 점도 자리로 쓸 수 있습니다</div></fieldset>`;
+        wrap.querySelector('[data-k="pc"]').onchange = e => { m.pc = +e.target.value; m.names = null; };
+        wrap.querySelector('[data-k="ang"]').oninput = e => { m.angle = +e.target.value || 0; };
+      },
+      pick(d, m, p) {
+        if (p && Array.isArray(p.a) && p.a.length === 3 && /^(face|point|vertex|sketch_point)$/.test(p.kind)) {
+          m.at = p.a.map(Number); m.atName = p.name || p.kind; this.dec(d, m); return `Position = ${m.atName}`;
+        }
+      },
+      ok: m => {
+        if (!(P && P.powerCopy)) return '엔진에 아직 없습니다 (새 엔진이 실리면 됩니다)';
+        if (!m.pc) return 'Reference 에서 넣을 PowerCopy 를 고르세요 (먼저 PowerCopy Creation)';
+        if (bad(m.angle, -360, 360)) return 'Angle 은 -360 ~ 360°';
+        if (!m.at && !(P && P.selFace)) return '3D 에서 넣을 면이나 점을 찍으세요';
+        return ['InstantiatePowerCopy', { powercopy: m.pc, at: m.at, angle_deg: m.angle }];
       },
     },
     // Draft Reflect Line (36번 04, 기획서 93): 찍은 둥근 면(원통)의 반사선에서 Angle 로 접하는 평면을 분할면까지 내려 채움
@@ -1664,7 +1732,7 @@
   const mkSimpleDlg = (title, menuPath, groupLabel, fields) => ({
     title, menuPath, workbench: 'Part Design', status: 'done',
     tabs: [{ name: title.replace(/ Definition$/, ''), groups: [{ label: groupLabel, fields }] }],
-    buttons: ['OK', 'Cancel'],
+    buttons: ['OK', 'Cancel', 'Preview'],   // 모든 피처 창에 미리보기 (대표님 12/02)
   });
   const COMBINE = { title: 'Combine Definition', menuPath: 'Insert > Sketch-Based Features > Solid Combine...', workbench: 'Part Design', status: 'done',
     tabs: [{ name: 'Combine', groups: ['First component', 'Second component'].map(label => ({ label, fields: [
@@ -1717,6 +1785,8 @@
   ]);
   const THIN_PAD_DLG = mkSimpleDlg('Thin Pad Definition', 'Insert > Sketch-Based Features > Pad (Thin)...', '박판 패드', []);
   const THIN_POCKET_DLG = mkSimpleDlg('Thin Pocket Definition', 'Insert > Sketch-Based Features > Pocket (Thin)...', '박판 포켓', []);
+  const PC_CREATE_DLG = mkSimpleDlg('Powercopy Definition', 'Insert > Advanced Replication Tools > PowerCopy Creation...', '파워카피 작성', []);
+  const PC_INST_DLG = mkSimpleDlg('Insert Object', 'Insert > Instantiate From Selection...', '파워카피 넣기', []);
 
   const ensureCustomDialogs = () => {
     if (!CAT || !CAT.dialogs) return;
@@ -1732,6 +1802,9 @@
     if (!CAT.dialogs.pd_thin_pad) CAT.dialogs.pd_thin_pad = THIN_PAD_DLG;
     if (!CAT.dialogs.pd_variable_angle_draft) CAT.dialogs.pd_variable_angle_draft = VAR_DRAFT_DLG;
     if (!CAT.dialogs.pd_draft_reflect_line) CAT.dialogs.pd_draft_reflect_line = REFLECT_DRAFT_DLG;
+    if (!CAT.dialogs.pd_powercopy_create) CAT.dialogs.pd_powercopy_create = PC_CREATE_DLG;
+    if (!CAT.dialogs.pd_powercopy_instantiate) CAT.dialogs.pd_powercopy_instantiate = PC_INST_DLG;
+    { const cs = CAT.dialogs.pd_close_surface; if (cs && Array.isArray(cs.buttons) && !cs.buttons.includes('Preview')) cs.buttons = cs.buttons.concat('Preview'); }
     if (!CAT.dialogs.pd_thin_pocket) CAT.dialogs.pd_thin_pocket = THIN_POCKET_DLG;
     if (!CAT.dialogs.pd_multi_pocket && CAT.dialogs.pd_multi_pad) {
       CAT.dialogs.pd_multi_pocket = Object.assign(JSON.parse(JSON.stringify(CAT.dialogs.pd_multi_pad)), { title: 'Multi-Pocket Definition', menuPath: 'Insert > Sketch-Based Features > Multi-Pocket...', status: 'done' });
@@ -1750,7 +1823,7 @@
   window.openDlg = id => {
     ensureCustomDialogs();
     const def = DEF[id];
-    const ed = pendingEdit && pendingEdit.dlg === id ? pendingEdit : null;
+    let ed = pendingEdit && pendingEdit.dlg === id ? pendingEdit : null;
     pendingEdit = null;
     if (!ed && P && P.edit) cmd('ClearEditPart');
     if (!link() || (!def && !TODO.includes(id))) return open0(id);
@@ -1763,6 +1836,7 @@
       return buttons(d, t => { if (t !== 'Cancel' && t !== 'Close') say(`${title} : 엔진에 아직 없는 기능이라 적용되지 않았습니다`); if (t !== 'Preview') d.remove(); });
     }
     const m = def.init((P && P.spec) || {}, ed), body = d.querySelector('.db');
+    if (ed && def.noEdit) { cmd('ClearEditPart'); ed = null; }   // PowerCopy 틀을 두 번 누름 = 그 틀로 새로 넣기 (틀 자체를 고치는 것이 아님)
     if (id === 'pd_boolean') { title = m.op; if (ed) m.editTitle = `${m.op} — ${ed.name}`; }
     if (ed) {
       const hdr = d.querySelector('.dt span');
@@ -1819,6 +1893,7 @@
         def.dec(d, m); lockRest(d);
         d.querySelectorAll('.tabs button').forEach((tb, i) => { if (i > 0 && !def.tabsOk) { tb.classList.add('dis'); tb.title = NO; } });
         const mb = d.querySelector('.bt .more'); if (mb) { mb.classList.add('dis'); mb.title = '추가 상세 옵션은 준비 중입니다'; }
+        if (def.noPreview) d.querySelectorAll('.bt button').forEach(b => { if (tx(b) === 'Preview') b.remove(); });
         d.querySelectorAll('.bt button').forEach(b => { if (tx(b) === 'Preview') { b.classList.remove('dis'); b.title = '지금 값으로 형상을 미리 만들어 봅니다. Cancel 이면 되돌립니다'; } });
       } finally {
         if (obs) obs.takeRecords();
@@ -1914,6 +1989,8 @@
     'Tritangent Fillet...': openCustom('pd_tritangent_fillet'),
     'Draft Reflect Line...': openCustom('pd_draft_reflect_line'),
     'Variable Angle Draft...': openCustom('pd_variable_angle_draft'),
+    'PowerCopy Creation...': openCustom('pd_powercopy_create'),
+    'Instantiate From Selection...': openCustom('pd_powercopy_instantiate'),
     'Sew Surface...': openCustom('pd_sew_surface'),
     'Symmetry...': openTransform('Symmetry'),
     'Axis To Axis...': openTransform('AxisToAxis'),
@@ -1938,6 +2015,8 @@
     'Tritangent Fillet': openCustom('pd_tritangent_fillet'),
     'Draft Reflect Line': openCustom('pd_draft_reflect_line'),
     'Variable Angle Draft': openCustom('pd_variable_angle_draft'),
+    'PowerCopy Creation': openCustom('pd_powercopy_create'),
+    'Instantiate From Selection': openCustom('pd_powercopy_instantiate'),
     'Sew Surface': openCustom('pd_sew_surface'),
     Symmetry: openTransform('Symmetry'),
     'Axis To Axis': openTransform('AxisToAxis'),

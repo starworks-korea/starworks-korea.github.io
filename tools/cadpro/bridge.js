@@ -300,7 +300,7 @@
   window.tree = () => {
     const box = $('#tree'); box.hidden = !S.treeOn; box.innerHTML = '';
     const walk = n => {
-      const li = el('li'), kids = n.c || [], open = !S.closed[n.id], real = typeof n.id === 'number';
+      const li = el('li'), kids = n.c || [], open = /^chs:/.test(String(n.id)) ? S.closed[n.id] === false : !S.closed[n.id], real = typeof n.id === 'number';
       const r = el('div', `row k-${n.k}${(ONE ? ONE.id === n.id : N && N.sel === n.id) ? ' sel' : ''}${n.hid ? ' hid' : ''}${(N && N.inwork === n.id) || n.inwork ? ' inwork' : ''}`,
         `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; tree(); };
@@ -308,6 +308,7 @@
       r.onclick = e => {
         // Alt 또는 Ctrl 을 누른 채 누르면 여러 개를 함께 고른다(모든 작업대 트리 공통)
         if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return multiToggle(n); }
+        if (/^chs:/.test(String(n.id))) { S.closed[n.id] = open; tree(); return; }   // 연속선 묶음 줄: 누르면 접기·펼치기
         const chm = /^ch:(\d+):(\d+)$/.exec(String(n.id));
         if (chm) { e.preventDefault(); cmd('SelectEdgeChain', { f: +chm[1], i: +chm[2], add: !!(e.shiftKey) }); return; }   // 연속선 줄: 그 연속선 전체를 3D 에서 고름
         MULTI.length = 0; ONE = real ? null : { id: n.id, label: n.label, k: n.k };
