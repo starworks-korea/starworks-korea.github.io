@@ -21,6 +21,7 @@
     asm_new_component: svg(pale(7, 10, 30) + star(37, 12)),
     asm_new_product: svg(pale(4, 16, 22) + steel(20, 20, 22) + star(37, 12)),
     asm_multi_inst: svg(steel(2, 22, 18) + steel(15, 15, 18) + steel(28, 8, 18)),
+    asm_explode: svg(steel(4, 24, 17) + steel(27, 7, 17) + `<path d="M18 27l10-10M23 17h5v5" fill="none" stroke="#EA580C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`),
     asm_update: svg(`<path d="M24 8a16 16 0 0 1 15.2 11" fill="none" stroke="#16A34A" stroke-width="4" stroke-linecap="round"/><path d="M41.5 9.5l-1.2 11-10-4.2z" fill="#16A34A"/><path d="M24 40a16 16 0 0 1-15.2-11" fill="none" stroke="#16A34A" stroke-width="4" stroke-linecap="round"/><path d="M6.5 38.5l1.2-11 10 4.2z" fill="#16A34A"/>` + steel(15, 15, 18)),
   };
   const fixIcons = root => (root || document).querySelectorAll('img').forEach(i => { const m = /icons\/(asm_[a-z_]+)\.svg$/.exec(i.getAttribute('src') || ''); if (m && ICONS[m[1]]) i.src = ICONS[m[1]]; });
@@ -50,11 +51,29 @@
     asm_fix_together: needProd('Fix Together', () => { const ids = [...new Set((SW.selection ? SW.selection() : []).map(m => nodeOf(m.id)).filter(n => n && n.k === 'inst').map(n => n.comp))];
       if (ids.length < 2) return say('Fix Together : 먼저 트리에서 묶을 부품을 둘 이상 고르세요 (하나를 누르고 나머지는 Ctrl 을 누른 채 누름)'); cmd('AsmFixTogether', ids); }),
     asm_update: needProd('Update All', () => cmd('AsmUpdate')),
+    asm_explode: needProd('Explode', () => openExplodeDlg()),
+    asm_pos_comp: needProd('Existing Component With Positioning', () => openPosCompDlg()),
+    asm_replace: needProd('Replace Component', () => openReplaceDlg()),
+    asm_reorder: needProd('Graph Tree Reordering', () => openReorderDlg()),
+    asm_reuse_pat: needProd('Reuse Pattern', () => openReusePatDlg()),
+    asm_smart_move: needProd('Smart Move', () => openSmartMoveDlg()),
+    asm_symmetry: needProd('Assembly Symmetry', () => openAsmSymmetryDlg()),
+    asm_feat_add: needProd('Assembly Add', () => openAsmBoolDlg('Add')),
+    asm_feat_remove: needProd('Assembly Remove', () => openAsmBoolDlg('Remove')),
+    asm_feat_split: needProd('Assembly Split', () => runAsmPartFeat('pd_split')),
+    asm_feat_hole: needProd('Assembly Hole', () => runAsmPartFeat('pd_hole')),
+    asm_feat_pocket: needProd('Assembly Pocket', () => runAsmPartFeat('pd_pocket')),
+    asm_object: () => {
+      if (A.sel && !A.sel.group) return cmd('AsmActivate', A.sel.id);
+      if (N && N.sel) return cmd('EditFeature', N.sel);
+      say('먼저 트리나 3D 화면에서 편집할 부품이나 구속을 선택하세요');
+    },
   };
   const TIPS = {
     asm_new_component: 'New Component (부품을 담는 묶음)', asm_new_product: 'New Product (하위 조립)', asm_new_part: 'New Part (새 부품을 만들어 Product 에 넣기)',
     asm_component: 'Existing Component (파일에서 부품 넣기)', asm_multi_inst: 'Define Multi Instantiation (고른 부품을 여러 개로)',
-    asm_manipulation: 'Manipulation (부품을 끌어 옮기기·돌리기)', asm_coincidence: 'Coincidence Constraint (평면 면 2개를 같은 평면으로, 원통 면 2개는 축 맞춤)',
+    asm_manipulation: 'Manipulation (부품을 끌어 옮기기·돌리기)', asm_explode: 'Explode (어셈블리 분해도 생성·미리보기)',
+    asm_coincidence: 'Coincidence Constraint (평면 면 2개를 같은 평면으로, 원통 면 2개는 축 맞춤)',
     asm_contact: 'Contact Constraint (평면 면 2개를 맞닿게)', asm_offset: 'Offset Constraint (평면 면 2개 사이 거리)', asm_fix: 'Fix Component (부품 고정)', asm_angle: 'Angle Constraint (평면 면 2개 사이 각도)', asm_quick: 'Quick Constraint (면 2개를 찍으면 알맞은 구속)', asm_snap: 'Snap (면 2개를 찍어 맞닿게 옮기기만)', asm_fix_together: 'Fix Together (고른 부품을 한 덩어리로)', asm_update: 'Update All (구속 다시 풀기)',
   };
   const BOOL = ['Assemble', 'Add', 'Remove', 'Intersect'];
@@ -67,9 +86,17 @@
     // 목록(dialogs.json)에 이미 있는 줄은 그 자리에서 우리 명령으로 바꾸고(준비 중 표시를 뗌), 없는 줄만 끼워 넣는다
     const own = { 'New Component': ['asm_new_component', RUN.asm_new_component], 'New Product': ['asm_new_product', RUN.asm_new_product], 'New Part': ['asm_new_part', RUN.asm_new_part], 'Fix': ['asm_fix', RUN.asm_fix] };
     // 그 밖의 우리 줄에는 할 일(fn)을 직접 단다 — 한글 모드에서 글자가 바뀌어도 글자로 판별하지 않게 (영어 원문은 여기서만 읽음)
-    const direct = { 'Coincidence...': RUN.asm_coincidence, 'Contact...': RUN.asm_contact, 'Offset...': RUN.asm_offset, 'Existing Component...': RUN.asm_component,
+    const direct = {
+      'Object': RUN.asm_object,
+      'Coincidence...': RUN.asm_coincidence, 'Contact...': RUN.asm_contact, 'Offset...': RUN.asm_offset, 'Existing Component...': RUN.asm_component,
+      'Existing Component With Positioning...': RUN.asm_pos_comp, 'Replace Component...': RUN.asm_replace, 'Graph tree reordering...': RUN.asm_reorder,
+      'Reuse Pattern...': RUN.asm_reuse_pat,
       'Define Multi-Instantiation...': RUN.asm_multi_inst, 'Fast Multi-Instantiation': RUN.asm_multi_inst, 'Manipulation...': RUN.asm_manipulation,
-      'Angle...': RUN.asm_angle, 'Fix Together...': RUN.asm_fix_together, 'Quick Constraint': RUN.asm_quick, 'Snap': RUN.asm_snap };
+      'Smart Move...': RUN.asm_smart_move, 'Explode...': RUN.asm_explode,
+      'Angle...': RUN.asm_angle, 'Fix Together...': RUN.asm_fix_together, 'Quick Constraint': RUN.asm_quick, 'Snap': RUN.asm_snap,
+      'Split...': RUN.asm_feat_split, 'Hole...': RUN.asm_feat_hole, 'Pocket...': RUN.asm_feat_pocket,
+      'Add...': RUN.asm_feat_add, 'Remove...': RUN.asm_feat_remove, 'Symmetry...': RUN.asm_symmetry,
+    };
     const tie = i => !i || i.sep ? i : own[i.label] ? mi(i.label, own[i.label][0], own[i.label][1]) : direct[i.label] ? Object.assign({}, i, { fn: direct[i.label], dis: false })
       : i.children ? Object.assign({}, i, { children: i.children.map(tie) }) : i;
     items = items.map(tie);
@@ -131,8 +158,12 @@
       off('Cut', 'Ctrl+X'), off('Copy', 'Ctrl+C'), off('Paste', 'Ctrl+V'), off('Paste Special...'), o.del ? { label: 'Delete', key: 'D', shortcut: 'Del', fn: o.del } : off('Delete', 'Del'), { sep: true },
       { label: n.label + ' object', children: o.object && o.object.length ? o.object : [off('Definition...')] }, ...(o.more || [])];
   };
-  const compMenu = () => ({ label: 'Components', children: [...newItems(), mi('Existing Component...', 'asm_component', RUN.asm_component), ...fromDocs(), off('Existing Component With Positioning...'), off('Replace Component...'),
-    off('Graph Tree Reordering'), off('Generate Numbering'), off('Product Init'), off('Unload Components'), off('Load Components'), off('Manage Representations'),
+  const compMenu = () => ({ label: 'Components', children: [...newItems(), mi('Existing Component...', 'asm_component', RUN.asm_component), ...fromDocs(),
+    { label: 'Existing Component With Positioning...', fn: RUN.asm_pos_comp },
+    { label: 'Replace Component...', fn: RUN.asm_replace },
+    { label: 'Graph Tree Reordering', fn: RUN.asm_reorder },
+    off('Generate Numbering'), off('Product Init'), off('Unload Components'), off('Load Components'), off('Manage Representations'),
+    { label: 'Reuse Pattern...', fn: RUN.asm_reuse_pat },
     { label: 'Define Multi Instantiation...', icon: 'asm_multi_inst', fn: RUN.asm_multi_inst }, { label: 'Fast Multi Instantiation', icon: 'asm_multi_inst', fn: RUN.asm_multi_inst }] });
   const tailMenu = () => [{ label: 'Representations', children: [off('Manage Representations...'), off('Activate Node'), off('Deactivate Node')] }, off('Selective Load...'), off('Product Data Filtering...')];
   // Hide/Show: 지금 고치는 부품의 줄은 공용 창구(여러 개·PartBody 포함)와 같은 길, 다른 부품의 줄은 그 Part 문서의 표시를 바꾼다(asm.rs hideIn)
@@ -229,7 +260,7 @@
   };
 
   /* ───── 5) 창: 엔진이 연 창을 그대로 보여 주고 값은 엔진으로 돌려보낸다 ───── */
-  let DLG = null, shut = ['', 0], manipAt = null;
+  let DLG = null, shut = ['', 0], manipAt = null, manipOne = false;   // manipOne: Manipulation 창의 '부품 하나만 옮기기' (화면이 기억, 집을 때 엔진에 보냄)
   const closeDlg = () => { if (DLG) { shut = [DLG.key, performance.now()]; if (DLG.el.isConnected) DLG.el.remove(); DLG = null; } };
   const frame = (title, key, body, buttons) => {
     const d = win(title); d.classList.add('asmdlg'); d.append(el('div', 'db', body));
@@ -272,7 +303,8 @@
     AsmManipulation(q) {
       const rows = [['Drag along axis', [['AlongX', 'X'], ['AlongY', 'Y'], ['AlongZ', 'Z']]], ['Drag along plane', [['PlaneXY', 'XY'], ['PlaneYZ', 'YZ'], ['PlaneXZ', 'XZ']]], ['Drag around axis', [['RotX', 'X'], ['RotY', 'Y'], ['RotZ', 'Z']]]];
       const d = frame('Manipulation Parameters', 'AsmManipulation', `<fieldset>${rows.map(([l, b]) => `<div class="f"><label>${l}</label><div class="seg">${b.map(([m, t]) => `<button data-m="${m}">${t}</button>`).join('')}</div></div>`).join('')}
-        <label class="ck"><input type="checkbox" data-r>With respect to constraints</label></fieldset><p class="hint">부품을 왼쪽 단추로 끌어 옮깁니다. 고정(Fix)된 부품은 움직이지 않습니다. 빈 곳을 끌면 화면이 돕니다.</p>`,
+        <label class="ck"><input type="checkbox" data-r>With respect to constraints</label>
+        <label class="ck" title="끄면 하위 조립에 든 부품을 집을 때 그 하위 조립이 통째로 움직입니다 (트리에서 고른 하위 조립 안을 집으면 그 하위 조립째)"><input type="checkbox" data-one>부품 하나만 옮기기 (하위 조립을 풀지 않고)</label></fieldset><p class="hint">부품을 왼쪽 단추로 끌어 옮깁니다. 하위 조립에 든 부품을 집으면 하위 조립이 통째로 움직입니다. 고정(Fix)된 부품은 움직이지 않습니다. 빈 곳을 끌면 화면이 돕니다.</p>`,
         [['OK', () => { cmd('AsmDlgOk'); closeDlg(); }, 'ok'], cancel]);
       d.querySelectorAll('.seg button').forEach(b => b.onclick = () => asm('dlgSet', { mode: b.dataset.m }));
       // 끌 부품을 가리지 않게 뷰의 오른쪽 아래 구석에 띄운다 (검수 11판). 제목 줄을 끌어 옮긴 자리는 다음에 열 때도 그대로
@@ -281,6 +313,7 @@
         d.style.left = Math.max(8, Math.min(innerWidth - d.offsetWidth - 8, at[0])) + 'px'; d.style.top = Math.max(8, Math.min(innerHeight - d.offsetHeight - 8, at[1])) + 'px'; }));
       d.querySelector('.dt').addEventListener('pointerup', () => { const r = d.getBoundingClientRect(); manipAt = [r.left, r.top]; });
       d.querySelector('[data-r]').onchange = e => asm('dlgSet', { respect: e.target.checked });
+      const one = d.querySelector('[data-one]'); one.checked = manipOne; one.onchange = e => { manipOne = e.target.checked; };
     },
     AsmMultiInst(q) {
       const vals = d => ({ count: Math.max(1, Math.round(+d.querySelector('[data-c]').value || 1)), spacing: +d.querySelector('[data-s]').value || 0, axis: +(d.querySelector('input[name=asmax]:checked') || { value: 0 }).value });
@@ -339,6 +372,263 @@
     if (performance.now() - (DLG.touch || 0) > 500) FILL[q.kind](DLG.el, q);   // 방금 고친 값은 늦게 온 옛 상태로 되돌리지 않음
   };
 
+  function openExplodeDlg() {
+    closeDlg();
+    const comps = (A.comps || []).filter(c => !c[3]);
+    if (comps.length < 2) return say('어셈블리 분해(Explode): 분해하려면 보이는 부품이 2개 이상 있어야 합니다 (New Part 나 Multi Instantiation 으로 부품을 추가하세요)');
+    const sendEx = (d, commit, restore) => {
+      if (restore) return asm('explode', { restore: true });
+      asm('explode', {
+        mode: d.querySelector('#ax-mode').value,
+        dist: Math.max(0, parseFloat(d.querySelector('#ax-dist').value) || 60),
+        keep_fixed: d.querySelector('#ax-fix').checked,
+        commit: !!commit,
+      });
+    };
+    const d = frame('어셈블리 분해 (Explode)', 'local:explode',
+      `<fieldset><legend>분해 설정 (${comps.length}개 부품)</legend>
+        <div class="f"><label>분해 방식</label><select id="ax-mode">
+          <option value="radial3d">3D 방사형 분해 (3D Radial)</option>
+          <option value="plane2d">2D 평면 분해 (XY Plane)</option>
+          <option value="axial_x">X 축 순차 분해</option>
+          <option value="axial_y">Y 축 순차 분해</option>
+          <option value="axial_z">Z 축 순차 분해</option>
+        </select></div>
+        <div class="f"><label>분해 거리</label><input type="number" id="ax-dist" value="60" min="0" max="5000" step="5"><span class="u">mm</span></div>
+        <div class="f"><label>거리 슬라이더</label><input type="range" id="ax-rng" min="0" max="240" step="5" value="60" style="flex:1"></div>
+        <label class="ck"><input type="checkbox" id="ax-fix" checked>고정(Fix)된 기준 부품은 제자리 유지</label>
+      </fieldset>
+      <p class="hint">슬라이더를 움직이거나 [미리보기]를 누르면 실시간으로 분해도가 펼쳐지며, [원위치]나 [Cancel]을 누르면 원래 조립 상태로 돌아갑니다.</p>`,
+      [['OK', () => { sendEx(d, true, false); closeDlg(); }, 'ok'],
+       ['미리보기', () => sendEx(d, false, false)],
+       ['원위치', () => { d.querySelector('#ax-dist').value = 0; d.querySelector('#ax-rng').value = 0; sendEx(d, false, true); }],
+       ['Cancel', () => { sendEx(d, false, true); closeDlg(); }, 'cancel']]);
+    d.querySelector('.dt button').onclick = () => { sendEx(d, false, true); closeDlg(); };
+    const numEl = d.querySelector('#ax-dist'), rngEl = d.querySelector('#ax-rng'), modeEl = d.querySelector('#ax-mode');
+    rngEl.oninput = () => { numEl.value = rngEl.value; sendEx(d, false, false); };
+    numEl.onchange = () => { rngEl.value = Math.min(240, Math.max(0, +numEl.value || 0)); sendEx(d, false, false); };
+    modeEl.onchange = () => sendEx(d, false, false);
+    sendEx(d, false, false);
+  }
+
+  function openPosCompDlg() {
+    closeDlg();
+    const docs = A.partDocs || [];
+    if (!docs.length) {
+      if (window.SWWEB && typeof SW.openFile === 'function') {
+        SW.openFile('component');
+        setTimeout(() => cmd('AsmOpenManipulation'), 350);
+        return;
+      }
+      return say('배치와 함께 부품 삽입: 먼저 다른 탭에서 Part 문서를 만들거나 Existing Component 로 파일을 열어 주세요');
+    }
+    const d = frame('배치와 함께 부품 삽입 (Existing Component With Positioning)', 'local:poscomp',
+      `<fieldset><legend>삽입할 부품 및 초기 위치</legend>
+        <div class="f"><label>열린 Part 문서</label><select id="apc-doc">${docs.map(([i, n]) => `<option value="${i}">${esc(n)}</option>`).join('')}</select></div>
+        <div class="f"><label>초기 X 위치</label><input type="number" id="apc-x" value="60" step="5"><span class="u">mm</span></div>
+        <div class="f"><label>초기 Y 위치</label><input type="number" id="apc-y" value="0" step="5"><span class="u">mm</span></div>
+        <div class="f"><label>초기 Z 위치</label><input type="number" id="apc-z" value="0" step="5"><span class="u">mm</span></div>
+        <div class="f"><label>Z축 회전각</label><input type="number" id="apc-rz" value="0" step="15"><span class="u">deg</span></div>
+        <label class="ck"><input type="checkbox" id="apc-m" checked>삽입 직후 Manipulation(끌어 옮기기) 창 바로 열기</label>
+      </fieldset>`,
+      [['OK', () => {
+        asm('posInsert', {
+          doc: +d.querySelector('#apc-doc').value,
+          tx: +d.querySelector('#apc-x').value || 0,
+          ty: +d.querySelector('#apc-y').value || 0,
+          tz: +d.querySelector('#apc-z').value || 0,
+          rz: +d.querySelector('#apc-rz').value || 0,
+          manip: d.querySelector('#apc-m').checked,
+        });
+        closeDlg();
+      }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+  }
+
+  function openReplaceDlg() {
+    closeDlg();
+    const comps = (A.comps || []).filter(c => !c[3]);
+    if (!comps.length) return say('부품 교체(Replace Component): 먼저 Product 안에 부품이 있어야 합니다');
+    const docs = A.partDocs || [];
+    if (!docs.length) return say('부품 교체: 교체할 대상 Part 문서가 열려 있지 않습니다. 상단 New(+)로 새 Part 문서를 먼저 만들어 주세요');
+    const selId = (A.sel && !A.sel.group && A.sel.id) || comps[0][0];
+    const d = frame('부품 교체 (Replace Component)', 'local:replace',
+      `<fieldset><legend>교체 대상 및 새 파트</legend>
+        <div class="f"><label>교체할 부품</label><select id="arp-c">${comps.map(c => `<option value="${c[0]}" ${c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>새 Part 문서</label><select id="arp-d">${docs.map(([i, n]) => `<option value="${i}">${esc(n)}</option>`).join('')}</select></div>
+        <label class="ck"><input type="checkbox" id="arp-all" checked>같은 원본 파트를 쓰는 모든 인스턴스 함께 교체</label>
+      </fieldset>
+      <p class="hint">기존 조립 위치(Transform)와 구속 관계는 그대로 유지한 채 부품 형상만 교체합니다.</p>`,
+      [['OK', () => {
+        asm('replaceComp', {
+          comp: +d.querySelector('#arp-c').value,
+          doc: +d.querySelector('#arp-d').value,
+          all: d.querySelector('#arp-all').checked,
+        });
+        closeDlg();
+      }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+  }
+
+  function openReorderDlg() {
+    closeDlg();
+    const list = (A.comps || []).map(c => ({ id: c[0], name: c[1], grp: c[3] }));
+    if (list.length < 2) return say('트리 순서 변경: 순서를 바꿀 부품이나 하위 조립이 2개 이상 있어야 합니다');
+    let selIdx = Math.max(0, list.findIndex(x => A.sel && x.id === A.sel.id));
+    const d = frame('어셈블리 트리 순서 변경 (Graph Tree Reordering)', 'local:reorder',
+      `<fieldset><legend>부품 순서 목록</legend>
+        <select id="aro-list" size="${Math.min(8, Math.max(4, list.length))}" style="width:100%;font:13px var(--ui);padding:4px"></select>
+        <div class="seg" style="margin-top:6px">
+          <button type="button" id="aro-top">⇈ 맨 위로</button>
+          <button type="button" id="aro-up">▲ 위로</button>
+          <button type="button" id="aro-dn">▼ 아래로</button>
+          <button type="button" id="aro-bot">⇊ 맨 아래로</button>
+        </div>
+      </fieldset>`,
+      [['OK', () => { asm('reorder', { ids: list.map(x => x.id) }); closeDlg(); }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+    const selBox = d.querySelector('#aro-list');
+    const render = () => {
+      selBox.innerHTML = list.map((x, i) => `<option value="${i}" ${i === selIdx ? 'selected' : ''}>${i + 1}. ${esc(x.name)}</option>`).join('');
+    };
+    selBox.onchange = () => { selIdx = +selBox.value || 0; };
+    const move = to => {
+      if (to < 0 || to >= list.length || to === selIdx) return;
+      const [item] = list.splice(selIdx, 1);
+      list.splice(to, 0, item);
+      selIdx = to;
+      render();
+    };
+    d.querySelector('#aro-top').onclick = () => move(0);
+    d.querySelector('#aro-up').onclick = () => move(selIdx - 1);
+    d.querySelector('#aro-dn').onclick = () => move(selIdx + 1);
+    d.querySelector('#aro-bot').onclick = () => move(list.length - 1);
+    render();
+  }
+
+  function openReusePatDlg() {
+    closeDlg();
+    const comps = (A.comps || []).filter(c => !c[3]);
+    if (!comps.length) return say('패턴 재사용(Reuse Pattern): 먼저 배열로 복제할 부품을 하나 이상 넣어 주세요');
+    const pats = A.patterns || [];
+    const selId = (A.sel && !A.sel.group && A.sel.id) || comps[comps.length - 1][0];
+    const defP = pats[0] || { kind: 'rect', n1: 3, s1: 40, n2: 1, s2: 40 };
+    const d = frame('패턴 재사용 (Reuse Pattern)', 'local:reusepat',
+      `<fieldset><legend>복제할 부품 및 참조 패턴</legend>
+        <div class="f"><label>대상 부품</label><select id="arp-comp">${comps.map(c => `<option value="${c[0]}" ${c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        ${pats.length ? `<div class="f"><label>감지된 파트 패턴</label><select id="arp-src">${pats.map((p, idx) => `<option value="${idx}">${esc(p.part)} / ${esc(p.name)} (${p.kind === 'circ' ? p.n1 + '개 원형' : p.n1 + '×' + p.n2})</option>`).join('')}</select></div>` : ''}
+        <div class="f"><label>패턴 종류</label><select id="arp-k"><option value="rect" ${defP.kind === 'rect' ? 'selected' : ''}>직사각형 격자 배열 (Rectangular)</option><option value="circ" ${defP.kind === 'circ' ? 'selected' : ''}>원형 회전 배열 (Circular)</option></select></div>
+        <div class="f"><label id="arp-l1">1방향 개수</label><input type="number" id="arp-n1" value="${defP.n1}" min="1" max="100" step="1"></div>
+        <div class="f" id="arp-r-s1"><label>1방향 간격</label><input type="number" id="arp-s1" value="${defP.s1 || 40}" step="5"><span class="u">mm</span></div>
+        <div class="f" id="arp-r-n2"><label>2방향 개수</label><input type="number" id="arp-n2" value="${defP.n2 || 1}" min="1" max="100" step="1"></div>
+        <div class="f"><label id="arp-l2">2방향 간격</label><input type="number" id="arp-s2" value="${defP.s2 || 40}" step="5"><span class="u" id="arp-u2">mm</span></div>
+        <div class="f"><label>기준 평면/축</label><select id="arp-ax"><option value="0">XY 평면 / X축</option><option value="1">YZ 평면 / Y축</option><option value="2" selected>ZX 평면 / Z축</option></select></div>
+      </fieldset>`,
+      [['OK', () => {
+        asm('reusePattern', {
+          comp: +d.querySelector('#arp-comp').value,
+          kind: d.querySelector('#arp-k').value,
+          n1: +d.querySelector('#arp-n1').value || 2,
+          s1: +d.querySelector('#arp-s1').value || 40,
+          n2: +d.querySelector('#arp-n2').value || 1,
+          s2: +d.querySelector('#arp-s2').value || 360,
+          axis: +d.querySelector('#arp-ax').value || 0,
+        });
+        closeDlg();
+      }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+    const kEl = d.querySelector('#arp-k');
+    const syncK = () => {
+      const circ = kEl.value === 'circ';
+      d.querySelector('#arp-l1').textContent = circ ? '총 인스턴스 수' : '1방향 개수';
+      d.querySelector('#arp-r-s1').hidden = circ;
+      d.querySelector('#arp-r-n2').hidden = circ;
+      d.querySelector('#arp-l2').textContent = circ ? '전체 회전 각도' : '2방향 간격';
+      d.querySelector('#arp-u2').textContent = circ ? 'deg' : 'mm';
+      if (circ && +d.querySelector('#arp-s2').value < 90) d.querySelector('#arp-s2').value = 360;
+    };
+    kEl.onchange = syncK;
+    const srcEl = d.querySelector('#arp-src');
+    if (srcEl) srcEl.onchange = () => {
+      const p = pats[+srcEl.value];
+      if (!p) return;
+      kEl.value = p.kind;
+      d.querySelector('#arp-n1').value = p.n1;
+      d.querySelector('#arp-s1').value = p.s1 || 40;
+      d.querySelector('#arp-n2').value = p.n2 || 1;
+      d.querySelector('#arp-s2').value = p.s2 || (p.kind === 'circ' ? 360 : 40);
+      syncK();
+    };
+    syncK();
+  }
+
+  function openSmartMoveDlg() {
+    closeDlg();
+    const d = frame('스마트 무브 (Smart Move)', 'local:smartmove',
+      `<fieldset><legend>빠른 이동 및 자동 구속</legend>
+        <p style="margin:0 0 8px">부품을 자유롭게 끌어 옮기거나 두 면을 찍어 맞닿게 정렬하고 구속까지 한 번에 생성합니다.</p>
+        <div class="seg" style="flex-direction:column;align-items:stretch">
+          <button type="button" id="asm-sm-drag">1. 구속 유지 자유 끌기 (Manipulation + 구속 존중)</button>
+          <button type="button" id="asm-sm-snap">2. 두 면 찍어 즉시 밀착 이동 (Snap)</button>
+          <button type="button" id="asm-sm-quick">3. 두 면 찍어 자동 구속 생성 (Quick Constraint)</button>
+        </div>
+      </fieldset>`,
+      [['닫기', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+    d.querySelector('#asm-sm-drag').onclick = () => { closeDlg(); cmd('AsmOpenManipulation'); setTimeout(() => asm('dlgSet', { mode: 'PlaneXY', respect: true }), 50); };
+    d.querySelector('#asm-sm-snap').onclick = () => { closeDlg(); cmd('AsmStartCommand', 'Snap'); };
+    d.querySelector('#asm-sm-quick').onclick = () => { closeDlg(); cmd('AsmStartCommand', 'Quick'); };
+  }
+
+  function openAsmSymmetryDlg() {
+    closeDlg();
+    const comps = (A.comps || []).filter(c => !c[3]);
+    if (!comps.length) return say('어셈블리 대칭(Symmetry): 먼저 대칭할 부품을 넣어 주세요');
+    const selId = (A.sel && !A.sel.group && A.sel.id) || comps[0][0];
+    const d = frame('어셈블리 대칭 (Assembly Symmetry)', 'local:asmsym',
+      `<fieldset><legend>대칭 기준 및 방식</legend>
+        <div class="f"><label>대상 부품</label><select id="asy-c">${comps.map(c => `<option value="${c[0]}" ${c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>대칭 평면</label><select id="asy-p"><option value="YZ" selected>YZ 평면 (좌우 대칭)</option><option value="ZX">ZX 평면 (전후 대칭)</option><option value="XY">XY 평면 (상하 대칭)</option></select></div>
+        <label class="ck"><input type="checkbox" id="asy-copy" checked>원본 부품을 유지하고 대칭 새 부품 생성</label>
+      </fieldset>`,
+      [['OK', () => {
+        asm('asmSymmetry', {
+          comp: +d.querySelector('#asy-c').value,
+          plane: d.querySelector('#asy-p').value,
+          copy: d.querySelector('#asy-copy').checked,
+        });
+        closeDlg();
+      }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+  }
+
+  function openAsmBoolDlg(op) {
+    closeDlg();
+    const comps = (A.comps || []).filter(c => !c[3]);
+    if (comps.length < 2) return say(`어셈블리 ${op}: 연산할 부품이 2개 이상 필요합니다`);
+    const defMain = (A.sel && !A.sel.group && A.sel.id) || comps[0][0];
+    const defTool = (comps.find(c => c[0] !== defMain) || comps[0])[0];
+    const d = frame(`어셈블리 ${op} (Assembly ${op})`, 'local:asmbool',
+      `<fieldset><legend>부품 간 불리언 (${op})</legend>
+        <div class="f"><label>${op === 'Remove' ? '깎아낼 도구 부품' : '합칠 부품'}</label><select id="ab-tool">${comps.map(c => `<option value="${c[0]}" ${c[0] === defTool ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>대상 기준 부품</label><select id="ab-main">${comps.map(c => `<option value="${c[0]}" ${c[0] === defMain ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+      </fieldset>`,
+      [['OK', () => {
+        const t = +d.querySelector('#ab-tool').value, m = +d.querySelector('#ab-main').value;
+        if (t === m) return say('서로 다른 두 부품을 골라 주세요');
+        closeDlg();
+        cmd('ApplyBoolean', { op, target: m, tool: t, snap: null });
+      }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+  }
+
+  function runAsmPartFeat(dlgId) {
+    const comps = (A.comps || []).filter(c => !c[3]);
+    if (!comps.length) return say('조립 피처: 먼저 Product 안에 부품을 추가해 주세요');
+    asm('enterPart', { wb: 'PartDesign' });
+    setTimeout(() => { if (window.openDlg) window.openDlg(dlgId); }, 120);
+  }
+
   /* ───── 6) 붙이기 ───── */
   const st = document.createElement('style');
   st.textContent = '.row.k-con{color:var(--tree-set)}.row.bad{color:#ff9d93}.row.act>.nm{font-weight:700;text-decoration:underline}.row .nm small{opacity:.85}' +
@@ -351,14 +641,22 @@
   WB.asm.tb = 'asm_new_part asm_component | asm_manipulation | asm_coincidence asm_contact asm_offset asm_fix | asm_update';
   if (typeof TBNAME !== 'undefined' && TBNAME.asm && TBNAME.asm.length === 3) TBNAME.asm.push('Update');
   Object.assign(LABEL, TIPS);
+  const prevFixTogether = ACT['Fix Together'];
   SW.icons(Object.assign({}, RUN, {                     // 아이콘 + 하위 묶음의 글자 항목
     'New Component': RUN.asm_new_component, 'New Product': RUN.asm_new_product, 'New Part': RUN.asm_new_part,
-    'Define Multi-Instantiation': RUN.asm_multi_inst, 'Fix': RUN.asm_fix,
-    'Angle Constraint': RUN.asm_angle, 'Fix Together': RUN.asm_fix_together, 'Quick Constraint': RUN.asm_quick, 'Snap': RUN.asm_snap,
+    'Existing Component With Positioning': RUN.asm_pos_comp, 'Replace Component': RUN.asm_replace,
+    'Graph Tree Reordering': RUN.asm_reorder, 'Reuse Pattern': RUN.asm_reuse_pat, 'Smart Move': RUN.asm_smart_move, 'Explode': RUN.asm_explode,
+    'Define Multi-Instantiation': RUN.asm_multi_inst, 'Fast Multi-Instantiation': RUN.asm_multi_inst, 'Fix': RUN.asm_fix,
+    'Angle Constraint': RUN.asm_angle,
+    'Fix Together': () => ((typeof S !== 'undefined' && S.wb === 'sk' && ACT.sk_fix_together) ? ACT.sk_fix_together() : prevFixTogether && S.wb !== 'asm' ? prevFixTogether() : RUN.asm_fix_together()),
+    'Quick Constraint': RUN.asm_quick, 'Snap': RUN.asm_snap,
   }));
-  SW.menus({ 'Existing Component...': RUN.asm_component, 'Define Multi-Instantiation...': RUN.asm_multi_inst, 'Coincidence...': RUN.asm_coincidence, 'Contact...': RUN.asm_contact,
+  SW.menus({ 'Existing Component...': RUN.asm_component, 'Existing Component With Positioning...': RUN.asm_pos_comp,
+    'Replace Component...': RUN.asm_replace, 'Graph tree reordering...': RUN.asm_reorder, 'Reuse Pattern...': RUN.asm_reuse_pat,
+    'Smart Move...': RUN.asm_smart_move, 'Explode...': RUN.asm_explode,
+    'Define Multi-Instantiation...': RUN.asm_multi_inst, 'Coincidence...': RUN.asm_coincidence, 'Contact...': RUN.asm_contact,
     'Offset...': RUN.asm_offset, 'Manipulation...': RUN.asm_manipulation });
-  SW.dialogs({ asm_multi_inst: RUN.asm_multi_inst, asm_manipulation: RUN.asm_manipulation,
+  SW.dialogs({ asm_multi_inst: RUN.asm_multi_inst, asm_manipulation: RUN.asm_manipulation, asm_explode: RUN.asm_explode,
     asm_constraint: it => { if (it.label === 'Fix') return RUN.asm_fix(); if (/^Fix Together/.test(it.label || '')) return RUN.asm_fix_together(); const k = ['coincidence', 'contact', 'offset', 'angle'].find(x => (it.label || '').toLowerCase().startsWith(x)); k ? RUN['asm_' + k]() : say((it.label || '').replace(/\.\.\.$/, '') + ' : 준비 중입니다 (지금은 Coincidence·Contact·Offset·Angle·Fix·Fix Together)'); }, });
 
   const bars0 = window.bars;
@@ -406,7 +704,7 @@
   const geo = e => { const r = cvEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; };
   cvEl.onpointerdown = e => {
     if (!(manipOn() && e.button === 0 && !e.shiftKey)) return dn && dn(e);
-    cvEl.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; asm('manip', Object.assign({ ph: 'down' }, geo(e)));
+    cvEl.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; asm('manip', Object.assign({ ph: 'down', one: manipOne }, geo(e)));
   };
   cvEl.onpointermove = e => {
     if (!drag) return mv && mv(e);

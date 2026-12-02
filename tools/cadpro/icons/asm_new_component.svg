@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="New Component">
+  <title>New Component</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.0" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDBA74"/><stop offset="50%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCA5A5"/><stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EFF6FF"/><stop offset="100%" stop-color="#93C5FD"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <polygon points="8,18.72 20,12 32,18.72 32,31.68 20,38.400000000000006 8,31.68" fill="#F1F5F9" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="8,18.72 20,25.44 32,18.72" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="20" y1="25.44" x2="20" y2="38.400000000000006" stroke="#1E3A8A" stroke-width="1.2"/><circle cx="36" cy="13" r="7.5" fill="#EA580C" stroke="#FFF" stroke-width="1.4"/><path d="M32.5,13 H39.5 M36,9.5 V16.5" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

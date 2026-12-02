@@ -39,8 +39,14 @@
   const XTIP = { mirror: 'Mirror: 대칭축이 될 선(또는 H·V 축)을 누르세요', symmetry: 'Symmetry: 대칭축이 될 선(또는 H·V 축)을 누르세요',
     project: 'Project 3D Elements: 뒤에 비친 제품 모서리를 누르세요 — 누를 때마다 스케치 선으로 가져옵니다 (Esc = 끝)',
     intersect: 'Intersect 3D Elements: 스케치 평면이 제품을 자른 선(분홍)을 누르세요 — 누를 때마다 스케치 선으로 가져옵니다 (Esc = 끝)',
-    silhouette: 'Project 3D Silhouette Edges: 둥근 면의 끝 선이나 축 선(노란 일점쇄선)을 누르세요 (Esc = 끝)', chamfer: 'Chamfer: 두 선이 만나는 끝점, 또는 만나는 두 선을 차례로 누르세요', axis: 'Axis: 시작점과 끝점을 찍으세요 (보조선으로 그려집니다)' };
-  const XICON = { project: 'sk_project3d', intersect: 'sk_intersect3d', silhouette: 'sk_silhouette', mirror: 'sk_symmetry', symmetry: 'sk_symmetry', chamfer: 'sk_chamfer', axis: 'sk_axis' };
+    silhouette: 'Project 3D Silhouette Edges: 둥근 면의 끝 선이나 축 선(노란 일점쇄선)을 누르세요 (Esc = 끝)',
+    chamfer: 'Chamfer: 두 선이 만나는 끝점, 또는 만나는 두 선을 차례로 누르세요',
+    axis: 'Axis: 시작점과 끝점을 찍으세요 (보조선으로 그려집니다)',
+    offset: 'Offset: 오프셋할 방향과 간격 자리를 클릭하세요 (선택한 도형이 없으면 전체 윤곽을 오프셋합니다)',
+    close_arc: 'Close Arc: 온전한 원으로 닫을 호(Arc)를 누르세요',
+    complement: 'Complement: 반대쪽 보각 호로 뒤집을 호(Arc)를 누르세요',
+    spline: 'Spline: 스플라인이 지나갈 점들을 차례로 찍으세요 (더블클릭·Enter = 끝내기, 첫 점 클릭·우클릭 = 닫기/메뉴)' };
+  const XICON = { project: 'sk_project3d', intersect: 'sk_intersect3d', silhouette: 'sk_silhouette', mirror: 'sk_symmetry', symmetry: 'sk_symmetry', chamfer: 'sk_chamfer', axis: 'sk_axis', offset: 'sk_offset', close_arc: 'sk_quick_trim', complement: 'sk_quick_trim', spline: 'sk_spline' };
   const inSk = name => { if (on()) return true; say(name + ': 스케치 안에서 쓰는 명령입니다 — 먼저 Sketch 아이콘을 누르고 평면을 고르세요'); return false; };
   const anyGeoSel = () => SK.geos.some(o => o.sel);
   const setX = k => { X = k ? { k } : null; mark(); if (k) say(XTIP[k]); draw(); };
@@ -66,20 +72,70 @@
     sk_silhouette: () => { if (!inSk('Project 3D Silhouette Edges')) return; if (!(SK.bgsil || []).length && !(SK.bgax || []).length) return say('Project 3D Silhouette Edges: 옆에서 본 둥근 면(원통 등)이 없습니다');
       if (SK.tool !== 'Select' || SK.cmd.length || SK.refs.length) sk('tool', { name: 'Select' }); setX('silhouette'); },
     sk_project3d_all: () => { if (inSk('Project 3D Elements')) cmd('SketchProject3D'); },
+    sk_spline: () => {
+      if (!inSk('Spline')) return;
+      if (SK.tool !== 'Select' || SK.cmd.length || SK.refs.length) sk('tool', { name: 'Select' });
+      X = { k: 'spline', pts: [] }; mark(); say(XTIP.spline); draw();
+    },
+    sk_offset: () => startX('offset', 'Offset'),
+    Close: () => startX('close_arc', 'Close Arc'),
+    Complement: () => startX('complement', 'Complement'),
   });
   // ---- 점을 차례로 찍어 만드는 도형·변환 (플라이아웃): 찍은 점만 모아 Rust 로 보낸다. 도형 계산은 Rust(make_shape·transform)
   const PTS = { 'Hexagon': ['shape', 'hexagon', ['중심', '꼭짓점']], 'Parallelogram': ['shape', 'parallelogram', ['첫 꼭짓점', '둘째 꼭짓점', '셋째 꼭짓점']],
+    'Centered Parallelogram': ['shape', 'cparallelogram', ['중심', '첫 변 방향 점', '꼭짓점']],
     'Oriented Rectangle': ['shape', 'orect', ['첫 꼭짓점', '한 변의 끝', '높이']], 'Elongated Hole': ['shape', 'slot', ['첫 중심', '둘째 중심', '반지름(폭)']],
-    'Three Point Circle': ['shape', 'circle3', ['첫 점', '둘째 점', '셋째 점']], 'Arc': ['shape', 'arc', ['중심', '시작점', '끝 방향']],
+    'Cylindrical Elongated Hole': ['shape', 'cslot', ['원호 중심', '시작 슬롯 중심', '끝 각도 방향 점', '슬롯 반지름(폭) 점']],
+    'Keyhole Profile': ['shape', 'keyhole', ['큰 원 중심', '작은 원 중심', '작은 원 폭 점']],
+    'Ellipse': ['shape', 'ellipse', ['중심', '장축 끝점', '단축 위 점']],
+    'Parabola by Focus': ['shape', 'parabola', ['초점(Focus)', '꼭짓점(Apex)', '시작 범위 점', '끝 범위 점']],
+    'Hyperbola by Focus': ['shape', 'hyperbola', ['초점(Focus)', '중심(Center)', '꼭짓점(Apex)', '범위 점']],
+    'sk_conic': ['shape', 'conic2d', ['시작점', '끝점', '접선 교점(정점)', '통과점']],
+    'Three Point Circle': ['shape', 'circle3', ['첫 점', '둘째 점', '셋째 점']],
+    'Tri-Tangent Circle': ['edit', 'tritan_circle', ['첫 접선/원', '둘째 접선/원', '셋째 접선/원']],
+    'Three Point Arc Starting With Limits': ['shape', 'arc3_limits', ['호 시작점', '호 끝점', '호 위의 점']],
+    'Arc': ['shape', 'arc', ['중심', '시작점', '끝 방향']],
+    'Connect': ['edit', 'connect_curve', ['첫 곡선 끝점 근처', '둘째 곡선 끝점 근처']],
+    'Infinite Line': ['shape', 'inf_line', ['첫 통과점', '방향 점']],
+    'Bi-Tangent Line': ['edit', 'bitan_line', ['첫 원/원호', '둘째 원/원호']],
+    'Bisecting Line': ['edit', 'bisect_line', ['첫 직선', '둘째 직선']],
+    'Line Normal To Curve': ['edit', 'normal_line', ['기준 선/원/호', '법선 끝점']],
+    'Intersection Point': ['edit', 'inter_pt', ['첫 선/원/호', '둘째 선/원/호']],
+    'Projection Point': ['edit', 'proj_pt', ['투영할 점', '투영 대상 선/원/호']],
+    'Contact Constraint': ['edit', 'contact_con', ['첫 요소', '맞닿을 둘째 요소']],
     'Trim': ['edit', 'trim', ['첫 선(남길 쪽)', '둘째 선(남길 쪽)']], 'Break': ['edit', 'break', ['자를 선', '자를 자리']],
     'Translate': ['xform', 'translate', ['기준점', '옮길 자리']], 'Rotate': ['xform', 'rotate', ['회전 중심', '기준 방향', '돌릴 방향']], 'Scale': ['xform', 'scale', ['중심', '기준 점', '새 크기 점']] };
   const ptsTip = () => `${X.name}: ${X.steps[X.pts.length]}을(를) 찍으세요 (${X.pts.length + 1}/${X.steps.length}, Esc = 취소)`;
   Object.entries(PTS).forEach(([name, [op, kind, steps]]) => { ACT[name] = () => {
-    if (!inSk(name)) return;
+    if (!inSk(name === 'sk_conic' ? 'Conic' : name)) return;
     if (op === 'xform' && !anyGeoSel()) return say(name + ': 먼저 바꿀 선·원을 고른 뒤(Ctrl = 여러 개, 끌어서 사각 고르기) 이 명령을 누르세요');
     if (SK.tool !== 'Select' || SK.cmd.length || SK.refs.length) sk('tool', { name: 'Select' });
-    X = { k: 'pts', name, op, kind, steps, pts: [] }; mark(); say(ptsTip()); draw();
+    X = { k: 'pts', name: name === 'sk_conic' ? 'Conic' : name, op, kind, steps, pts: [] }; mark(); say(ptsTip()); draw();
   }; });
+  ACT.sk_ellipse = () => ACT.Ellipse();
+  ACT.sk_slot = () => ACT['Elongated Hole']();
+  ACT.sk_fix_together = () => { if (inSk('Fix Together')) sk('fix_together'); };
+  ACT['Circle Using Coordinates'] = () => circleCoordsDlg();
+  ACT.sk_point_coords = () => pointCoordsDlg();
+  ACT['Point by Using Coordinates'] = () => pointCoordsDlg();
+  ACT['Point Using Coordinates'] = () => pointCoordsDlg();
+  ACT.sk_equidistant_pts = () => equidistPtsDlg();
+  ACT['Equidistant Points'] = () => equidistPtsDlg();
+  ACT.sk_animate_con = () => animateConDlg();
+  ACT.sk_edit_multi_con = () => editMultiConDlg();
+  ACT.sk_transform = it => {
+    const lbl = String((it && (it.en || it.label)) || '');
+    if (/Offset/i.test(lbl)) return ACT.sk_offset();
+    const m = /Rotate/i.test(lbl) ? 'rotate' : /Scale/i.test(lbl) ? 'scale' : 'translate';
+    skTransformDlg(m);
+  };
+  if (window.SW && SW.dialogs) SW.dialogs({
+    sk_point_coords: () => pointCoordsDlg(),
+    sk_equidistant_pts: () => equidistPtsDlg(),
+    sk_animate_con: () => animateConDlg(),
+    sk_edit_multi_con: () => editMultiConDlg(),
+    sk_transform: it => ACT.sk_transform(it),
+  });
   if (window.SWKeys) { SWKeys.on('Project 3D Elements', () => ACT.sk_project3d()); SWKeys.on('Intersect 3D Elements', () => ACT.sk_intersect3d()); SWKeys.on('Project 3D Silhouette Edges', () => ACT.sk_silhouette()); }
   Object.assign(ACT, {
     pd_sketch: () => cmd('SketchCommand'), sk_exit: () => cmd('ExitSketcher'),
@@ -123,16 +179,70 @@
     g.font = '11px Ubuntu, sans-serif'; g.fillStyle = 'rgba(15,23,42,.7)'; g.fillRect(x - 7, y - 7, 14, 14); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(SYM[c.sym] || c.sym, x, y + 1); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; symBox.push({ ci: c.i, x: x - 7, y: y - 7, w: 14, h: 14 });
   }
+  function circle3(p0, p1, p2) {
+    const ax = p0[0], ay = p0[1], bx = p1[0], by = p1[1], cx = p2[0], cy = p2[1];
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(d) < 1e-9) return null;
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+    const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+    return [ux, uy, Math.hypot(ax - ux, ay - uy)];
+  }
   function preview() {
-    if (X && X.k === 'pts' && X.pts.length) {      // 찍은 점들을 잇는 안내선 (그림만)
-      g.strokeStyle = '#ffd08a'; g.lineWidth = 1.2; g.setLineDash([5, 4]); g.beginPath();
-      X.pts.concat(cur ? [cur] : []).forEach((q, i) => i ? g.lineTo(X_(q[0]), Y(q[1])) : g.moveTo(X_(q[0]), Y(q[1]))); g.stroke(); g.setLineDash([]);
+    if (X && X.k === 'spline' && X.pts.length) {
+      const ctrl = X.pts.concat(cur ? [cur] : []);
+      g.strokeStyle = '#ffd08a'; g.lineWidth = 1.6; g.setLineDash([5, 4]); g.beginPath();
+      if (ctrl.length === 2) {
+        g.moveTo(X_(ctrl[0][0]), Y(ctrl[0][1])); g.lineTo(X_(ctrl[1][0]), Y(ctrl[1][1]));
+      } else if (ctrl.length >= 3) {
+        const m = ctrl.length;
+        for (let i = 0; i < m - 1; i++) {
+          const p0 = ctrl[Math.max(0, i - 1)], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[Math.min(m - 1, i + 2)];
+          for (let st = 0; st <= 10; st++) {
+            const t = st / 10, t2 = t * t, t3 = t2 * t;
+            const qx = 0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+            const qy = 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+            if (i === 0 && st === 0) g.moveTo(X_(qx), Y(qy)); else g.lineTo(X_(qx), Y(qy));
+          }
+        }
+      }
+      g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ff9838'; X.pts.forEach(q => g.fillRect(X_(q[0]) - 3.5, Y(q[1]) - 3.5, 7, 7));
+      return;
+    }
+    if (X && X.k === 'pts' && X.pts.length) {      // 찍은 점들을 잇는 안내선 및 타원 미리보기
+      g.strokeStyle = '#ffd08a'; g.lineWidth = 1.2; g.setLineDash([5, 4]);
+      if (X.kind === 'ellipse' && X.pts.length === 2 && cur) {
+        const c0 = X.pts[0], p1 = X.pts[1], dx = p1[0] - c0[0], dy = p1[1] - c0[1], rx = Math.hypot(dx, dy) || 1;
+        const ux = dx / rx, uy = dy / rx, ry = Math.max(rx * 0.12, Math.abs((cur[0] - c0[0]) * (-uy) + (cur[1] - c0[1]) * ux));
+        g.beginPath();
+        for (let i = 0; i <= 48; i++) {
+          const th = (i / 48) * Math.PI * 2, cs = Math.cos(th), sn = Math.sin(th);
+          const ex = c0[0] + ux * rx * cs - uy * ry * sn, ey = c0[1] + uy * rx * cs + ux * ry * sn;
+          i ? g.lineTo(X_(ex), Y(ey)) : g.moveTo(X_(ex), Y(ey));
+        }
+        g.stroke();
+      } else {
+        g.beginPath();
+        X.pts.concat(cur ? [cur] : []).forEach((q, i) => i ? g.lineTo(X_(q[0]), Y(q[1])) : g.moveTo(X_(q[0]), Y(q[1]))); g.stroke();
+      }
+      g.setLineDash([]);
       g.fillStyle = '#ffd08a'; X.pts.forEach(q => g.fillRect(X_(q[0]) - 3, Y(q[1]) - 3, 6, 6)); return; }
     const pts = drawPrev ? [drawPrev[0]] : SK.cmd;
     if (!cur || !pts.length || !drawing()) return;
     const a = pts[0], l = pts[pts.length - 1]; g.strokeStyle = '#ffd08a'; g.lineWidth = 1.2; g.setLineDash([5, 4]);
     const tan = SK.tool === 'Profile' && SK.chain && SK.chain.dir && (parc || SK.pmode === 'TangentArc');
-    if (tan) {                                    // 접선 호 미리보기 (그림만 — 실제 호는 Rust 가 만든다)
+    const arc3p = SK.tool === 'Profile' && SK.pmode === 'ThreePointArc' && SK.chain && SK.chain.mid;
+    if (arc3p) {
+      const mid = SK.chain.mid, c3 = circle3(l, mid, cur);
+      if (!c3) { line(l, mid); line(mid, cur); }
+      else {
+        const ccw = (mid[0] - l[0]) * (cur[1] - mid[1]) - (mid[1] - l[1]) * (cur[0] - mid[0]) > 0;
+        const a0 = Math.atan2(l[1] - c3[1], l[0] - c3[0]), a1 = Math.atan2(cur[1] - c3[1], cur[0] - c3[0]);
+        g.beginPath(); g.arc(X_(c3[0]), Y(c3[1]), c3[2] * V.s, -a0, -a1, ccw); g.stroke();
+      }
+    }
+    else if (tan) {                                    // 접선 호 미리보기 (그림만 — 실제 호는 Rust 가 만든다)
       const d = SK.chain.dir, n = [-d[1], d[0]], pq = [cur[0] - l[0], cur[1] - l[1]], den = 2 * (pq[0] * n[0] + pq[1] * n[1]);
       if (Math.abs(den) < 1e-9) line(l, cur);
       else { const r = (pq[0] * pq[0] + pq[1] * pq[1]) / den, c = [l[0] + n[0] * r, l[1] + n[1] * r], a0 = Math.atan2(l[1] - c[1], l[0] - c[0]), a1 = Math.atan2(cur[1] - c[1], cur[0] - c[0]);
@@ -258,8 +368,8 @@
     if (!on()) return mv(e);
     cur = evmm(e);
     if (SK.snap && drawing() && !e.shiftKey) { const s = SK.step || 10; cur = [Math.round(cur[0] / s) * s, Math.round(cur[1] / s) * s]; }
-    if (!P) { let re = (drawing() && SK.cmd.length) || (X && X.k === 'pts');
-      const h = (SK.tool === 'Constraint' || SK.tool === 'Select') && !(X && X.k === 'pts') && !inBox(dimBox, evpx(e)) ? hovAt(evmm(e)) : null;
+    if (!P) { let re = (drawing() && SK.cmd.length) || (X && (X.k === 'pts' || X.k === 'spline'));
+      const h = (SK.tool === 'Constraint' || SK.tool === 'Select') && !(X && (X.k === 'pts' || X.k === 'spline')) && !inBox(dimBox, evpx(e)) ? hovAt(evmm(e)) : null;
       if (String(h) !== String(hov)) { hov = h; re = true; }
       if (re) draw(); return; }
     const dx = e.clientX - P.last[0], dy = e.clientY - P.last[1]; P.last = [e.clientX, e.clientY]; P.moved = Math.max(P.moved, Math.hypot(e.clientX - P.d0[0], e.clientY - P.d0[1]));   // 누른 자리에서 가장 멀리 간 거리
@@ -299,15 +409,37 @@
     const t = performance.now(), dbl = t - lastUp[0] < 380 && Math.hypot(px[0] - lastUp[1], px[1] - lastUp[2]) < 6; lastUp = [dbl ? 0 : t, px[0], px[1]];
     const d = inBox(dimBox, px), s = inBox(symBox, px);
     const dimOf = b => b && SK.cons.find(c => c.i === b.ci && c.t === 'dim');
-    if (dbl) { const c = dimOf(d); if (c) { sk('cancel'); setX(null); return editDim(c); } if (X) return; return sk('end'); }
+    if (dbl) {
+      const c = dimOf(d);
+      if (c) { sk('cancel'); setX(null); return editDim(c); }
+      if (X && X.k === 'spline') {
+        const pts = X.pts.slice(); X = null; mark(); hint = '';
+        if (pts.length >= 2) return sk('shape', { kind: 'spline', pts, tol: tol() });
+        return draw();
+      }
+      if (X) return;
+      return sk('end');
+    }
+    if (X && X.k === 'spline') {
+      const pt = cur && !e.shiftKey ? cur.slice() : m;
+      if (X.pts.length >= 3 && Math.hypot(pt[0] - X.pts[0][0], pt[1] - X.pts[0][1]) < tol() * 1.4) {
+        const pts = X.pts.slice(); X = null; mark(); hint = '';
+        return sk('shape', { kind: 'spline_closed', pts, tol: tol() });
+      }
+      X.pts.push(pt);
+      say(`Spline: 점 ${X.pts.length}개 찍음 — 이어서 찍거나 더블클릭·Enter 로 완료 (우클릭 = 닫기/메뉴)`);
+      return draw();
+    }
     if (X && X.k === 'pts') {                      // 점을 모으다가 다 차면 Rust 로
       X.pts.push(cur && !e.shiftKey ? cur.slice() : m);
       if (X.pts.length < X.steps.length) { say(ptsTip()); return draw(); }
       const x = X; X = null; mark(); hint = ''; return sk(x.op, { kind: x.kind, pts: x.pts, tol: tol() });
     }
-    if (X && X.k !== 'axis') {                     // Mirror·Symmetry·Chamfer: 누른 자리를 Rust 로
+    if (X && X.k !== 'axis') {                     // Mirror·Symmetry·Chamfer·Offset·Close·Complement: 누른 자리를 Rust 로
       const o = { x: m[0], y: m[1], tol: ptol() };
       if (X.k === 'chamfer') return sk('chamfer', Object.assign(o, { d: 5 }));
+      if (X.k === 'offset') { setX(null); return sk('offset', o); }
+      if (X.k === 'close_arc' || X.k === 'complement') { const opk = X.k; setX(null); return sk(opk, o); }
       if (X.k === 'project' || X.k === 'intersect' || X.k === 'silhouette') { hint = ''; return sk('project', Object.assign(o, { kind: X.k })); }
       sk('mirror', Object.assign(o, { copy: X.k === 'mirror' })); return setXsoft();
     }   // 어느 도구를 쥐고 있든 치수 두 번 = 값 고치기
@@ -326,7 +458,31 @@
   cv.oncontextmenu = e => {
     if (!on()) return cm(e);
     e.preventDefault();
+    // 1) 2D 스플라인 그리는 중 우클릭: 스플라인 닫기 · 끝내기 · 마지막 점 취소 메뉴
+    if (X && X.k === 'spline') {
+      const pts = X.pts;
+      return popMenu([
+        { label: '스플라인 완료 (열린 곡선)', dis: pts.length < 2, fn: () => { const p = pts.slice(); X = null; mark(); hint = ''; sk('shape', { kind: 'spline', pts: p, tol: tol() }); } },
+        { label: '스플라인 닫기 (닫힌 곡선)', dis: pts.length < 3, fn: () => { const p = pts.slice(); X = null; mark(); hint = ''; sk('shape', { kind: 'spline_closed', pts: p, tol: tol() }); } },
+        { sep: true },
+        { label: '마지막 점 되돌리기', dis: !pts.length, fn: () => { pts.pop(); draw(); } },
+        { label: '스플라인 취소', fn: () => { setX(null); say('스플라인 그리기를 취소했습니다'); } },
+      ], e.clientX, e.clientY);
+    }
     if (X) { const k = X.k; setX(null); sk(k === 'axis' ? 'escape' : 'cancel'); return say('명령을 끝냈습니다'); }
+    // 2) CATIA V5 표준: Profile 로 이어 그리는 중 우클릭 → 직선 / 접선 호 / 3점 호 전환 및 닫기·끝내기 메뉴!
+    if (SK.tool === 'Profile') {
+      const pm = SK.pmode || 'Line', hasChain = !!SK.chain;
+      return popMenu([
+        { label: (pm === 'Line' ? '● ' : '   ') + '직선 그리기 (Line)', fn: () => { sk('profmode', { m: 'Line' }); draw(); } },
+        { label: (pm === 'TangentArc' ? '● ' : '   ') + '접선 호 그리기 (Tangent Arc)', dis: !hasChain, fn: () => { sk('profmode', { m: 'TangentArc' }); draw(); } },
+        { label: (pm === 'ThreePointArc' ? '● ' : '   ') + '3점 호 그리기 (Three-Point Arc)', dis: !hasChain, fn: () => { sk('profmode', { m: 'ThreePointArc' }); draw(); } },
+        { sep: true },
+        { label: '시작점으로 프로파일 닫기 (Close Profile)', dis: !hasChain, fn: () => sk('close_profile') },
+        { label: '프로파일 그리기 완료 (Finish Profile)', dis: !hasChain, fn: () => sk('end') },
+        { label: '프로파일 명령 종료 (Exit Profile)', fn: () => sk('escape') },
+      ], e.clientX, e.clientY);
+    }
     if (SK.cmd.length || SK.refs.length || SK.tool !== 'Select') return sk(SK.cmd.length || SK.refs.length ? 'end' : 'escape');
     const any = SK.geos.some(o => o.sel) || SK.cons.some(c => c.sel) || SK.pts.some(p => p.sel);
     popMenu([{ label: 'Fit All In', fn: () => { V.fit = false; draw(); } }, { label: 'Delete', key: 'D', dis: !any, fn: () => sk('delete') }, { sep: true },
@@ -345,6 +501,9 @@
   addEventListener('keydown', e => {
     if (!on() || e.target.matches('input,select,textarea')) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'Enter' && X && X.k === 'spline' && X.pts.length >= 2) {
+      stop(); const pts = X.pts.slice(); X = null; mark(); hint = ''; return sk('shape', { kind: 'spline', pts, tol: tol() });
+    }
     if (e.key === 'Escape') { if (document.querySelector('.dlg,.menu')) return; stop(); if (X) { const k = X.k; setX(null); return sk(k === 'axis' ? 'escape' : 'cancel'); } return sk('escape'); }
     if (e.defaultPrevented) return;                 // 단축키 표(keys.js)가 이미 처리했다 — 두 번 되돌리지 않게
     if (e.key === 'Delete' || e.key === 'Backspace') { stop(); return sk('delete'); }
@@ -406,6 +565,194 @@
         if (!Object.keys(onv).length) return say('넣을 구속에 체크하세요 (흐린 항목은 지금 고른 요소에는 쓸 수 없습니다)');
         sk('condlg', { on: onv }); }
       d.remove(); }; });
+  }
+
+  function skModal(title, html, btns, wide) {
+    document.querySelector('.dlg')?.remove();
+    const d = win(title, !!wide), bt = el('div', 'bt');
+    btns.forEach(([txt, fn, col]) => {
+      const b = el('button', '', (col ? `<i style="background:var(--${col})"></i>` : '') + esc(txt));
+      b.onclick = () => { if (fn && fn(d) === false) return; d.remove(); };
+      bt.append(b);
+    });
+    d.append(el('div', 'db', html), bt);
+    return d;
+  }
+
+  function pointCoordsDlg() {
+    if (!inSk('좌표로 점 정의')) return;
+    const d = skModal('좌표로 점 정의 (Point Definition)',
+      `<fieldset><legend>좌표 방식</legend>
+        <div class="f"><label>방식</label><select id="skp-m"><option value="cart">직교좌표 (H, V)</option><option value="pol">극좌표 (반지름, 각도)</option></select></div>
+        <div class="f"><label id="skp-l1">H 좌표</label><input type="number" id="skp-v1" value="30" step="any"><span class="u" id="skp-u1">mm</span></div>
+        <div class="f"><label id="skp-l2">V 좌표</label><input type="number" id="skp-v2" value="20" step="any"><span class="u" id="skp-u2">mm</span></div>
+        <label class="ck"><input type="checkbox" id="skp-fix" checked>위치 고정 구속(Fix) 자동 추가</label>
+      </fieldset>`,
+      [['OK', d => {
+        const pol = d.querySelector('#skp-m').value === 'pol';
+        const v1 = parseFloat(d.querySelector('#skp-v1').value), v2 = parseFloat(d.querySelector('#skp-v2').value);
+        if (!isFinite(v1) || !isFinite(v2)) { say('숫자를 정확히 입력해 주세요'); return false; }
+        const x = pol ? v1 * Math.cos(v2 * Math.PI / 180) : v1;
+        const y = pol ? v1 * Math.sin(v2 * Math.PI / 180) : v2;
+        sk('pt_coords', { x, y, fix: d.querySelector('#skp-fix').checked });
+      }, 'ok'], ['Cancel', null, 'cancel']]);
+    const m = d.querySelector('#skp-m');
+    m.onchange = () => {
+      const pol = m.value === 'pol';
+      d.querySelector('#skp-l1').textContent = pol ? '반지름 (Radius)' : 'H 좌표';
+      d.querySelector('#skp-l2').textContent = pol ? '각도 (Angle)' : 'V 좌표';
+      d.querySelector('#skp-u2').textContent = pol ? 'deg' : 'mm';
+    };
+  }
+
+  function circleCoordsDlg() {
+    if (!inSk('좌표로 원 정의')) return;
+    const d = skModal('좌표로 원 정의 (Circle Using Coordinates)',
+      `<fieldset><legend>원 중심 및 반지름</legend>
+        <div class="f"><label>중심 방식</label><select id="skc-m"><option value="cart">직교좌표 (H, V)</option><option value="pol">극좌표 (반지름, 각도)</option></select></div>
+        <div class="f"><label id="skc-l1">중심 H</label><input type="number" id="skc-v1" value="0" step="any"><span class="u">mm</span></div>
+        <div class="f"><label id="skc-l2">중심 V</label><input type="number" id="skc-v2" value="0" step="any"><span class="u" id="skc-u2">mm</span></div>
+        <div class="f"><label>반지름 (Radius)</label><input type="number" id="skc-r" value="25" min="0.1" step="any"><span class="u">mm</span></div>
+        <label class="ck"><input type="checkbox" id="skc-fix" checked>중심 고정 및 치수 구속 자동 추가</label>
+      </fieldset>`,
+      [['OK', d => {
+        const pol = d.querySelector('#skc-m').value === 'pol';
+        const v1 = parseFloat(d.querySelector('#skc-v1').value), v2 = parseFloat(d.querySelector('#skc-v2').value), r = parseFloat(d.querySelector('#skc-r').value);
+        if (!isFinite(v1) || !isFinite(v2) || !(r > 0)) { say('반지름은 0 보다 큰 숫자여야 합니다'); return false; }
+        const x = pol ? v1 * Math.cos(v2 * Math.PI / 180) : v1;
+        const y = pol ? v1 * Math.sin(v2 * Math.PI / 180) : v2;
+        sk('circle_coords', { x, y, r, fix: d.querySelector('#skc-fix').checked });
+      }, 'ok'], ['Cancel', null, 'cancel']]);
+    const m = d.querySelector('#skc-m');
+    m.onchange = () => {
+      const pol = m.value === 'pol';
+      d.querySelector('#skc-l1').textContent = pol ? '극 반지름' : '중심 H';
+      d.querySelector('#skc-l2').textContent = pol ? '극 각도' : '중심 V';
+      d.querySelector('#skc-u2').textContent = pol ? 'deg' : 'mm';
+    };
+  }
+
+  function equidistPtsDlg() {
+    if (!inSk('등간격 점 정의')) return;
+    if (!SK.geos.length) return say('등간격 점: 먼저 기준이 될 선·원·원호를 그려 주세요');
+    const selGeo = SK.geos.find(o => o.sel) || SK.geos[SK.geos.length - 1];
+    skModal('등간격 점 정의 (Equidistant Points)',
+      `<fieldset><legend>등간격 점 배치</legend>
+        <div class="f"><label>기준 도형</label><input type="text" readonly value="${selGeo ? (selGeo.k === 'L' ? '직선 #' + selGeo.i : selGeo.k === 'C' ? '원 #' + selGeo.i : '원호 #' + selGeo.i) : '최근 도형'}"></div>
+        <div class="f"><label>생성할 점 수</label><input type="number" id="ske-n" value="5" min="1" max="200" step="1"></div>
+        <label class="ck"><input type="checkbox" id="ske-rev">배치 방향 반전</label>
+      </fieldset>`,
+      [['OK', d => {
+        const n = Math.max(1, Math.min(200, Math.round(parseFloat(d.querySelector('#ske-n').value) || 5)));
+        sk('equidist_pts', { n, rev: d.querySelector('#ske-rev').checked });
+      }, 'ok'], ['Cancel', null, 'cancel']]);
+  }
+
+  function animateConDlg() {
+    if (!inSk('구속 애니메이션')) return;
+    const dims = (SK.cons || []).filter(c => c.t === 'dim');
+    if (!dims.length) return say('구속 애니메이션: 먼저 스케치에 치수 구속(Constraint)을 하나 이상 넣어 주세요');
+    const defIdx = Math.max(0, dims.findIndex(c => c.sel));
+    let timer = null;
+    const stopAnim = () => { if (timer) { clearInterval(timer); timer = null; } };
+    const initVal = +dims[defIdx].val;
+    const d = skModal('구속 애니메이션 (Animate Constraint)',
+      `<fieldset><legend>애니메이션 설정</legend>
+        <div class="f"><label>대상 치수</label><select id="ska-c">${dims.map((c, idx) => `<option value="${c.i}" data-v="${c.val}" ${idx === defIdx ? 'selected' : ''}>#${c.i} ${esc(c.label)} (${esc(c.text)})</option>`).join('')}</select></div>
+        <div class="f"><label>시작값</label><input type="number" id="ska-v0" value="${+(initVal * 0.7).toFixed(2)}" step="any"><span class="u">${dims[defIdx].unit}</span></div>
+        <div class="f"><label>끝값</label><input type="number" id="ska-v1" value="${+(initVal * 1.4).toFixed(2)}" step="any"><span class="u">${dims[defIdx].unit}</span></div>
+        <div class="f"><label>단계 수</label><input type="number" id="ska-st" value="16" min="2" max="100" step="1"></div>
+      </fieldset>`,
+      [['▶ 재생', d => {
+        stopAnim();
+        const ci = +d.querySelector('#ska-c').value;
+        const v0 = parseFloat(d.querySelector('#ska-v0').value), v1 = parseFloat(d.querySelector('#ska-v1').value);
+        const steps = Math.max(2, Math.min(100, Math.round(parseFloat(d.querySelector('#ska-st').value) || 16)));
+        if (!isFinite(v0) || !isFinite(v1)) { say('시작값과 끝값을 숫자로 입력해 주세요'); return false; }
+        let k = 0, dir = 1;
+        timer = setInterval(() => {
+          if (!d.isConnected || !on()) return stopAnim();
+          const v = v0 + (v1 - v0) * (k / steps);
+          sk('setdim', { ci, v });
+          k += dir;
+          if (k > steps) { dir = -1; k = steps - 1; }
+          else if (k < 0) { stopAnim(); }
+        }, 70);
+        return false;
+      }, 'ok'],
+      ['⏸ 일시정지', () => { stopAnim(); return false; }],
+      ['초기값 복원', d => {
+        stopAnim();
+        const opt = d.querySelector('#ska-c').selectedOptions[0];
+        if (opt) sk('setdim', { ci: +opt.value, v: +opt.dataset.v });
+        return false;
+      }],
+      ['닫기', () => { stopAnim(); }, 'cancel']]);
+    d.querySelector('.dt button').addEventListener('click', stopAnim);
+    d.querySelector('#ska-c').onchange = e => {
+      stopAnim();
+      const v = +(e.target.selectedOptions[0]?.dataset.v || 20);
+      d.querySelector('#ska-v0').value = +(v * 0.7).toFixed(2);
+      d.querySelector('#ska-v1').value = +(v * 1.4).toFixed(2);
+    };
+  }
+
+  function editMultiConDlg() {
+    if (!inSk('다중 치수 편집')) return;
+    const dims = (SK.cons || []).filter(c => c.t === 'dim');
+    if (!dims.length) return say('다중 치수 편집: 먼저 스케치에 치수 구속(Constraint)을 하나 이상 넣어 주세요');
+    const init = dims.map(c => [c.i, +c.val]);
+    const rowsHtml = dims.map(c => `<div class="f"><label>#${c.i} ${esc(c.label)}</label><input type="number" data-ci="${c.i}" data-init="${+c.val}" value="${+(+c.val).toFixed(3)}" step="any"><span class="u">${esc(c.unit)}</span></div>`).join('');
+    const collect = d => [...d.querySelectorAll('input[data-ci]')].map(i => [+i.dataset.ci, parseFloat(i.value)]).filter(p => isFinite(p[1]));
+    skModal('다중 치수 일괄 편집 (Edit Multi-Constraint)',
+      `<fieldset><legend>전체 치수 목록 (${dims.length}개)</legend>${rowsHtml}</fieldset>`,
+      [['OK', d => { sk('multidim', { vals: collect(d), preview: false }); }, 'ok'],
+       ['미리보기', d => { sk('multidim', { vals: collect(d), preview: true }); return false; }],
+       ['초기값 복원', d => {
+         d.querySelectorAll('input[data-ci]').forEach(i => { i.value = +(+i.dataset.init).toFixed(3); });
+         sk('multidim', { vals: init, preview: true });
+         return false;
+       }],
+       ['Cancel', () => { sk('multidim', { vals: init, preview: true }); }, 'cancel']], true);
+  }
+
+  function skTransformDlg(defMode) {
+    if (!inSk('스케치 변환')) return;
+    if (!anyGeoSel()) return say('스케치 변환: 먼저 복제·변환할 도형을 선택하세요 (Ctrl = 여러 개, 빈 곳 드래그 = 사각 선택)');
+    const d = skModal('스케치 변환 / 복제 (Transformation)',
+      `<fieldset><legend>변환 설정</legend>
+        <div class="f"><label>변환 종류</label><select id="skx-m"><option value="translate">이동 (Translate)</option><option value="rotate">회전 (Rotate)</option><option value="scale">배율 (Scale)</option></select></div>
+        <label class="ck"><input type="checkbox" id="skx-dup" checked>복제 모드 (원본 유지)</label>
+        <div class="f"><label>복제 횟수</label><input type="number" id="skx-n" value="1" min="1" max="50" step="1"></div>
+        <div class="f" data-only="translate"><label>이동 ΔH</label><input type="number" id="skx-dx" value="30" step="any"><span class="u">mm</span></div>
+        <div class="f" data-only="translate"><label>이동 ΔV</label><input type="number" id="skx-dy" value="0" step="any"><span class="u">mm</span></div>
+        <div class="f" data-only="rotate,scale"><label>기준 중심 H</label><input type="number" id="skx-cx" value="0" step="any"><span class="u">mm</span></div>
+        <div class="f" data-only="rotate,scale"><label>기준 중심 V</label><input type="number" id="skx-cy" value="0" step="any"><span class="u">mm</span></div>
+        <div class="f" data-only="rotate"><label>회전 각도</label><input type="number" id="skx-ang" value="45" step="any"><span class="u">deg</span></div>
+        <div class="f" data-only="scale"><label>배율 (Scale)</label><input type="number" id="skx-sc" value="1.5" min="0.05" step="any"></div>
+      </fieldset>`,
+      [['OK', d => {
+        const mode = d.querySelector('#skx-m').value;
+        sk('dup_xform', {
+          mode,
+          dup: d.querySelector('#skx-dup').checked,
+          inst: +(d.querySelector('#skx-n').value || 1),
+          dx: +(d.querySelector('#skx-dx').value || 0),
+          dy: +(d.querySelector('#skx-dy').value || 0),
+          cx: +(d.querySelector('#skx-cx').value || 0),
+          cy: +(d.querySelector('#skx-cy').value || 0),
+          ang: +(d.querySelector('#skx-ang').value || 45),
+          scale: +(d.querySelector('#skx-sc').value || 1.5),
+        });
+      }, 'ok'], ['Cancel', null, 'cancel']]);
+    const selEl = d.querySelector('#skx-m');
+    selEl.value = defMode || 'translate';
+    const syncVis = () => {
+      const m = selEl.value;
+      d.querySelectorAll('[data-only]').forEach(el => { el.hidden = !el.dataset.only.split(',').includes(m); });
+    };
+    selEl.onchange = syncVis;
+    syncVis();
   }
 
   // ---- 스케치에서 나갈 때 (대표 11/30): 어느 작업대에서 들어왔든 Pad 창·미리보기를 띄우지 않는다. 3D 에는 스케치 선만 남고,

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="New Product">
+  <title>New Product</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.0" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDBA74"/><stop offset="50%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCA5A5"/><stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EFF6FF"/><stop offset="100%" stop-color="#93C5FD"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <polygon points="5,21.04 14,16 23,21.04 23,30.759999999999998 14,35.8 5,30.759999999999998" fill="#F1F5F9" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="5,21.04 14,26.080000000000002 23,21.04" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="14" y1="26.080000000000002" x2="14" y2="35.8" stroke="#1E3A8A" stroke-width="1.2"/><polygon points="19,23.04 28,18 37,23.04 37,32.76 28,37.8 19,32.76" fill="url(#aTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="19,23.04 28,28.080000000000002 37,23.04" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="28" y1="28.080000000000002" x2="28" y2="37.8" stroke="#1E3A8A" stroke-width="1.2"/><circle cx="37" cy="12" r="7" fill="#EA580C" stroke="#FFF" stroke-width="1.4"/><path d="M33.5,12 H40.5 M37,8.5 V15.5" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

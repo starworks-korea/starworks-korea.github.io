@@ -27,7 +27,7 @@
   /* ───── 엔진과 주고받기 ───── */
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
-  const CHANGES = { dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1 };
+  const CHANGES = { dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1 };
   const tell = t => { const h = hold = { t, eng: SWp && SWp.state() ? SWp.state().msg : null }; say(t); Promise.resolve().then(() => { if (hold === h) say(t); }); };
   function send(o) {
     if (!SWp) { tell('견본 도면입니다. 이 기능은 엔진이 연결되면 동작합니다'); return false; }
@@ -530,6 +530,50 @@
       else { const t = tool; tool = null; send({ c: 'cline', p1: t.p1, p2: r.snap }); }
       need();
     });
+    if (tool.k === 'thread_dress') return pick(p, r => {
+      if (!tool || tool.k !== 'thread_dress') return;
+      const e = r.round ? { kind: r.round.kind, g: r.round } : r.ent;
+      if (!e || (e.kind !== 'circle' && e.kind !== 'arc')) return tell('나사산 표시(Thread): 나사산을 표시할 원이나 구멍을 찍으세요');
+      const internal = tool.internal; tool = null;
+      send({ c: 'thread_dress', cen: e.g.c, r: e.g.r, internal }); need();
+    });
+    if (tool.k === 'chamfer_dim') return pick(p, r => {
+      if (!tool || tool.k !== 'chamfer_dim') return;
+      if (!r.ent || r.ent.kind !== 'line') return tell('모따기 치수: 경사진 모따기 직선을 찍으세요');
+      const a = r.ent.g.a, b = r.ent.g.b, dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
+      const mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+      const k = (doc() || {}).k || 1;
+      const cval = Math.abs(dx - dy) < Math.max(dx, dy) * 0.15 ? 'C' + fmt((dx + dy) * 0.5) : `${fmt(dx)}×${fmt(dy)}`;
+      tool = { k: 'note', kind: 'leader', a: mid, s: cval };
+      const _ = k;
+      tell(`모따기 치수(${cval}): 글자를 놓을 자리를 찍으세요`); need();
+    });
+    if (tool.k === 'thread_dim') return pick(p, r => {
+      if (!tool || tool.k !== 'thread_dim') return;
+      const e = r.round ? { kind: r.round.kind, g: r.round } : r.ent;
+      if (!e || (e.kind !== 'circle' && e.kind !== 'arc')) return tell('나사 치수: 나사 원이나 호를 찍으세요');
+      const mDia = Math.max(1, Math.round(e.g.r * 2));
+      const edgePt = [e.g.c[0] + e.g.r * 0.707, e.g.c[1] + e.g.r * 0.707];
+      tool = { k: 'note', kind: 'leader', a: edgePt, s: 'M' + mDia };
+      tell(`나사 치수(M${mDia}): 글자를 놓을 자리를 찍으세요`); need();
+    });
+    if (tool.k === 'coord_dim') return pick(p, r => {
+      if (!tool || tool.k !== 'coord_dim') return;
+      const q = r.snap || p;
+      const vs = (doc() && doc().views) || [];
+      const vi = viewAt(q);
+      const ox = vi >= 0 ? vs[vi].r[0] : 0, oy = vi >= 0 ? vs[vi].r[1] : 0;
+      const lbl = `X=${fmt(q[0] - ox)}, Y=${fmt(q[1] - oy)}`;
+      tool = { k: 'note', kind: 'leader', a: q, s: lbl };
+      tell(`좌표 치수(${lbl}): 글자를 놓을 자리를 찍으세요`); need();
+    });
+    if (tool.k === 'stamp2d') {
+      const k = (doc() || {}).k || 1, r = (tool.r || 6) * k;
+      tool = null;
+      send({ c: 'geo', kind: 'circle', pts: [p, [p[0] + r, p[1]]], lt: 'solid' });
+      send({ c: 'cline', cen: p, r });
+      return need();
+    }
     if (tool.k !== 'dim') return;
     if (tool.mode === 'angle') {
       if (tool.step === 2) { const t = tool; tool = null; send({ c: 'dim', kind: 'angle', a1: t.l1.a, b1: t.l1.b, a2: t.l2.a, b2: t.l2.b, p }); return need(); }
@@ -549,8 +593,11 @@
       if (!tool) return;
       const e = r.round ? { kind: r.round.kind, g: r.round } : r.ent;
       if (tool.step === 0 && tool.mode !== 'aligned' && e && (e.kind === 'circle' || e.kind === 'arc')) {
-        Object.assign(tool, { step: 9, kind: e.kind === 'circle' ? 'dia' : 'rad', c: e.g.c, r: e.g.r });
-        tell((e.kind === 'circle' ? '지름' : '반지름') + ' 치수: 치수 글자를 둘 방향을 찍으세요');
+        const forcedKind = tool.mode === 'rad' ? 'rad' : tool.mode === 'dia' ? 'dia' : (e.kind === 'circle' ? 'dia' : 'rad');
+        Object.assign(tool, { step: 9, kind: forcedKind, c: e.g.c, r: e.g.r });
+        tell((forcedKind === 'dia' ? '지름' : '반지름') + ' 치수: 치수 글자를 둘 방향을 찍으세요');
+      } else if (tool.mode === 'rad' || tool.mode === 'dia') {
+        tell((tool.mode === 'dia' ? '지름' : '반지름') + ' 치수: 원이나 원호 위를 찍으세요');
       } else if (!r.snap) tell('치수: 끝점·중점·중심 가까이를 찍으세요 (원·호를 찍으면 지름·반지름)');
       else if (tool.step === 0) { tool.p1 = r.snap; tool.step = 1; tell('치수: 둘째 점을 찍으세요'); }
       else if (Math.hypot(r.snap[0] - tool.p1[0], r.snap[1] - tool.p1[1]) < 1e-9) tell('치수: 첫 점과 다른 점을 찍으세요');
@@ -568,9 +615,25 @@
   }
   /* 기울어진 치수: 치수선이 놓일 쪽과 거리 (두 점을 잇는 선의 왼쪽이 +) */
   function alignedOff(a, b, c) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]; return { n, len, off: (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1] }; }
-  const DIMHINT = { auto: '치수: 첫 점(끝점·중점·중심)을 찍으세요. 원·호를 찍으면 지름·반지름 치수 (Esc = 끝)', aligned: '기울어진 치수: 첫 점(끝점·중점·중심)을 찍으세요 (Esc = 끝)', angle: '각도 치수: 첫 선을 찍으세요 (Esc = 끝)' };
+  const DIMHINT = {
+    auto: '치수: 첫 점(끝점·중점·중심)을 찍으세요. 원·호를 찍으면 지름·반지름 치수 (Esc = 끝)',
+    aligned: '기울어진 치수: 첫 점(끝점·중점·중심)을 찍으세요 (Esc = 끝)',
+    angle: '각도 치수: 첫 선을 찍으세요 (Esc = 끝)',
+    rad: '반지름 치수(Radius): 원 또는 원호 위를 찍으세요 (Esc = 끝)',
+    dia: '지름 치수(Diameter): 원 또는 원호 위를 찍으세요 (Esc = 끝)',
+  };
   function dimTool(mode) { mode = DIMHINT[mode] ? mode : 'auto'; if (!live()) return tell('견본 도면입니다. 치수는 엔진이 연결되면 동작합니다'); if (S.wb === 'bg') setWB('drw'); sel = null; tool = { k: 'dim', mode, step: 0 }; tell(DIMHINT[mode]); need(); }
-  const dimMenu = () => [{ label: 'Length / Diameter / Radius (길이·지름·반지름)', icon: 'drw_dimension', fn: () => dimTool() }, { label: 'Aligned Dimension (기울어진 치수)', fn: () => dimTool('aligned') }, { label: 'Angle Dimension (각도 치수)', fn: () => dimTool('angle') },
+  function chamferDimTool() { if (!ready('모따기 치수 :')) return; sel = null; tool = { k: 'chamfer_dim' }; tell('모따기 치수(Chamfer Dimension): 경사진 모따기 직선을 찍으세요 (Esc = 끝)'); need(); }
+  function threadDimTool() { if (!ready('나사 치수 :')) return; sel = null; tool = { k: 'thread_dim' }; tell('나사 치수(Thread Dimension): 나사 원이나 구멍을 찍으세요 (Esc = 끝)'); need(); }
+  function coordDimTool() { if (!ready('좌표 치수 :')) return; sel = null; tool = { k: 'coord_dim' }; tell('좌표 치수(Coordinate Dimension): 좌표를 읽을 점이나 모서리를 찍으세요 (Esc = 끝)'); need(); }
+  const dimMenu = () => [{ label: 'Length / Diameter / Radius (길이·지름·반지름)', icon: 'drw_dimension', fn: () => dimTool() },
+    { label: 'Radius Dimensions (반지름 치수)', fn: () => dimTool('rad') },
+    { label: 'Diameter Dimensions (지름 치수)', fn: () => dimTool('dia') },
+    { label: 'Aligned Dimension (기울어진 치수)', fn: () => dimTool('aligned') },
+    { label: 'Angle Dimension (각도 치수)', fn: () => dimTool('angle') },
+    { label: 'Chamfer Dimensions (모따기 치수)', fn: chamferDimTool },
+    { label: 'Thread Dimensions (나사 치수)', fn: threadDimTool },
+    { label: 'Coordinate Dimensions (좌표 치수)', fn: coordDimTool },
     { sep: true }, { label: MDIM.chained, fn: () => mdimTool('chained') }, { label: MDIM.stacked, fn: () => mdimTool('stacked') }, { label: MDIM.cumulated, fn: () => mdimTool('cumulated') }];
   function clTool() { if (!live()) return tell('견본 도면입니다. 중심선은 엔진이 연결되면 동작합니다'); if (S.wb === 'bg') setWB('drw'); sel = null; tool = { k: 'cl', step: 0 }; tell('중심선: 원·호를 찍으면 십자 중심선, 두 점을 찍으면 그 사이의 중심선 (Esc = 끝)'); need(); }
   /* ───── 2D 그리기 (Geometry Creation): 찍은 점은 끝점·중점·중심에 붙음. 선 종류는 지금 고른 것(LT) ───── */
@@ -636,8 +699,9 @@
     arrow: ['Arrow : 시작 점을 찍으세요 (Esc = 그만)', 'Arrow : 화살촉이 놓일 점을 찍으세요'],
     gdt: ['Geometrical Tolerance : 공차를 줄 면(선) 위를 찍으세요 (Esc = 그만)', 'Geometrical Tolerance : 공차 틀을 둘 자리를 찍으세요'],
     rough: ['Roughness Symbol : 기호의 뾰족한 끝이 닿을 면(선) 위를 찍으세요 (Esc = 그만)'],
+    weld: ['Welding Symbol : 용접할 이음선 위를 찍으세요 (Esc = 그만)', 'Welding Symbol : 용접 기호 기준선을 둘 자리를 찍으세요'],
   };
-  function noteTool(kind, s) { sel = null; tool = { k: 'note', kind, s: s || '' }; tell(NOTE[kind][0]); need(); }
+  function noteTool(kind, s, extra) { sel = null; tool = { k: 'note', kind, s: s || '', o: extra || null }; tell(NOTE[kind][0]); need(); }
   function askNote(kind, title, label, def) {
     if (!ready(title + ' :')) return;
     const d = dlg(title, F.set(title, F.text('dn-s', label, def)), [['OK', d => { const s = d.val('dn-s').trim(); if (!s) { tell('글을 적어 주세요'); return false; } noteTool(kind, s); }], ['Cancel']]);
@@ -647,6 +711,46 @@
   const balloonDlg = () => askNote('balloon', 'Balloon', 'Number (번호)', AUTO.balloon);
   const datumDlg = () => askNote('datum', 'Datum Feature', 'Letter (기준 문자)', AUTO.datum);
   const roughDlg = () => askNote('rough', 'Roughness Symbol', 'Value (값)', 'Ra 3.2');
+  function weldDlg() {
+    if (!ready('용접 기호 :')) return;
+    const d = dlg('용접 기호 정의 (Welding Symbol)',
+      F.set('Welding Symbol', F.sel('dw-sym', '용접 형상 기호', ['필렛 용접 (⊿)', 'V형 맞대기 용접 (∨)'], '필렛 용접 (⊿)') + F.text('dw-s', '각장 · 용접 치수', 'a4 L50')),
+      [['OK', d => {
+        const s = d.val('dw-s').trim() || 'a4';
+        const wsym = d.val('dw-sym').includes('V형') ? 'v' : 'fillet';
+        noteTool('weld', s, { wsym });
+      }], ['Cancel']]);
+    requestAnimationFrame(() => { const x = d.querySelector('#dw-s'); if (x) x.select(); });
+  }
+  function threadDressDlg() {
+    if (!ready('나사산 표시 :')) return;
+    dlg('나사산 드레스업 (Thread Dress-up)',
+      F.set('Thread', F.radio('dt-in', '나사 종류', ['암나사 / 탭 구멍 (바깥 3/4 가는 원호)', '수나사 / 축 (안쪽 3/4 가는 원호)'], 0) + '<p style="margin:0;color:var(--ink-2)">확인 후 도면의 원이나 구멍을 찍으면 KS/ISO 나사산 기호를 그립니다.</p>'),
+      [['OK', d => { sel = null; tool = { k: 'thread_dress', internal: d.pick('dt-in') === 0 }; tell('나사산 표시: 원이나 구멍을 찍으세요 (Esc = 끝)'); need(); }], ['Cancel']]);
+  }
+  function newSheetDlg() {
+    if (!live()) return tell('견본 도면입니다. 새 시트 만들기는 엔진이 연결되면 동작합니다');
+    dlg('새 도면 시트 (New Sheet)',
+      F.set('Sheet', sheetFields({ paper: PREF.paper, landscape: PREF.landscape, third: PREF.third }, '1:1')) +
+      F.set('Title Block', titleFields({ title: 'Drawing', no: '', material: '', author: PREF.author, date: today(), company: PREF.company })),
+      [['OK', d => {
+        const o = readSheet(d), t = readTitle(d);
+        keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company });
+        V.fit = true;
+        send({ c: 'new' });
+        send(Object.assign(o, { c: 'frame', title: t }));
+      }], ['Cancel']], true);
+  }
+  function stamp2dDlg() {
+    if (!ready('2D 컴포넌트 배치 :')) return;
+    numDlg('2D 컴포넌트 인스턴스 배치 (Instantiate 2D Component)', '표준 심볼 반지름 (mm)', 6, '도면 위 원하는 위치를 찍으면 중심선 포함 표준 원형 심볼 컴포넌트를 배치합니다.', 1, r => {
+      tool = { k: 'stamp2d', r };
+      tell('2D 컴포넌트: 배치할 자리를 찍으세요 (Esc = 끝)');
+    });
+  }
+  const genDimsRun = () => { if (ready('자동 치수 생성 :')) send({ c: 'gen_dims' }); };
+  const genBalloonsRun = () => { if (ready('풍선 자동 생성 :')) send({ c: 'gen_balloons' }); };
+  const bomRun = () => { if (ready('부품표(BOM) 생성 :')) send({ c: 'bom' }); };
   /* 기하 공차: 기호 · 공차 값 · 데이텀(최대 3개). 틀과 기호는 계산부(Rust)가 선으로 그림 */
   const GDT = [['Position (위치도)', 'position'], ['Flatness (평면도)', 'flatness'], ['Straightness (진직도)', 'straightness'], ['Circularity (진원도)', 'circularity'], ['Cylindricity (원통도)', 'cylindricity'],
     ['Parallelism (평행도)', 'parallelism'], ['Perpendicularity (직각도)', 'perpendicularity'], ['Angularity (경사도)', 'angularity'], ['Concentricity (동심도)', 'concentricity'], ['Symmetry (대칭도)', 'symmetry'],
@@ -904,6 +1008,27 @@
   ACT.drw_line_color = colorDlg;
   ACT.drw_line_width = widthDlg;
   ACT.drw_sheet_background = () => { const to = S.wb === 'bg' ? 'drw' : 'bg'; setWB(to, to === 'bg' ? 'Sheet Background : 틀·표제란을 고칩니다. 화면을 두 번 누르면 창이 열립니다' : 'Working Views 로 돌아왔습니다'); const d = doc(); if (to === 'bg' && live() && d && !(d.sheet && d.sheet.has)) frameDlg(); };
+  ACT['Auxiliary View'] = auxTool;
+  ACT['Offset Section Cut'] = sectionDlg;
+  ACT['Aligned Section View'] = sectionDlg;
+  ACT['Aligned Section Cut'] = sectionDlg;
+  ACT['Unfolded View'] = viewsDlg;
+  ACT['View From 3D'] = viewsDlg;
+  ACT['View from 3D'] = viewsDlg;
+  ACT['Isometric View'] = () => (isDraft() ? viewsDlg() : act0['Isometric View'] && act0['Isometric View']());
+  ACT['Advanced Front View'] = viewsDlg;
+  ACT['Detail View Profile'] = detailDlg;
+  ACT['Quick Detail View'] = detailDlg;
+  ACT['Quick Detail View Profile'] = detailDlg;
+  ACT['Clipping View Profile'] = clipTool;
+  if (SWp && SWp.menus) SWp.menus({
+    'Frame and Title Block...': frameDlg,
+    'New Sheet': newSheetDlg,
+    'New Detail Sheet': newSheetDlg,
+    'New View': viewsDlg,
+    'Instantiate 2D Component': stamp2dDlg,
+  });
+  if (SWp && SWp.dialogs) SWp.dialogs({ drw_new_sheet: newSheetDlg });
   inDraft('view_fit_all', () => { V.fit = true; need(); tell('Fit All In'); });
   inDraft('std_undo', () => { send({ c: 'undo' }); });
   inDraft('std_save', saveAs);
@@ -914,16 +1039,77 @@
   const fit0 = window.fit; window.fit = () => (isDraft() ? (V.fit = true, need()) : fit0 && fit0());
   const open0 = window.openDlg;
   window.openDlg = id => {
-    if (isDraft()) { if (id === 'file_print') return printDlg(); if (id === 'file_save_as') return saveAs(); if (id === 'drw_views') return viewsDlg(); }
+    if (isDraft()) { if (id === 'file_print') return printDlg(); if (id === 'file_save_as') return saveAs(); if (id === 'drw_views') return viewsDlg(); if (id === 'drw_new_sheet') return newSheetDlg(); }
     return open0(id);
   };
+  const DRW_DIRECT = {
+    'New Sheet': newSheetDlg,
+    'New Detail Sheet': newSheetDlg,
+    'New View': viewsDlg,
+    'Instantiate 2D Component': stamp2dDlg,
+    'Frame and Title Block...': frameDlg,
+    'Front View': viewsDlg,
+    'Unfolded View': viewsDlg,
+    'View from 3D': viewsDlg,
+    'Projection View': viewsDlg,
+    'Auxiliary View': auxTool,
+    'Isometric View': viewsDlg,
+    'Advanced Front View': viewsDlg,
+    'Offset Section View': sectionDlg,
+    'Offset Section Cut': sectionDlg,
+    'Aligned Section View': sectionDlg,
+    'Aligned Section Cut': sectionDlg,
+    'Detail View': detailDlg,
+    'Detail View Profile': detailDlg,
+    'Quick Detail View': detailDlg,
+    'Quick Detail View Profile': detailDlg,
+    'Clipping View': clipTool,
+    'Clipping View Profile': clipTool,
+    'Broken View': brokenTool,
+    'Breakout View': breakoutDlg,
+    'View Creation Wizard...': viewsDlg,
+    'Front, Top and Left...': viewsDlg,
+    'Dimensions': () => dimTool(),
+    'Chained Dimensions': () => mdimTool('chained'),
+    'Cumulated Dimensions': () => mdimTool('cumulated'),
+    'Stacked Dimensions': () => mdimTool('stacked'),
+    'Length/Distance Dimensions': () => dimTool(),
+    'Angle Dimensions': () => dimTool('angle'),
+    'Radius Dimensions': () => dimTool('rad'),
+    'Diameter Dimensions': () => dimTool('dia'),
+    'Chamfer Dimensions': chamferDimTool,
+    'Thread Dimensions': threadDimTool,
+    'Coordinate Dimensions': coordDimTool,
+    'Generate Dimensions': genDimsRun,
+    'Generate Dimensions Step by Step...': genDimsRun,
+    'Generate Balloons': genBalloonsRun,
+    'Bill of Material': bomRun,
+    'Text': textDlg,
+    'Balloon': balloonDlg,
+    'Geometrical Tolerance': gdtDlg,
+    'Roughness Symbol': roughDlg,
+    'Welding Symbol': weldDlg,
+    'Table': tableDlg,
+    'Center Line': clTool,
+    'Thread': threadDressDlg,
+    'Axis Line': clTool,
+    'Area Fill': fillDlg,
+    'Arrow': arrowTool,
+  };
+  const patchDrwMenu = list => (list || []).map(it => {
+    if (!it || it.sep) return it;
+    const raw = String(it.en || it.label || '');
+    if (raw === 'Geometry Creation') return Object.assign({}, it, { dis: false, children: geoMenu() });
+    if (raw === 'Geometry Modification') return Object.assign({}, it, { dis: false, children: modMenu() });
+    if (DRW_DIRECT[raw]) return Object.assign({}, it, { dis: false, fn: DRW_DIRECT[raw] });
+    if (Array.isArray(it.children)) return Object.assign({}, it, { dis: false, children: patchDrwMenu(it.children) });
+    return it;
+  });
   const menu0 = window.menuItems;
   window.menuItems = n => {
     const items = menu0(n);
-    return n === 'Insert' && isDraft() ? items.concat([{ sep: true }, { label: 'Dimensions', icon: 'drw_dimension', children: dimMenu() }, { label: 'Section View (단면도)...', icon: 'drw_section_view', fn: sectionDlg },
-      { label: 'Detail View (상세도)...', icon: 'drw_detail_view', fn: detailDlg },
-      { label: 'Geometry (선·원·호 그리기)', children: geoMenu() }, { label: 'Modify (자르기·모서리·띄우기·빗금)', children: modMenu() }, { label: 'Annotations (글·풍선·데이텀·표)', children: noteMenu() }, { label: 'Line Type (선 종류)', children: ltMenu() },
-      { label: 'Frame and Title Block...', icon: 'drw_sheet_background', fn: frameDlg }, { sep: true }, { label: 'Open 2D file (DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]) : items;
+    if (n !== 'Insert' || !isDraft()) return items;
+    return patchDrwMenu(items).concat([{ sep: true }, { label: 'Open 2D file (DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
   };
   const wb0 = window.setWB;
   window.setWB = (k, m) => { const was = isDraft(); wb0(k, m); tool = null; pos.hidden = !isDraft(); if (isDraft()) { if (!was) V.fit = true; need(); } };

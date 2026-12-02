@@ -46,70 +46,398 @@
   };
   const lockRest = d => d.querySelectorAll('.db input, .db select').forEach(c => { if (!c.dataset.on) { c.disabled = true; c.title = NO; } });
   const bad = (v, lo, hi) => !(Number.isFinite(v) && v >= lo && v <= hi);
-  const solidName = () => (P && (P.solid || P.pad)) || 'Current Solid';
+  const solidName = () => (P && (P.solid || P.pad)) || 'PartBody';
   const faceOr = t => (P && P.selFaceName) || t;                   // 3D 에서 면을 찍어 두었으면 그 면 이름
-  const needSolid = t => `${t} : 먼저 PartBody 에 Pad 솔리드를 만드세요`;
-  const noBody = () => P && !P.solid && !P.sketchPads;            // 깎을 솔리드가 아예 없음
+  const needSolid = t => `${t} : 먼저 PartBody 에 Pad 나 Shaft 솔리드를 만드세요`;
+  const noBody = () => P && !P.solid && !P.sketchPads && !(P.features > 4);   // 깎을 솔리드가 아예 없음
   const surf = () => (P && P.wave ? '가장 최근 GSD Extrude 서피스' : '서피스 없음 → 기본 물결면');
 
-  // ───── 창마다: init(처음 값) · dec(칸 묶기, 그릴 때마다) · ok(값 → [명령, 인자] 또는 오류 글) ─────
+  // ───── 창마다: init(처음 값, 수정 데이터) · dec(칸 묶기, 그릴 때마다) · ok(값 → [명령, 인자] 또는 오류 글) ─────
   //  solid: true = 지금 고른(또는 마지막) 솔리드에 적용하는 명령
   const OPS = ['Assemble', 'Add', 'Remove', 'Intersect'];
   const AXES = [['x', 'X Axis'], ['y', 'Y Axis'], ['z', 'Z Axis']];
-  const holeAt = () => !!(P && P.holeAt && (P.holeBlock || !(P.solid && !P.sketchPads)));   // 자리를 주는 Hole 을 쓸 수 있나: 옛 엔진(holeBlock 없음)은 상자형 솔리드만 있는 문서에서 받지 않아 옛 방식
+  const holeAt = () => !!(P && P.holeAt && (P.holeBlock || !(P.solid && !P.sketchPads)));
   const skAll = () => ((P && P.sketches) || []);
   const skClosed = () => skAll().filter(x => x.closed !== false);
-  // Edge Fillet · Chamfer: 대상 = 3D 에서 찍은 모서리(이어진 모서리까지) → 찍은 면의 테두리 → 모든 모서리. 값 하나(key)만 보낸다
-  // 모서리는 같은 클릭의 GsdPick(gsd.js 가 setTimeout 0 으로 보내고, gsd.rs 가 고른 모서리를 비움) 뒤에 도착해야 남는다 → 조금 늦게 보낸다
-  const sendPart = o => { if (window.SW && SW.send) SW.send(Object.assign({ t: 'part' }, o)); };
-  function edgeOp(command, label, key, spec, dflt, objLabel, does) {
+  const curvesAll = () => skAll().concat((P && P.curves) || []);
+  const surfAll = () => ((P && P.surfaces) || []);
+  const sendPart = o => { if (window.SW && SW.send) SW.send(Object.assign({ t: 'part' }, o)); else { const f = raw(); if (f) f(Object.assign({ t: 'part' }, o)); } };
+  function edgeOp(command, edgesCmd, label, key, spec, dflt, objLabel, does) {
     const xyz = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+    const samePt = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-3;
+    const sameSeg = (s, a, b) => (samePt(s.slice(0, 3), a) && samePt(s.slice(3, 6), b)) || (samePt(s.slice(0, 3), b) && samePt(s.slice(3, 6), a));
+    const segLen = s => Math.hypot(s[3] - s[0], s[4] - s[1], s[5] - s[2]);
+    const syncEdges = m => sendPart({ op: 'edges', edges: m.edges.map(e => ({ feature: e.feature || 0, a: e.seg.slice(0, 3), b: e.seg.slice(3, 6) })) });
     return {
       solid: true,
-      init: sp => ({ [key]: sp[spec] || dflt }),
+      init: (sp, ed) => {
+        const src = ed && ed.v ? (ed.v.edges || []) : ((P && P.selEdges) || []);
+        const edges = src.filter(x => Array.isArray(x.seg) && x.seg.length === 6).map((x, i) => ({
+          feature: x.feature || 0,
+          name: x.name || `Edge.${i + 1}`,
+          seg: x.seg.map(Number),
+        }));
+        return { [key]: (ed && ed.v && ed.v[key]) || sp[spec] || dflt, edges, cur: edges.length ? 0 : -1, hasFaces: !!(ed && ed.v && ed.v.hasFaces) };
+      },
       dec(d, m) {
         bindNum(ctl(d, label), m, key, 0.5, 200, 0.5);
-        const e = P && P.selEdge, f = P && P.selFaceName, can = !!(P && P.edgePick), c = ctl(d, objLabel);
-        info(c, e ? (f ? `${e} + ${f}` : e) : faceOr(solidName()), (can ? '창을 연 채로 3D 에서 모서리를 찍으면 그 모서리(매끈하게 이어진 모서리까지)만, ' : '') + `면을 찍으면 그 면의 테두리 모서리, 안 찍으면 모든 모서리를 ${does}.` + (e ? ' 이 칸을 누르면 고른 모서리를 풉니다' : ''));
-        if (c && e) c.onclick = () => { sendPart({ op: 'edge' }); say(`${tx(d.querySelector('.dt span')) || 'Edge'} : 고른 모서리를 풀었습니다`); setTimeout(() => { if (d.isConnected) this.dec(d, m); }, 200); };
+        const cnt = m.edges.length;
+        const picked = cnt ? (cnt === 1 ? `${m.edges[0].name} (1개 선택됨)` : `${m.edges[0].name} 외 ${cnt - 1}개 (총 ${cnt}개 모서리)`) : '';
+        const f = !picked && ((P && P.selFaceName) || (m.hasFaces ? '기존 선택한 면의 테두리' : '')), can = !!(P && (P.filletEdges || P.edgePick)), c = ctl(d, objLabel);
+        info(c, picked || (f ? f : faceOr(solidName() + ' (전체 모서리)')),
+          (can ? '3D 화면에서 모서리를 클릭하면 주황색으로 바뀌며 아래 선택 목록에 담깁니다(다시 클릭하면 해제). ' : '') +
+          `면을 찍으면 그 면의 테두리 모서리, 안 찍으면 모든 모서리를 ${does}.`);
+        if (c) c.onclick = () => { if (m.edges.length) { m.edges = []; m.cur = -1; syncEdges(m); say('고른 모서리 목록을 모두 비웠습니다'); this.dec(d, m); } };
+        // 선택된 모서리가 한눈에 보이는 목록창(.lst) + 선택 제거·전체 해제 단추
+        const fs = (c && c.closest('fieldset')) || d.querySelector('.db fieldset');
+        if (fs) {
+          let box = fs.querySelector('[data-px="edgelist"]');
+          if (!box) {
+            box = el('div', '', '<div class="f" style="margin-top:6px;margin-bottom:2px"><label data-px="ecnt" style="font-weight:600;width:auto"></label></div>' +
+              '<div class="lst" style="max-height:110px;overflow:auto;margin-bottom:4px"></div>' +
+              '<div class="f" style="justify-content:flex-end;gap:6px"><button type="button" data-b="rm">선택 제거</button><button type="button" data-b="clr">전체 해제</button></div>');
+            box.dataset.px = 'edgelist';
+            if (c && c.closest('.f')) c.closest('.f').after(box); else fs.append(box);
+          }
+          const lb = box.querySelector('[data-px="ecnt"]'), lst = box.querySelector('.lst');
+          if (lb) lb.textContent = `선택된 모서리 목록 (${cnt}개)`;
+          if (m.cur >= cnt) m.cur = cnt - 1;
+          if (cnt > 0 && m.cur < 0) m.cur = 0;
+          lst.innerHTML = cnt
+            ? m.edges.map((e, i) => `<div class="${i === m.cur ? 'on' : ''}" data-i="${i}" style="display:flex;justify-content:space-between;gap:8px;cursor:pointer">` +
+                `<span><b style="color:#d9480f">●</b> ${i + 1}. ${esc(e.name)}</span>` +
+                `<span style="opacity:.75">${segLen(e.seg).toFixed(1)} mm</span></div>`).join('')
+            : '<div style="opacity:.7;padding:4px 2px">선택된 모서리 없음 — 3D 화면에서 모서리를 클릭하세요</div>';
+          lst.querySelectorAll('[data-i]').forEach(rowEl => {
+            rowEl.onclick = () => { m.cur = +rowEl.dataset.i; this.dec(d, m); };
+            rowEl.ondblclick = () => { const idx = +rowEl.dataset.i; m.edges.splice(idx, 1); m.cur = Math.min(m.cur, m.edges.length - 1); syncEdges(m); say('모서리 1개를 목록에서 뺐습니다'); this.dec(d, m); };
+          });
+          const rmBtn = box.querySelector('[data-b="rm"]'), clrBtn = box.querySelector('[data-b="clr"]');
+          if (rmBtn) {
+            rmBtn.disabled = !cnt;
+            rmBtn.onclick = () => {
+              if (!m.edges.length) return;
+              const idx = m.cur >= 0 && m.cur < m.edges.length ? m.cur : m.edges.length - 1;
+              const gone = m.edges.splice(idx, 1)[0];
+              m.cur = Math.min(idx, m.edges.length - 1);
+              syncEdges(m);
+              say(`${gone ? gone.name : '모서리'} 선택 해제 (${m.edges.length}개 남음)`);
+              this.dec(d, m);
+            };
+          }
+          if (clrBtn) {
+            clrBtn.disabled = !cnt;
+            clrBtn.onclick = () => { m.edges = []; m.cur = -1; syncEdges(m); say('선택한 모서리를 모두 해제했습니다'); this.dec(d, m); };
+          }
+        }
       },
       pick(d, m, p) {
-        if (p.kind === 'edge' && P && P.edgePick && xyz(p.a) && xyz(p.b)) { const e = { op: 'edge', feature: p.feature, a: p.a, b: p.b }; setTimeout(() => sendPart(e), 120); return `${objLabel} = ${p.name || '찍은 모서리'}`; }
-        if (p.kind === 'face') return `${objLabel} = ${p.name || '찍은 면'} 의 테두리`;
+        if (p.kind === 'edge' && xyz(p.a) && xyz(p.b)) {
+          const a = p.a.map(Number), b = p.b.map(Number), base = (p.name || 'Edge').split('\\')[0];
+          const idx = m.edges.findIndex(x => sameSeg(x.seg, a, b));
+          if (p.selected === false || idx >= 0) {
+            if (idx >= 0) m.edges.splice(idx, 1);
+            else if (P && Array.isArray(P.selEdges)) {
+              m.edges = P.selEdges.map((x, i) => ({ feature: x.feature || 0, name: x.name || `${base}\\Edge.${i + 1}`, seg: x.seg.map(Number) }));
+            }
+            m.cur = Math.min(m.cur, m.edges.length - 1);
+            syncEdges(m);
+            return `모서리 선택 해제 (${m.edges.length}개 남음)`;
+          }
+          const name = `${base}\\Edge.${m.edges.length + 1}`;
+          m.edges.push({ feature: p.feature || 0, name, seg: [...a, ...b] });
+          m.cur = m.edges.length - 1;
+          syncEdges(m);
+          return `${name} 추가됨 (총 ${m.edges.length}개 모서리 선택)`;
+        }
+        if (p.kind === 'face') { m.edges = []; m.cur = -1; syncEdges(m); return `${objLabel} = ${p.name || '찍은 면'} 의 테두리`; }
       },
-      ok: m => (bad(m[key], 0.5, 200) ? `${label} 은(는) 0.5 ~ 200 mm` : [command, { [key]: m[key] }]),
+      ok: m => {
+        if (bad(m[key], 0.5, 200)) return `${label} 은(는) 0.5 ~ 200 mm`;
+        if (m.edges && m.edges.length && P && P.filletEdges) return [edgesCmd, { [key]: m[key], edges: m.edges.map(x => x.seg) }];
+        return [command, { [key]: m[key] }];
+      },
+    };
+  }
+  function msolid(cut) {
+    const name = cut ? 'Removed Multi-sections Solid' : 'Multi-sections Solid';
+    const fmt = q => q ? `(${q.map(v => (+v).toFixed(1)).join(', ')})` : '(자동)';
+    const near = (q, a) => q && a ? Math.hypot(q[0] - a[0], q[1] - a[1], q[2] - a[2]) : Infinity;
+    const xyz = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+    // 깔끔한 목록(.lst) + 전체 폭 추가 드롭다운 줄 + 줄바꿈 깨짐 없는 단추 모음 줄
+    const listPanel = (fs, key, rows, emptyText, cur, pick, addLabel, addOpts, btnsHtml) => {
+      const lst = fs && fs.querySelector('.lst'); if (!lst) return null;
+      lst.dataset.px = key; lst.tabIndex = 0;
+      lst.style.maxHeight = '115px'; lst.style.overflow = 'auto';
+      lst.innerHTML = rows.length
+        ? rows.map((t, i) => `<div class="${i === cur ? 'on' : ''}" data-i="${i}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 6px;cursor:pointer">${t}</div>`).join('')
+        : `<div style="opacity:.7;padding:4px 6px">${esc(emptyText)}</div>`;
+      lst.querySelectorAll('[data-i]').forEach(x => { x.onclick = () => pick(+x.dataset.i); });
+      let wrap = fs.querySelector(`[data-px="${key}wrap"]`);
+      if (!wrap) { wrap = el('div', '', ''); wrap.dataset.px = key + 'wrap'; lst.after(wrap); }
+      wrap.innerHTML =
+        `<div class="f" style="margin-top:6px"><label style="width:auto;min-width:68px;flex:none">${esc(addLabel)}</label>` +
+        `<select data-on="1" style="flex:1;min-width:0"><option value="0">선택해서 추가...</option>${addOpts.map(([id, lb]) => `<option value="${id}">${esc(lb)}</option>`).join('')}</select></div>` +
+        `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px">${btnsHtml}</div>`;
+      return wrap;
+    };
+    return {
+      tabsOk: true,
+      init: (_, ed) => {
+        const allC = curvesAll(), c = skClosed().filter(x => x.free !== false);
+        if (ed && ed.v && Array.isArray(ed.v.sections)) {
+          return {
+            sections: ed.v.sections.slice(),
+            closing: (ed.v.closing || []).slice(),
+            guides: (ed.v.guides || []).slice(),
+            cur: ed.v.sections.length ? 0 : -1,
+            gcur: (ed.v.guides && ed.v.guides.length) ? 0 : -1,
+            ex: true,
+            ratio: !!ed.v.ratio,
+            smooth: ed.v.smooth !== undefined ? !!ed.v.smooth : ed.v.sections.length >= 3,
+            autoSpine: true,
+            spine: 0,
+            relimStart: true,
+            relimEnd: true,
+          };
+        }
+        // Ctrl 다중 선택으로 미리 골라 둔 닫힌 스케치·가이드 곡선이 있으면 우선 반영
+        const preIds = (P && Array.isArray(P.selIds) && P.selIds.length >= 2) ? P.selIds : [];
+        const preSecs = preIds.filter(id => skClosed().some(s => s.id === id));
+        const preGuides = preIds.filter(id => !preSecs.includes(id) && allC.some(cv => cv.id === id));
+        const initSecs = preSecs.length >= 2 ? preSecs : (cut ? c.slice(-2).map(x => x.id) : c.map(x => x.id));
+        return {
+          sections: initSecs,
+          closing: initSecs.map(() => null),
+          guides: preGuides,
+          cur: initSecs.length ? initSecs.length - 1 : -1,
+          gcur: preGuides.length ? preGuides.length - 1 : -1,
+          ex: true,
+          ratio: false,
+          smooth: initSecs.length >= 3,
+          autoSpine: true,
+          spine: 0,
+          relimStart: true,
+          relimEnd: true,
+        };
+      },
+      dec(d, m) {
+        const c = skClosed(), allC = curvesAll(), again = () => this.dec(d, m);
+        const keep = m.sections.map((id, i) => [id, m.closing[i]]).filter(([id]) => c.some(x => x.id === id));
+        m.sections = keep.map(k => k[0]); m.closing = keep.map(k => k[1] || null);
+        m.guides = m.guides.filter(id => allC.some(x => x.id === id) && !m.sections.includes(id));
+        if (m.spine && (!allC.some(x => x.id === m.spine) || m.sections.includes(m.spine))) { m.spine = 0; m.autoSpine = true; }
+        const nm = id => esc((allC.find(x => x.id === id) || {}).name || `#${id}`);
+        const fs = group(d, 'Sections');
+        // 2번째 탭 (스파인 / 커플링) 활성화 시 전용 설정 UI 표시
+        if (!fs) {
+          const body = d.querySelector('.db'); if (!body) return;
+          const spineOpts = allC.filter(x => !m.sections.includes(x.id));
+          let spWrap = body.querySelector('[data-spine-wrap]');
+          if (!spWrap) {
+            body.innerHTML = '';
+            spWrap = el('div', '');
+            spWrap.dataset.spineWrap = '1';
+            body.append(spWrap);
+          }
+          spWrap.innerHTML =
+            `<fieldset data-px="spine"><legend>스파인 (Spine)</legend>` +
+            `<label class="ck"><input type="checkbox" data-on="1" data-k="autoSpine" ${m.autoSpine ? 'checked' : ''}>계산된 스파인 사용 (단면 중심 자동 연결)</label>` +
+            `<div class="f" style="margin-top:5px"><label>스파인 곡선</label>` +
+            `<select data-on="1" data-k="spine" ${m.autoSpine ? 'disabled' : ''}><option value="0">${m.autoSpine ? '자동 계산됨' : '곡선 선택 (Sketch · Spline · Line)...'}</option>` +
+            `${spineOpts.map(x => `<option value="${x.id}" ${x.id === m.spine ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` +
+            `</fieldset>` +
+            `<fieldset><legend>커플링 및 보간 (Coupling & Smooth)</legend>` +
+            `<div class="f"><label>커플링 방식</label><select data-on="1" data-k="coupling">` +
+            `<option value="vertices" ${!m.ratio ? 'selected' : ''}>꼭짓점 / 접선 기준 (Vertices & Tangency)</option>` +
+            `<option value="ratio" ${m.ratio ? 'selected' : ''}>둘레 비율 기준 (Ratio — 꼭짓점 수가 달라도 매끄럽게)</option></select></div>` +
+            `<label class="ck"><input type="checkbox" data-on="1" data-k="smooth" ${m.smooth ? 'checked' : ''}>매끄러운 곡선 보간 (Smooth — 3개 이상 단면을 부드러운 곡면으로)</label>` +
+            `<label class="ck"><input type="checkbox" data-on="1" data-k="relimStart" ${m.relimStart ? 'checked' : ''}>시작 단면에서 제한 (Relimited on start section)</label>` +
+            `<label class="ck"><input type="checkbox" data-on="1" data-k="relimEnd" ${m.relimEnd ? 'checked' : ''}>끝 단면에서 제한 (Relimited on end section)</label>` +
+            `</fieldset>`;
+          const autoCk = spWrap.querySelector('[data-k="autoSpine"]'), spSel = spWrap.querySelector('[data-k="spine"]');
+          if (autoCk) autoCk.onchange = () => { m.autoSpine = autoCk.checked; if (m.autoSpine) m.spine = 0; again(); };
+          if (spSel) spSel.onchange = () => { m.spine = +spSel.value; if (m.spine) m.autoSpine = false; again(); };
+          const cpSel = spWrap.querySelector('[data-k="coupling"]');
+          if (cpSel) cpSel.onchange = () => { m.ratio = cpSel.value === 'ratio'; };
+          ['smooth', 'relimStart', 'relimEnd'].forEach(k => {
+            const elCk = spWrap.querySelector(`[data-k="${k}"]`);
+            if (elCk) elCk.onchange = () => { m[k] = elCk.checked; };
+          });
+          return;
+        }
+        // 1번째 탭: 단면(Sections) + 다중 가이드(Guides)
+        const has = m.cur >= 0 && m.cur < m.sections.length;
+        const rest = c.filter(x => !m.sections.includes(x.id) && !m.guides.includes(x.id)).map(x => [x.id, x.name]);
+        const rows = m.sections.map((id, i) => `<span><b>${i + 1}.</b> ${nm(id)}</span><span style="opacity:.82;font-size:11.5px">닫힘점: ${esc(fmt(m.closing[i]))}</span>`);
+        const btnStyle = 'style="white-space:nowrap;padding:3px 9px;flex:none"';
+        const secBtns = [
+          ['Remove', '제거', has],
+          ['Move Up', '위로 이동', has && m.cur > 0],
+          ['Move Down', '아래로 이동', has && m.cur < m.sections.length - 1],
+          ['Cycle Closing', '꼭짓점 순환', has],
+          ['Auto Closing', '닫힘점 자동', has && !!m.closing[m.cur]],
+        ].map(([k, lb, en]) => `<button type="button" data-b="${k}" ${btnStyle} ${en ? '' : 'disabled'}>${lb}</button>`).join('');
+        const wrap = listPanel(fs, 'sections', rows, '닫힌 윤곽 스케치를 2개 이상 추가하세요 (3D 클릭 가능)', m.cur, i => { m.cur = i; again(); }, '단면 추가', rest, secBtns);
+        if (wrap) {
+          const lst = fs.querySelector('.lst');
+          lst.title = '이을 순서대로 닫힌 스케치를 넣으세요. 단면 줄을 고른 뒤 3D 꼭짓점을 찍거나 [꼭짓점 순환]을 누르면 닫힘점(Closing Point)이 바뀝니다.';
+          wrap.querySelector('select').onchange = e => {
+            const v = +e.target.value;
+            if (v) { m.sections.push(v); m.closing.push(null); m.cur = m.sections.length - 1; if (m.sections.length >= 3 && m.smooth === undefined) m.smooth = true; again(); }
+          };
+          const mv = k => { const i = m.cur, j = i + k; if (j < 0 || j >= m.sections.length) return; [m.sections[i], m.sections[j]] = [m.sections[j], m.sections[i]]; [m.closing[i], m.closing[j]] = [m.closing[j], m.closing[i]]; m.cur = j; again(); };
+          wrap.querySelectorAll('button').forEach(b => {
+            b.onclick = () => {
+              const t = b.dataset.b;
+              if (t === 'Remove') { m.sections.splice(m.cur, 1); m.closing.splice(m.cur, 1); m.cur = Math.min(m.cur, m.sections.length - 1); again(); }
+              else if (t === 'Auto Closing') { m.closing[m.cur] = null; again(); }
+              else if (t === 'Cycle Closing') {
+                const skObj = skClosed().find(s => s.id === m.sections[m.cur]);
+                const pts = (skObj && Array.isArray(skObj.corners)) ? skObj.corners : [];
+                if (!pts.length) return say('이 단면에서 순환할 꼭짓점을 찾지 못했습니다');
+                const curCp = m.closing[m.cur];
+                let idx = curCp ? pts.findIndex(q => near(q, curCp) < 1e-2) : -1;
+                idx = (idx + 1) % pts.length;
+                m.closing[m.cur] = pts[idx].slice();
+                say(`단면 ${m.cur + 1} 닫힘점 → 꼭짓점 #${idx + 1} ${fmt(m.closing[m.cur])}`);
+                again();
+              } else mv(t === 'Move Up' ? -1 : 1);
+            };
+          });
+        }
+        // Guides (다중 가이드 곡선: 열린 스케치 + GSD Spline · Line · Circle · Extract 모두 지원)
+        const gs = group(d, 'Guides');
+        if (!gs) return;
+        const gh = m.gcur >= 0 && m.gcur < m.guides.length;
+        const grest = allC.filter(x => !m.sections.includes(x.id) && !m.guides.includes(x.id) && x.id !== m.spine).map(x => [x.id, x.name]);
+        const gBtns = [
+          ['Remove', '제거', gh],
+          ['Up', '위로 이동', gh && m.gcur > 0],
+          ['Down', '아래로 이동', gh && m.gcur < m.guides.length - 1],
+          ['Clear', '전체 해제', m.guides.length > 0],
+        ].map(([k, lb, en]) => `<button type="button" data-b="${k}" ${btnStyle} ${en ? '' : 'disabled'}>${lb}</button>`).join('');
+        const gwrap = listPanel(gs, 'guides', m.guides.map((id, i) => `<span><b>${i + 1}.</b> ${nm(id)}</span><span style="opacity:.7;font-size:11px">가이드 커브</span>`),
+          '선택 없음 (Spline·Line·열린 스케치를 여러 개 추가 가능)', m.gcur, i => { m.gcur = i; again(); }, '가이드 추가', grest, gBtns);
+        if (gwrap) {
+          gs.querySelector('.lst').title = '3D 화면에서 Spline·Line·열린 스케치를 클릭(또는 Ctrl+클릭)하면 여러 개의 가이드 커브가 차례대로 추가됩니다.';
+          gwrap.querySelector('select').onchange = e => { const v = +e.target.value; if (v) { m.guides.push(v); m.gcur = m.guides.length - 1; again(); } };
+          gwrap.querySelectorAll('button').forEach(b => {
+            b.onclick = () => {
+              const t = b.dataset.b;
+              if (t === 'Remove') { m.guides.splice(m.gcur, 1); m.gcur = Math.min(m.gcur, m.guides.length - 1); }
+              else if (t === 'Clear') { m.guides = []; m.gcur = -1; }
+              else { const j = m.gcur + (t === 'Up' ? -1 : 1); if (j >= 0 && j < m.guides.length) { [m.guides[m.gcur], m.guides[j]] = [m.guides[j], m.guides[m.gcur]]; m.gcur = j; } }
+              again();
+            };
+          });
+        }
+      },
+      // 3D 클릭 처리: GSD 곡선(Spline·Line) 또는 열린 스케치는 자동으로 다중 가이드(또는 스파인 탭이면 스파인)에 추가!
+      pick(d, m, p, focus) {
+        const onSpineTab = !group(d, 'Sections');
+        if (p.kind === 'line' && p.feature) {
+          const cv = curvesAll().find(x => x.id === p.feature) || { id: p.feature, name: p.name || `Curve.${p.feature}` };
+          if (onSpineTab || focus === 'spine') {
+            m.autoSpine = false; m.spine = cv.id;
+            return `스파인 곡선 = ${cv.name}`;
+          }
+          const idx = m.guides.indexOf(cv.id);
+          if (idx >= 0 && p.add) { m.guides.splice(idx, 1); m.gcur = Math.min(m.gcur, m.guides.length - 1); return `가이드 해제: ${cv.name} (${m.guides.length}개 남음)`; }
+          if (idx < 0) m.guides.push(cv.id);
+          m.gcur = m.guides.indexOf(cv.id);
+          return `가이드 ${m.gcur + 1} 추가됨 = ${cv.name} (총 ${m.guides.length}개 가이드)`;
+        }
+        if (p.kind === 'sketch_line') {
+          const s = skAll().find(x => x.id === p.sketch); if (!s) return;
+          if (onSpineTab || focus === 'spine') {
+            if (m.sections.includes(s.id)) return '단면으로 사용 중인 스케치는 스파인이 될 수 없습니다';
+            m.autoSpine = false; m.spine = s.id; return `스파인 곡선 = ${s.name}`;
+          }
+          if (focus === 'guides' || s.closed === false) {
+            if (m.sections.includes(s.id)) return '단면(Section)으로 쓴 스케치는 가이드가 될 수 없습니다';
+            const idx = m.guides.indexOf(s.id);
+            if (idx >= 0 && p.add) { m.guides.splice(idx, 1); m.gcur = Math.min(m.gcur, m.guides.length - 1); return `가이드 해제: ${s.name}`; }
+            if (idx < 0) m.guides.push(s.id);
+            m.gcur = m.guides.indexOf(s.id);
+            return `가이드 ${m.gcur + 1} = ${s.name} (총 ${m.guides.length}개 가이드)`;
+          }
+          const at = m.sections.indexOf(s.id);
+          if (at >= 0 && at === m.cur && xyz(p.a) && xyz(p.b)) {
+            const q = xyz(p.p) && near(p.p, p.b) < near(p.p, p.a) ? p.b : p.a;
+            m.closing[at] = q.map(Number);
+            return `단면 ${at + 1} 닫힘점 = ${fmt(m.closing[at])}`;
+          }
+          if (at >= 0) { m.cur = at; return `${s.name} 단면 줄 선택됨 — 꼭짓점을 찍거나 [꼭짓점 순환]으로 닫힘점 변경 가능`; }
+          m.sections.push(s.id); m.closing.push(null); m.cur = m.sections.length - 1;
+          if (m.sections.length >= 3) m.smooth = true;
+          return `단면 ${m.sections.length} 추가됨 = ${s.name}`;
+        }
+        const q = [p.a, p.p].find(xyz);
+        if ((p.kind === 'point' || p.kind === 'vertex') && q && m.cur >= 0 && m.cur < m.sections.length) {
+          // 찍은 꼭짓점이 특정 단면 소속이면 그 단면의 닫힘점으로, 아니면 현재 선택한 단면의 닫힘점으로 설정
+          const ownerIdx = p.sketch ? m.sections.indexOf(p.sketch) : -1;
+          const targetIdx = ownerIdx >= 0 ? ownerIdx : m.cur;
+          m.cur = targetIdx;
+          m.closing[targetIdx] = q.map(Number);
+          return `단면 ${targetIdx + 1} 닫힘점 = ${fmt(m.closing[targetIdx])}`;
+        }
+      },
+      ok: m => {
+        if (m.sections.length < 2) return '닫힌 윤곽 스케치(단면)를 2개 이상 추가하세요';
+        const guides = m.guides.slice();
+        if (!m.autoSpine && m.spine && !guides.includes(m.spine)) guides.push(m.spine);
+        return ['ApplyLoft', {
+          sections: m.sections,
+          closing_points: m.sections.map((_, i) => m.closing[i] || null),
+          guides,
+          cut,
+          ratio: !!m.ratio,
+          smooth: !!m.smooth,
+        }];
+      },
     };
   }
   function sweep(command) {
+    const isSlot = command === 'ApplySlot';
     const closed = () => skAll().filter(x => x.closed !== false);
     return {
-      init: () => {
+      solid: isSlot,
+      init: (_, ed) => {
+        if (ed && ed.v) return { profile: ed.v.profile || 0, center: ed.v.center || 0, ctrl: 'Keep angle', merge: true };
         const c = closed(), pf = P && P.profile, s = (pf && c.find(x => x.id === pf.id)) || c[c.length - 1], prof = s ? s.id : 0;
-        const others = skAll().filter(x => x.id !== prof);
-        return { profile: prof, center: others.length ? others[others.length - 1].id : 0 };
+        const others = curvesAll().filter(x => x.id !== prof);
+        return { profile: prof, center: others.length ? others[others.length - 1].id : 0, ctrl: 'Keep angle', merge: true };
       },
       dec(d, m) {
         const fs = group(d, 'Definition'), mark = (label, key) => { const r = row(d, label) || (fs && fs.querySelector(`[data-px="${key}"]`)); if (r) r.dataset.px = key; return r && r.querySelector('input, select'); };
         const pc = mark('Profile', 'profile'), cc = mark('Center curve', 'center'), again = () => this.dec(d, m);
-        const why = '닫힌 윤곽 스케치 하나와, 그것을 따라 밀 중심 곡선 스케치 하나가 필요합니다';
+        const why = '닫힌 윤곽 스케치 1개와, 그것을 따라 밀 중심 곡선(스케치 또는 GSD Spline·Line) 1개가 필요합니다';
         if (closed().length && pc) toSelect(pc, closed().map(s => [s.id, s.name]), m.profile, v => { m.profile = +v; if (m.center === m.profile) m.center = 0; again(); }).title = '목록에서 고르거나, 이 칸을 누른 뒤 3D 에서 스케치 선을 찍으세요';
         else info(pc, 'No selection', why);
-        const cs = skAll().filter(x => x.id !== m.profile);
-        if (cs.length && cc) toSelect(cc, (m.center ? [] : [[0, 'No selection']]).concat(cs.map(s => [s.id, s.name])), m.center, v => { m.center = +v; again(); }).title = '목록에서 고르거나 3D 에서 스케치 선을 찍으세요';
+        const cs = curvesAll().filter(x => x.id !== m.profile);
+        if (cs.length && cc) toSelect(cc, (m.center ? [] : [[0, 'No selection']]).concat(cs.map(s => [s.id, s.name])), m.center, v => { m.center = +v; again(); }).title = '목록에서 고르거나 3D 에서 스케치 선 · GSD Spline · Line 을 찍으세요';
         else info(cc, 'No selection', why);
+        const pctrl = ctl(d, 'Profile control');
+        if (pctrl) { on(pctrl); pctrl.onchange = () => { m.ctrl = pctrl.value; }; }
+        const mg = ctl(d, "Merge rib's ends") || ctl(d, "Merge slot's ends");
+        if (mg) bindCk(mg, m, 'merge');
       },
-      // Profile 칸을 눌러 둔 채 찍으면 윤곽, 그 밖에는 중심 곡선
+      // Profile 칸을 눌러 둔 채 찍으면 윤곽, 그 밖에는 중심 곡선(스케치 또는 3D Spline·Line)
       pick(d, m, p, focus) {
+        if (p.kind === 'line' && p.feature) {
+          m.center = p.feature;
+          return `Center curve = ${p.name || '선택한 곡선'}`;
+        }
         if (p.kind !== 'sketch_line') return;
         const s = skAll().find(x => x.id === p.sketch); if (!s) return;
         if (focus === 'profile') { if (s.closed === false) return '닫힌 윤곽이 있는 스케치를 찍으세요'; m.profile = s.id; if (m.center === s.id) m.center = 0; return `Profile = ${s.name}`; }
-        if (s.id === m.profile) return '중심 곡선은 윤곽과 다른 스케치여야 합니다';
+        if (s.id === m.profile) return '중심 곡선은 윤곽과 다른 스케치나 곡선이어야 합니다';
         m.center = s.id; return `Center curve = ${s.name}`;
       },
       ok: m => {
-        if (!m.profile) return '먼저 닫힌 윤곽을 스케치로 그리세요';
-        if (!m.center || m.center === m.profile) return '중심 곡선(Center curve)이 될 다른 스케치를 고르세요';
-        if (!(P && P.sweep)) return '엔진에 아직 없습니다 (엔진 작업 중)';
+        if (!m.profile) return '먼저 닫힌 윤곽(Profile)을 스케치로 그리세요';
+        if (!m.center || m.center === m.profile) return '중심 곡선(Center curve)이 될 다른 스케치나 GSD Spline·Line 을 고르세요';
         return [command, { profile: m.profile, center_curve: m.center }];
       },
     };
@@ -130,14 +458,18 @@
     const firstAxis = m => { const o = axisOpts(m).map(x => x[0]), ok = o.find(v => !crosses({ sketch: m.sketch, axis: v }) && /^s:/.test(v)); return ok || o[0]; };
     const near = (p, q) => p && q && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.05;
     return {
-      init: () => {
+      init: (_, ed) => {
+        if (ed && ed.v) {
+          if (ed.v.dimsOnly) return { sketch: 0, axis: 'z', first: ed.v.first || 360, second: 0, reverse: false, outer: ed.v.outer || 28, inner: ed.v.inner || 0, height: ed.v.height || 45, xoff: ed.v.xoff || 0, pickedName: '', dimsOnly: true };
+          return { sketch: ed.v.sketch || 0, axis: ed.v.axis || 'z', first: ed.v.first ?? 360, second: ed.v.second ?? 0, reverse: !!ed.v.reverse, outer: 28, inner: 14, height: 45, xoff: 0, pickedName: '' };
+        }
         const list = sk(), pf = P && P.profile, s = (pf && list.find(x => x.id === pf.id)) || list[list.length - 1];
         const m = { sketch: s ? s.id : 0, axis: 'z', first: 360, second: 0, reverse: false, outer: 28, inner: 14, height: 45, xoff: 0, pickedName: '' };
         if (s) m.axis = firstAxis(m);              // 스케치에 Axis(보조선)가 있으면 그것, 없으면 H Direction
         return m;
       },
       dec(d, m) {
-        const fs = group(d, 'Limits'), pa = group(d, 'Profile & Axis'), has = sk().length > 0, again = () => this.dec(d, m);
+        const fs = group(d, 'Limits'), pa = group(d, 'Profile & Axis'), has = !m.dimsOnly && sk().length > 0, again = () => this.dec(d, m);
         bindNum(ctl(d, 'First angle'), m, 'first', dims && !has ? 15 : 0, 360, 1);
         const pr = row(d, 'Profile Selection') || (pa && pa.querySelector('[data-px="profile"]')), ar = row(d, 'Axis Selection') || (pa && pa.querySelector('[data-px="axis"]'));
         if (pr) pr.dataset.px = 'profile'; if (ar) ar.dataset.px = 'axis';
@@ -162,7 +494,7 @@
       },
       // 3D 에서 찍은 것 → 칸. Profile 칸을 눌러 둔 채 스케치 선을 찍으면 그 스케치가 윤곽, 그 밖에는 축
       pick(d, m, p, focus) {
-        if (!sk().length) return;
+        if (m.dimsOnly || !sk().length) return;
         if (p.kind === 'sketch_line') {
           const s = all().find(x => x.id === p.sketch);
           if (focus === 'profile') { if (s && s.closed !== false) { m.sketch = s.id; m.axis = firstAxis(m); return `Profile = ${s.name}`; } return '닫힌 윤곽이 있는 스케치를 찍으세요'; }
@@ -174,7 +506,7 @@
         if (p.kind === 'edge') return '3D 모서리는 아직 축으로 쓸 수 없습니다 — 스케치 선이나 GSD 직선을 찍으세요';
       },
       ok: m => {
-        if (!sk().length) {
+        if (m.dimsOnly || !sk().length) {
           if (!dims) return '먼저 깎을 단면을 닫힌 스케치로 그리세요';
           if (bad(m.first, 15, 360)) return 'First angle 은 15 ~ 360°';
           if (bad(m.outer, 2, 1000)) return 'Outer Radius 는 2 ~ 1000 mm';
@@ -195,42 +527,140 @@
   const DEF = {
     pd_pocket: {
       solid: true,
-      init: sp => ({ type: 'Dimension', depth: sp.pocket_depth || 25, wall: sp.pocket_wall || 15, mirrored: false, reverse: false, keep_inside: false }),
+      init: (sp, ed) => {
+        if (ed && ed.v) {
+          return {
+            type: ed.v.type || 'Dimension',
+            depth: ed.v.depth || 25,
+            wall: ed.v.wall || 15,
+            mirrored: !!ed.v.mirrored,
+            reverse: !!ed.v.reverse,
+            keep_inside: !!ed.v.keep_inside,
+            editSketchId: ed.v.sketch || 0,
+            editSketchName: ed.v.sketchName || '',
+            editing: true,
+          };
+        }
+        return { type: 'Dimension', depth: sp.pocket_depth || 25, wall: sp.pocket_wall || 15, mirrored: false, reverse: false, keep_inside: false, editSketchId: 0, editSketchName: '', editing: false };
+      },
       dec(d, m) {
         const dep = ctl(d, 'Depth'), sync = () => { if (dep) dep.disabled = m.type !== 'Dimension'; };
         bindSel(ctl(d, 'Type'), m, 'type', t => /^(Dimension|Up to next|Up to last)$/.test(t), sync);
         bindNum(dep, m, 'depth', 1, 500, 1); sync();
-        // Profile: 트리에서 고른 Sketch(없으면 아직 안 쓴 가장 최근 Sketch)를 윤곽으로 깎는다. 스케치가 없을 때만 윗면 + 벽 두께 방식
-        const sel = ctl(d, 'Selection'), pf = P && P.profile, fs = group(d, 'Profile');
-        if (pf) info(sel, pf.name, pf.picked ? '트리에서 고른 스케치를 윤곽(Profile)으로 깎습니다' : '아직 쓰지 않은 가장 최근 스케치를 윤곽(Profile)으로 깎습니다. 다른 스케치를 쓰려면 트리에서 고른 뒤 창을 다시 여세요');
-        else info(sel, solidName() + ' 윗면', '스케치가 없어 솔리드 윗면에서 벽 두께(Wall Offset)를 남기고 안쪽을 파냅니다. 윤곽을 쓰려면 Sketch 를 그리고 트리에서 고른 뒤 Pocket 을 누르세요');
+        // Profile: 수정 중이면 기존에 썼던 Sketch 를 유지하고(다른 닫힌 Sketch 로 바꿀 수도 있음), 새로 만들 때는 고른 Sketch 또는 최근 Sketch
+        const sel = ctl(d, 'Selection'), pf = m.editing ? (m.editSketchId ? { id: m.editSketchId, name: m.editSketchName || `Sketch.${m.editSketchId}`, picked: true } : null) : (P && P.profile), fs = group(d, 'Profile');
+        if (m.editing && m.editSketchId && skClosed().length > 1 && sel) {
+          toSelect(sel, skClosed().map(s => [s.id, s.name]), m.editSketchId, v => {
+            m.editSketchId = +v;
+            const found = skClosed().find(s => s.id === m.editSketchId);
+            m.editSketchName = found ? found.name : '';
+          }).title = '이 Pocket 에 쓸 윤곽 Sketch 를 바꿀 수 있습니다';
+        } else if (pf) {
+          info(sel, pf.name, pf.picked ? '이 스케치를 윤곽(Profile)으로 깎습니다' : '아직 쓰지 않은 가장 최근 스케치를 윤곽(Profile)으로 깎습니다. 다른 스케치를 쓰려면 트리에서 고른 뒤 창을 다시 여세요');
+        } else {
+          info(sel, solidName() + ' 윗면', '스케치가 없어 솔리드 윗면에서 벽 두께(Wall Offset)를 남기고 안쪽을 파냅니다. 윤곽을 쓰려면 Sketch 를 그리고 트리에서 고른 뒤 Pocket 을 누르세요');
+        }
         if (fs) { const w = addNum(fs, 'wall', 'Wall Offset', 'mm', sel && sel.closest('.f')); bindNum(w, m, 'wall', 2, 200, 0.5); w.closest('.f').hidden = !!pf; }
-        // 방향·대칭·안쪽 유지는 스케치 윤곽 Pocket(ApplyPocket)에서만 쓴다
         if (pf) { bindCk(ctl(d, 'Mirrored extent'), m, 'mirrored'); bindCk(ctl(d, 'Reverse Direction'), m, 'reverse'); bindCk(ctl(d, 'Reverse Side (Keep inside)'), m, 'keep_inside'); }
       },
       ok: m => {
-        const next = m.type === 'Up to next' && !!(P && P.profile && P.pocketNext);    // Up to next = 처음 만나는 살까지 (엔진: through 아님 + 깊이 0). 옛 엔진·윗면 방식은 관통으로
+        const skId = m.editing ? m.editSketchId : (P && P.profile && P.profile.id);
+        const next = m.type === 'Up to next' && !!(skId && P && P.pocketNext);
         const through = m.type !== 'Dimension' && !next, depth = next ? 0 : through ? 500 : m.depth;
         if (!next && bad(depth, 1, 500)) return 'Depth 는 1 ~ 500 mm';
-        if (P && P.profile) return ['ApplyPocket', { sketch: P.profile.id, depth, reverse: m.reverse, mirrored: m.mirrored && !next, through, keep_inside: m.keep_inside }];
-        if (!(P && P.profile) && bad(m.wall, 2, 200)) return 'Wall Offset 은 2 ~ 200 mm';
-        return ['ApplyPocketToActive', { wall: bad(m.wall, 2, 200) ? 15 : m.wall, depth }];
+        if (skId) return ['ApplyPocket', { sketch: skId, depth, reverse: m.reverse, mirrored: m.mirrored && !next, through, keep_inside: m.keep_inside }];
+        if (bad(m.wall, 2, 200)) return 'Wall Offset 은 2 ~ 200 mm';
+        return ['ApplyPocketToActive', { wall: m.wall, depth }];
       },
     },
-    // Hole: 자리 = 면 가운데 · 3D 에서 찍은 자리 · Positioning Sketch(스케치의 점·원 가운데) · 가운데 기준 X·Y · 네 귀 (36번 09 Hole Definition)
+    // Hole: 자리 = 면 가운데 · 3D 에서 찍은 자리 · Positioning Sketch(스케치의 점·원 가운데) · 가운데 기준 X·Y · 네 귀 + Type(Counterbored/Countersunk) · Thread 탭 지원
     pd_hole: {
-      solid: true,
-      init: sp => {
+      solid: true, tabsOk: true,
+      init: (sp, ed) => {
+        if (ed && ed.v) {
+          return {
+            diameter: ed.v.d || ed.v.diameter || 10,
+            depth: ed.v.depth || 15,
+            mode: 'center',
+            at: null,
+            sketch: 0,
+            x: 0,
+            y: 0,
+            holeType: ed.v.holeType || 'Simple',
+            headDiam: ed.v.headDiam || 18,
+            headDepth: ed.v.headDepth || 5,
+            headAngle: ed.v.headAngle || 90,
+            threaded: !!ed.v.threaded,
+            threadDesc: ed.v.threadDesc || 'M10x1.5',
+            editing: true,
+          };
+        }
         const at = holeAt(), ps = skAll().filter(s => s.pts > 0), pf = P && P.profile, sel = at && pf && pf.picked && ps.find(s => s.id === pf.id);
-        return { diameter: sp.hole_diameter || 10, depth: sp.hole_depth || 15, mode: sel ? 'sketch' : 'center', at: null, sketch: sel ? sel.id : (ps.length ? ps[ps.length - 1].id : 0), x: 0, y: 0 };
+        return {
+          diameter: sp.hole_diameter || 10,
+          depth: sp.hole_depth || 15,
+          mode: sel ? 'sketch' : 'center',
+          at: null,
+          sketch: sel ? sel.id : (ps.length ? ps[ps.length - 1].id : 0),
+          x: 0,
+          y: 0,
+          holeType: 'Simple',
+          headDiam: 18,
+          headDepth: 5,
+          headAngle: 90,
+          threaded: false,
+          threadDesc: 'M10x1.5',
+          editing: false,
+        };
       },
       dec(d, m) {
-        const fs = group(d, 'Limit'); if (!fs) return;               // Type · Thread Definition 탭은 엔진에 아직 없음
+        const fs = group(d, 'Limit');
+        const again = () => this.dec(d, m);
+        if (!fs) {
+          const body = d.querySelector('.db'); if (!body) return;
+          const isTypeTab = !!group(d, 'Hole Type') || !!body.querySelector('[data-hole-type]');
+          if (isTypeTab || (!group(d, 'Thread') && !body.querySelector('[data-hole-thread]'))) {
+            let wrap = body.querySelector('[data-hole-type]');
+            if (!wrap) { body.innerHTML = ''; wrap = el('div', ''); wrap.dataset.holeType = '1'; body.append(wrap); }
+            wrap.innerHTML =
+              `<fieldset><legend>구멍 형태 (Hole Type)</legend>` +
+              `<div class="f"><label>형태 (Type)</label><select data-on="1" data-k="htype">` +
+              `<option value="Simple" ${m.holeType === 'Simple' ? 'selected' : ''}>일반 구멍 (Simple)</option>` +
+              `<option value="Counterbored" ${m.holeType === 'Counterbored' ? 'selected' : ''}>카운터보어 단차 구멍 (Counterbored)</option>` +
+              `<option value="Countersunk" ${m.holeType === 'Countersunk' ? 'selected' : ''}>접시머리 원뿔 구멍 (Countersunk)</option></select></div>` +
+              (m.holeType !== 'Simple'
+                ? `<div class="f"><label>${m.holeType === 'Countersunk' ? '접시머리 지름' : '카운터보어 지름'}</label><input type="number" data-on="1" data-k="hdiam" min="1" max="300" step="0.5" value="${m.headDiam}"><span class="u">mm</span></div>` +
+                  (m.holeType === 'Counterbored'
+                    ? `<div class="f"><label>카운터보어 깊이</label><input type="number" data-on="1" data-k="hdepth" min="0.5" max="200" step="0.5" value="${m.headDepth}"><span class="u">mm</span></div>`
+                    : `<div class="f"><label>접시머리 각도</label><input type="number" data-on="1" data-k="hangle" min="30" max="150" step="1" value="${m.headAngle}"><span class="u">°</span></div>`)
+                : `<div style="font-size:11.5px;color:#475569;margin-top:4px">카운터보어나 접시머리를 고르면 머리 지름·깊이·각도를 지정할 수 있습니다.</div>`) +
+              `</fieldset>`;
+            const ht = wrap.querySelector('[data-k="htype"]');
+            if (ht) ht.onchange = () => { m.holeType = ht.value; if (m.headDiam <= m.diameter) m.headDiam = +(m.diameter * 1.8).toFixed(1); again(); };
+            const hd = wrap.querySelector('[data-k="hdiam"]'); if (hd) hd.oninput = () => { m.headDiam = +hd.value; };
+            const hp = wrap.querySelector('[data-k="hdepth"]'); if (hp) hp.oninput = () => { m.headDepth = +hp.value; };
+            const ha = wrap.querySelector('[data-k="hangle"]'); if (ha) ha.oninput = () => { m.headAngle = +ha.value; };
+            return;
+          }
+          let twrap = body.querySelector('[data-hole-thread]');
+          if (!twrap) { body.innerHTML = ''; twrap = el('div', ''); twrap.dataset.holeThread = '1'; body.append(twrap); }
+          const stds = ['M3x0.5', 'M4x0.7', 'M5x0.8', 'M6x1.0', 'M8x1.25', 'M10x1.5', 'M12x1.75', 'M16x2.0', 'M20x2.5', 'M24x3.0'];
+          twrap.innerHTML =
+            `<fieldset><legend>나사산 정의 (Thread Definition)</legend>` +
+            `<label class="ck"><input type="checkbox" data-on="1" data-k="th_on" ${m.threaded ? 'checked' : ''}>나사산 내기 (Threaded)</label>` +
+            `<div class="f" style="margin-top:6px"><label>호칭 규격</label><select data-on="1" data-k="th_desc" ${m.threaded ? '' : 'disabled'}>` +
+            stds.map(s => `<option value="${s}" ${m.threadDesc === s ? 'selected' : ''}>${s} (ISO 미터 나사)</option>`).join('') +
+            `</select></div></fieldset>`;
+          const ton = twrap.querySelector('[data-k="th_on"]'), tds = twrap.querySelector('[data-k="th_desc"]');
+          if (ton) ton.onchange = () => { m.threaded = ton.checked; again(); };
+          if (tds) tds.onchange = () => { m.threadDesc = tds.value; };
+          return;
+        }
         bindNum(ctl(fs, 'Diameter'), m, 'diameter', 1, 200, 0.5); bindNum(ctl(fs, 'Depth'), m, 'depth', 1, 500, 1);
         const cell = (key, label) => { addText(fs, key, label); const r = fs.querySelector(`[data-px="${key}"]`); return [r, r.querySelector('input, select')]; };
-        const at = holeAt(), again = () => this.dec(d, m);
-        const [, sup] = cell('support', 'Support face'); on(sup); sup.value = faceOr(m.mode === 'pick' ? '자리에서 가장 가까운 면' : m.mode === 'sketch' ? '점에서 가장 가까운 면 — 3D 에서 면을 찍으면 그 면' : solidName() + ' 윗면'); sup.title = '구멍을 낼 면: 3D 에서 평면 면을 찍으면 그 면. 안 찍으면 윗면(자리를 준 때는 자리에서 가장 가까운 면)';
-        const modes = [['center', 'Face center (면 가운데)']].concat(at ? [['pick', 'Picked point (3D 에서 면을 찍은 자리)'], ['sketch', 'Positioning Sketch (스케치의 점·원 가운데)']] : [], [['xy', 'Face center + X·Y'], ['four', '4-Corner Mounting Pattern (네 귀 구멍 — 네모 면에서만)']]);
+        const at = holeAt();
+        const [, sup] = cell('support', 'Support face'); on(sup); sup.value = faceOr(m.editing && m.mode === 'center' ? '기존 구멍 자리 유지 (새 면을 찍으면 변경)' : m.mode === 'pick' ? '자리에서 가장 가까운 면' : m.mode === 'sketch' ? '점에서 가장 가까운 면 — 3D 에서 면을 찍으면 그 면' : solidName() + ' 윗면'); sup.title = '구멍을 낼 면: 3D 에서 평면 면을 찍으면 그 면. 안 찍으면 윗면(자리를 준 때는 자리에서 가장 가까운 면)';
+        const modes = [[ 'center', m.editing ? '기존 구멍 자리 유지 / 면 가운데' : 'Face center (면 가운데)' ]].concat(at ? [['pick', 'Picked point (3D 에서 면을 찍은 자리)'], ['sketch', 'Positioning Sketch (스케치의 점·원 가운데)']] : [], [['xy', 'Face center + X·Y'], ['four', '4-Corner Mounting Pattern (네 귀 구멍 — 네모 면에서만)']]);
         const [, mc] = cell('mode', 'Positioning'); toSelect(mc, modes, m.mode, v => { m.mode = v; again(); }).title = '3D 에서 면을 찍으면 그 자리로 바뀝니다';
         const [pr, pc] = cell('at', 'Position'); pr.hidden = m.mode !== 'pick'; on(pc); pc.value = m.at ? m.at.map(v => (+v).toFixed(2)).join(', ') : '3D 에서 면을 찍으세요'; pc.title = '창을 연 채로 3D 에서 솔리드의 면을 찍으면 그 점이 구멍 자리가 됩니다';
         const [sr, sc] = cell('psk', 'Positioning Sketch'); sr.hidden = m.mode !== 'sketch'; const ps = skAll().filter(s => s.pts > 0);
@@ -251,7 +681,25 @@
       ok: m => {
         if (bad(m.diameter, 1, 200)) return 'Diameter 는 1 ~ 200 mm';
         if (bad(m.depth, 1, 500)) return 'Depth 는 1 ~ 500 mm';
+        const isCounter = m.holeType !== 'Simple' || m.threaded;
+        if (m.holeType !== 'Simple' && !(m.headDiam > m.diameter)) return '카운터보어·접시머리 지름은 기본 구멍 지름보다 커야 합니다';
         const a = { diameter: m.diameter, depth: m.depth }, at = holeAt();
+        if (isCounter && at) {
+          const ca = {
+            ...a,
+            at: m.mode === 'pick' ? m.at : undefined,
+            sketch: m.mode === 'sketch' ? m.sketch : undefined,
+            countersunk: m.holeType === 'Countersunk',
+            head_diam: m.holeType === 'Simple' ? 0 : m.headDiam,
+            head_depth: m.headDepth || 5,
+            head_angle: m.headAngle || 90,
+            threaded: !!m.threaded,
+            thread_desc: m.threadDesc || '',
+          };
+          if (m.mode === 'pick' && !m.at) return '3D 에서 구멍을 낼 자리(솔리드의 면)를 찍으세요';
+          if (m.mode === 'sketch' && !m.sketch) return '점(Point)이나 원을 그린 스케치가 없습니다';
+          return ['ApplyCounterHole', ca];
+        }
         if (m.mode === 'pick') return m.at ? ['ApplyHole', { ...a, at: m.at }] : '3D 에서 구멍을 낼 자리(솔리드의 면)를 찍으세요. 또는 Positioning 을 바꾸세요';
         if (m.mode === 'sketch') return m.sketch ? ['ApplyHole', { ...a, sketch: m.sketch }] : '점(Point)이나 원을 그린 스케치가 없습니다';
         if (m.mode === 'center' && at) return ['ApplyHole', a];
@@ -259,31 +707,30 @@
         return ['ApplyHoleToActive', { ...a, four_corners: m.mode === 'four', x: m.mode === 'xy' ? m.x || 0 : 0, y: m.mode === 'xy' ? m.y || 0 : 0 }];
       },
     },
-    // Shaft · Groove: Profile(닫힌 스케치) + Axis(스케치의 축·보조선·보통 선, 좌표축, 3D 에서 고른 직선) + 각도 (36번 09 p.96·99)
-    // 닫힌 스케치가 없을 때의 Shaft 만 옛 치수 방식(CommitShaft)으로 만든다
-    // Rib · Slot: 닫힌 윤곽 Sketch 를 중심 곡선 Sketch 를 따라 밀어 더함/깎음. Stiffener: 열린 윤곽에 두께를 주어 보강살
     pd_rib: sweep('ApplyRib'),
     pd_slot: sweep('ApplySlot'),
-    // Thickness: 3D 에서 찍어 둔 면을 바깥으로(음수면 안으로) 옮긴다 (36번 04 p.162)
     pd_thickness: {
       solid: true,
-      init: () => ({ t: 2 }),
+      init: (_, ed) => ({ t: (ed && ed.v && ed.v.t) ?? 2, hasFaces: !!(ed && ed.v && ed.v.hasFaces) }),
       dec(d, m) {
         bindNum(ctl(d, 'Default thickness'), m, 't', -200, 200, 0.5);
-        info(ctl(d, 'Default thickness faces'), faceOr('No selection'), '창을 연 채로 3D 에서 솔리드의 평면 면을 찍으세요. 양수 = 바깥으로, 음수 = 안으로');
+        info(ctl(d, 'Default thickness faces'), faceOr(m.hasFaces ? '기존 선택한 면 (바꾸려면 3D 에서 새 면 클릭)' : 'No selection'), '창을 연 채로 3D 에서 솔리드의 평면 면을 찍으세요. 양수 = 바깥으로, 음수 = 안으로');
         info(ctl(d, 'Other thickness faces'), 'No selection', '면마다 다른 두께는 엔진에 아직 없습니다');
       },
       pick(d, m, p) { if (p.kind === 'face') return `Default thickness faces = ${p.name || '찍은 면'}`; },
       ok: m => {
         if (bad(m.t, -200, 200) || m.t === 0) return 'Default thickness 는 0 이 아닌 -200 ~ 200 mm';
         if (!(P && P.thickness)) return '엔진에 아직 없습니다 (새 엔진이 실리면 됩니다)';
-        if (!P.selFace) return '두께를 줄 면을 3D 에서 먼저 찍으세요';
+        if (!P.selFace && !m.hasFaces) return '두께를 줄 면을 3D 에서 먼저 찍으세요';
         return ['ApplyThickness', { thickness: m.t }];
       },
     },
-    // Solid Combine: 닫힌 윤곽 스케치 둘을 저마다 제 평면에 수직으로 민 기둥의 겹친 곳 (36번 04 Combine Definition)
     pd_combine: {
-      init: () => { const c = skClosed(), pf = P && P.profile, a = (pf && c.find(x => x.id === pf.id)) || c[c.length - 2] || c[0], b = c.filter(x => !a || x.id !== a.id).pop(); return { first: a ? a.id : 0, second: b ? b.id : 0 }; },
+      init: (_, ed) => {
+        if (ed && ed.v) return { first: ed.v.first || 0, second: ed.v.second || 0 };
+        const c = skClosed(), pf = P && P.profile, a = (pf && c.find(x => x.id === pf.id)) || c[c.length - 2] || c[0], b = c.filter(x => !a || x.id !== a.id).pop();
+        return { first: a ? a.id : 0, second: b ? b.id : 0 };
+      },
       dec(d, m) {
         const c = skClosed(), again = () => this.dec(d, m), why = '닫힌 윤곽 스케치가 서로 다른 평면에 둘 필요합니다';
         [['First component', 'first', 'second'], ['Second component', 'second', 'first']].forEach(([g, k, o]) => {
@@ -309,40 +756,16 @@
         return ['ApplyCombine', { first: m.first, second: m.second }];
       },
     },
-    // Multi-sections Solid: 닫힌 윤곽 스케치 둘 이상을 목록 순서대로 이음. Guides·Spine·Coupling·Closing point 는 엔진에 아직 없음 (36번 04 p.128)
-    pd_multi_sections_solid: {
-      init: () => ({ sections: skClosed().filter(x => x.free !== false).map(x => x.id), cur: -1 }),
-      dec(d, m) {
-        const fs = group(d, 'Sections'), gs = group(d, 'Guides'), lst = fs && fs.querySelector('.lst'), again = () => this.dec(d, m), c = skClosed();
-        const g = gs && gs.querySelector('.lst'); if (g) { g.innerHTML = '<div>No selection</div>'; g.title = 'Guides·Spine·Coupling 은 엔진에 아직 없습니다'; }
-        if (!lst) return;
-        m.sections = m.sections.filter(id => c.some(x => x.id === id));
-        lst.dataset.px = 'sections'; lst.tabIndex = 0; lst.title = '닫힌 윤곽 스케치를 이을 순서대로. 3D 에서 스케치 선을 찍어도 더해집니다';
-        lst.innerHTML = m.sections.length ? m.sections.map((id, i) => `<div class="${i === m.cur ? 'on' : ''}" data-i="${i}">${i + 1}&nbsp;&nbsp;${esc((c.find(x => x.id === id) || {}).name || '?')}</div>`).join('') : '<div>No selection</div>';
-        lst.querySelectorAll('[data-i]').forEach(x => { x.onclick = () => { m.cur = +x.dataset.i; again(); }; });
-        let bar = fs.querySelector('[data-px="secbar"]');
-        if (!bar) { bar = el('div', 'f', ''); bar.dataset.px = 'secbar'; lst.after(bar); }
-        const rest = c.filter(x => !m.sections.includes(x.id)), has = m.cur >= 0 && m.cur < m.sections.length;
-        bar.innerHTML = `<select data-on="1" title="목록에 더할 스케치"><option value="0">Add...</option>${rest.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>` +
-          ['Remove', 'Move Up', 'Move Down'].map(t => `<button type="button" data-b="${t}" ${has ? '' : 'disabled'}>${t}</button>`).join('');
-        bar.querySelector('select').onchange = e => { const v = +e.target.value; if (v) { m.sections.push(v); m.cur = m.sections.length - 1; again(); } };
-        const mv = k => { const i = m.cur, j = i + k; if (j < 0 || j >= m.sections.length) return; [m.sections[i], m.sections[j]] = [m.sections[j], m.sections[i]]; m.cur = j; again(); };
-        bar.querySelectorAll('button').forEach(b => { b.onclick = () => { if (b.dataset.b === 'Remove') { m.sections.splice(m.cur, 1); m.cur = Math.min(m.cur, m.sections.length - 1); again(); } else mv(b.dataset.b === 'Move Up' ? -1 : 1); }; });
-      },
-      pick(d, m, p) {
-        if (p.kind !== 'sketch_line') return;
-        const s = skClosed().find(x => x.id === p.sketch); if (!s) return '닫힌 윤곽이 있는 스케치를 찍으세요';
-        if (m.sections.includes(s.id)) return `${s.name} 은(는) 이미 목록에 있습니다`;
-        m.sections.push(s.id); m.cur = m.sections.length - 1; return `Section ${m.sections.length} = ${s.name}`;
-      },
-      ok: m => {
-        if (m.sections.length < 2) return '닫힌 윤곽 스케치(Section)를 둘 이상 넣으세요';
-        if (!(P && P.multiSections)) return '엔진에 아직 없습니다 (새 엔진이 실리면 됩니다)';
-        return ['ApplyMultiSections', { sections: m.sections }];
-      },
-    },
+    // Multi-sections Solid · Removed Multi-sections Solid (36번 04 p.128): Section 목록(번호 · 윤곽 · Closing Point) + Guides 목록.
+    // Closing Point = 고른 줄의 윤곽에서 3D 로 찍은 점(스케치 선의 가까운 끝, GSD 점). Spine·Coupling 은 엔진에 아직 없음
+    pd_multi_sections_solid: msolid(false),
+    pd_removed_multi_sections: msolid(true),
     pd_stiffener: {
-      init: () => { const l = skAll(), o = l.filter(s => s.closed === false), u = o.length ? o : l; return { sketch: u.length ? u[u.length - 1].id : 0, t: 5, reverse: false }; },   // 윤곽은 열린 선
+      init: (_, ed) => {
+        if (ed && ed.v) return { sketch: ed.v.sketch || 0, t: ed.v.t || 5, reverse: !!ed.v.reverse };
+        const l = skAll(), o = l.filter(s => s.closed === false), u = o.length ? o : l;
+        return { sketch: u.length ? u[u.length - 1].id : 0, t: 5, reverse: false };
+      },
       dec(d, m) {
         const fs = group(d, 'Definition'), l = skAll();
         bindNum(ctl(d, 'Thickness'), m, 't', 0.5, 200, 0.5);
@@ -362,48 +785,133 @@
     },
     pd_shaft: revolve('ApplyShaft', true),
     pd_groove: revolve('ApplyGroove', false),
-    pd_edge_fillet: edgeOp('ApplyFilletToActive', 'Radius', 'radius', 'fillet', 5, 'Object(s) to fillet', '둥글립니다'),
-    pd_chamfer: edgeOp('ApplyChamferToActive', 'Length 1', 'size', 'chamfer', 4, 'Object(s) to chamfer', '45° 로 깎습니다'),
+    pd_edge_fillet: edgeOp('ApplyFilletToActive', 'ApplyFilletEdges', 'Radius', 'radius', 'fillet', 5, 'Object(s) to fillet', '둥글립니다'),
+    pd_chamfer: edgeOp('ApplyChamferToActive', 'ApplyChamferEdges', 'Length 1', 'size', 'chamfer', 4, 'Object(s) to chamfer', '45° 로 깎습니다'),
     pd_draft: {
       solid: true,
-      init: sp => ({ angle: sp.draft || 5 }),
+      init: (sp, ed) => ({ angle: (ed && ed.v && ed.v.angle) || sp.draft || 5 }),
       dec(d, m) { bindNum(ctl(d, 'Angle'), m, 'angle', 0.5, 30, 0.5); info(ctl(d, 'Face(s) to draft'), solidName() + ' 옆면', '지금 엔진: 옆면 전체에 한 각도로 적용합니다. 면·중립면·뽑는 방향 고르기는 아직 없습니다'); },
       ok: m => (bad(m.angle, 0.5, 30) ? 'Angle 은 0.5 ~ 30°' : ['ApplyDraftToActive', { angle_deg: m.angle }]),
     },
     pd_shell: {
       solid: true,
-      init: sp => ({ t: sp.shell || 6 }),
-      dec(d, m) { bindNum(ctl(d, 'Default inside thickness'), m, 't', 1, 50, 0.5); info(ctl(d, 'Faces to remove'), faceOr(solidName() + ' 윗면'), '3D 에서 면을 찍으면 그 면, 안 찍으면 윗면을 열고 안쪽 두께만 남깁니다. 바깥 두께는 아직 없습니다'); },
+      init: (sp, ed) => ({ t: (ed && ed.v && ed.v.t) || sp.shell || 6 }),
+      dec(d, m) { bindNum(ctl(d, 'Default inside thickness'), m, 't', 1, 50, 0.5); info(ctl(d, 'Faces to remove'), faceOr(solidName() + ' 윗면 (수정 시 기존 열린 면 유지)'), '3D 에서 면을 찍으면 그 면, 안 찍으면 윗면(수정 시 기존 열린 면)을 열고 안쪽 두께만 남깁니다'); },
       ok: m => (bad(m.t, 1, 50) ? 'Default inside thickness 는 1 ~ 50 mm' : ['ApplyShellToActive', { thickness: m.t }]),
     },
     pd_split: {
       solid: true,
-      init: () => ({}),
-      dec(d) {
-        info(ctl(d, 'Splitting element'), surf(), '지금 엔진: 가장 최근에 만든 GSD Extrude 서피스로 솔리드 윗부분을 자릅니다. 자르는 서피스 고르기는 아직 없습니다');
-        const h = ctl(d, 'Auto-hide splitting surface (No-Show)'); if (h) { h.checked = true; h.dataset.on = '1'; h.disabled = true; h.title = '엔진이 자른 서피스를 늘 숨깁니다'; }
+      init: (_, ed) => {
+        const list = surfAll();
+        if (ed && ed.v) return { cutter: ed.v.cutter || 0, keep_other: !!ed.v.keep_other };
+        const selId = P && P.selId;
+        const pre = list.find(s => s.id === selId) || list.filter(s => !s.isPlane).pop() || list.filter(s => s.isPlane && !/^(xy|yz|zx) plane$/i.test(s.name)).pop() || list[0];
+        return { cutter: pre ? pre.id : 0, keep_other: false };
       },
-      ok: () => ['ApplyGsdSplitToActive', null],
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset'), list = surfAll(), again = () => this.dec(d, m);
+        const r = row(d, 'Splitting element') || (fs && fs.querySelector('[data-px="cutter"]'));
+        if (r) r.dataset.px = 'cutter';
+        const c = r && r.querySelector('input, select');
+        if (c && list.length) {
+          toSelect(c, (m.cutter ? [] : [[0, '분할할 평면 · 서피스 선택...']]).concat(list.map(s => [s.id, `${s.name} (${s.isPlane ? '평면' : '서피스'})`])), m.cutter, v => { m.cutter = +v; again(); })
+            .title = '솔리드를 자를 기준 평면(xy/yz/zx · Plane.N) 또는 GSD 서피스를 고르거나 3D 화면에서 클릭하세요';
+        } else {
+          info(c, '선택 가능한 평면·서피스 없음', '먼저 기준 평면이나 GSD 서피스를 만드세요');
+        }
+        if (fs) {
+          const ko = addCk(fs, 'keep_other', '반대쪽 남기기 (Keep other side)');
+          bindCk(ko, m, 'keep_other');
+        }
+        const h = ctl(d, 'Auto-hide splitting surface (No-Show)');
+        if (h) { on(h); h.checked = false; }
+      },
+      pick(d, m, p) {
+        if ((p.kind === 'plane' || p.kind === 'face') && p.feature && surfAll().some(s => s.id === p.feature)) {
+          m.cutter = p.feature;
+          const found = surfAll().find(s => s.id === p.feature);
+          return `분할 기준 = ${found ? found.name : p.name}`;
+        }
+      },
+      ok: m => (!m.cutter ? '분할 기준이 될 평면이나 서피스를 선택하세요' : ['ApplyPartSplit', { cutter: m.cutter, keep_other: !!m.keep_other }]),
     },
     pd_thick_surface: {
-      init: () => ({ t: 5 }),
-      dec(d, m) { bindNum(ctl(d, 'First Offset'), m, 't', 0.5, 100, 0.5); info(ctl(d, 'Object to offset'), surf(), '지금 엔진: 가장 최근에 만든 GSD Extrude 서피스에 두께를 줍니다. 서피스 고르기·둘째 두께는 아직 없습니다'); },
-      ok: m => (bad(m.t, 0.5, 100) ? 'First Offset 은 0.5 ~ 100 mm' : ['CommitThickSurface', { thickness: m.t }]),
+      init: (_, ed) => {
+        const onlySurf = surfAll().filter(s => !s.isPlane);
+        if (ed && ed.v) {
+          return {
+            surface: ed.v.surface || 0,
+            t1: ed.v.first_offset ?? ed.v.t ?? 5,
+            t2: ed.v.second_offset ?? 0,
+            reverse: !!ed.v.reverse,
+          };
+        }
+        const selId = P && P.selId;
+        const pre = onlySurf.find(s => s.id === selId) || onlySurf[onlySurf.length - 1];
+        return { surface: pre ? pre.id : 0, t1: 5, t2: 0, reverse: false };
+      },
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset'), onlySurf = surfAll().filter(s => !s.isPlane), again = () => this.dec(d, m);
+        bindNum(ctl(d, 'First Offset'), m, 't1', 0, 500, 0.5);
+        const s2 = ctl(d, 'Second Offset') || (fs && addNum(fs, 't2', 'Second Offset', 'mm'));
+        if (s2) bindNum(s2, m, 't2', 0, 500, 0.5);
+        const r = row(d, 'Object to offset') || (fs && fs.querySelector('[data-px="surf"]'));
+        if (r) r.dataset.px = 'surf';
+        const c = r && r.querySelector('input, select');
+        if (c && onlySurf.length) {
+          toSelect(c, (m.surface ? [] : [[0, '두께를 줄 서피스 선택...']]).concat(onlySurf.map(s => [s.id, s.name])), m.surface, v => { m.surface = +v; again(); })
+            .title = '두께를 부여할 GSD 서피스(Extrude · Sweep · Fill · Multi-sections Surface 등)를 고르거나 3D 에서 클릭하세요';
+        } else {
+          info(c, '만들어진 서피스가 없습니다', '먼저 GSD 작업대에서 Extrude · Sweep · Fill · Multi-sections Surface 등으로 서피스를 만든 뒤 실행하세요');
+        }
+        const rev = ctl(d, 'Reverse Direction') || (fs && addCk(fs, 'rev_ts', '방향 반전 (Reverse Direction)'));
+        if (rev) bindCk(rev, m, 'reverse');
+      },
+      pick(d, m, p) {
+        if (p.kind === 'face' && p.feature && surfAll().some(s => !s.isPlane && s.id === p.feature)) {
+          m.surface = p.feature;
+          const found = surfAll().find(s => s.id === p.feature);
+          return `오프셋 대상 서피스 = ${found ? found.name : p.name}`;
+        }
+      },
+      ok: m => {
+        if (!m.surface) return '두께를 줄 서피스가 없습니다 — 먼저 GSD 서피스를 만들고 선택하세요';
+        if (bad(m.t1, 0, 500) || bad(m.t2, 0, 500) || m.t1 + m.t2 <= 0) return 'First Offset + Second Offset 합계 두께는 0 보다 커야 합니다';
+        return ['ApplyThickSurface', { surface: m.surface, first_offset: m.t1, second_offset: m.t2, reverse: !!m.reverse }];
+      },
+    },
+    pd_remove_face: {
+      solid: true,
+      init: (_, ed) => ({ editing: !!(ed && ed.v) }),
+      dec(d) {
+        const fs = d.querySelector('.db fieldset'); if (!fs) return;
+        const nFaces = (P && P.selFacesCount) || (P && P.selFace ? 1 : 0);
+        const c = ctl(d, 'Faces to remove');
+        const txt = nFaces > 1 ? `${P.selFaceName || '선택한 면'} 포함 총 ${nFaces}개 면 선택됨` : (P && P.selFaceName) ? P.selFaceName : '3D 화면에서 지울 구멍 벽·바닥·포켓·필렛 면을 클릭하세요';
+        info(c, txt, '구멍(Hole)의 원통 안쪽 벽이나 바닥 면을 클릭하고 확인을 누르면 구멍 전체가 깔끔하게 메워져 사라집니다 (Ctrl+클릭 다중 면 선택 가능)');
+      },
+      pick(d, m, p) {
+        if (p.kind === 'face') return `제거할 면 선택됨 = ${p.name || '찍은 면'} (Ctrl+클릭으로 여러 면 추가 가능)`;
+      },
+      ok: () => {
+        if (!(P && P.selFace)) return '먼저 3D 화면에서 제거할 구멍 안쪽 면·포켓·필렛·챔퍼 면을 클릭하세요';
+        return ['RemoveFace', {}];
+      },
     },
     pd_mirror: {
       solid: true, quiet: true,
-      init: () => ({ plane: (P && P.selPlane) || 'YZ' }),      // 트리에서 기준 평면을 골라 두었으면 그 평면
+      init: (_, ed) => ({ plane: (ed && ed.v && ed.v.plane) || (P && P.selPlane) || 'YZ' }),
       dec(d, m) {
         const c = ctl(d, 'Mirroring element'); if (c) toSelect(c, [['YZ', 'yz plane'], ['ZX', 'zx plane'], ['XY', 'xy plane']], m.plane, v => { m.plane = v; });
         info(ctl(d, 'Object to mirror'), solidName(), '지금 엔진: 솔리드 전체를 기준 평면에 대칭 복사합니다');
       },
-      sel(m, was) { if (P && P.selPlane && P.selPlane !== was.selPlane) { m.plane = P.selPlane; return `Mirroring element = ${P.selPlane.toLowerCase()} plane`; } },   // 창이 열린 채 트리에서 평면 줄을 누름
+      sel(m, was) { if (P && P.selPlane && P.selPlane !== was.selPlane) { m.plane = P.selPlane; return `Mirroring element = ${P.selPlane.toLowerCase()} plane`; } },
       pick(d, m, p) { const k = p.kind === 'plane' && /^(xy|yz|zx)\b/i.exec(p.name || ''); if (k) { m.plane = k[1].toUpperCase(); return `Mirroring element = ${p.name}`; } },
       ok: m => ['ApplyMirror', { plane: m.plane }],
     },
     pd_rect_pattern: {
       solid: true, quiet: true,
-      init: () => ({ nx: 2, ny: 2, sx: 190, sy: 130 }),
+      init: (_, ed) => ({ nx: (ed && ed.v && ed.v.nx) || 2, ny: (ed && ed.v && ed.v.ny) || 2, sx: (ed && ed.v && ed.v.sx) ?? 190, sy: (ed && ed.v && ed.v.sy) ?? 130 }),
       dec(d, m) {
         const a = group(d, 'Direction 1'), b = group(d, 'Direction 2'), why = '지금 엔진: 솔리드 전체를 X·Y 방향으로 늘어놓습니다. 방향·대상 고르기는 아직 없습니다';
         if (a) { bindNum(ctl(a, 'Instance(s)'), m, 'nx', 1, 8, 1); bindNum(ctl(a, 'Spacing'), m, 'sx', -10000, 10000, 1); info(ctl(a, 'Reference element'), 'X Axis', why); info(ctl(a, 'Object to Pattern'), solidName(), why); }
@@ -417,7 +925,7 @@
     },
     pd_circ_pattern: {
       solid: true, quiet: true,
-      init: () => ({ count: 4, r: 120 }),
+      init: (_, ed) => ({ count: (ed && ed.v && ed.v.count) || 4, r: (ed && ed.v && ed.v.r) ?? 120 }),
       dec(d, m) {
         const fs = group(d, 'Parameters'), ang = ctl(d, 'Angular spacing'), why = '지금 엔진: 솔리드 전체를 Z 축 둘레로 한 바퀴(360°) 고르게 늘어놓습니다. 축·대상 고르기는 아직 없습니다';
         const sync = () => { if (ang) ang.value = Number.isFinite(m.count) && m.count > 0 ? +(360 / m.count).toFixed(3) : ''; };
@@ -434,24 +942,25 @@
     },
     // Boolean Operations (기획서 37·43): 첫 줄 = 더하거나 뺄 바디, 둘째 줄 = 대상 바디. PC 창과 같은 규칙
     pd_boolean: {
-      init: () => {
+      init: (_, ed) => {
         const bodies = ((P && P.bodies) || []).filter(b => b.free), tools = bodies.filter(b => b.id !== 0);
         const has = id => tools.some(b => b.id === id);
+        if (ed && ed.v) {
+          preset = null;
+          return { op: ed.v.op || 'Add', tool: ed.v.tool || 0, target: ed.v.target || 0, bodies, tools, pair: true, ext: null };
+        }
         const pre = preset; preset = null;
-        // ext = 다른 파트의 바디(어셈블리에서 당겨 옴): {part, instance, body, name}. 서브 칸에 'ext' 로 들어간다
         const ext = (pre && pre.ext) || null;
         const tool = ext ? 'ext' : pre && has(pre.tool) ? pre.tool : P && has(P.selBody) ? P.selBody : P && has(P.inWorkBody) ? P.inWorkBody : tools.length ? tools[tools.length - 1].id : 0;
-        // pair = 트리에서 바디 둘을 함께 고르고 연 창: 연산 종류와 메인(대상)·서브(들어갈 바디)를 한 창에서 고르고 서로 바꿀 수 있다
         const pair = !!pre && (pre.target != null || !!ext) && pre.target !== tool && bodies.some(b => b.id === (pre.target == null ? (P && P.inWorkBody) || 0 : pre.target));
         const m = { op: (pre && pre.op) || (pre ? 'Add' : menuOp()), tool, target: pair ? (pre.target == null ? (P && P.inWorkBody) || 0 : pre.target) : (bodies.find(b => b.id !== tool) || { id: 0 }).id, bodies, tools, pair, ext };
         if (!tools.length && !ext) say('Boolean : 바디가 하나뿐입니다 — Insert > Body 로 바디를 더 만들고 그 안에 Pad 를 만드세요');
         return m;
       },
       dec(d, m) {
-        // 43번 C.1: 명령마다 제 창 — 제목은 명령 이름만, 줄은 "Add:" 바디 / "To:"(Remove 는 "From:") 바디 / "After:", 단추는 OK · Cancel
         const fs = group(d, 'Operation'), again = () => DEF.pd_boolean.dec(d, m);
         const mark = (label, key, text) => { const r = (fs && fs.querySelector(`[data-px="${key}"]`)) || row(d, label); if (r) { const lb = r.querySelector('label'); r.dataset.px = key; if (tx(lb) !== text) { delete lb.dataset.en; lb.textContent = text; } } return r && r.querySelector('input, select'); };
-        d.querySelector('.dt span').textContent = m.pair ? 'Boolean Operation' : m.op;
+        d.querySelector('.dt span').textContent = m.editTitle || (m.pair ? 'Boolean Operation' : m.op);
         const lg = fs && fs.querySelector('legend'); if (lg) lg.remove();
         const opRow = row(d, 'Operation Type'); if (opRow) opRow.remove();
         if (m.pair && fs) {
@@ -473,45 +982,722 @@
         }
       },
       ok: m => {
-        if (m.tool === 'ext') {                                   // 다른 파트의 바디를 당겨 와 Boolean — 엔진 명령 이름이 정해지면 PartDesign.extCmd 에 넣는다
+        if (m.tool === 'ext') {
           const c = window.PartDesign.extCmd;
           if (!c) return '다른 파트의 바디를 당겨 오는 Boolean 은 엔진에 아직 없습니다';
           return [c, { op: m.op, target: m.target, part: m.ext.part, instance: m.ext.instance, body: m.ext.body, snap: null }];
         }
         if (!m.tools.length) return '바디가 하나뿐입니다 — Insert > Body 로 바디를 더 만들고 그 안에 Pad 를 만드세요';
         if (!m.tool || m.tool === m.target) return '대상 바디와 다른 바디를 고르세요';
-        return ['ApplyBoolean', { op: m.op, target: m.target, tool: m.tool, snap: null }];
+        return ['ApplyBoolean', { op: m.op === 'Union Trim' ? 'Add' : m.op, target: m.target, tool: m.tool, snap: null }];
       },
     },
+    pd_close_surface: {
+      init: (_, ed) => {
+        const onlySurf = surfAll().filter(s => !s.isPlane);
+        if (ed && ed.v) return { surface: ed.v.surface || 0 };
+        const selId = P && P.selId;
+        const pre = onlySurf.find(s => s.id === selId) || onlySurf[onlySurf.length - 1];
+        return { surface: pre ? pre.id : 0 };
+      },
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset'), onlySurf = surfAll().filter(s => !s.isPlane), again = () => this.dec(d, m);
+        const r = row(d, 'Object to close') || (fs && fs.querySelector('[data-px="surf"]'));
+        if (r) r.dataset.px = 'surf';
+        const c = r && r.querySelector('input, select');
+        if (c && onlySurf.length) {
+          toSelect(c, (m.surface ? [] : [[0, '닫을 서피스 선택...']]).concat(onlySurf.map(s => [s.id, s.name])), m.surface, v => { m.surface = +v; again(); })
+            .title = '열린 경계를 뚜껑으로 닫아 속이 꽉 찬 솔리드로 만들 GSD 서피스(원통 · 회전 · 스윕 · 돌출 등)를 선택하세요';
+        } else {
+          info(c, '만들어진 서피스가 없습니다', '먼저 GSD 작업대에서 원통 · 회전 · 돌출 등 열린 부피 서피스를 만든 뒤 실행하세요');
+        }
+      },
+      pick(d, m, p) {
+        if (p.kind === 'face' && p.feature && surfAll().some(s => !s.isPlane && s.id === p.feature)) {
+          m.surface = p.feature;
+          const found = surfAll().find(s => s.id === p.feature);
+          return `닫을 대상 서피스 = ${found ? found.name : p.name}`;
+        }
+      },
+      ok: m => {
+        if (!m.surface) return '닫을 서피스를 먼저 선택하세요';
+        return ['ApplyCloseSurface', { surface: m.surface }];
+      },
+    },
+    pd_sew_surface: {
+      init: (_, ed) => {
+        const onlySurf = surfAll().filter(s => !s.isPlane);
+        if (ed && ed.v) return { surface: ed.v.surface || 0, reverse: !!ed.v.reverse };
+        const selId = P && P.selId;
+        const pre = onlySurf.find(s => s.id === selId) || onlySurf[onlySurf.length - 1];
+        return { surface: pre ? pre.id : 0, reverse: false };
+      },
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset'), onlySurf = surfAll().filter(s => !s.isPlane), again = () => this.dec(d, m);
+        const r = row(d, 'Object to sew') || (fs && fs.querySelector('[data-px="surf"]'));
+        if (r) r.dataset.px = 'surf';
+        const c = r && r.querySelector('input, select');
+        if (c && onlySurf.length) {
+          toSelect(c, (m.surface ? [] : [[0, '꿰맬 서피스 선택...']]).concat(onlySurf.map(s => [s.id, s.name])), m.surface, v => { m.surface = +v; again(); })
+            .title = '솔리드와 꿰매어 합치거나 자를 서피스를 고르거나 3D 에서 클릭하세요';
+        } else {
+          info(c, '만들어진 서피스가 없습니다', '먼저 GSD 서피스를 만든 뒤 실행하세요');
+        }
+        const rev = ctl(d, 'Reverse Direction') || (fs && addCk(fs, 'sew_rev', '방향 반전 (Reverse Direction)'));
+        if (rev) bindCk(rev, m, 'reverse');
+      },
+      pick(d, m, p) {
+        if (p.kind === 'face' && p.feature && surfAll().some(s => !s.isPlane && s.id === p.feature)) {
+          m.surface = p.feature;
+          return `꿰맬 서피스 = ${p.name || '선택한 서피스'}`;
+        }
+      },
+      ok: m => {
+        if (!m.surface) return '꿰맬 서피스를 먼저 선택하세요';
+        return ['ApplySewSurface', { surface: m.surface, reverse: !!m.reverse }];
+      },
+    },
+    pd_multi_pad: multiExtrude(false),
+    pd_multi_pocket: multiExtrude(true),
+    pd_drafted_filleted_pad: draftedFilleted(false),
+    pd_drafted_filleted_pocket: draftedFilleted(true),
+    pd_thin_pad: thinExtrude(false),
+    pd_thin_pocket: thinExtrude(true),
+    pd_var_fillet: {
+      solid: true,
+      init: (_, ed) => {
+        const src = ed && ed.v ? (ed.v.edges || []) : ((P && P.selEdges) || []);
+        const edges = src.filter(x => (Array.isArray(x.seg) && x.seg.length === 6) || (Array.isArray(x) && x.length === 6)).map((x, i) => ({
+          feature: x.feature || (ed && ed.v && ed.v.tip) || 0,
+          name: x.name || `Edge.${i + 1}`,
+          seg: (x.seg || x).map(Number),
+        }));
+        return {
+          r_start: (ed && ed.v && ed.v.r_start) || 2,
+          r_end: (ed && ed.v && ed.v.r_end) || 6,
+          variation: ed && ed.v && ed.v.cubic === false ? 'Linear' : 'Cubic',
+          edges,
+          cur: edges.length ? 0 : -1,
+        };
+      },
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset'); if (!fs) return;
+        let wrap = fs.querySelector('[data-var-wrap]');
+        if (!wrap) { fs.innerHTML = '<legend>가변 반지름 필렛 정의 (Variable Radius Fillet)</legend>'; wrap = el('div', ''); wrap.dataset.varWrap = '1'; fs.append(wrap); }
+        const again = () => this.dec(d, m);
+        const syncEdges = () => sendPart({ op: 'edges', edges: m.edges.map(e => ({ feature: e.feature || 0, a: e.seg.slice(0, 3), b: e.seg.slice(3, 6) })) });
+        wrap.innerHTML =
+          `<div class="f"><label>시작 반지름 (R1)</label><input type="number" data-on="1" data-k="r0" min="0.2" max="200" step="0.5" value="${m.r_start}"><span class="u">mm</span></div>` +
+          `<div class="f"><label>끝 반지름 (R2)</label><input type="number" data-on="1" data-k="r1" min="0.2" max="200" step="0.5" value="${m.r_end}"><span class="u">mm</span></div>` +
+          `<div class="f"><label>변화 방식</label><select data-on="1" data-k="var">` +
+          `<option value="Cubic" ${m.variation === 'Cubic' ? 'selected' : ''}>부드러운 곡선 변화 (Cubic)</option>` +
+          `<option value="Linear" ${m.variation === 'Linear' ? 'selected' : ''}>직선 비례 변화 (Linear)</option></select></div>` +
+          `<div style="font-size:11.5px;margin:6px 0 3px;color:#334155">선택한 모서리 (${m.edges.length}개 — 3D 화면에서 모서리를 클릭·Ctrl+클릭):</div>` +
+          `<div class="lst" style="max-height:90px;overflow:auto">` +
+          (m.edges.length
+            ? m.edges.map((e, i) => `<div class="${i === m.cur ? 'on' : ''}" data-i="${i}" style="padding:3px 6px;cursor:pointer">● ${i + 1}. ${esc(e.name)} (${m.r_start} → ${m.r_end} mm)</div>`).join('')
+            : `<div style="opacity:.7;padding:4px 6px">3D 화면에서 가변 필렛을 넣을 솔리드 모서리를 클릭하세요</div>`) +
+          `</div>` +
+          `<div style="display:flex;gap:6px;margin-top:5px">` +
+          `<button type="button" data-b="rm" ${m.edges.length ? '' : 'disabled'}>선택 제거</button>` +
+          `<button type="button" data-b="clr" ${m.edges.length ? '' : 'disabled'}>전체 해제</button></div>`;
+        wrap.querySelector('[data-k="r0"]').oninput = e => { m.r_start = +e.target.value; };
+        wrap.querySelector('[data-k="r1"]').oninput = e => { m.r_end = +e.target.value; };
+        wrap.querySelector('[data-k="var"]').onchange = e => { m.variation = e.target.value; };
+        wrap.querySelectorAll('[data-i]').forEach(x => { x.onclick = () => { m.cur = +x.dataset.i; again(); }; });
+        wrap.querySelector('[data-b="rm"]').onclick = () => { if (m.cur >= 0) { m.edges.splice(m.cur, 1); m.cur = Math.min(m.cur, m.edges.length - 1); syncEdges(); again(); } };
+        wrap.querySelector('[data-b="clr"]').onclick = () => { m.edges = []; m.cur = -1; syncEdges(); again(); };
+      },
+      pick(d, m, p) {
+        if (p.kind === 'edge' && Array.isArray(p.a) && Array.isArray(p.b)) {
+          const seg = [...p.a.map(Number), ...p.b.map(Number)];
+          m.edges.push({ feature: p.feature || 0, name: p.name || `Edge.${m.edges.length + 1}`, seg });
+          m.cur = m.edges.length - 1;
+          return `가변 필렛 모서리 추가됨 (${m.edges.length}개)`;
+        }
+      },
+      ok: m => {
+        if (bad(m.r_start, 0.1, 200) || bad(m.r_end, 0.1, 200)) return '시작·끝 반지름은 0.1 ~ 200 mm 사이여야 합니다';
+        if (!m.edges.length) return '3D 화면에서 가변 필렛을 넣을 모서리를 먼저 클릭하세요';
+        return ['ApplyVariableFillet', { r_start: m.r_start, r_end: m.r_end, cubic: m.variation === 'Cubic', edges: m.edges.map(e => e.seg) }];
+      },
+    },
+    pd_chordal_fillet: {
+      solid: true,
+      init: (_, ed) => {
+        const src = ed && ed.v ? (ed.v.edges || []) : ((P && P.selEdges) || []);
+        const edges = src.filter(x => (Array.isArray(x.seg) && x.seg.length === 6) || (Array.isArray(x) && x.length === 6)).map((x, i) => ({
+          feature: x.feature || 0,
+          name: x.name || `Edge.${i + 1}`,
+          seg: (x.seg || x).map(Number),
+        }));
+        return { chord_len: (ed && ed.v && ed.v.chord_len) || 5, edges };
+      },
+      dec(d, m) {
+        bindNum(ctl(d, 'Chordal Length'), m, 'chord_len', 0.5, 200, 0.5);
+        const txt = m.edges.length ? `${m.edges.length}개 모서리 선택됨` : faceOr('3D 화면에서 모서리나 면을 클릭하세요');
+        info(ctl(d, 'Edges to fillet'), txt, '잘려 나갈 경사 현 폭(Chordal Length)이 일정하게 유지되도록 반지름을 자동 계산합니다');
+      },
+      pick(d, m, p) {
+        if (p.kind === 'edge' && Array.isArray(p.a) && Array.isArray(p.b)) {
+          m.edges.push({ feature: p.feature || 0, name: p.name || 'Edge', seg: [...p.a.map(Number), ...p.b.map(Number)] });
+          return `현 길이 필렛 모서리 ${m.edges.length}개 선택됨`;
+        }
+      },
+      ok: m => {
+        if (bad(m.chord_len, 0.2, 200)) return '현 길이는 0.2 ~ 200 mm 사이여야 합니다';
+        return ['ApplyChordalFillet', { chord_len: m.chord_len, edges: m.edges.map(e => e.seg) }];
+      },
+    },
+    pd_face_fillet: {
+      solid: true,
+      init: (_, ed) => ({ radius: (ed && ed.v && ed.v.radius) || 4 }),
+      dec(d, m) {
+        bindNum(ctl(d, 'Radius'), m, 'radius', 0.2, 200, 0.5);
+        const cnt = (P && P.selFacesCount) || (P && P.selFace ? 1 : 0);
+        const txt = cnt >= 2 ? `${cnt}개 면 선택됨 (확인 클릭 가능)` : cnt === 1 ? `${P.selFaceName || '1개 면'} 선택됨 — Ctrl+클릭으로 이웃한 두 번째 면을 추가하세요` : '3D 화면에서 첫째 면 클릭 후 Ctrl+클릭으로 둘째 면을 고르세요';
+        info(ctl(d, 'Faces to fillet'), txt, '이웃한 두 면을 Ctrl+클릭으로 선택하면 두 면 사이의 모서리에 필렛을 넣습니다');
+      },
+      pick(d, m, p) { if (p.kind === 'face') return '면 선택됨 — 두 면이 선택되면 확인을 누르세요'; },
+      ok: m => {
+        if (bad(m.radius, 0.2, 200)) return '반지름은 0.2 ~ 200 mm 사이여야 합니다';
+        const cnt = (P && P.selFacesCount) || 0;
+        if (cnt < 2) return '3D 화면에서 첫째 면을 클릭한 뒤 Ctrl 키를 누른 채 둘째 면을 클릭하세요';
+        return ['ApplyFaceFillet', { radius: m.radius }];
+      },
+    },
+    pd_tritangent_fillet: {
+      solid: true,
+      init: () => ({}),
+      dec(d) {
+        const cnt = (P && P.selFacesCount) || (P && P.selFace ? 1 : 0);
+        const txt = cnt >= 1 ? `${P.selFaceName || '면'} (${cnt}개 선택됨 — 확인 클릭 가능)` : '3D 화면에서 둥글게 없앨 좁은 가운데 면(예: 리브·박판 끝면)을 클릭하세요';
+        info(ctl(d, 'Face to remove'), txt, '제거할 좁은 면 1개만 찍어도 양쪽 지지면 사이의 폭에 꼭 맞는 반원 풀-라운드 필렛(R = 폭/2)을 자동으로 생성합니다');
+      },
+      pick(d, m, p) { if (p.kind === 'face') return `풀-라운드 대상 면 = ${p.name || '선택한 면'}`; },
+      ok: () => {
+        if (!(P && P.selFace)) return '3D 화면에서 제거하며 둥글릴 면(Face to remove)을 먼저 클릭하세요';
+        return ['ApplyTritangentFillet', {}];
+      },
+    },
+    pd_thread_tap: {
+      solid: true,
+      init: (_, ed) => {
+        if (ed && ed.v) return { desc: ed.v.desc || 'M10x1.5', nominal_d: ed.v.nominal_d || 10, pitch: ed.v.pitch || 1.5, depth: ed.v.depth || 15, left_hand: !!ed.v.left_hand, editing: true };
+        return { desc: 'M10x1.5', nominal_d: 10, pitch: 1.5, depth: 15, left_hand: false, editing: false };
+      },
+      dec(d, m) {
+        const fs = group(d, 'Numerical Definition') || d.querySelector('.db fieldset');
+        const again = () => this.dec(d, m);
+        info(ctl(d, 'Lateral Face'), faceOr(m.editing ? '기존 나사산 면 유지' : '3D 에서 구멍 안벽이나 원기둥 옆면 클릭'), '구멍 안벽을 찍으면 암나사(Tap), 원기둥 바깥면을 찍으면 수나사(Thread)로 자동 인식합니다');
+        info(ctl(d, 'Limit Face'), '선택한 원통의 시작 끝면 자동 인식', '원통 시작 끝단에서 지정한 나사 깊이만큼 나사산을 냅니다');
+        const stds = [
+          ['M3x0.5', 3, 0.5], ['M4x0.7', 4, 0.7], ['M5x0.8', 5, 0.8], ['M6x1.0', 6, 1.0],
+          ['M8x1.25', 8, 1.25], ['M10x1.5', 10, 1.5], ['M12x1.75', 12, 1.75], ['M16x2.0', 16, 2.0],
+          ['M20x2.5', 20, 2.5], ['M24x3.0', 24, 3.0],
+        ];
+        const td = ctl(d, 'Thread Description');
+        if (td) toSelect(td, stds.map(([k]) => [k, `${k} (ISO 미터 표준)`]), m.desc, v => {
+          m.desc = v;
+          const hit = stds.find(x => x[0] === v);
+          if (hit) { m.nominal_d = hit[1]; m.pitch = hit[2]; }
+          again();
+        });
+        const ty = ctl(d, 'Type');
+        if (ty) toSelect(ty, [['Metric Thick Pitch', '미터 보통 나사 (Metric Thick Pitch)'], ['Metric Thin Pitch', '미터 가는 나사 (Metric Thin Pitch)']], 'Metric Thick Pitch', () => {});
+        bindNum(ctl(d, 'Thread Depth'), m, 'depth', 1, 500, 1);
+        bindNum(ctl(d, 'Pitch'), m, 'pitch', 0.25, 10, 0.25);
+        if (fs) bindCk(addCk(fs, 'lh', '왼나사 (Left-threaded)'), m, 'left_hand');
+      },
+      pick(d, m, p) { if (p.kind === 'face') return `나사산 원통 면 = ${p.name || '선택한 면'}`; },
+      ok: m => {
+        if (!(P && P.selFace) && !m.editing) return '3D 화면에서 나사산을 낼 구멍 안벽(Tap)이나 원기둥 옆면(Thread)을 클릭하세요';
+        if (bad(m.depth, 1, 500)) return '나사 깊이는 1 ~ 500 mm 사이여야 합니다';
+        return ['ApplyThreadTap', { is_tap: true, nominal_d: m.nominal_d, pitch: m.pitch, depth: m.depth, left_hand: !!m.left_hand, desc: m.desc }];
+      },
+    },
+    pd_replace_face: {
+      solid: true,
+      init: (_, ed) => {
+        const sfs = surfAll();
+        if (ed && ed.v) return { surface: ed.v.surface || 0, reverse: !!ed.v.reverse, editing: true };
+        const pre = sfs[sfs.length - 1];
+        return { surface: pre ? pre.id : 0, reverse: false, editing: false };
+      },
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset'), sfs = surfAll(), again = () => this.dec(d, m);
+        info(ctl(d, 'Target face'), faceOr(m.editing ? '기존 대상 면 유지' : '3D 화면에서 교체할 솔리드 면 클릭'), '길이를 늘리거나 잘라 새 평면·서피스에 맞출 솔리드의 면을 클릭하세요');
+        const r = row(d, 'Replacing surface') || (fs && fs.querySelector('[data-px="rsurf"]'));
+        if (r) r.dataset.px = 'rsurf';
+        const c = r && r.querySelector('input, select');
+        if (c && sfs.length) {
+          toSelect(c, (m.surface ? [] : [[0, '목표 평면·서피스 선택...']]).concat(sfs.map(s => [s.id, `${s.name} (${s.isPlane ? '평면' : '서피스'})`])), m.surface, v => { m.surface = +v; again(); });
+        } else {
+          info(c, '평면·서피스가 없습니다', '목표 위치가 될 Plane.N 이나 GSD 서피스를 먼저 만드세요');
+        }
+        const rev = ctl(d, 'Reverse Direction') || (fs && addCk(fs, 'rf_rev', '방향 반전'));
+        if (rev) bindCk(rev, m, 'reverse');
+      },
+      pick(d, m, p) {
+        if ((p.kind === 'plane' || (p.kind === 'face' && surfAll().some(s => s.id === p.feature))) && p.feature) {
+          m.surface = p.feature;
+          return `교체 기준 평면·서피스 = ${p.name || '선택됨'}`;
+        }
+        if (p.kind === 'face') return `교체할 솔리드 면 = ${p.name || '선택한 면'}`;
+      },
+      ok: m => {
+        if (!(P && P.selFace) && !m.editing) return '먼저 솔리드에서 바꿀 대상 면을 3D 클릭으로 고르세요';
+        if (!m.surface) return '교체할 목표 평면이나 서피스를 선택하세요';
+        return ['ApplyReplaceFace', { surface: m.surface, reverse: !!m.reverse }];
+      },
+    },
+    pd_translate_rotate: {
+      solid: true,
+      init: (_, ed) => {
+        if (ed && ed.v) {
+          const v = ed.v.vec || [20, 0, 0], o = ed.v.origin || [0, 0, 0];
+          return { kind: ed.v.kind || 'Translate', dx: v[0], dy: v[1], dz: v[2], ox: o[0], oy: o[1], oz: o[2], val: ed.v.angle_or_scale || 45, ref_id: 0, target_id: 0, ax: 'z' };
+        }
+        const k = presetTransform || menuTransformKind(); presetTransform = null;
+        return {
+          kind: k,
+          dx: k === 'Affinity' ? 1.5 : 30,
+          dy: k === 'Affinity' ? 1.0 : 0,
+          dz: k === 'Affinity' ? 1.0 : 0,
+          ox: 0, oy: 0, oz: 0,
+          val: k === 'Scale' ? 1.5 : 45,
+          ref_id: 0,
+          target_id: 0,
+          ax: k === 'Symmetry' ? 'yz' : 'z',
+        };
+      },
+      dec(d, m) {
+        const body = d.querySelector('.db'); if (!body) return;
+        const titles = {
+          Translate: '평행 이동 정의 (Translate)', Rotate: '회전 정의 (Rotate)', Symmetry: '대칭 이동 정의 (Symmetry)',
+          Scale: '스케일링 정의 (Scaling)', Affinity: '어피니티 비균일 배율 정의 (Affinity)', AxisToAxis: '좌표계 간 변환 정의 (Axis To Axis)',
+        };
+        const hdr = d.querySelector('.dt span'); if (hdr && !hdr.textContent.includes('—')) hdr.textContent = titles[m.kind] || '변환 정의';
+        let wrap = body.querySelector('[data-tr-wrap]');
+        if (!wrap) { body.innerHTML = ''; wrap = el('div', ''); wrap.dataset.trWrap = '1'; body.append(wrap); }
+        const again = () => this.dec(d, m);
+        const sfs = surfAll().filter(s => s.isPlane), lns = (P && P.curves) || [], pts = (P && P.points) || [], axs = (P && P.axes) || [];
+        let inner = `<fieldset><legend>변환 종류 및 매개변수</legend>` +
+          `<div class="f"><label>변환 종류</label><select data-on="1" data-k="kind">` +
+          [['Translate', '평행 이동 (Translation)'], ['Rotate', '축 회전 (Rotation)'], ['Symmetry', '평면 대칭 이동 (Symmetry)'],
+           ['Scale', '등방 스케일링 (Scaling)'], ['Affinity', '비균일 배율 (Affinity)'], ['AxisToAxis', '좌표계 → 좌표계 (Axis To Axis)']]
+            .map(([v, t]) => `<option value="${v}" ${m.kind === v ? 'selected' : ''}>${t}</option>`).join('') +
+          `</select></div>`;
+        if (m.kind === 'Translate') {
+          inner += `<div class="f"><label>이동 X (DX)</label><input type="number" data-on="1" data-k="dx" step="1" value="${m.dx}"><span class="u">mm</span></div>` +
+            `<div class="f"><label>이동 Y (DY)</label><input type="number" data-on="1" data-k="dy" step="1" value="${m.dy}"><span class="u">mm</span></div>` +
+            `<div class="f"><label>이동 Z (DZ)</label><input type="number" data-on="1" data-k="dz" step="1" value="${m.dz}"><span class="u">mm</span></div>`;
+        } else if (m.kind === 'Rotate') {
+          inner += `<div class="f"><label>회전축</label><select data-on="1" data-k="ax">` +
+            [['x', 'X 축'], ['y', 'Y 축'], ['z', 'Z 축']].map(([v, t]) => `<option value="${v}" ${m.ax === v && !m.ref_id ? 'selected' : ''}>${t}</option>`).join('') +
+            lns.map(l => `<option value="r:${l.id}" ${m.ref_id === l.id ? 'selected' : ''}>${esc(l.name)} (3D 직선)</option>`).join('') +
+            `</select></div>` +
+            `<div class="f"><label>회전 각도</label><input type="number" data-on="1" data-k="val" step="5" value="${m.val}"><span class="u">°</span></div>`;
+        } else if (m.kind === 'Symmetry') {
+          inner += `<div class="f"><label>대칭 기준 평면</label><select data-on="1" data-k="sym">` +
+            sfs.map(p => `<option value="${p.id}" ${m.ref_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') +
+            `</select></div><div style="font-size:11.5px;color:#475569;margin-top:4px">Mirror 와 달리 원본을 합치지 않고 대칭 위치로 통째로 반사 이동합니다.</div>`;
+          if (!m.ref_id && sfs.length) m.ref_id = sfs[1] ? sfs[1].id : sfs[0].id;
+        } else if (m.kind === 'Scale') {
+          inner += `<div class="f"><label>기준점</label><select data-on="1" data-k="pt"><option value="0">원점 (0, 0, 0)</option>` +
+            pts.map(p => `<option value="${p.id}" ${m.ref_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') + `</select></div>` +
+            `<div class="f"><label>배율 (Ratio)</label><input type="number" data-on="1" data-k="val" min="0.05" max="100" step="0.1" value="${m.val}"></div>`;
+        } else if (m.kind === 'Affinity') {
+          inner += `<div class="f"><label>기준점</label><select data-on="1" data-k="pt"><option value="0">원점 (0, 0, 0)</option>` +
+            pts.map(p => `<option value="${p.id}" ${m.ref_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') + `</select></div>` +
+            `<div class="f"><label>X 비율</label><input type="number" data-on="1" data-k="dx" min="0.05" max="100" step="0.1" value="${m.dx}"></div>` +
+            `<div class="f"><label>Y 비율</label><input type="number" data-on="1" data-k="dy" min="0.05" max="100" step="0.1" value="${m.dy}"></div>` +
+            `<div class="f"><label>Z 비율</label><input type="number" data-on="1" data-k="dz" min="0.05" max="100" step="0.1" value="${m.dz}"></div>`;
+        } else {
+          inner += `<div class="f"><label>기준 좌표계</label><select data-on="1" data-k="ref_ax"><option value="0">절대 좌표계 (원점)</option>` +
+            axs.map(a => `<option value="${a.id}" ${m.ref_id === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + `</select></div>` +
+            `<div class="f"><label>목표 좌표계</label><select data-on="1" data-k="tgt_ax"><option value="0">아래 목표 원점으로 이동</option>` +
+            axs.map(a => `<option value="${a.id}" ${m.target_id === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + `</select></div>` +
+            (!m.target_id ? `<div class="f"><label>목표 원점 X·Y·Z</label><input type="number" data-on="1" data-k="dx" style="width:60px" value="${m.dx}"><input type="number" data-on="1" data-k="dy" style="width:60px" value="${m.dy}"><input type="number" data-on="1" data-k="dz" style="width:60px" value="${m.dz}"></div>` : '');
+        }
+        inner += `</fieldset>`;
+        wrap.innerHTML = inner;
+        wrap.querySelector('[data-k="kind"]').onchange = e => {
+          m.kind = e.target.value; m.ref_id = 0;
+          if (m.kind === 'Scale') m.val = 1.5;
+          else if (m.kind === 'Rotate') m.val = 45;
+          else if (m.kind === 'Affinity') { m.dx = 1.5; m.dy = 1.0; m.dz = 1.0; }
+          else { m.dx = 30; m.dy = 0; m.dz = 0; }
+          again();
+        };
+        ['dx', 'dy', 'dz', 'val'].forEach(k => { const elIn = wrap.querySelector(`[data-k="${k}"]`); if (elIn) elIn.oninput = () => { m[k] = +elIn.value; }; });
+        const axSel = wrap.querySelector('[data-k="ax"]');
+        if (axSel) axSel.onchange = () => { if (axSel.value.startsWith('r:')) m.ref_id = +axSel.value.slice(2); else { m.ref_id = 0; m.ax = axSel.value; } };
+        const symSel = wrap.querySelector('[data-k="sym"]'); if (symSel) symSel.onchange = () => { m.ref_id = +symSel.value; };
+        const ptSel = wrap.querySelector('[data-k="pt"]'); if (ptSel) ptSel.onchange = () => { m.ref_id = +ptSel.value; };
+        const rax = wrap.querySelector('[data-k="ref_ax"]'); if (rax) rax.onchange = () => { m.ref_id = +rax.value; };
+        const tax = wrap.querySelector('[data-k="tgt_ax"]'); if (tax) tax.onchange = () => { m.target_id = +tax.value; again(); };
+      },
+      pick(d, m, p) {
+        if (m.kind === 'Symmetry' && p.kind === 'plane' && p.feature) { m.ref_id = p.feature; return `대칭 기준 평면 = ${p.name}`; }
+        if (m.kind === 'Rotate' && p.kind === 'line' && p.feature) { m.ref_id = p.feature; return `회전축 = ${p.name}`; }
+        if ((m.kind === 'Scale' || m.kind === 'Affinity') && p.kind === 'point' && p.feature) { m.ref_id = p.feature; return `기준점 = ${p.name}`; }
+      },
+      ok: m => {
+        let vec = [m.dx || 0, m.dy || 0, m.dz || 0];
+        if (m.kind === 'Rotate' && !m.ref_id) vec = m.ax === 'x' ? [1, 0, 0] : m.ax === 'y' ? [0, 1, 0] : [0, 0, 1];
+        if (m.kind === 'Symmetry' && !m.ref_id) vec = [1, 0, 0];
+        return ['ApplyPartTransform', {
+          kind: m.kind,
+          vec,
+          origin: [m.ox || 0, m.oy || 0, m.oz || 0],
+          angle_or_scale: m.val || 0,
+          ref_id: m.ref_id || 0,
+          target_id: m.target_id || 0,
+        }];
+      },
+    },
+    pd_user_pattern: {
+      solid: true,
+      init: (_, ed) => {
+        const sks = skAll();
+        if (ed && ed.v) return { sketch: ed.v.sketch || 0 };
+        const ptsSk = sks.filter(s => s.pts > 0);
+        const pre = ptsSk[ptsSk.length - 1] || sks[sks.length - 1];
+        return { sketch: pre ? pre.id : 0 };
+      },
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset'), sks = skAll(), again = () => this.dec(d, m);
+        const c = ctl(d, 'Positions Sketch');
+        if (c && sks.length) {
+          toSelect(c, sks.map(s => [s.id, `${s.name} (${s.pts ? `점·원 ${s.pts}개` : '윤곽 중심 사용'})`]), m.sketch, v => { m.sketch = +v; again(); });
+        } else {
+          info(c, '스케치가 없습니다', '복제할 위치들에 점(Point)이나 원(Circle)을 찍은 Sketch 를 먼저 만드세요');
+        }
+        info(ctl(d, 'Object to Pattern'), solidName(), '바로 앞 피처(Hole · Pocket · Pad) 또는 바디를 스케치의 각 점 위치로 복제합니다');
+        const _ = fs;
+      },
+      pick(d, m, p) { if (p.kind === 'sketch_line' && p.sketch) { m.sketch = p.sketch; return `패턴 위치 스케치 = ${p.name}`; } },
+      ok: m => {
+        if (!m.sketch) return '점(Point)들이 들어 있는 Sketch 를 먼저 만들고 선택하세요';
+        return ['ApplyUserPattern', { sketch: m.sketch }];
+      },
+    },
+    pd_remove_lump: {
+      solid: true,
+      init: (_, ed) => ({ keep_only: !!(ed && ed.v && ed.v.keep_only_selected) }),
+      dec(d, m) {
+        const fs = d.querySelector('.db fieldset');
+        info(ctl(d, 'Lump face'), faceOr('3D 화면에서 제거할(또는 남길) 덩어리의 아무 면이나 클릭하세요'), '떨어진 두 개 이상의 덩어리 중 선택한 덩어리를 제거하거나 그 덩어리만 남깁니다');
+        const ck = ctl(d, 'Keep only selected lump') || (fs && addCk(fs, 'klump', '선택한 덩어리만 남기고 나머지 제거'));
+        if (ck) bindCk(ck, m, 'keep_only');
+      },
+      pick(d, m, p) { if (p.kind === 'face') return `대상 덩어리 면 = ${p.name || '선택한 면'}`; },
+      ok: m => {
+        if (!(P && P.selFace)) return '3D 화면에서 제거하거나 남길 덩어리의 면을 클릭하세요';
+        return ['ApplyRemoveLump', { keep_only_selected: !!m.keep_only }];
+      },
+    },
+    pd_positioned_sketch: {
+      init: () => {
+        const pls = surfAll().filter(s => s.isPlane);
+        const selId = P && P.selId;
+        const pre = pls.find(p => p.id === selId) || pls[0];
+        return { support: pre ? pre.id : 0, origin_pt: 0, rev_h: false, rev_v: false, swap_hv: false };
+      },
+      dec(d, m) {
+        const pls = surfAll().filter(s => s.isPlane), pts = (P && P.points) || [], again = () => this.dec(d, m);
+        const ty = ctl(d, 'Type'); if (ty) toSelect(ty, [['Positioned', '위치 지정 (Positioned)'], ['Sliding', '슬라이딩 (Sliding)']], 'Positioned', () => {});
+        const ref = ctl(d, 'Reference');
+        if (ref && pls.length) toSelect(ref, pls.map(p => [p.id, p.name]), m.support, v => { m.support = +v; again(); });
+        const oty = ctl(d, 'Origin Type');
+        if (oty) toSelect(oty, [['0', '평면 원점 투영 (Part origin)'].concat ? [['0', '평면 기본 원점 (Part origin)'], ...pts.map(p => [String(p.id), `점 투영: ${p.name}`])] : []][0], String(m.origin_pt || 0), v => { m.origin_pt = +v; });
+        const ort = ctl(d, 'Orientation Type');
+        if (ort) toSelect(ort, [['Implicit', '기본 H/V 방향 (Implicit)']], 'Implicit', () => {});
+        bindCk(ctl(d, 'Reverse H'), m, 'rev_h');
+        bindCk(ctl(d, 'Reverse V'), m, 'rev_v');
+        bindCk(ctl(d, 'Swap H/V'), m, 'swap_hv');
+      },
+      pick(d, m, p) {
+        if (p.kind === 'plane' && p.feature) { m.support = p.feature; return `스케치 기준 평면 = ${p.name}`; }
+        if (p.kind === 'point' && p.feature) { m.origin_pt = p.feature; return `투영 원점 = ${p.name}`; }
+      },
+      ok: m => ['EnterPositionedSketch', { support: m.support || null, origin_pt: m.origin_pt || null, rev_h: !!m.rev_h, rev_v: !!m.rev_v, swap_hv: !!m.swap_hv }],
+    },
+    pd_axis_system: {
+      init: (_, ed) => {
+        if (ed && ed.v) return Object.assign({ edit_id: 0, origin_id: 0, x_id: 0, y_id: 0, ox: 0, oy: 0, oz: 0, rev_x: false, rev_y: false, rev_z: false }, ed.v);
+        return { edit_id: 0, origin_id: 0, x_id: 0, y_id: 0, ox: 0, oy: 0, oz: 0, rev_x: false, rev_y: false, rev_z: false };
+      },
+      dec(d, m) {
+        const body = d.querySelector('.db'); if (!body) return;
+        let wrap = body.querySelector('[data-ax-wrap]');
+        if (!wrap) { body.innerHTML = ''; wrap = el('div', ''); wrap.dataset.axWrap = '1'; body.append(wrap); }
+        const pts = (P && P.points) || [], lns = (P && P.curves) || [], again = () => this.dec(d, m);
+        wrap.innerHTML =
+          `<fieldset><legend>좌표계 정의 (Axis System)</legend>` +
+          `<div class="f"><label>원점 기준</label><select data-on="1" data-k="oid"><option value="0">좌표 직접 입력 (X, Y, Z)</option>` +
+          pts.map(p => `<option value="${p.id}" ${m.origin_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') + `</select></div>` +
+          (!m.origin_id
+            ? `<div class="f"><label>원점 X / Y / Z</label>` +
+              `<input type="number" data-on="1" data-k="ox" style="width:62px" step="5" value="${m.ox}">` +
+              `<input type="number" data-on="1" data-k="oy" style="width:62px" step="5" value="${m.oy}">` +
+              `<input type="number" data-on="1" data-k="oz" style="width:62px" step="5" value="${m.oz}"><span class="u">mm</span></div>`
+            : '') +
+          `<div class="f"><label>X 축 방향</label><select data-on="1" data-k="xid"><option value="0">기본 +X 방향 (1, 0, 0)</option>` +
+          lns.map(l => `<option value="${l.id}" ${m.x_id === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('') + `</select></div>` +
+          `<div class="f"><label>Y 축 방향</label><select data-on="1" data-k="yid"><option value="0">기본 +Y 방향 (0, 1, 0)</option>` +
+          lns.map(l => `<option value="${l.id}" ${m.y_id === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('') + `</select></div>` +
+          `<div style="display:flex;gap:12px;margin-top:6px">` +
+          `<label class="ck"><input type="checkbox" data-on="1" data-k="rx" ${m.rev_x ? 'checked' : ''}>X 반전</label>` +
+          `<label class="ck"><input type="checkbox" data-on="1" data-k="ry" ${m.rev_y ? 'checked' : ''}>Y 반전</label>` +
+          `<label class="ck"><input type="checkbox" data-on="1" data-k="rz" ${m.rev_z ? 'checked' : ''}>Z 반전</label></div></fieldset>`;
+        wrap.querySelector('[data-k="oid"]').onchange = e => { m.origin_id = +e.target.value; again(); };
+        ['ox', 'oy', 'oz'].forEach(k => { const elIn = wrap.querySelector(`[data-k="${k}"]`); if (elIn) elIn.oninput = () => { m[k] = +elIn.value; }; });
+        wrap.querySelector('[data-k="xid"]').onchange = e => { m.x_id = +e.target.value; };
+        wrap.querySelector('[data-k="yid"]').onchange = e => { m.y_id = +e.target.value; };
+        wrap.querySelector('[data-k="rx"]').onchange = e => { m.rev_x = e.target.checked; };
+        wrap.querySelector('[data-k="ry"]').onchange = e => { m.rev_y = e.target.checked; };
+        wrap.querySelector('[data-k="rz"]').onchange = e => { m.rev_z = e.target.checked; };
+      },
+      pick(d, m, p) {
+        if (p.kind === 'point' && p.feature) { m.origin_id = p.feature; return `좌표계 원점 = ${p.name}`; }
+        if (p.kind === 'line' && p.feature) { m.x_id = p.feature; return `X 축 참조 직선 = ${p.name}`; }
+      },
+      ok: m => ['CommitAxisSystem', m],
+    },
   };
-  // 모양은 있지만 엔진에 명령이 없는 Part Design 창 — OK 를 눌러도 적용되지 않았음을 분명히 알린다
-  const TODO = ['pd_drafted_filleted_pad', 'pd_multi_pad', 'pd_var_fillet', 'pd_thread_tap', 'pd_close_surface', 'pd_translate_rotate'];
+  // Part Design 의 모든 대화상자가 엔진 연산과 연결 완료됨
+  const TODO = [];
 
-  // Insert > Boolean Operations > Assemble·Add·Remove·Intersect 가 모두 같은 창을 열므로, 방금 누른 메뉴 글로 연산을 정한다
-  // 한글 모드에서는 화면 글자가 바뀌므로 lang.js 가 줄에 넣어 둔 영어 원문(data-en)을 먼저 본다
+  function multiExtrude(cut) {
+    return {
+      solid: cut,
+      init: (_, ed) => {
+        const c = skClosed();
+        if (ed && ed.v) {
+          return { sketch: ed.v.sketch || 0, lengths: (ed.v.lengths || [20]).slice(), cur: 0, second_length: ed.v.second_length || 0, reverse: !!ed.v.reverse };
+        }
+        const pf = P && P.profile, s = (pf && c.find(x => x.id === pf.id)) || c[c.length - 1];
+        const domCnt = Math.max(1, (s && s.domains) || 1);
+        return { sketch: s ? s.id : 0, lengths: Array.from({ length: domCnt }, (_, i) => 20 + i * 15), cur: 0, second_length: 0, reverse: false };
+      },
+      dec(d, m) {
+        const body = d.querySelector('.db'); if (!body) return;
+        let wrap = body.querySelector('[data-mp-wrap]');
+        if (!wrap) { body.innerHTML = ''; wrap = el('div', ''); wrap.dataset.mpWrap = '1'; body.append(wrap); }
+        const c = skClosed(), curSk = c.find(s => s.id === m.sketch), domCnt = Math.max(1, (curSk && curSk.domains) || m.lengths.length || 1);
+        while (m.lengths.length < domCnt) m.lengths.push(20);
+        if (m.lengths.length > domCnt) m.lengths.length = domCnt;
+        if (m.cur >= domCnt) m.cur = domCnt - 1;
+        const again = () => this.dec(d, m);
+        wrap.innerHTML =
+          `<fieldset><legend>${cut ? '멀티 포켓 도메인별 깊이' : '멀티 패드 도메인별 높이'}</legend>` +
+          `<div class="f"><label>대상 스케치</label><select data-on="1" data-k="sk">` +
+          (c.length ? c.map(s => `<option value="${s.id}" ${s.id === m.sketch ? 'selected' : ''}>${esc(s.name)} (도메인 ${s.domains || 1}개)</option>`).join('') : `<option value="0">닫힌 스케치 없음</option>`) +
+          `</select></div>` +
+          `<div class="lst" style="max-height:110px;overflow:auto;margin:6px 0">` +
+          m.lengths.map((ln, i) => `<div class="${i === m.cur ? 'on' : ''}" data-i="${i}" style="display:flex;justify-content:space-between;padding:4px 8px;cursor:pointer"><span><b>도메인 ${i + 1}</b> (Extrusion Domain.${i + 1})</span><span><b>${ln}</b> mm</span></div>`).join('') +
+          `</div>` +
+          `<div class="f"><label>선택 도메인 ${cut ? '깊이' : '길이'}</label><input type="number" data-on="1" data-k="dlen" min="0" max="2000" step="1" value="${m.lengths[m.cur] ?? 20}"><span class="u">mm</span></div>` +
+          `<div class="f"><label>둘째 한계 길이</label><input type="number" data-on="1" data-k="sec" min="0" max="2000" step="1" value="${m.second_length}"><span class="u">mm</span></div>` +
+          `<label class="ck"><input type="checkbox" data-on="1" data-k="rev" ${m.reverse ? 'checked' : ''}>방향 반전 (Reverse Direction)</label></fieldset>`;
+        const skSel = wrap.querySelector('[data-k="sk"]');
+        if (skSel) skSel.onchange = () => { m.sketch = +skSel.value; m.cur = 0; again(); };
+        wrap.querySelectorAll('[data-i]').forEach(r => { r.onclick = () => { m.cur = +r.dataset.i; again(); }; });
+        const dl = wrap.querySelector('[data-k="dlen"]');
+        if (dl) dl.oninput = () => {
+          m.lengths[m.cur] = +dl.value || 0;
+          const rowSpan = wrap.querySelector(`[data-i="${m.cur}"] span:last-child`);
+          if (rowSpan) rowSpan.innerHTML = `<b>${m.lengths[m.cur]}</b> mm`;
+        };
+        const sc = wrap.querySelector('[data-k="sec"]'); if (sc) sc.oninput = () => { m.second_length = +sc.value || 0; };
+        const rv = wrap.querySelector('[data-k="rev"]'); if (rv) rv.onchange = () => { m.reverse = rv.checked; };
+      },
+      pick(d, m, p) { if (p.kind === 'sketch_line' && p.sketch) { m.sketch = p.sketch; return `스케치 = ${p.name}`; } },
+      ok: m => {
+        if (!m.sketch) return '먼저 하나 이상의 닫힌 도형이 있는 Sketch 를 그리세요';
+        if (!m.lengths.some(x => x > 0)) return '적어도 한 도메인의 길이는 0 보다 커야 합니다';
+        return ['ApplyMultiExtrude', { sketch: m.sketch, lengths: m.lengths, second_length: m.second_length || 0, reverse: !!m.reverse, cut }];
+      },
+    };
+  }
+
+  function draftedFilleted(cut) {
+    return {
+      solid: cut,
+      init: (_, ed) => {
+        const c = skClosed();
+        if (ed && ed.v) return Object.assign({ sketch: 0, length: 25, draft_deg: 5, lateral_r: 3, first_r: 2, second_r: 0, reverse: false }, ed.v);
+        const pf = P && P.profile, s = (pf && c.find(x => x.id === pf.id)) || c[c.length - 1];
+        return { sketch: s ? s.id : 0, length: 25, draft_deg: 5, lateral_r: 3, first_r: 2, second_r: 0, reverse: false };
+      },
+      dec(d, m) {
+        const c = skClosed(), fs = group(d, 'First Limit & Profile') || d.querySelector('.db fieldset'), again = () => this.dec(d, m);
+        bindNum(ctl(d, 'Length'), m, 'length', 1, 2000, 1);
+        const pr = row(d, 'Profile') || (fs && fs.querySelector('[data-px="df_prof"]'));
+        if (pr) pr.dataset.px = 'df_prof';
+        const pc = pr && pr.querySelector('input, select');
+        if (pc && c.length) toSelect(pc, c.map(s => [s.id, s.name]), m.sketch, v => { m.sketch = +v; again(); });
+        else info(pc, '닫힌 스케치 없음', '먼저 닫힌 윤곽 Sketch 를 그리세요');
+        info(ctl(d, 'Second Limit'), '스케치 기준 평면 (자동 중립면)', '스케치 평면을 시작 한계 및 구배 중립면으로 사용합니다');
+        bindNum(ctl(d, 'Draft Angle'), m, 'draft_deg', -40, 40, 1);
+        bindNum(ctl(d, 'Lateral radius'), m, 'lateral_r', 0, 200, 0.5);
+        bindNum(ctl(d, 'First limit radius'), m, 'first_r', 0, 200, 0.5);
+        bindNum(ctl(d, 'Second limit radius'), m, 'second_r', 0, 200, 0.5);
+        if (fs) bindCk(addCk(fs, 'df_rev', '방향 반전 (Reverse Direction)'), m, 'reverse');
+      },
+      pick(d, m, p) { if (p.kind === 'sketch_line' && p.sketch) { m.sketch = p.sketch; return `윤곽 스케치 = ${p.name}`; } },
+      ok: m => {
+        if (!m.sketch) return '먼저 닫힌 윤곽 Sketch 를 그리세요';
+        if (bad(m.length, 0.5, 2000)) return '길이는 0.5 ~ 2000 mm 사이여야 합니다';
+        return ['ApplyDraftedFilletedExtrude', { sketch: m.sketch, length: m.length, draft_deg: m.draft_deg || 0, lateral_r: m.lateral_r || 0, first_r: m.first_r || 0, second_r: m.second_r || 0, reverse: !!m.reverse, cut }];
+      },
+    };
+  }
+
+  function thinExtrude(cut) {
+    return {
+      solid: cut,
+      init: (_, ed) => {
+        const sks = skAll();
+        if (ed && ed.v) return Object.assign({ sketch: 0, length: 20, second_length: 0, t1: 2, t2: 0, neutral: false, reverse: false }, ed.v);
+        const pf = P && P.profile, s = (pf && sks.find(x => x.id === pf.id)) || sks[sks.length - 1];
+        return { sketch: s ? s.id : 0, length: 20, second_length: 0, t1: 2, t2: 0, neutral: false, reverse: false };
+      },
+      dec(d, m) {
+        const body = d.querySelector('.db'); if (!body) return;
+        let wrap = body.querySelector('[data-thin-wrap]');
+        if (!wrap) { body.innerHTML = ''; wrap = el('div', ''); wrap.dataset.thinWrap = '1'; body.append(wrap); }
+        const sks = skAll();
+        wrap.innerHTML =
+          `<fieldset><legend>${cut ? '박판 포켓 정의 (Thin Pocket)' : '박판 패드 정의 (Thin Pad)'}</legend>` +
+          `<div class="f"><label>대상 스케치</label><select data-on="1" data-k="sk">` +
+          (sks.length ? sks.map(s => `<option value="${s.id}" ${s.id === m.sketch ? 'selected' : ''}>${esc(s.name)}</option>`).join('') : `<option value="0">스케치 없음</option>`) +
+          `</select></div>` +
+          `<div class="f"><label>첫째 한계 길이</label><input type="number" data-on="1" data-k="l1" min="0" max="2000" step="1" value="${m.length}"><span class="u">mm</span></div>` +
+          `<div class="f"><label>둘째 한계 길이</label><input type="number" data-on="1" data-k="l2" min="0" max="2000" step="1" value="${m.second_length}"><span class="u">mm</span></div>` +
+          `<div class="f"><label>두께 1 (Thickness 1)</label><input type="number" data-on="1" data-k="t1" min="0" max="200" step="0.5" value="${m.t1}"><span class="u">mm</span></div>` +
+          `<div class="f"><label>두께 2 (Thickness 2)</label><input type="number" data-on="1" data-k="t2" min="0" max="200" step="0.5" value="${m.t2}"><span class="u">mm</span></div>` +
+          `<label class="ck"><input type="checkbox" data-on="1" data-k="neu" ${m.neutral ? 'checked' : ''}>중립 섬유 대칭 두께 (Neutral fiber)</label>` +
+          `<label class="ck"><input type="checkbox" data-on="1" data-k="rev" ${m.reverse ? 'checked' : ''}>방향 반전 (Reverse Direction)</label></fieldset>`;
+        wrap.querySelector('[data-k="sk"]').onchange = e => { m.sketch = +e.target.value; };
+        wrap.querySelector('[data-k="l1"]').oninput = e => { m.length = +e.target.value || 0; };
+        wrap.querySelector('[data-k="l2"]').oninput = e => { m.second_length = +e.target.value || 0; };
+        wrap.querySelector('[data-k="t1"]').oninput = e => { m.t1 = +e.target.value || 0; };
+        wrap.querySelector('[data-k="t2"]').oninput = e => { m.t2 = +e.target.value || 0; };
+        wrap.querySelector('[data-k="neu"]').onchange = e => { m.neutral = e.target.checked; };
+        wrap.querySelector('[data-k="rev"]').onchange = e => { m.reverse = e.target.checked; };
+      },
+      ok: m => {
+        if (!m.sketch) return '박판 돌출할 Sketch 를 선택하세요';
+        if (m.length + m.second_length <= 0) return '첫째·둘째 한계 길이 합계가 0 보다 커야 합니다';
+        return ['ApplyThinExtrude', { sketch: m.sketch, length: m.length, second_length: m.second_length, t1: m.t1, t2: m.t2, neutral: !!m.neutral, reverse: !!m.reverse, cut }];
+      },
+    };
+  }
+
   let lastMenu = ['', 0];
-  // 트리 오른쪽 단추 메뉴 등 다른 곳에서 여는 창구: PartDesign.boolean('Remove', 바디 id) → 그 바디가 첫 칸에 든 채 창이 열림
-  //   PartDesign.boolean(op 또는 null, 서브 id, 메인 id) → 바디 둘이 채워지고, 연산 종류와 메인·서브 바꾸기를 한 창에서 고름
   let preset = null;
+  let presetTransform = null;
+  let pendingEdit = null, seenEditSeq = 0;
   const openBoolean = (op, tool, target) => {
-    //   서브가 다른 파트의 바디면 숫자 대신 {part, instance, body, name} 을 준다 (메인을 안 주면 In Work 바디)
     const ext = tool && typeof tool === 'object' ? tool : null;
     let t = ext ? NaN : Number(tool), g = target == null ? null : Number(target);
-    if (g != null && t === 0) { t = g; g = 0; }                    // PartBody 는 늘 메인
-    preset = { op: OPS.includes(op) ? op : null, tool: t, target: g, ext }; window.openDlg('pd_boolean');
+    if (g != null && t === 0) { t = g; g = 0; }
+    preset = { op: OPS.includes(op) || op === 'Union Trim' ? op : null, tool: t, target: g, ext }; window.openDlg('pd_boolean');
   };
   document.addEventListener('click', e => { const r = e.target.closest && e.target.closest('.mi'); if (r) lastMenu = [(r.dataset.en || r.textContent).trim(), performance.now()]; }, true);
-  const menuOp = () => { const k = performance.now() - lastMenu[1] < 1000 && /^(Assemble|Add|Remove|Intersect)(\.\.\.)?$/.exec(lastMenu[0]); return k ? k[1] : 'Add'; };
-  // Union Trim · Remove Lump 는 엔진에 없다 — 다른 연산 창으로 열지 않고 알리기만 한다
-  const menuNoOp = () => { const k = !preset && performance.now() - lastMenu[1] < 1000 && /^(Union Trim|Remove Lump)/.exec(lastMenu[0]); return k ? k[1] : null; };
+  const menuOp = () => { const k = performance.now() - lastMenu[1] < 1000 && /^(Assemble|Add|Remove|Intersect|Union Trim)(\.\.\.)?$/.exec(lastMenu[0]); return k ? k[1] : 'Add'; };
+  const menuTransformKind = () => {
+    const m = performance.now() - lastMenu[1] < 1200 ? lastMenu[0].replace(/\.\.\.$/, '').trim() : '';
+    if (/^Rotation$/i.test(m)) return 'Rotate';
+    if (/^Symmetry$/i.test(m)) return 'Symmetry';
+    if (/^Scaling$/i.test(m)) return 'Scale';
+    if (/^Affinity$/i.test(m)) return 'Affinity';
+    if (/^Axis To Axis$/i.test(m)) return 'AxisToAxis';
+    return 'Translate';
+  };
+  const menuNoOp = () => null;
 
-  // ───── 창 열기: 단추·메뉴·단축키·Power Input 이 모두 openDlg 를 거친다 ─────
+  const mkSimpleDlg = (title, menuPath, groupLabel, fields) => ({
+    title, menuPath, workbench: 'Part Design', status: 'done',
+    tabs: [{ name: title.replace(/ Definition$/, ''), groups: [{ label: groupLabel, fields }] }],
+    buttons: ['OK', 'Cancel'],
+  });
+  const COMBINE = { title: 'Combine Definition', menuPath: 'Insert > Sketch-Based Features > Solid Combine...', workbench: 'Part Design', status: 'done',
+    tabs: [{ name: 'Combine', groups: ['First component', 'Second component'].map(label => ({ label, fields: [
+      { type: 'selection', label: 'Profile', value: 'No selection' }, { type: 'check', label: 'Normal to profile', checked: true }, { type: 'selection', label: 'Direction', value: 'No selection' }] })) }],
+    buttons: ['OK', 'Cancel', 'Preview'] };
+  const REMOVE_FACE_DLG = mkSimpleDlg('Remove Face Definition', 'Insert > Dress-Up Features > Remove Face...', '제거할 면 / 구멍 (Faces to remove)', [
+    { type: 'selection', label: 'Faces to remove', value: 'No selection' },
+  ]);
+  const SEW_SURFACE_DLG = mkSimpleDlg('Sew Surface Definition', 'Insert > Surface-Based Features > Sew Surface...', '서피스 꿰매기 (Sew Surface)', [
+    { type: 'selection', label: 'Object to sew', value: 'No selection' },
+    { type: 'check', label: 'Reverse Direction', checked: false },
+  ]);
+  const CHORDAL_FILLET_DLG = mkSimpleDlg('Chordal Fillet Definition', 'Insert > Dress-Up Features > Chordal Fillet...', '현 길이 필렛 (Chordal Fillet)', [
+    { type: 'number', label: 'Chordal Length', value: 5, unit: 'mm' },
+    { type: 'selection', label: 'Edges to fillet', value: 'No selection' },
+  ]);
+  const FACE_FILLET_DLG = mkSimpleDlg('Face-Face Fillet Definition', 'Insert > Dress-Up Features > Face-Face Fillet...', '면-면 필렛 (Face-Face Fillet)', [
+    { type: 'number', label: 'Radius', value: 4, unit: 'mm' },
+    { type: 'selection', label: 'Faces to fillet', value: 'No selection' },
+  ]);
+  const TRITANGENT_FILLET_DLG = mkSimpleDlg('Tritangent Fillet Definition', 'Insert > Dress-Up Features > Tritangent Fillet...', '삼접 풀-라운드 필렛 (Tritangent Fillet)', [
+    { type: 'selection', label: 'Face to remove', value: 'No selection' },
+  ]);
+  const REPLACE_FACE_DLG = mkSimpleDlg('Replace Face Definition', 'Insert > Dress-Up Features > Replace Face...', '면 바꾸기 (Replace Face)', [
+    { type: 'selection', label: 'Target face', value: 'No selection' },
+    { type: 'selection', label: 'Replacing surface', value: 'No selection' },
+    { type: 'check', label: 'Reverse Direction', checked: false },
+  ]);
+  const USER_PATTERN_DLG = mkSimpleDlg('User Pattern Definition', 'Insert > Transformation Features > User Pattern...', '사용자 패턴 (User Pattern)', [
+    { type: 'selection', label: 'Positions Sketch', value: 'No selection' },
+    { type: 'selection', label: 'Object to Pattern', value: 'PartBody' },
+  ]);
+  const REMOVE_LUMP_DLG = mkSimpleDlg('Remove Lump Definition', 'Insert > Boolean Operations > Remove Lump...', '덩어리 제거 (Remove Lump)', [
+    { type: 'selection', label: 'Lump face', value: 'No selection' },
+    { type: 'check', label: 'Keep only selected lump', checked: false },
+  ]);
+  const THIN_PAD_DLG = mkSimpleDlg('Thin Pad Definition', 'Insert > Sketch-Based Features > Pad (Thin)...', '박판 패드', []);
+  const THIN_POCKET_DLG = mkSimpleDlg('Thin Pocket Definition', 'Insert > Sketch-Based Features > Pocket (Thin)...', '박판 포켓', []);
+
+  const ensureCustomDialogs = () => {
+    if (!CAT || !CAT.dialogs) return;
+    if (!CAT.dialogs.pd_combine) CAT.dialogs.pd_combine = COMBINE;
+    if (!CAT.dialogs.pd_remove_face) CAT.dialogs.pd_remove_face = REMOVE_FACE_DLG;
+    if (!CAT.dialogs.pd_sew_surface) CAT.dialogs.pd_sew_surface = SEW_SURFACE_DLG;
+    if (!CAT.dialogs.pd_chordal_fillet) CAT.dialogs.pd_chordal_fillet = CHORDAL_FILLET_DLG;
+    if (!CAT.dialogs.pd_face_fillet) CAT.dialogs.pd_face_fillet = FACE_FILLET_DLG;
+    if (!CAT.dialogs.pd_tritangent_fillet) CAT.dialogs.pd_tritangent_fillet = TRITANGENT_FILLET_DLG;
+    if (!CAT.dialogs.pd_replace_face) CAT.dialogs.pd_replace_face = REPLACE_FACE_DLG;
+    if (!CAT.dialogs.pd_user_pattern) CAT.dialogs.pd_user_pattern = USER_PATTERN_DLG;
+    if (!CAT.dialogs.pd_remove_lump) CAT.dialogs.pd_remove_lump = REMOVE_LUMP_DLG;
+    if (!CAT.dialogs.pd_thin_pad) CAT.dialogs.pd_thin_pad = THIN_PAD_DLG;
+    if (!CAT.dialogs.pd_thin_pocket) CAT.dialogs.pd_thin_pocket = THIN_POCKET_DLG;
+    if (!CAT.dialogs.pd_multi_pocket && CAT.dialogs.pd_multi_pad) {
+      CAT.dialogs.pd_multi_pocket = Object.assign(JSON.parse(JSON.stringify(CAT.dialogs.pd_multi_pad)), { title: 'Multi-Pocket Definition', menuPath: 'Insert > Sketch-Based Features > Multi-Pocket...', status: 'done' });
+    }
+    if (!CAT.dialogs.pd_drafted_filleted_pocket && CAT.dialogs.pd_drafted_filleted_pad) {
+      CAT.dialogs.pd_drafted_filleted_pocket = Object.assign(JSON.parse(JSON.stringify(CAT.dialogs.pd_drafted_filleted_pad)), { title: 'Drafted Filleted Pocket Definition', menuPath: 'Insert > Sketch-Based Features > Drafted Filleted Pocket...', status: 'done' });
+    }
+    if (!CAT.dialogs.pd_removed_multi_sections && CAT.dialogs.pd_multi_sections_solid) {
+      CAT.dialogs.pd_removed_multi_sections = Object.assign(JSON.parse(JSON.stringify(CAT.dialogs.pd_multi_sections_solid)), { title: 'Removed Multi-sections Solid Definition', menuPath: 'Insert > Sketch-Based Features > Removed Multi-sections Solid...', status: 'done' });
+    }
+  };
+
+  // ───── 창 열기: 단추·메뉴·단축키·Power Input·트리 더블클릭 수정이 모두 openDlg 를 거친다 ─────
   const open0 = window.openDlg;
   const buttons = (d, fn) => d.querySelectorAll('.bt button').forEach(b => { if (!b.classList.contains('more')) b.onclick = () => fn(tx(b)); });
   window.openDlg = id => {
+    ensureCustomDialogs();
     const def = DEF[id];
+    const ed = pendingEdit && pendingEdit.dlg === id ? pendingEdit : null;
+    pendingEdit = null;
+    if (!ed && P && P.edit) cmd('ClearEditPart');
     if (!link() || (!def && !TODO.includes(id))) return open0(id);
-    if (id === 'pd_boolean') { const no = menuNoOp(); if (no) return say(`${no} : 준비 중입니다. 엔진에 아직 없는 연산입니다`); }
+    if (id === 'pd_boolean' && !ed) { const no = menuNoOp(); if (no) return say(`${no} : 준비 중입니다. 엔진에 아직 없는 연산입니다`); }
     open0(id);
     const d = document.querySelector('.dlg'), D = CAT.dialogs[id]; if (!d || !D) return;
     let title = D.title;
@@ -519,39 +1705,68 @@
       say(`${title} : 창 모양만 있습니다. 엔진에 아직 없는 기능입니다`);
       return buttons(d, t => { if (t !== 'Cancel' && t !== 'Close') say(`${title} : 엔진에 아직 없는 기능이라 적용되지 않았습니다`); if (t !== 'Preview') d.remove(); });
     }
-    const m = def.init((P && P.spec) || {}), body = d.querySelector('.db');
-    if (id === 'pd_boolean') title = m.op;
-    const paint = () => { def.dec(d, m); lockRest(d); };
+    const m = def.init((P && P.spec) || {}, ed), body = d.querySelector('.db');
+    if (id === 'pd_boolean') { title = m.op; if (ed) m.editTitle = `${m.op} — ${ed.name}`; }
+    if (ed) {
+      const hdr = d.querySelector('.dt span');
+      if (hdr) hdr.textContent = `${title} — ${ed.name}`;
+    }
+    const closeDlg = () => {
+      if (ed) cmd('ClearEditPart');
+      d.remove();
+    };
+    const xBtn = d.querySelector('.dt button');
+    if (xBtn) xBtn.onclick = closeDlg;
+    let painting = false, obs = null;
+    const paint = () => {
+      if (painting) return;
+      painting = true;
+      try {
+        def.dec(d, m); lockRest(d);
+        d.querySelectorAll('.tabs button').forEach((tb, i) => { if (i > 0 && !def.tabsOk) { tb.classList.add('dis'); tb.title = NO; } });
+        const mb = d.querySelector('.bt .more'); if (mb) { mb.classList.add('dis'); mb.title = '추가 상세 옵션은 준비 중입니다'; }
+        d.querySelectorAll('.bt button').forEach(b => { if (tx(b) === 'Preview' && !def.tabsOk) { b.classList.add('dis'); b.title = 'OK 로 바로 적용한 뒤 트리에서 더블클릭해 언제든 다시 수정할 수 있습니다'; } });
+      } finally {
+        if (obs) obs.takeRecords();
+        painting = false;
+      }
+    };
     paint();
-    new MutationObserver(paint).observe(body, { childList: true });      // 탭을 바꾸면 창 안을 다시 그리므로 그때마다 다시 묶는다
-    // 창이 열린 동안 3D 에서 찍은 선·면·평면을 칸에 넣는다 (SW.onPick). 눌러 둔 칸(data-px)을 함께 넘긴다. 창이 닫히면 끊는다
+    obs = new MutationObserver(paint);
+    obs.observe(body, { childList: true });
     if (window.SW && SW.onPick) {
       let focus = ''; d.addEventListener('focusin', e => { const r = e.target.closest && e.target.closest('[data-px]'); focus = r ? r.dataset.px : ''; });
       const off = SW.onPick(p => {
         if (!d.isConnected) return off();
         const r = p && def.pick ? def.pick(d, m, p, focus) : null;
-        if (r) say(`${title} : ${r}`);
-        setTimeout(() => { if (d.isConnected) paint(); }, 200);          // 엔진 상태(고른 면 이름 등)가 온 뒤에 다시 그림
+        if (r) { say(`${ed ? ed.name : title} : ${r}`); paint(); }
+        setTimeout(() => { if (d.isConnected) paint(); }, 200);
       });
     }
-    // 창이 열린 동안 트리에서 고른 것이 바뀌면(엔진 상태) 칸에 넣는다
-    { const now = () => ({ selPlane: P && P.selPlane, selEdge: P && P.selEdge, selFace: P && P.selFaceName }); let was = now();   // 고른 평면·모서리·면이 바뀌면 칸을 다시 그림
-      live = () => { if (!d.isConnected) { live = null; return; } const r = def.sel ? def.sel(m, was) : null, n = now(), moved = JSON.stringify(n) !== JSON.stringify(was); was = n; if (r) say(`${title} : ${r}`); if (r || moved) paint(); }; }
-    if (def.solid && noBody()) say(needSolid(title));
+    { const now = () => ({ selPlane: P && P.selPlane, selEdge: P && P.selEdge, selFace: P && P.selFaceName }); let was = now();
+      live = () => { if (!d.isConnected) { live = null; return; } const r = def.sel ? def.sel(m, was) : null, n = now(), moved = JSON.stringify(n) !== JSON.stringify(was); was = n; if (r) say(`${ed ? ed.name : title} : ${r}`); if (r || moved) paint(); }; }
+    if (!ed && def.solid && noBody()) say(needSolid(title));
     const ok = () => {
-      if (def.solid && noBody()) return say(needSolid(title));
-      const r = def.ok(m); if (typeof r === 'string') return say(`${title} : ${r}`);
-      cmd(r[0], r[1]); d.remove();
-      if (P && !P.solid) return;                                   // 스케치 솔리드: 성공·실패를 엔진이 상태줄에 알린다
-      if (def.quiet) { const t = `${title} : ${solidName()} 에 적용했습니다`; setTimeout(() => say(t), 300); }   // 엔진이 따로 알리지 않는 명령 (엔진 상태가 온 뒤에 적음)
+      if (!ed && def.solid && noBody()) return say(needSolid(title));
+      const r = def.ok(m); if (typeof r === 'string') return say(`${ed ? ed.name : title} : ${r}`);
+      if (ed) {
+        if (r[0] === 'ApplyBoolean') cmd('UpdateBoolean', Object.assign({ id: ed.id }, r[1]));
+        else if (r[0] === 'CommitAxisSystem' || r[0] === 'EnterPositionedSketch') cmd(r[0], r[1]);
+        else cmd('UpdatePartOp', { id: ed.id, cmd: r[0], arg: r[1] });
+      } else {
+        cmd(r[0], r[1]);
+      }
+      d.remove();
+      if (P && !P.solid) return;
+      if (def.quiet) { const t = ed ? `${ed.name} 수정 적용됨` : `${title} : ${solidName()} 에 적용했습니다`; setTimeout(() => say(t), 300); }
     };
     buttons(d, t => {
       if (t === 'OK') return ok();
-      if (t === 'Cancel' || t === 'Close') return d.remove();
-      if (t === 'Preview') return say(`${title} : 미리보기는 엔진에 아직 없습니다. OK 로 적용한 뒤 Undo 로 되돌릴 수 있습니다`);
+      if (t === 'Cancel' || t === 'Close') return closeDlg();
+      if (t === 'Preview') return say(`${title} : OK 로 바로 적용한 뒤 트리에서 다시 더블클릭하거나 Undo 로 수정할 수 있습니다`);
       say(`${title} : ${t} 은(는) 엔진에 아직 없습니다`);
     });
-    d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); ok(); } else if (e.key === 'Escape') d.remove(); });
+    d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); ok(); } else if (e.key === 'Escape') closeDlg(); });
     const first = d.querySelector('.db input[type=number]:not(:disabled):not([readonly])'); if (first) { first.focus(); first.select(); }
   };
 
@@ -559,7 +1774,7 @@
   let ASK = null, shut = 0;
   const syncAsk = () => {
     const q = P && P.ask;
-    if (ASK && !ASK.isConnected) { ASK = null; if (q) { shut = performance.now(); return cmd('PartCloseDialog'); } }   // 다른 창에 밀려 닫힘 → 엔진 쪽도 닫음
+    if (ASK && !ASK.isConnected) { ASK = null; if (q) { shut = performance.now(); return cmd('PartCloseDialog'); } }
     if (!q) { if (ASK) { ASK.remove(); ASK = null; } return; }
     if (ASK || performance.now() - shut < 400) return;
     const name = id => ((P.bodies || []).find(b => b.id === id) || { name: 'Body' }).name;
@@ -578,30 +1793,82 @@
     d.querySelector('.dt button').onclick = () => { cmd('PartCloseDialog'); close(); };
   };
 
-  // ───── Remove Face: 창 없이 3D 에서 찍은 면을 지운다 (Dress-Up 묶음의 하위 아이콘 · Insert 메뉴) ─────
-  const removeFace = () => {
-    if (P && !P.selFace) return say('Remove Face : 먼저 3D 에서 지울 면(홈·구멍·돌기의 면, 챔퍼·필렛 면)을 찍으세요');
-    cmd('RemoveFace', {});
+  // ───── 트리에서 더블클릭·Definition... 으로 피처를 다시 열었을 때 ─────
+  const syncEdit = () => {
+    const ed = P && P.edit;
+    if (!ed || !ed.seq || ed.seq === seenEditSeq) return;
+    seenEditSeq = ed.seq;
+    pendingEdit = ed;
+    window.openDlg(ed.dlg);
   };
-  if (window.SW && SW.icons) SW.icons({ 'Remove Face': removeFace });
-  // Solid Combine: 공용 dialogs.json 에 창이 없어 여기서 같은 꼴로 넣는다 (36번 04 Combine Definition)
-  const COMBINE = { title: 'Combine Definition', menuPath: 'Insert > Sketch-Based Features > Solid Combine...', workbench: 'Part Design', status: 'done',
-    tabs: [{ name: 'Combine', groups: ['First component', 'Second component'].map(label => ({ label, fields: [
-      { type: 'selection', label: 'Profile', value: 'No selection' }, { type: 'check', label: 'Normal to profile', checked: true }, { type: 'selection', label: 'Direction', value: 'No selection' }] })) }],
-    buttons: ['OK', 'Cancel', 'Preview'] };
-  const openCombine = () => { if (!CAT.dialogs.pd_combine) CAT.dialogs.pd_combine = COMBINE; window.openDlg('pd_combine'); };
-  if (window.SW && SW.menus) SW.menus({ 'Remove Face...': removeFace, 'Solid Combine...': openCombine });
-  if (window.SW && SW.icons) SW.icons({ 'Solid Combine': openCombine });
+
+  // ───── Remove Face: 미리 면을 골랐으면 바로 지우고, 안 골랐으면 면·구멍 제거 대화상자를 열어 3D 클릭 후 지울 수 있게 함 ─────
+  const openCustom = id => () => { ensureCustomDialogs(); window.openDlg(id); };
+  const openTransform = kind => () => { ensureCustomDialogs(); presetTransform = kind; window.openDlg('pd_translate_rotate'); };
+  const openRemoveFace = openCustom('pd_remove_face');
+  const removeFace = () => {
+    if (P && P.selFace) return cmd('RemoveFace', {});
+    openRemoveFace();
+  };
+  const openRemovedMs = openCustom('pd_removed_multi_sections');
+  const openCombine = openCustom('pd_combine');
+  const EXTRA_MENUS = {
+    'Remove Face...': openRemoveFace,
+    'Replace Face...': openCustom('pd_replace_face'),
+    'Solid Combine...': openCombine,
+    'Removed Multi-sections Solid...': openRemovedMs,
+    'Multi-Pocket...': openCustom('pd_multi_pocket'),
+    'Drafted Filleted Pocket...': openCustom('pd_drafted_filleted_pocket'),
+    'Chordal Fillet...': openCustom('pd_chordal_fillet'),
+    'Face-Face Fillet...': openCustom('pd_face_fillet'),
+    'Tritangent Fillet...': openCustom('pd_tritangent_fillet'),
+    'Draft Reflect Line...': openCustom('pd_draft'),
+    'Variable Angle Draft...': openCustom('pd_draft'),
+    'Sew Surface...': openCustom('pd_sew_surface'),
+    'Symmetry...': openTransform('Symmetry'),
+    'Axis To Axis...': openTransform('AxisToAxis'),
+    'Scaling...': openTransform('Scale'),
+    'Affinity...': openTransform('Affinity'),
+    'Translation...': openTransform('Translate'),
+    'Rotation...': openTransform('Rotate'),
+    'User Pattern...': openCustom('pd_user_pattern'),
+    'Remove Lump...': openCustom('pd_remove_lump'),
+    'Union Trim...': () => openBoolean('Union Trim'),
+  };
+  const EXTRA_ICONS = {
+    'Remove Face': removeFace,
+    pd_remove_face: openRemoveFace,
+    'Replace Face': openCustom('pd_replace_face'),
+    'Solid Combine': openCombine,
+    'Removed Multi-sections Solid': openRemovedMs,
+    'Multi-Pocket': openCustom('pd_multi_pocket'),
+    'Drafted Filleted Pocket': openCustom('pd_drafted_filleted_pocket'),
+    'Chordal Fillet': openCustom('pd_chordal_fillet'),
+    'Face-Face Fillet': openCustom('pd_face_fillet'),
+    'Tritangent Fillet': openCustom('pd_tritangent_fillet'),
+    'Draft Reflect Line': openCustom('pd_draft'),
+    'Variable Angle Draft': openCustom('pd_draft'),
+    'Sew Surface': openCustom('pd_sew_surface'),
+    Symmetry: openTransform('Symmetry'),
+    'Axis To Axis': openTransform('AxisToAxis'),
+    Scaling: openTransform('Scale'),
+    Affinity: openTransform('Affinity'),
+    'User Pattern': openCustom('pd_user_pattern'),
+    'Remove Lump': openCustom('pd_remove_lump'),
+  };
+  if (window.SW && SW.menus) SW.menus(EXTRA_MENUS);
+  if (window.SW && SW.icons) SW.icons(EXTRA_ICONS);
+  setTimeout(ensureCustomDialogs, 300);
 
   // ───── 엔진 → 화면: bridge.js 의 nativeState 뒤에 Part Design 상태를 받는다 ─────
-  const take = p => { P = p || null; syncAsk(); if (live) live(); };
-  window.PartDesign = { state: take, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, extCmd: null };   // 엔진 연결 파일이 직접 불러도 된다
+  const take = p => { P = p || null; syncAsk(); syncEdit(); if (live) live(); };
+  window.PartDesign = { state: take, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null };
   const from = s => take(s && ((s.ext && s.ext.part) || s.part));
   if (window.SW && window.SW.onState) {
     window.SW.onState(from); if (window.SW.state) from(window.SW.state());
-  } else {                                       // 옛 판: bridge.js 의 nativeState 뒤에 받는다
+  } else {
     const ns0 = window.nativeState;
     window.nativeState = s => { if (ns0) ns0(s); from(s); };
-    const f = raw(); if (f) f({ t: 'ready' });   // 이 파일이 늦게 읽혀 첫 상태를 놓쳤을 수 있으니 한 번 더 받는다
+    const f = raw(); if (f) f({ t: 'ready' });
   }
 })();

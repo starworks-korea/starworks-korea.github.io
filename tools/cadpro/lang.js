@@ -30,11 +30,15 @@
     'Analysis & Simulation': '분석 및 시뮬레이션', 'AEC Plant': 'AEC 플랜트', 'Machining': '가공',
     'Digital Mockup': '디지털 목업', 'Equipment & Systems': '장비 및 시스템',
     'Ergonomics Design & Analysis': '인간공학 디자인 및 분석', 'Knowledgeware': '지식웨어',
-    'Product Structure': '프로덕트 구조', 'Catalog Editor': '카탈로그 편집기',
+    'Product Structure': '프로덕트 구조', 'Material Library': '재질 라이브러리', 'Catalog Editor': '카탈로그 편집기',
+    'Real Time Rendering': '실시간 렌더링', 'Photo Studio': '포토 스튜디오',
     'Assembly Design': '어셈블리 디자인', 'Drafting': '도면', 'Sheet Background': '시트 배경',
+    'Product Functional Tolerancing & Annotation': '제품 기능 공차 및 주석', '2D Layout for 3D Design': '3D 설계용 2D 레이아웃',
     'Weld Design': '용접 디자인', 'Mold Tool Design': '금형 툴 디자인', 'Structure Design': '구조 디자인',
-    'Core & Cavity Design': '코어 및 캐비티 디자인', 'Sheet Metal Design': '판금 디자인',
+    'Core & Cavity Design': '코어 및 캐비티 디자인', 'Sheet Metal Design': '판금 디자인', 'Generative Sheetmetal Design': '제너레이티브 판금 디자인',
     'Wireframe and Surface Design': '와이어프레임 및 서피스 디자인',
+    'FreeStyle': '프리스타일', 'Digitized Shape Editor': '디지타이즈 형상 편집기',
+    'Quick Surface Reconstruction': '빠른 서피스 재구성', 'Imagine & Shape': '이매진 앤 쉐이프',
     // File
     'New': '새로 만들기', 'New from': '다음에서 새로 만들기', 'Open': '열기', 'Close': '닫기', 'Save': '저장',
     'Save As': '다른 이름으로 저장', 'Save All': '모두 저장', 'Save Management': '저장 관리',
@@ -127,7 +131,7 @@
     'Point by Clicking': '클릭으로 점', 'Point by Using Coordinates': '좌표로 점', 'Equidistant Points': '등간격 점',
     'Intersection Point': '교차점', 'Projection Point': '투영점',
     'Operation': '오퍼레이션', 'Relimitations': '다시 자르기', 'Break': '끊기', 'Quick Trim': '빠른 트림',
-    'Complement': '보충', 'Transformation': '변환', 'Scale': '스케일', '3D Geometry': '3D 지오메트리',
+    'Close Arc': '원호 닫기', 'Complement': '보충', 'Transformation': '변환', 'Scale': '스케일', '3D Geometry': '3D 지오메트리',
     'Project 3D Elements': '3D 요소 투영', 'Intersect 3D Elements': '3D 요소 교차',
     'Project 3D Silhouette Edges': '3D 실루엣 모서리 투영', 'Workbench': '작업대', 'Exit workbench': '작업대 나가기',
     'Construction/Standard Element': '보조/표준 요소',
@@ -392,8 +396,25 @@
     'Context': '컨텍스트', 'Unused (Safe to delete)': '미사용 (지워도 됨)',
   };
   // 작업대 모듈이 더한 메뉴 항목
-  Object.assign(KO, { 'Import into this drawing': '이 도면으로 가져오기', 'Print (PDF)': '인쇄 (PDF)', 'Frame and Title Block': '도면 틀과 표제란',
-    'Open 2D file (DXF·DWG·SVG)': '2D 파일 열기 (DXF·DWG·SVG)', 'Layers': '레이어' });
+  Object.assign(KO, {
+    'Import into this drawing': '이 도면으로 가져오기', 'Print (PDF)': '인쇄 (PDF)', 'Frame and Title Block': '도면 틀과 표제란',
+    'Open 2D file (DXF·DWG·SVG)': '2D 파일 열기 (DXF·DWG·SVG)', 'Layers': '레이어',
+    'Cylindrical Elongated Hole': '원호형 장공', 'Circle Using Coordinates': '좌표로 원 정의', 'Tri-Tangent Circle': '삼접원',
+    'Three Point Arc Starting With Limits': '끝점 기준 3점 호', 'Connect': '연결 커브',
+    'Parabola by Focus': '초점 포물선', 'Hyperbola by Focus': '초점 쌍곡선',
+    'Infinite Line': '무한선', 'Bi-Tangent Line': '양접선', 'Bisecting Line': '이등분선', 'Line Normal To Curve': '곡선 법선',
+    'Point Using Coordinates': '좌표로 점 정의', 'Point by Using Coordinates': '좌표로 점 정의', 'Equidistant Points': '등간격 점',
+    'Intersection Point': '교차점', 'Projection Point': '투영점',
+    'Contact Constraint': '접촉 구속', 'Fix Together': '함께 고정', 'Animate Constraint': '구속 애니메이션', 'Edit Multi-Constraint': '다중 치수 편집',
+    'Existing Component With Positioning': '배치와 함께 부품 삽입', 'Replace Component': '부품 교체',
+    'Graph Tree Reordering': '트리 순서 변경', 'Graph tree reordering': '트리 순서 변경',
+    'Reuse Pattern': '패턴 재사용', 'Smart Move': '스마트 무브', 'Explode': '분해(Explode)',
+    'Measure Between': '두 요소 간 거리 측정', 'Measure Inertia': '관성 및 질량 특성 측정', 'Compute Clash': '간섭 검사',
+    'Generate Dimensions': '자동 치수 생성', 'Generate Dimensions Step by Step': '단계별 자동 치수 생성',
+    'Generate Balloons': '풍선 자동 생성', 'Bill of Material': '부품표(BOM)',
+    'Welding Symbol': '용접 기호', 'Coordinate Dimensions': '좌표 치수', 'Thread Dimensions': '나사 치수', 'Chamfer Dimensions': '모따기 치수',
+    'Radius Dimensions': '반지름 치수', 'Diameter Dimensions': '지름 치수', 'Instantiate 2D Component': '2D 컴포넌트 배치',
+  });
   // 작업대 모듈(part.js·gsd.js·draft.js)이 창에 더한 줄 이름. 줄 이름 끝의 ':' 는 d() 가 떼고 찾는다.
   Object.assign(DK, {
     'Wall Offset': '벽 오프셋', 'Position X': '위치 X', 'Position Y': '위치 Y', 'Offset X': '오프셋 X', 'Height Z': '높이 Z',
@@ -411,6 +432,23 @@
     'Ratio of curve length': '곡선 길이 비율', 'Circle / Sphere': '원 / 구', 'Surface': '서피스',
     'Cylinder Surface Definition': '원통 서피스 정의', 'Sphere Surface Definition': '구 서피스 정의',
     'Helix Curve Definition': '나선 곡선 정의', 'Spiral Curve Definition': '스파이럴 곡선 정의',
+    'Spine Curve Definition': '스파인 커브 정의', 'Untrim Surface Definition': '트림 해제 정의',
+    'Connect Checker Analysis': '연결 검사 분석', 'Near / Far Definition': '가까운 / 먼 요소 정의',
+    'Sphere Limitations': '구 각도 한계', 'Parallel Start Angle': '위도 시작 각도', 'Parallel End Angle': '위도 끝 각도',
+    'Meridian Start Angle': '경도 시작 각도', 'Meridian End Angle': '경도 끝 각도', 'Sphere axis': '구 중심축',
+    'With end points': '양 끝점 포함', 'Also create normal planes': '수직 평면도 함께 만들기',
+    'Close Polyline': '폴리라인 닫기', 'Reference Direction': '기준 방향', 'Extremum type': '극값 유형',
+    'Min Radius': '최소 반지름', 'Max Radius': '최대 반지름', 'Min Angle': '최소 각도', 'Max Angle': '최대 각도',
+    'Curve 1': '커브 1', 'Curve 2': '커브 2', 'Base Surface': '기준 서피스', 'Variation Direction': '변화 방향',
+    'Start Offset': '시작 오프셋', 'End Offset': '끝 오프셋', 'Deviation': '허용 편차',
+    'Curve to smooth': '다듬을 커브', 'Maximum deviation': '최대 허용 편차', 'Smoothing passes': '다듬기 횟수',
+    'Surface to untrim': '트림 해제할 서피스', 'Disassemble mode': '분해 방식',
+    'Element to extract': '추출할 요소', 'Elements to extract': '추출할 요소 목록',
+    'Complementary mode': '반대 영역(보수) 추출', 'Support 1': '지지 서피스 1', 'Support 2': '지지 서피스 2',
+    'Support to remove': '제거할 지지 서피스', 'Start Radius': '시작 반지름', 'End Radius': '끝 반지름',
+    'Start point': '시작점', 'End point': '끝점', 'Start Point': '시작점', 'End Point': '끝점',
+    'Reference Axis': '기준 좌표계', 'Target Axis': '목표 좌표계', 'Multiple element': '복합 요소',
+    'X Ratio': 'X 배율', 'Y Ratio': 'Y 배율', 'Z Ratio': 'Z 배율',
     'View Creation': '뷰 만들기', 'Frame and Title Block': '도면 틀과 표제란', 'Title Block': '표제란', 'Layout': '배치', 'Result': '결과',
     'Reference': '기준', 'Sheet': '시트', 'Views': '뷰', 'Text': '글자', 'Print': '인쇄', 'Save As': '다른 이름으로 저장',
     'Pages': '쪽 수', 'File': '파일', 'File name': '파일 이름', 'Save as type': '파일 형식', 'Format': '용지', 'Scale': '척도',
@@ -590,7 +628,7 @@
     if (typeof window.bars === 'function') window.bars(); else relabel();
     paintAll();
   }
-  const trItems = items => (items || []).map(it => (it && !it.sep && typeof it.label === 'string') ? Object.assign({}, it, { label: L.t(it.label) }) : it);
+  const trItems = items => (items || []).map(it => (it && !it.sep && typeof it.label === 'string') ? Object.assign({}, it, { en: it.en || it.label, label: L.t(it.label) }) : it);
 
   function install() {
     if (typeof window.bars === 'function' && !window.bars._lang) {

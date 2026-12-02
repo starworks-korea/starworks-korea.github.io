@@ -19,8 +19,8 @@
   window.startGpu = () => { GPU.on = false; GPU.why = WEB ? '브라우저판: Rust 엔진(WASM)이 직접 그립니다' : 'PC 설치판: 네이티브 wgpu 뷰가 그립니다'; envText();
     if (WEB) window.startEngine().then(() => { viewRect(); tell3d(); send({ t: 'ready' }); }); };
   const is3d = () => WB[S.wb].mode === '3d';
-  // 나침반(오른쪽 위)과 XYZ 축(오른쪽 아래) — 3D 는 네이티브가 그리고, 이 둘은 웹 화면이 엔진 카메라 방향으로 그린다 (41번 A6)
-  let CAM = [0.785, 0.615];
+  // 나침반(오른쪽 위)과 XYZ 축(오른쪽 아래), 그리고 선택·사전 강조된 3D 모서리 덧그리기
+  let CAM = [0.785, 0.615], EDGES = { sel: [], hov: [], selPts: [], hovPt: null };
   const axes = (cx, cy, len, ring) => {
     const [y, p] = CAM, cp = Math.cos(p), sp = Math.sin(p), cyw = Math.cos(y), syw = Math.sin(y);
     const r = [-syw, cyw, 0], u = [-sp * cyw, -sp * syw, cp], d = [cp * cyw, cp * syw, sp];
@@ -32,8 +32,54 @@
         g.font = '11px sans-serif'; g.fillText(n, cx + x * (len + 8) - 3, cy - yy * (len + 8) + 4);
       });
   };
-  window.draw3d = () => { g.clearRect(0, 0, W, H); if (is3d()) { axes(W - 54, 54, 24, true); axes(W - 40, H - 40, 20, false); } };
+  const strokeSegs = (segs, col, lw) => {
+    if (!segs || !segs.length) return;
+    g.save(); g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.beginPath();
+    for (let i = 0; i < segs.length; i++) { const s = segs[i]; g.moveTo(s[0] * W, s[1] * H); g.lineTo(s[2] * W, s[3] * H); }
+    g.stroke(); g.restore();
+  };
+  const drawPts = (pts, hov) => {
+    g.save();
+    if (pts && pts.length) {
+      for (let i = 0; i < pts.length; i++) {
+        const px = pts[i][0] * W, py = pts[i][1] * H;
+        g.fillStyle = 'rgba(255,140,36,0.38)'; g.beginPath(); g.arc(px, py, 9.5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ff5500'; g.beginPath(); g.arc(px, py, 5.0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#fffbe6'; g.beginPath(); g.arc(px, py, 1.9, 0, Math.PI * 2); g.fill();
+      }
+    }
+    if (hov && hov.length >= 2) {
+      const px = hov[0] * W, py = hov[1] * H, lbl = hov[2] || '';
+      g.fillStyle = 'rgba(255,224,64,0.38)'; g.beginPath(); g.arc(px, py, 14, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#ffe047'; g.lineWidth = 2.2; g.beginPath(); g.arc(px, py, 8.2, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#fff59d'; g.lineWidth = 1.5; g.beginPath();
+      g.moveTo(px - 12, py); g.lineTo(px - 5, py); g.moveTo(px + 5, py); g.lineTo(px + 12, py);
+      g.moveTo(px, py - 12); g.lineTo(px, py - 5); g.moveTo(px, py + 5); g.lineTo(px, py + 12); g.stroke();
+      g.fillStyle = '#ff8800'; g.beginPath(); g.arc(px, py, 4.4, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(px, py, 1.7, 0, Math.PI * 2); g.fill();
+      if (lbl) {
+        g.font = 'bold 11px "Malgun Gothic",sans-serif';
+        const tw = g.measureText(lbl).width + 10, bx = Math.min(px + 13, W - tw - 6), by = Math.max(py - 22, 6);
+        g.fillStyle = 'rgba(24,36,58,0.88)'; g.strokeStyle = '#ffe047'; g.lineWidth = 1;
+        g.beginPath(); g.rect(bx, by, tw, 18); g.fill(); g.stroke();
+        g.fillStyle = '#fff7c2'; g.fillText(lbl, bx + 5, by + 13);
+      }
+    }
+    g.restore();
+  };
+  window.draw3d = () => {
+    g.clearRect(0, 0, W, H);
+    if (is3d()) {
+      strokeSegs(EDGES.hov, 'rgba(255,214,48,0.92)', 2.6);
+      strokeSegs(EDGES.sel, 'rgba(255,232,140,0.68)', 4.8);
+      strokeSegs(EDGES.sel, '#ff5500', 3.0);
+      drawPts(EDGES.selPts, EDGES.hovPt);
+      axes(W - 54, 54, 24, true);
+      axes(W - 40, H - 40, 20, false);
+    }
+  };
   window.nativeCam = (y, p) => { CAM = [y, p]; draw(); };
+  window.nativeEdges = e => { EDGES = e || { sel: [], hov: [], selPts: [], hovPt: null }; draw(); };
   const tell3d = () => send({ t: 'mode', is3d: is3d() });
 
   // 3) 뷰 자리와 크기 (CSS 픽셀 + 배율)
@@ -45,7 +91,7 @@
   //    스케치·도면은 원래 화면 동작 그대로
   const dn = cv.onpointerdown, mv = cv.onpointermove, up = cv.onpointerup, wh = cv.onwheel;
   let last = null, moved = 0, hov = 0;
-  const at = (e, click) => { const r = cv.getBoundingClientRect(); send({ t: 'pick', x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, click, dlg: !!(click && document.querySelector('.dlg')) }); };   // dlg: 창이 열린 동안의 클릭 (모서리가 면보다 우선)
+  const at = (e, click) => { const r = cv.getBoundingClientRect(); send({ t: 'pick', x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, click, dlg: !!document.querySelector('.dlg'), add: !!(click && (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey)) }); };   // dlg: 창이 열린 동안 호버·클릭 모두 꼭짓점·모서리 우선, add: Ctrl·Shift 다중 선택
   cv.onpointerdown = e => { if (!is3d()) return dn(e); cv.setPointerCapture(e.pointerId); last = [e.clientX, e.clientY]; moved = 0; };
   cv.onpointermove = e => {
     if (!is3d()) return mv(e);
@@ -58,7 +104,7 @@
     if (moved < 4) return;                      // 손 떨림은 끌기로 보지 않는다
     send({ t: 'drag', dx, dy, buttons: e.buttons & 4 ? 4 : 1, shift: e.shiftKey, ts: performance.now() });
   };
-  cv.onpointerup = e => { if (!is3d()) return up(e); if (last && e.button === 0 && moved < 4) { if (e.ctrlKey || e.altKey || e.metaKey) multiFrom3d(); else { MULTI.length = 0; ONE = null; } at(e, true); }
+  cv.onpointerup = e => { if (!is3d()) return up(e); if (last && e.button === 0 && moved < 4) { if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) multiFrom3d(); else if (!document.querySelector('.dlg')) { MULTI.length = 0; ONE = null; } at(e, true); }
     if (last && e.button === 2 && moved < 4) cv.dispatchEvent(new MouseEvent('contextmenu', { clientX: e.clientX, clientY: e.clientY, bubbles: true, cancelable: true }));   // 오른쪽을 안 움직이고 뗌 = 메뉴
     last = null; };   // 끌지 않고 뗌 = 찍어 고르기
   cv.addEventListener('contextmenu', e => { if (is3d() && e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);   // 브라우저의 오른쪽 메뉴 신호는 막고, 위에서 직접 띄운다(끌어 돌릴 때 메뉴가 뜨지 않게)
@@ -72,7 +118,7 @@
   Object.assign(ACT, {
     std_new: () => cmd('NewDocument'), std_open: () => openFile('open'), std_save: () => saveFile('stp'),
     std_undo: () => cmd('Undo'), std_redo: () => cmd('Redo'),
-    view_fit_all: () => cmd('FitAll'),
+    view_fit_all: () => cmd('FitAll'), view_measure: () => cmd('MeasureSelected'),
     view_zebra: () => cmd('SetDisplayMode', 'ZebraStripes'), view_draft_analysis: () => cmd('SetDisplayMode', 'DraftAnalysis'),
     asm_component: () => cmd('AsmExistingComponent'),
     pd_pad: () => cmd('PadNew'),
@@ -89,16 +135,126 @@
   const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); };
   window.nativeFile = f => download(f.name, 'application/octet-stream', f.b64);
   const saveAs = () => window.popMenu ? popMenu([{ label: 'STEP (.stp)', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], innerWidth / 2 - 80, 120) : saveFile('stp');
-  const MENU = { 'Body': 'InsertBody', 'Sketch': 'SketchCommand', 'Open...': () => openFile('open'), 'Save': () => saveFile('stp'), 'Save As...': saveAs }, MDLG = { pd_geo_set: 'InsertGeoSet', pd_pad: 'PadNew' };
-  window.menuCmd = it => { if (it.cmd && !MENU[it.label]) { (window.SW && SW.cmd || cmd)(it.cmd, it.arg); return true; }
-    const c = (it.dialog && MDLG[it.dialog]) || MENU[it.label]; if (!c) return false; typeof c === 'function' ? c(it) : cmd(c); return true; };
+  const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
+    'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
+    'Profile': 'sk_profile', 'Rectangle': 'sk_rectangle', 'Oriented Rectangle': 'Oriented Rectangle',
+    'Parallelogram': 'Parallelogram', 'Elongated Hole': 'sk_slot', 'Cylindrical Elongated Hole': 'Cylindrical Elongated Hole', 'Keyhole Profile': 'Keyhole Profile', 'Hexagon': 'Hexagon', 'Centered Rectangle': 'sk_centered_rect', 'Centered Parallelogram': 'Centered Parallelogram',
+    'Circle': 'sk_circle', 'Three Point Circle': 'Three Point Circle', 'Circle Using Coordinates': 'Circle Using Coordinates', 'Tri-Tangent Circle': 'Tri-Tangent Circle',
+    'Three Point Arc': 'sk_arc3', 'Three Point Arc Starting With Limits': 'Three Point Arc Starting With Limits', 'Arc': 'Arc',
+    'Spline': 'sk_spline', 'Connect': 'Connect',
+    'Ellipse': 'sk_ellipse', 'Parabola by Focus': 'Parabola by Focus', 'Hyperbola by Focus': 'Hyperbola by Focus', 'Conic': 'sk_conic',
+    'Line': 'sk_line', 'Infinite Line': 'Infinite Line', 'Bi-Tangent Line': 'Bi-Tangent Line', 'Bisecting Line': 'Bisecting Line', 'Line Normal To Curve': 'Line Normal To Curve', 'Axis': 'sk_axis',
+    'Point by Clicking': 'sk_point', 'Point by Using Coordinates': 'sk_point_coords', 'Point Using Coordinates': 'sk_point_coords', 'Equidistant Points': 'sk_equidistant_pts', 'Intersection Point': 'Intersection Point', 'Projection Point': 'Projection Point',
+    'Corner': 'sk_corner', 'Chamfer': 'sk_chamfer', 'Trim': 'Trim', 'Break': 'Break', 'Quick Trim': 'sk_quick_trim', 'Close': 'Close', 'Complement': 'Complement',
+    'Mirror': 'Mirror', 'Symmetry': 'sk_symmetry', 'Translate': 'Translate', 'Rotate': 'Rotate', 'Scale': 'Scale', 'Offset': 'sk_offset',
+    'Project 3D Elements': 'sk_project3d', 'Intersect 3D Elements': 'sk_intersect3d', 'Project 3D Silhouette Edges': 'sk_silhouette', 'Exit workbench': 'sk_exit' };
+  const MENU = {
+    'New...': () => cmd(S.wb === 'asm' ? 'NewProduct' : 'NewDocument'),
+    'Close': () => { if (N && N.docs && N.docs.length) cmd('CloseDocument', N.active || 0); else say('닫을 문서가 없습니다'); },
+    'Body': 'InsertBody', 'Body in a Set...': 'InsertBody', 'Insert in new body': 'InsertBody', 'Ordered Geometrical Set...': 'InsertGeoSet',
+    'Sketch': 'SketchCommand', 'Open...': () => openFile('open'), 'Save': () => saveFile('stp'), 'Save As...': saveAs,
+    'Specifications ✓': () => { S.treeOn = !S.treeOn; tree(); }, 'Specifications': () => { S.treeOn = !S.treeOn; tree(); },
+    'Expand All': () => { S.closed = {}; tree(); },
+    'Collapse All': () => { const w = n => { if (n && n.c && n.c.length && n.id !== 'doc') S.closed[n.id] = true; (n && n.c || []).forEach(w); }; w(window.treeData()); tree(); },
+    'Helix...': () => (ACT.Helix ? ACT.Helix() : openDlg('gsd_helix')), 'Spiral...': () => (ACT.Spiral ? ACT.Spiral() : openDlg('gsd_spiral')),
+  };
+  const MDLG = {
+    pd_geo_set: 'InsertGeoSet',
+    pd_pad: 'PadNew',
+    sk_auto_con: 'SketchApplyAutoConstraint',
+    sk_con_dialog: () => ACT.sk_con_dialog && ACT.sk_con_dialog(),
+    analyze_measure: it => {
+      const l = String((it && (it.en || it.label)) || '');
+      if (/Inertia/i.test(l)) return openMeasureInertia();
+      if (/Item/i.test(l)) return cmd('MeasureSelected');
+      return openMeasureBetween();
+    },
+    analyze_clash: () => openClashDlg(),
+    tools_image_capture: () => captureScreenImage(),
+  };
+  const UNREADY_LABEL = new Set();
+  const cleanLabel = l => String(l || '').replace(/ ✓$/, '').replace(/\.\.\.$/, '').trim();
+  const isUnreadyLabel = l => {
+    const c = cleanLabel(l);
+    if (UNREADY_LABEL.has(c)) return true;
+    if (window.SWWEB && c === 'Exit') return true;
+    return false;
+  };
+  const hasMenuEntry = raw => {
+    const base = String(raw || '').replace(/ ✓$/, '').trim(), clean = base.replace(/\.\.\.$/, '');
+    if (MENU[raw] || MENU[base]) return true;
+    if (S.wb === 'sk' && SK_ACT[clean] && typeof ACT[SK_ACT[clean]] === 'function') return true;
+    return false;
+  };
+  window.swDialogReady = (dlgId, rawLabel) => {
+    if (!dlgId || (rawLabel && isUnreadyLabel(rawLabel))) return false;
+    if (MDLG[dlgId]) return true;
+    if (window.PartDesign && Array.isArray(PartDesign.dialogs) && PartDesign.dialogs.includes(dlgId)) return true;
+    if (window.GSD && GSD.spec && (GSD.spec[dlgId] || dlgId === 'gsd_split_trim')) return true;
+    if (dlgId === 'file_new' || dlgId === 'file_open' || dlgId === 'file_save_as' || dlgId === 'help_about') return true;
+    if ((S.wb === 'drw' || S.wb === 'bg') && (dlgId === 'drw_views' || dlgId === 'file_print')) return true;
+    return false;
+  };
+  window.swDialogStatus = (dlgId, orig) => (window.swDialogReady(dlgId) ? (orig === 'todo' ? 'done' : (orig || 'done')) : 'todo');
+  window.swLabelReady = rawLabel => !isUnreadyLabel(rawLabel) && (hasMenuEntry(rawLabel) || !!(window.SWKeys && SWKeys.hasHook && SWKeys.hasHook(rawLabel)));
+  window.swIconReady = n => {
+    if (!n) return false;
+    if (ACT[n]) return !ACT[n]._unready;
+    const d = (typeof DLG !== 'undefined' && DLG && DLG[n]) || n;
+    if (window.PartDesign && Array.isArray(PartDesign.todo) && PartDesign.todo.includes(d)) return false;
+    if (window.swDialogReady(d)) return true;
+    if (!CAT || !CAT.dialogs || !Object.keys(CAT.dialogs).length) return true;
+    return !!(CAT.dialogs[d] && window.swDialogReady(d));
+  };
+  window.swPrepMenu = items => (items || []).map(it => {
+    if (!it || it.sep) return it;
+    const raw = String(it.en || it.label || '');
+    if (Array.isArray(it.children)) {
+      const kids = window.swPrepMenu(it.children);
+      const nonSep = kids.filter(c => c && !c.sep);
+      const allDis = !!it.dis || (nonSep.length > 0 && nonSep.every(c => c.dis || c.soonGrp));
+      return Object.assign({}, it, { children: kids, soonGrp: allDis });
+    }
+    if (it.keepOn) return Object.assign({}, it, { dis: false });
+    if (typeof it.fn === 'function') return Object.assign({}, it, { dis: !!(it.dis || it.fn._unready || isUnreadyLabel(raw)) });
+    if (it.wb) return Object.assign({}, it, { dis: !!it.dis });
+    if (isUnreadyLabel(raw)) return Object.assign({}, it, { dis: true });
+    if (hasMenuEntry(raw) || (window.SWKeys && SWKeys.hasHook && SWKeys.hasHook(raw))) return Object.assign({}, it, { dis: false });
+    if (it.dis) return it;
+    if (it.cmd) return Object.assign({}, it, { dis: false });
+    if (it.act && ACT[it.act] && !ACT[it.act]._unready) return Object.assign({}, it, { dis: false });
+    if (it.dialog && window.swDialogReady(it.dialog, raw)) return Object.assign({}, it, { dis: false });
+    return Object.assign({}, it, { dis: true });
+  });
+  window.menuCmd = it => {
+    const raw = String((it && (it.en || it.label)) || ''), base = raw.replace(/ ✓$/, ''), clean = base.replace(/\.\.\.$/, '');
+    if (S.wb === 'sk' && SK_ACT[clean] && typeof ACT[SK_ACT[clean]] === 'function') { ACT[SK_ACT[clean]](); return true; }
+    if (it.cmd && !MENU[raw] && !MENU[base]) { (window.SW && SW.cmd || cmd)(it.cmd, it.arg); return true; }
+    const c = MENU[raw] || MENU[base] || (it.dialog && MDLG[it.dialog]); if (!c) return false; typeof c === 'function' ? c(it) : cmd(c); return true;
+  };
   window.runMenuItem = it => { if (window.menuCmd(it)) return true; if (it.dialog) openDlg(it.dialog); else say(it.label.replace(/\.\.\.$/, '') + (it.info ? ' : ' + it.info : '')); return true; };   // keys.js(단축키)가 부른다. false 면 원래 동작
   // 작업대 모듈(asm.js·part.js·gsd.js·draft.js)이 쓰는 공통 창구 (46번 안내서)
   // 메뉴·아이콘의 Hide/Show: 트리에서 고른 줄(여러 개 포함)을 감추거나 보인다
   const hideSel = () => { const ids = MULTI.length ? MULTI.map(m => m.id) : ONE ? [ONE.id] : N && N.sel != null ? [N.sel] : []; send({ t: 'hide', ids }); };
   MENU['Hide/Show'] = hideSel;
   const subs = [], picks = [];
-  window.nativePick = p => picks.forEach(fn => { try { fn(p); } catch (e) { console.warn(e); } });   // 3D 에서 방금 찍은 것
+  window.nativePick = p => {
+    if (p && (p.kind === 'edge' || p.kind === 'face' || p.kind === 'vertex')) {
+      add3d = false;
+      if (p.kind === 'edge') MULTI.length = 0;
+    } else if (p && Array.isArray(p.ids)) {
+      add3d = false;
+      MULTI.length = 0;
+      if (p.ids.length > 1) {
+        p.ids.forEach(id => {
+          const f = findNode(id);
+          MULTI.push(f ? { id: f.n.id, label: f.n.label, k: f.n.k } : { id, label: '#' + id, k: 'feat' });
+        });
+      }
+      tree();
+    }
+    picks.forEach(fn => { try { fn(p); } catch (e) { console.warn(e); } });
+  };   // 3D 에서 방금 찍은 것
   window.SW = {
     hideSelection: hideSel,
     onPick: fn => { picks.push(fn); return () => { const i = picks.indexOf(fn); if (i >= 0) picks.splice(i, 1); }; },   // 3D 클릭마다 {kind:'face'|'edge'|'line'|'sketch_line'|'point'|'plane', feature, name, face, sketch, a:[x,y,z], b:[x,y,z]}. 돌려주는 함수를 부르면 구독 해제
@@ -155,7 +311,12 @@
           { label: 'Define In Work Object', key: 'W', fn: () => cmd('DefineInWorkObject', n.id) },
           { sep: true }, { label: 'Cut', shortcut: 'Ctrl+X', dis: true }, { label: 'Copy', shortcut: 'Ctrl+C', dis: true }, { label: 'Paste', shortcut: 'Ctrl+V', dis: true }, { label: 'Paste Special...', dis: true },
           { label: 'Delete', key: 'D', shortcut: 'Del', fn: () => cmd('DeleteFeature', n.id) },
-          { sep: true }, { label: n.label + ' object', children: [{ label: 'Definition...', key: 'E', fn: () => cmd('EditFeature', n.id) }]
+          { sep: true }, { label: n.label + ' object', children: [{ label: 'Definition...', key: 'E', fn: () => {
+            const gItems = N && N.ext && N.ext.gsd && N.ext.gsd.items;
+            const gIt = gItems && gItems.find(i => i.id === n.id && i.def && i.t !== 'sketch');
+            if (gIt && window.GSD && GSD.open) return GSD.open(gIt.def.k, gIt);
+            cmd('EditFeature', n.id);
+          } }, { label: 'Deactivate', dis: true }, { label: 'Parent/Children...', dis: true }]
             .concat(n.k === 'body' && !n.used ? [{ sep: true }].concat(['Assemble', 'Add', 'Remove', 'Intersect'].map(op => ({ label: op + '...', fn: () => (window.PartDesign && PartDesign.boolean ? PartDesign.boolean(op, n.id) : cmd('ApplyBoolean', { op, target: 0, tool: n.id, snap: null })) }))) : []) },], e.clientX, e.clientY);
       };
       li.append(r);
@@ -229,32 +390,62 @@
     if (s.msg) say(s.msg);
   };
   // 8) 대화상자: 엔진이 연 창을 웹 화면의 같은 창으로 보여 주고, 값은 엔진으로 돌려보낸다 (44번 기획서)
-  let DLG = null, shut = ['', 0];                // {key, el} / 방금 닫은 창(늦게 온 상태로 다시 열리지 않게)
+  let OPEN_DLG = null, shut = ['', 0];                // {key, el} / 방금 닫은 창(늦게 온 상태로 다시 열리지 않게)
   const padVals = (d, id) => { const n = d.querySelector('input[data-l="Length"]'), c = d.querySelectorAll('fieldset')[1]?.querySelectorAll('input[type=checkbox]') || [];
     return { id, length: +n.value, mirrored: !!c[0]?.checked, reverse: !!c[1]?.checked }; };
   const syncDlg = s => {
     const q = s.dlg, key = q ? q.kind + q.id : null;
-    if (DLG && (DLG.key !== key || !DLG.el.isConnected)) { if (DLG.el.isConnected) DLG.el.remove(); DLG = null; }
-    if (!q || DLG || (shut[0] === key && performance.now() - shut[1] < 400)) return;
+    if (OPEN_DLG && (OPEN_DLG.key !== key || !OPEN_DLG.el.isConnected)) { if (OPEN_DLG.el.isConnected) OPEN_DLG.el.remove(); OPEN_DLG = null; }
+    if (!q || OPEN_DLG || (shut[0] === key && performance.now() - shut[1] < 400)) return;
     if (q.kind === 'PadEdit' || q.kind === 'Pad') {
-      openDlg('pd_pad'); const d = document.querySelector('.dlg'); if (!d) return; DLG = { key, el: d };
+      openDlg('pd_pad'); const d = document.querySelector('.dlg'); if (!d) return; OPEN_DLG = { key, el: d };
       d.querySelector('.dt span').textContent = 'Pad Definition — ' + q.name;
       if (q.nosketch) say('Pad: 닫힌 윤곽이 있는 스케치가 없습니다 — 먼저 Sketch 를 그리세요');
       const n = d.querySelector('input[data-l="Length"]'); n.value = q.length; n.min = 0.001; n.step = 1;
       const fs = d.querySelectorAll('fieldset'), ck = fs[1].querySelectorAll('input[type=checkbox]'); ck[0].checked = q.mirrored; ck[1].checked = q.reverse;
       const sel = fs[1].querySelector('input.selection'); if (sel) sel.value = q.sketch || 'Sketch';
-      d.querySelector('.tabs')?.remove();        // 둘째 탭(Second Limit·Thin Pad)은 엔진에 아직 없어 감춘다
+      d.querySelector('.tabs')?.remove();
       const ty = fs[0].querySelector('select'); if (ty) { ty.disabled = true; ty.title = '지금은 Dimension 만 됩니다'; }
-      const pv = () => { const v = padVals(d, q.id); if (v.length > 0) cmd('PadPreview', v); };
+      const pv = () => { const v = padVals(d, q.id); if (v.length > 0 && !ck[2]?.checked) cmd('PadPreview', v); };
       n.oninput = pv; ck[0].onchange = pv; ck[1].onchange = pv;
-      const close = () => { shut = [key, performance.now()]; DLG = null; d.remove(); };
+      // 둘째 한계(Second Limit) 및 박판 패드(Thick / Thin Pad) 확장 패널 지원
+      const extBox = el('fieldset', '', `<legend>둘째 한계 및 박판 패드 (Second Limit & Thin Pad)</legend>` +
+        `<div class="f"><label>둘째 한계 길이 (Length 2)</label><input type="number" data-k="l2" min="0" max="2000" step="1" value="0"><span class="u">mm</span></div>` +
+        `<div data-thin-fields hidden>` +
+        `<div class="f"><label>두께 1 (Thickness 1)</label><input type="number" data-k="t1" min="0" max="200" step="0.5" value="2"><span class="u">mm</span></div>` +
+        `<div class="f"><label>두께 2 (Thickness 2)</label><input type="number" data-k="t2" min="0" max="200" step="0.5" value="0"><span class="u">mm</span></div>` +
+        `<label class="ck"><input type="checkbox" data-k="neu">중립 섬유 대칭 두께 (Neutral fiber)</label></div>`);
+      extBox.hidden = true;
+      d.querySelector('.db')?.append(extBox);
+      const syncThin = () => {
+        const isThin = !!(ck[2] && ck[2].checked);
+        if (isThin) extBox.hidden = false;
+        const tf = extBox.querySelector('[data-thin-fields]');
+        if (tf) tf.hidden = !isThin;
+      };
+      if (ck[2]) { ck[2].disabled = false; ck[2].onchange = syncThin; }
+      const moreBtn = d.querySelector('.bt .more');
+      if (moreBtn) {
+        moreBtn.classList.remove('dis');
+        moreBtn.onclick = () => { extBox.hidden = !extBox.hidden; };
+      }
+      const close = () => { shut = [key, performance.now()]; OPEN_DLG = null; d.remove(); };
       d.querySelector('.dt button').onclick = () => { cmd('CloseDialog'); close(); };
-      d.querySelector('.bt .more')?.remove();     // 둘째 열(Second Limit·Thin Pad)도 엔진에 아직 없다
-      d.querySelectorAll('.bt button').forEach(b => { const t = b.textContent.trim();
+      d.querySelectorAll('.bt button:not(.more)').forEach(b => { const t = (b.dataset.en || b.textContent || '').trim();
         b.onclick = () => { const v = padVals(d, q.id);
-          if (t === 'Cancel') { cmd('CloseDialog'); return close(); }
-          if (!(v.length > 0)) return say('Length 는 0 보다 커야 합니다');
-          if (t === 'Preview') return cmd('PadPreview', v);
+          if (t === 'Cancel' || t === '취소') { cmd('CloseDialog'); return close(); }
+          const l2 = +(extBox.querySelector('[data-k="l2"]')?.value || 0);
+          const isThin = !!(ck[2] && ck[2].checked);
+          if (!(v.length + l2 > 0)) return say('Length 합계는 0 보다 커야 합니다');
+          if (t === 'Preview' || t === '미리보기') return cmd('PadPreview', v);
+          if (q.kind === 'Pad' && (isThin || l2 > 0)) {
+            const t1 = isThin ? +(extBox.querySelector('[data-k="t1"]')?.value || 2) : 0;
+            const t2 = isThin ? +(extBox.querySelector('[data-k="t2"]')?.value || 0) : 0;
+            const neutral = isThin && !!extBox.querySelector('[data-k="neu"]')?.checked;
+            cmd('CloseDialog');
+            if (window.SW && SW.cmd) SW.cmd('ApplyThinExtrude', { length: v.length, second_length: l2, t1, t2, neutral, reverse: v.reverse, cut: false });
+            return close();
+          }
           if (q.kind === 'Pad') cmd('CommitPad', v); else { cmd('UpdatePad', v); cmd('CloseDialog'); } close(); }; });
       n.focus(); n.select();
     }
@@ -266,5 +457,195 @@
     if (lat.n % 120 === 0) send({ t: 'lat', avg: lat.sum / lat.n, max: lat.max, n: lat.n });
   };
 
+  function openMeasureBetween() {
+    document.querySelector('.dlg')?.remove();
+    const M = (N && N.ext && N.ext.measure) || { items: [] };
+    const items = M.items || [];
+    const d = win('두 요소 간 거리 측정 (Measure Between)', true);
+    let slot = 0, pA = items[0] ? { name: items[0].name, pt: items[0].pt, min: items[0].min, max: items[0].max } : null;
+    let pB = items[1] ? { name: items[1].name, pt: items[1].pt, min: items[1].min, max: items[1].max } : null;
+    const opts = items.map((it, idx) => `<option value="${idx}">${esc(it.name)}</option>`).join('');
+    d.append(el('div', 'db',
+      `<fieldset><legend>측정 대상 선택 (3D 화면에서 점·꼭짓점·모서리·면을 직접 클릭 가능)</legend>
+        <div class="f"><label>첫째 기준</label><select id="mb-s1"><option value="-1">-- 3D 클릭 선택 --</option>${opts}</select></div>
+        <div class="f"><label>첫째 좌표</label><input type="text" id="mb-t1" readonly></div>
+        <div class="f"><label>둘째 기준</label><select id="mb-s2"><option value="-1">-- 3D 클릭 선택 --</option>${opts}</select></div>
+        <div class="f"><label>둘째 좌표</label><input type="text" id="mb-t2" readonly></div>
+      </fieldset>
+      <fieldset><legend>정밀 측정 결과</legend>
+        <div class="f"><label>직선 거리 (L)</label><input type="text" id="mb-dist" readonly style="font-weight:700"></div>
+        <div class="f"><label>성분 편차 (ΔX, ΔY, ΔZ)</label><input type="text" id="mb-dxyz" readonly></div>
+        <div class="f"><label>최소 외곽 간극</label><input type="text" id="mb-clr" readonly></div>
+      </fieldset>`));
+    const bt = el('div', 'bt');
+    const unsub = window.SW && SW.onPick ? SW.onPick(pk => {
+      if (!d.isConnected || !pk) return;
+      const pt = Array.isArray(pk.a) ? pk.a : (Array.isArray(pk.p) ? pk.p : null);
+      if (!pt) return;
+      const entry = { name: pk.name || ('#' + pk.feature), pt };
+      if (slot === 0) { pA = entry; d.querySelector('#mb-s1').value = '-1'; slot = 1; }
+      else { pB = entry; d.querySelector('#mb-s2').value = '-1'; slot = 0; }
+      calc();
+    }) : null;
+    const closeIt = () => { if (unsub) unsub(); d.remove(); };
+    const bClose = el('button', '', '<i style="background:var(--ok)"></i>닫기');
+    bClose.onclick = closeIt;
+    bt.append(bClose);
+    d.append(bt);
+    d.querySelector('.dt button').onclick = closeIt;
+    if (items[0]) d.querySelector('#mb-s1').value = '0';
+    if (items[1]) d.querySelector('#mb-s2').value = '1';
+    const fmtP = o => o ? `${o.name} (${(+o.pt[0]).toFixed(2)}, ${(+o.pt[1]).toFixed(2)}, ${(+o.pt[2]).toFixed(2)})` : '3D 화면에서 요소를 클릭하세요';
+    const calc = () => {
+      d.querySelector('#mb-t1').value = fmtP(pA);
+      d.querySelector('#mb-t2').value = fmtP(pB);
+      if (!pA || !pB) {
+        d.querySelector('#mb-dist').value = '-';
+        d.querySelector('#mb-dxyz').value = '-';
+        d.querySelector('#mb-clr').value = '-';
+        return;
+      }
+      const dx = pB.pt[0] - pA.pt[0], dy = pB.pt[1] - pA.pt[1], dz = pB.pt[2] - pA.pt[2];
+      const L = Math.hypot(dx, dy, dz);
+      d.querySelector('#mb-dist').value = `${L.toFixed(3)} mm`;
+      d.querySelector('#mb-dxyz').value = `ΔX ${dx.toFixed(3)} · ΔY ${dy.toFixed(3)} · ΔZ ${dz.toFixed(3)} mm`;
+      if (pA.min && pB.min) {
+        const gap = [0, 1, 2].map(k => Math.max(0, pA.min[k] - pB.max[k], pB.min[k] - pA.max[k]));
+        const g = Math.hypot(gap[0], gap[1], gap[2]);
+        d.querySelector('#mb-clr').value = g > 0 ? `${g.toFixed(3)} mm (이격)` : '0.000 mm (접촉 또는 경계 중첩)';
+      } else {
+        d.querySelector('#mb-clr').value = `${L.toFixed(3)} mm`;
+      }
+      say(`두 요소 간 거리: ${L.toFixed(3)} mm (ΔX ${dx.toFixed(2)}, ΔY ${dy.toFixed(2)}, ΔZ ${dz.toFixed(2)})`);
+    };
+    d.querySelector('#mb-s1').onchange = e => { const it = items[+e.target.value]; if (it) { pA = it; calc(); } };
+    d.querySelector('#mb-s2').onchange = e => { const it = items[+e.target.value]; if (it) { pB = it; calc(); } };
+    calc();
+  }
+
+  function openMeasureInertia() {
+    document.querySelector('.dlg')?.remove();
+    const M = (N && N.ext && N.ext.measure) || null;
+    if (!M) return say('관성 측정(Measure Inertia): 먼저 3D Part 또는 Product 문서를 열어 주세요');
+    const items = M.items || [];
+    const d = win('관성 및 체적·질량 특성 측정 (Measure Inertia)', true);
+    const selIdx = items.findIndex(x => x.id === M.sel);
+    d.append(el('div', 'db',
+      `<fieldset><legend>측정 대상 및 재질 밀도</legend>
+        <div class="f"><label>측정 대상</label><select id="mi-tgt"><option value="-1">전체 표시 형상 (${esc(M.doc)})</option>${items.map((it, idx) => `<option value="${idx}" ${idx === selIdx ? 'selected' : ''}>${esc(it.name)}</option>`).join('')}</select></div>
+        <div class="f"><label>표준 재질</label><select id="mi-mat">
+          <option value="7850">탄소강 / 구조강 (7,850 kg/m³)</option>
+          <option value="2700" selected>알루미늄 AL6061 (2,700 kg/m³)</option>
+          <option value="4430">티타늄 Ti-6Al-4V (4,430 kg/m³)</option>
+          <option value="1600">탄소섬유 복합재 CFRP (1,600 kg/m³)</option>
+          <option value="1050">엔지니어링 플라스틱 ABS (1,050 kg/m³)</option>
+        </select></div>
+        <div class="f"><label>밀도 (Density)</label><input type="number" id="mi-rho" value="2700" min="1" step="10"><span class="u">kg/m³</span></div>
+      </fieldset>
+      <fieldset><legend>해석 결과</legend>
+        <div class="f"><label>체적 (Volume)</label><input type="text" id="mi-vol" readonly></div>
+        <div class="f"><label>표면적 (Area)</label><input type="text" id="mi-area" readonly></div>
+        <div class="f"><label>질량 (Mass)</label><input type="text" id="mi-mass" readonly style="font-weight:700"></div>
+        <div class="f"><label>무게중심 (CoG)</label><input type="text" id="mi-cog" readonly></div>
+        <div class="f"><label>외곽 크기 (BBox)</label><input type="text" id="mi-sz" readonly></div>
+        <div class="f"><label>관성 모멘트 (Ixx, Iyy, Izz)</label><input type="text" id="mi-iner" readonly></div>
+      </fieldset>`));
+    const bt = el('div', 'bt');
+    const bClose = el('button', '', '<i style="background:var(--ok)"></i>닫기');
+    bClose.onclick = () => d.remove();
+    bt.append(bClose);
+    d.append(bt);
+    const update = () => {
+      const idx = +d.querySelector('#mi-tgt').value;
+      const src = idx >= 0 && items[idx] ? items[idx] : M;
+      const rho = Math.max(1, parseFloat(d.querySelector('#mi-rho').value) || 2700); // kg/m^3 = 1e-9 kg/mm^3
+      const vol = +(src.vol || 0), area = +(src.area || 0);
+      const massKg = vol * rho * 1e-9;
+      const cog = src.cog || [0, 0, 0], sz = src.size || [0, 0, 0];
+      const kRho = rho * 1e-9;
+      const ixx = (+(src.ixx || 0)) * kRho, iyy = (+(src.iyy || 0)) * kRho, izz = (+(src.izz || 0)) * kRho;
+      d.querySelector('#mi-vol').value = `${vol.toFixed(2)} mm³  (${(vol / 1000).toFixed(3)} cm³)`;
+      d.querySelector('#mi-area').value = `${area.toFixed(2)} mm²  (${(area / 100).toFixed(2)} cm²)`;
+      d.querySelector('#mi-mass').value = massKg >= 1 ? `${massKg.toFixed(4)} kg` : `${(massKg * 1000).toFixed(2)} g  (${massKg.toFixed(5)} kg)`;
+      d.querySelector('#mi-cog').value = `Gx ${(+cog[0]).toFixed(2)} · Gy ${(+cog[1]).toFixed(2)} · Gz ${(+cog[2]).toFixed(2)} mm`;
+      d.querySelector('#mi-sz').value = `${(+sz[0]).toFixed(2)} × ${(+sz[1]).toFixed(2)} × ${(+sz[2]).toFixed(2)} mm`;
+      d.querySelector('#mi-iner').value = `${ixx.toFixed(2)},  ${iyy.toFixed(2)},  ${izz.toFixed(2)} kg·mm²`;
+      say(`관성 측정 완료: 체적 ${(vol / 1000).toFixed(2)} cm³ · 질량 ${(massKg * 1000).toFixed(1)} g`);
+    };
+    d.querySelector('#mi-mat').onchange = e => { d.querySelector('#mi-rho').value = e.target.value; update(); };
+    d.querySelector('#mi-rho').onchange = update;
+    d.querySelector('#mi-tgt').onchange = update;
+    update();
+  }
+
+  function openClashDlg() {
+    document.querySelector('.dlg')?.remove();
+    const M = (N && N.ext && N.ext.measure) || null;
+    const items = ((M && M.items) || []).filter(it => it.min && it.max && (it.size[0] + it.size[1] + it.size[2] > 0));
+    const pairs = [];
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i], b = items[j];
+        const ov = [0, 1, 2].map(k => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]));
+        if (ov[0] > 1e-3 && ov[1] > 1e-3 && ov[2] > 1e-3) {
+          pairs.push([a.name, b.name, '간섭(Clash)', `침투 깊이 ${Math.min(ov[0], ov[1], ov[2]).toFixed(2)} mm`]);
+        } else if (ov[0] >= -1e-3 && ov[1] >= -1e-3 && ov[2] >= -1e-3) {
+          pairs.push([a.name, b.name, '접촉(Contact)', '0.00 mm']);
+        } else {
+          const gap = [0, 1, 2].map(k => Math.max(0, -ov[k]));
+          pairs.push([a.name, b.name, '이격(Clearance)', `${Math.hypot(gap[0], gap[1], gap[2]).toFixed(2)} mm`]);
+        }
+      }
+    }
+    const d = win('간섭 및 접촉 검사 (Compute Clash)', true);
+    const rows = pairs.length
+      ? pairs.map(p => `<div class="f"><label>${esc(p[0])} ↔ ${esc(p[1])}</label><input type="text" readonly value="${esc(p[2])} · ${esc(p[3])}"></div>`).join('')
+      : '<p style="margin:4px 0">비교할 독립 부품·바디 쌍이 2개 이상 없습니다.</p>';
+    d.append(el('div', 'db', `<fieldset><legend>검사 결과 (${pairs.length}쌍)</legend>${rows}</fieldset>`));
+    const bt = el('div', 'bt');
+    const bClose = el('button', '', '<i style="background:var(--ok)"></i>닫기');
+    bClose.onclick = () => d.remove();
+    bt.append(bClose);
+    d.append(bt);
+  }
+
+  function captureScreenImage() {
+    try {
+      const glCv = document.querySelector('#gl'), ovCv = document.querySelector('#cv');
+      const w = (ovCv && ovCv.width) || (glCv && glCv.width) || 1280;
+      const h = (ovCv && ovCv.height) || (glCv && glCv.height) || 720;
+      const out = document.createElement('canvas');
+      out.width = w; out.height = h;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#1e3a6e'; ctx.fillRect(0, 0, w, h);
+      if (glCv) try { ctx.drawImage(glCv, 0, 0, w, h); } catch (_) {}
+      if (ovCv) try { ctx.drawImage(ovCv, 0, 0, w, h); } catch (_) {}
+      out.toBlob(blob => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'starworks_capture.png';
+        document.body.append(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+        say('화면 캡처 이미지를 저장했습니다 (starworks_capture.png)');
+      }, 'image/png');
+    } catch (_) {
+      say('화면 캡처 중 오류가 발생했습니다');
+    }
+  }
+
+  ACT.view_measure = openMeasureBetween;
+  Object.assign(MENU, {
+    'Measure Between...': openMeasureBetween,
+    'Measure Between': openMeasureBetween,
+    'Measure Inertia...': openMeasureInertia,
+    'Measure Inertia': openMeasureInertia,
+    'Compute Clash...': openClashDlg,
+    'Clash...': openClashDlg,
+    'Capture': captureScreenImage,
+  });
+
   viewRect(); tell3d(); send({ t: 'ready' });
+  // 엔진의 첫 상태가 오기 전에 검토판 견본(Part1·Pad.1 블록)이 잠깐 보였다가 사라지던 것을 막는다(대표 지적 12/02): 처음부터 엔진 기준으로 비워 그린다
+  try { tree(); draw(); if (!N) say('엔진을 켜는 중입니다…'); } catch (e) {}
 })();

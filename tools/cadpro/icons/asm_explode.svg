@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Explode">
+  <title>Explode</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.0" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDBA74"/><stop offset="50%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCA5A5"/><stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EFF6FF"/><stop offset="100%" stop-color="#93C5FD"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <polygon points="5,27.48 13,23 21,27.48 21,36.12 13,40.6 5,36.12" fill="url(#sTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="5,27.48 13,31.96 21,27.48" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="13" y1="31.96" x2="13" y2="40.6" stroke="#1E3A8A" stroke-width="1.2"/><polygon points="27,11.48 35,7 43,11.48 43,20.119999999999997 35,24.6 27,20.119999999999997" fill="url(#aTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="27,11.48 35,15.96 43,11.48" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="35" y1="15.96" x2="35" y2="24.6" stroke="#1E3A8A" stroke-width="1.2"/><path d="M19,26 L28,17 M23,17 H28 V22" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Multi Instantiation">
+  <title>Multi Instantiation</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.0" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDBA74"/><stop offset="50%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCA5A5"/><stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EFF6FF"/><stop offset="100%" stop-color="#93C5FD"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <polygon points="4,25.2 11.5,21 19,25.2 19,33.3 11.5,37.5 4,33.3" fill="url(#sTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="4,25.2 11.5,29.4 19,25.2" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="11.5" y1="29.4" x2="11.5" y2="37.5" stroke="#1E3A8A" stroke-width="1.2"/><polygon points="16,19.2 23.5,15 31,19.2 31,27.299999999999997 23.5,31.5 16,27.299999999999997" fill="url(#sTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="16,19.2 23.5,23.4 31,19.2" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="23.5" y1="23.4" x2="23.5" y2="31.5" stroke="#1E3A8A" stroke-width="1.2"/><polygon points="28,13.2 35.5,9 43,13.2 43,21.299999999999997 35.5,25.5 28,21.299999999999997" fill="url(#aTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="28,13.2 35.5,17.4 43,13.2" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="35.5" y1="17.4" x2="35.5" y2="25.5" stroke="#1E3A8A" stroke-width="1.2"/>
+  </g>
+</svg>

@@ -62,7 +62,8 @@
   function run(it) {
     const base = it.label.replace(/ ✓$/, ''), msg = g('say') || (() => {}), t = window.SWLang ? window.SWLang.t(it.label) : it.label;
     const hk = HOOK[base] || HOOK[base.replace(/\.\.\.$/, '')]; if (hk) return hk(it);
-    if (it.dis) return msg(t + ' : 준비 중');
+    const chk = window.swPrepMenu ? window.swPrepMenu([it])[0] : it;
+    if (chk && chk.dis) return msg(t.replace(/\.\.\.$/, '').replace(/ ✓$/, '') + ' : 아직 준비 중인 기능입니다');
     if (base === 'Hide/Show' && window.SW && window.SW.cmd) return hideSelected(msg);
     if (base === 'All Elements...' && window.SW && window.SW.cmd) return showAll(msg);
     if (typeof window.runMenuItem === 'function') return window.runMenuItem(it);
@@ -98,7 +99,7 @@
     if (it && it.act && !it.fn && typeof window.runIcon === 'function') { window.runIcon(it.act); return true; }   // 메뉴 자료의 act = 아이콘 이름 (그 아이콘과 같은 동작)
     return typeof menuCmd0 === 'function' ? menuCmd0.apply(this, arguments) : false;
   };
-  window.SWKeys = { on(label, fn) { HOOK[label] = fn; }, find, run, combo,
+  window.SWKeys = { on(label, fn) { HOOK[label] = fn; }, hasHook(label) { const b = String(label || '').replace(/ ✓$/, ''); return !!(HOOK[b] || HOOK[b.replace(/\.\.\.$/, '')]); }, find, run, combo,
     /** 브라우저가 가져가 페이지가 받을 수 없는 키 */
     reserved: ['Ctrl+N', 'Ctrl+W', 'Ctrl+F4', 'Ctrl+Tab', 'Ctrl+T', 'Alt+F4'] };
 })();
