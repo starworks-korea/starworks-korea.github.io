@@ -132,8 +132,9 @@
   const CAD3D = '.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb';
   const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); setTimeout(() => send({ t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
-  const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); };
-  window.nativeFile = f => download(f.name, 'application/octet-stream', f.b64);
+  let lastMsg = '';
+  const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
+  window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
   const saveAs = () => window.popMenu ? popMenu([{ label: 'STEP (.stp)', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], innerWidth / 2 - 80, 120) : saveFile('stp');
   const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
     'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
@@ -404,7 +405,7 @@
     syncDlg(s);
     if (!!s.pendsk !== !!S.pendsk) { S.pendsk = !!s.pendsk; s.pendsk ? notice('Sketch', '스케치할 평면이나 평평한 면을 찍으세요 (트리의 xy plane 도 됩니다)', () => send({ t: 'sketchcancel' })) : notice(); }
     subs.forEach(f => { try { f(s); } catch (e) { console.error(e); } });
-    if (s.msg) say(s.msg);
+    if (s.msg) { lastMsg = s.msg; say(s.msg); }
   };
   // 8) 대화상자: 엔진이 연 창을 웹 화면의 같은 창으로 보여 주고, 값은 엔진으로 돌려보낸다 (44번 기획서)
   let OPEN_DLG = null, shut = ['', 0];                // {key, el} / 방금 닫은 창(늦게 온 상태로 다시 열리지 않게)
