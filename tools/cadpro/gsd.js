@@ -43,7 +43,7 @@
   const opt = (k, l, o, n, x) => Object.assign({ k, t: 'opt', l, o, n: n || 1 }, x);      // n = 앞의 n 개만, 또는 고를 수 있는 번호 목록
   const ro = (l, v, o) => Object.assign({ t: 'ro', l, v }, o);
   const off = (l, v, u) => ({ t: 'num', l, v, u: u || 'mm', dis: true });
-  const isLine = i => i.t === 'line', isAxis = i => i.t === 'line' || i.t === 'sketch', hasCenter = i => !!i.c, isDir = i => i.t === 'line' || i.t === 'plane';
+  const isLine = i => i.t === 'line', isAxis = i => i.t === 'line' || (i.t === 'sketch' && !!i.ln1), hasCenter = i => !!i.c, isDir = i => i.t === 'line' || i.t === 'plane';
   const T = (...a) => ({ on: a });                // 이 유형(Plane type 등)일 때만 보이는 칸
   const isPoint = i => i.t === 'point', isSketch = i => i.t === 'sketch', isPlane = i => i.t === 'plane';
   const isBasePlane = i => i.t === 'plane' && !i.off && !i.tilt;
@@ -765,7 +765,7 @@
     const HAS_WHEN = sp.groups.some(g => g.f.some(f => f.when));
     const rows = [], shown = f => (!f.on || f.on.includes(v.type || 0)) && (!f.when || f.when(v));
     const c = { el: d, v, title: sp.title, last: ed ? ed.id : G.sel ? G.sel.id : null, act: null };
-    let pre = ed ? null : G.sel;                              // 창을 열기 전에 골라 둔 것 (맞는 첫 칸에 넣는다)
+    let pre = ed || nest ? null : G.sel;                              // 창을 열기 전에 골라 둔 것 (맞는 첫 칸에 넣는다)
 
     const setAct = f => { c.act = f; sels.forEach(s => inp[s.k].classList.toggle('act', s === f)); };
     const setSel = (f, it) => {

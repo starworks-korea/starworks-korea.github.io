@@ -679,7 +679,7 @@
     [0.01, '사출 금형 — 0.01 mm', 'Injection mould — 0.01 mm', '금형·정밀 부품', 'Moulds and precise parts'],
     [0.001, '기계 가공 — 0.001 mm', 'Machining — 0.001 mm', 'MCT·CNC 가공용 (계산이 조금 늘어남)', 'For MCT / CNC machining (a little slower)']];
   const en = () => !!(window.SWLang && SWLang.lang === 'en');
-  const apply = v => { if (window.SW && SW.cmd) SW.cmd('SetPrecision', { tol: +v.tol || 0, mult: +v.mult || 1 }); };
+  const apply = v => { if (window.SW && SW.cmd) SW.cmd('SetPrecision', { tol: +v.tol || 0, mult: +v.mult || 1, heal: +v.tol || 0.1 }); };  // 억지 맞춤 한도(기획서 97 E) = 고른 허용 편차, 빠르게는 0.1 mm
   const dlg = startup => {
     if (typeof win !== 'function') return;
     const cur = load() || { tol: 0, mult: 1, ask: true };
@@ -690,6 +690,7 @@
       <div style="margin:6px 0"><input id="swprec-m" type="number" min="0.25" max="500" step="0.25" value="${+cur.mult || 1}" style="width:90px"> ×
       <small style="display:block;color:var(--ink-2);margin-top:4px">${en() ? "1 = fast. ×20 takes about 2.5 s to recompute, ×50 about 12 s, ×100 and above very long. Usually choose only the deviation above. GSD surfaces stop at 0.25° (1,440 per turn), so very large multipliers give GSD the same density as ×20." : "1 = 빠름. ×20 은 다시 계산에 약 2.5초, ×50 은 약 12초, ×100 이상은 매우 오래 걸립니다. 보통은 위의 허용 편차만 고르세요. GSD 곡면은 0.25°(한 바퀴 1,440 조각)가 한계라, 아주 큰 배수에서도 GSD 곡면 밀도는 ×20 과 같습니다."}</small></div></details>
       ${startup ? `<label style="display:flex;gap:6px;margin-top:8px"><input id="swprec-ask" type="checkbox" ${cur.ask === false ? 'checked' : ''}>${en() ? 'Do not ask at startup' : '다음부터 시작할 때 묻지 않기'}</label>` : ''}
+      <small style="display:block;margin-top:6px;color:var(--ink-2)">${en() ? 'If a Boolean fails, faces that miss each other by up to this deviation (0.1 mm for Fast) are fitted and recomputed; the status bar says so.' : '불리언이 실패하면 이 편차(빠르게는 0.1 mm)까지 어긋난 면을 맞춰 다시 계산하고 상태줄에 알립니다.'}</small>
       <small style="display:block;margin-top:6px;color:var(--ink-2)">${en() ? 'Change later in Tools > Precision.' : '나중에 Tools > Precision (정밀도) 에서 바꿀 수 있습니다.'}</small>`);
     const bt = el('div', 'bt');
     const ok = el('button', '', '<i style="background:var(--ok)"></i>OK'), no = el('button', '', '<i style="background:var(--cancel)"></i>Cancel');

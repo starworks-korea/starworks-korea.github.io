@@ -450,7 +450,9 @@
     return {
       solid: isSlot,
       init: (_, ed) => {
-        const keep = v => ({ ctrl: (v && v.ctrl) || 'keep_angle', pull: (v && v.pull) || 'z', ref: (v && v.ref) || 0, merge: !!(v && v.merge) });
+        // 고칠 때 엔진이 주는 pull_dir [x,y,z] → 'x'·'-z' 같은 창 값 (축에서 가장 큰 성분)
+        const axKey = d => { if (!Array.isArray(d) || d.length !== 3) return null; const i = [0, 1, 2].reduce((b, k) => Math.abs(d[k]) > Math.abs(d[b]) ? k : b, 0); return (d[i] < 0 ? '-' : '') + 'xyz'[i]; };
+        const keep = v => ({ ctrl: (v && v.ctrl) || 'keep_angle', pull: (v && (axKey(v.pull_dir) || (typeof v.pull === 'string' && v.pull))) || 'z', ref: (v && v.ref) || 0, merge: !!(v && v.merge) });
         if (ed && ed.v) return Object.assign({ profile: ed.v.profile || 0, center: ed.v.center || 0 }, keep(ed.v));
         const c = closed(), pf = P && P.profile, s = (pf && c.find(x => x.id === pf.id)) || c[c.length - 1], prof = s ? s.id : 0;
         const others = curvesAll().filter(x => x.id !== prof);
@@ -664,8 +666,9 @@
             headDepth: ed.v.headDepth || 5,
             headAngle: ed.v.headAngle || 90,
             threaded: !!ed.v.threaded,
-            threadDesc: ed.v.threadDesc || 'M10x1.5',
-            threadDepth: ed.v.threadDepth || 0,
+            // 엔진(기획서 102)이 주는 thread {spec, major, pitch, minor, depth} 를 먼저 씀
+            threadDesc: (ed.v.thread && ed.v.thread.spec) || ed.v.threadDesc || 'M10x1.5',
+            threadDepth: (ed.v.thread && ed.v.thread.depth) || ed.v.threadDepth || 0,
             bottom: ed.v.bottom || 'v', pointAngle: ed.v.pointAngle || 118,
             editing: true,
           };
@@ -2161,15 +2164,26 @@
     let drawnKey = '';
     const draw = () => {
       const lst = P && Array.isArray(P.markerArrows) ? P.markerArrows : [], vp = P && Array.isArray(P.markerVP) && P.markerVP.length === 16 ? P.markerVP : null;
+      const th = P && Array.isArray(P.threads) ? P.threads : [];   // 겉보기 나사 (Hole 나사 치수, 기획서 102)
       const v = view(); if (!v) return;
       const r = v.getBoundingClientRect(), w = r.width, h = r.height, dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const k = lst.length && vp ? JSON.stringify([lst, vp, w, h]) : '';
+      const k = (lst.length || th.length) && vp ? JSON.stringify([lst, th, vp, w, h]) : '';
       if (k === drawnKey) return; drawnKey = k;
       const c = canvas(); if (!c) return;
       if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
       const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       segs = []; if (!k) return;
       const P2 = q => proj(vp, q, w, h);
+      // 겉보기 나사: 입구·나사 끝의 호칭 지름 원(가는 실선·점선)과 옆선 4개. 누를 수 없는 그림 (segs 에 안 넣음)
+      th.forEach(t => {
+        const n = unit(t.dir || [0, 0, -1]); if (!n || !ok3(t.at || [])) return;
+        const a = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], u = unit(cross(n, a)), vv = cross(n, u), r = +t.r || 0, dp = +t.depth || 0; if (!(r > 0)) return;
+        const ring = (base, dash) => { const pts = []; for (let i = 0; i <= 48; i++) { const q = i / 48 * Math.PI * 2, p = P2(add(base, add(mul(u, r * Math.cos(q)), mul(vv, r * Math.sin(q))))); if (!p) return; pts.push(p); }
+          g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.setLineDash(dash); g.lineWidth = 1.2; g.strokeStyle = '#1f5fbf'; g.stroke(); g.setLineDash([]); };
+        const end = add(t.at, mul(n, dp)); ring(t.at, []); if (dp > 0) { ring(end, [4, 3]);
+          for (let i = 0; i < 4; i++) { const q = i * Math.PI / 2, o = add(mul(u, r * Math.cos(q)), mul(vv, r * Math.sin(q))), a0 = P2(add(t.at, o)), b0 = P2(add(end, o)); if (!a0 || !b0) continue;
+            g.beginPath(); g.moveTo(a0[0], a0[1]); g.lineTo(b0[0], b0[1]); g.setLineDash([4, 3]); g.lineWidth = 1; g.strokeStyle = '#1f5fbf'; g.stroke(); g.setLineDash([]); } }
+      });
       lst.forEach(m => {
         if (m.kind === 'side') {      // 자르는 면 자리의 네모 (반투명)
           const n = unit(m.dir || [0, 0, 1]); if (!n || !ok3(m.at || [])) return;
