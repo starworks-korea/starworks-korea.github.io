@@ -100,6 +100,8 @@
   const surfAll = () => ((P && P.surfaces) || []);
   // PowerCopy 용: 트리에서 숫자 id 가 있는 줄들 (스케치·기준 요소·바디 줄은 뺌)
   const treeRows = () => { const o = [], st = window.SW && SW.state && SW.state(); (function w(n) { if (!n) return; if (typeof n.id === 'number' && n.label) o.push({ id: n.id, label: n.label }); (n.c || []).forEach(w); })(st && st.tree); return o; };
+  // Pattern 이 늘어놓을 수 있는 피처 줄만 (스케치·평면·바디·기하 세트 줄은 뺌)
+  const patFeats = ids => (ids || []).map(id => treeRows().find(t => t.id === id)).filter(r => r && !/^(Sketch|PartBody|Body|Geometrical Set|Part\d|xy plane|yz plane|zx plane|Plane|Point|Line|Axis System)/i.test(r.label)).map(r => ({ id: r.id, name: r.label }));
   const pcList = () => treeRows().filter(r => /^PowerCopy\.\d+/.test(r.label));
   const pcCands = () => {
     const gsdNames = new Set([...surfAll(), ...((P && P.curves) || []), ...((P && P.points) || []), ...((P && P.axes) || [])].map(x => x && x.name));
@@ -1666,31 +1668,65 @@
         }];
       },
     },
+    // User Pattern (기획서 106): 점 스케치의 점마다 고른 피처들을 복제. 기준점(anchor) = 고른 점에서 각 스케치 점으로 옮김.
+    // 기준점을 비우면 엔진이 정함(Hole = 첫 구멍 자리, 그 밖 = 그 피처 덩어리 가운데). 기준점과 같은 자리의 스케치 점은 건너뜀
     pd_user_pattern: {
       solid: true,
       init: (_, ed) => {
-        const sks = skAll();
-        if (ed && ed.v) return { sketch: ed.v.sketch || 0 };
+        const sks = skAll(), v = (ed && ed.v) || {};
+        const nameOf = id => { const r = treeRows().find(t => t.id === id); return r ? r.label : `#${id}`; };
+        const objects = Array.isArray(v.objects) && v.objects.length ? v.objects.map(id => ({ id, name: nameOf(id) })) : !ed && P && Array.isArray(P.selIds) ? patFeats(P.selIds) : [];
+        const anchor = Array.isArray(v.anchor) && v.anchor.length === 3 ? v.anchor.map(Number) : null;
+        if (ed && ed.v) return { sketch: v.sketch || 0, objects, anchor, target: 'objects', editing: true };
         const ptsSk = sks.filter(s => s.pts > 0);
         const pre = ptsSk[ptsSk.length - 1] || sks[sks.length - 1];
-        return { sketch: pre ? pre.id : 0 };
+        return { sketch: pre ? pre.id : 0, objects, anchor, target: 'objects' };
       },
       dec(d, m) {
-        const fs = d.querySelector('.db fieldset'), sks = skAll(), again = () => this.dec(d, m);
+        const fs = d.querySelector('.db fieldset'), sks = skAll(), again = () => this.dec(d, m), ex = !!(P && P.userPatternEx);
+        const mark = (r, key) => { if (!r) return; r.dataset.pt = key; r.style.outline = m.target === key ? '2px solid #ff6a00' : ''; r.style.borderRadius = '3px';
+          r.onclick = r.onfocusin = () => { if (m.target === key) return; m.target = key; d.querySelectorAll('[data-pt]').forEach(x => { x.style.outline = x.dataset.pt === key ? '2px solid #ff6a00' : ''; });
+            say(key === 'objects' ? 'User Pattern : 이제 트리에서 고른 피처가 Object to Pattern 칸에 들어갑니다 (Ctrl 로 여러 개)' : 'User Pattern : 이제 3D 에서 찍은 꼭짓점·점이 기준점(Anchor)이 됩니다'); } };
         const c = ctl(d, 'Positions Sketch');
         if (c && sks.length) {
           toSelect(c, sks.map(s => [s.id, `${s.name} (${s.pts ? `점·원 ${s.pts}개` : '윤곽 중심 사용'})`]), m.sketch, v => { m.sketch = +v; again(); });
         } else {
           info(c, '스케치가 없습니다', '복제할 위치들에 점(Point)이나 원(Circle)을 찍은 Sketch 를 먼저 만드세요');
         }
-        { const sk = sks.find(s => s.id === m.sketch); if (sk && sk.pts === 1) say('User Pattern : 이 스케치에는 점이 하나뿐입니다 — 복제할 위치마다 점(Point)을 더 찍으세요 (첫 점 = 원래 자리)'); }
-        info(ctl(d, 'Object to Pattern'), '자동: 바로 앞 피처', '바로 앞 피처(Hole · Pocket · Pad)를 스케치의 각 점 위치로 복제합니다. 첫 점이 원래 자리이고 나머지 점마다 하나씩 생깁니다');
-        const _ = fs;
+        { const sk = sks.find(s => s.id === m.sketch); if (sk && sk.pts === 1) say('User Pattern : 이 스케치에는 점이 하나뿐입니다 — 복제할 위치마다 점(Point)을 더 찍으세요'); }
+        const oc = ctl(d, 'Object to Pattern');
+        if (oc) {
+          info(oc, m.objects.length ? m.objects.map(o => o.name).join(', ') : '자동: 바로 앞 피처', ex ? '이 칸을 누른 뒤 트리에서 복제할 피처(Hole · Pocket · Pad …)를 고르세요. Ctrl+클릭으로 여러 개. 비우면 바로 앞 피처' : '이 판의 엔진은 바로 앞 피처만 복제합니다');
+          const r = oc.closest('.f'); if (ex) mark(r, 'objects');
+          if (fs && r && ex) {
+            const ac = addText(fs, 'uanchor', 'Anchor (기준점)', r);
+            info(ac, m.anchor ? m.anchor.map(v => +v.toFixed(3)).join(', ') : '자동 (Hole = 첫 구멍 자리, 그 밖 = 피처 가운데)', '이 칸을 누른 뒤 3D 에서 꼭짓점이나 점을 찍으면, 그 점이 각 스케치 점으로 옮겨지도록 복제합니다');
+            mark(ac.closest('.f'), 'anchor');
+            const cr = addRow(fs, 'uclear', el('div', 'f', '<label></label><span><button type="button" data-b="o" style="padding:1px 8px">대상 비우기</button> <button type="button" data-b="a" style="padding:1px 8px">기준점 자동</button></span>'), ac.closest('.f'));
+            cr.querySelector('[data-b=o]').onclick = e => { e.preventDefault(); m.objects = []; again(); say('Object to Pattern : 비웠습니다 — 바로 앞 피처를 복제합니다'); };
+            cr.querySelector('[data-b=a]').onclick = e => { e.preventDefault(); m.anchor = null; again(); say('Anchor : 자동으로 되돌렸습니다'); };
+          }
+        }
       },
-      pick(d, m, p) { if (p.kind === 'sketch_line' && p.sketch) { m.sketch = p.sketch; return `패턴 위치 스케치 = ${p.name}`; } },
+      pick(d, m, p) {
+        const q = [p.a, p.p].find(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite));
+        if (m.target === 'anchor' && q && (p.kind === 'vertex' || p.kind === 'point' || p.kind === 'sketch_point')) { m.anchor = q.map(Number); m.target = 'objects'; return `Anchor = ${m.anchor.map(v => v.toFixed(2)).join(', ')} (${p.name || '점'})`; }
+        if ((p.kind === 'sketch_line' || p.kind === 'sketch_point') && p.sketch) { m.sketch = p.sketch; return `패턴 위치 스케치 = ${(p.name || '').split('\\')[0]}`; }
+      },
+      sel(m, was) {
+        if (!P || m.target !== 'objects' || !P.userPatternEx) return;
+        const ids = Array.isArray(P.selIds) && P.selIds.length ? P.selIds : P.selId != null ? [P.selId] : [];
+        const old = was && Array.isArray(was.selIds) && was.selIds.length ? was.selIds : was && was.selId != null ? [was.selId] : [];
+        if (JSON.stringify(ids) === JSON.stringify(old)) return;
+        const fs = patFeats(ids); if (!fs.length) return;
+        m.objects = fs;
+        return `Object to Pattern = ${fs.map(o => o.name).join(', ')}`;
+      },
       ok: m => {
         if (!m.sketch) return '점(Point)들이 들어 있는 Sketch 를 먼저 만들고 선택하세요';
-        return ['ApplyUserPattern', { sketch: m.sketch }];
+        const a = { sketch: m.sketch };
+        if (P && P.userPatternEx) { if (m.objects.length) a.objects = m.objects.map(o => o.id); if (m.anchor) a.anchor = m.anchor; }
+        return ['ApplyUserPattern', a];
       },
     },
     pd_remove_lump: {

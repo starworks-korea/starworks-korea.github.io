@@ -38,8 +38,8 @@
   window.startEngine = async () => {
     try {
       // 아티팩트에서 이미 검증된 방식: script 로 읽고 전역 wasm_bindgen 을 쓴다
-      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'cadpro.js?v=104'; sc.onload = ok; sc.onerror = () => no(new Error('cadpro.js 를 불러오지 못했습니다')); document.head.append(sc); });
-      const m = wasm_bindgen; await m({ module_or_path: 'cadpro_bg.wasm?v=104' });
+      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'cadpro.js?v=105'; sc.onload = ok; sc.onerror = () => no(new Error('cadpro.js 를 불러오지 못했습니다')); document.head.append(sc); });
+      const m = wasm_bindgen; await m({ module_or_path: 'cadpro_bg.wasm?v=105' });
       const old = gl(), c = document.createElement('canvas'); c.id = 'gl'; old.replaceWith(c);
       const r = document.querySelector('#view').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = Math.max(2, Math.round(r.width * d)); c.height = Math.max(2, Math.round(r.height * d));
       app = await m.App.create(c, glOnly());
