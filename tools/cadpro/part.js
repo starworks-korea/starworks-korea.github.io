@@ -795,6 +795,45 @@
       dec(d, m) { bindNum(ctl(d, 'Angle'), m, 'angle', 0.5, 30, 0.5); info(ctl(d, 'Face(s) to draft'), solidName() + ' 옆면', '지금 엔진: 옆면 전체에 한 각도로 적용합니다. 면·중립면·뽑는 방향 고르기는 아직 없습니다'); },
       ok: m => (bad(m.angle, 0.5, 30) ? 'Angle 은 0.5 ~ 30°' : ['ApplyDraftToActive', { angle_deg: m.angle }]),
     },
+    // Variable Angle Draft (36번 04 Part Design, 기획서 93): 찍은 평평한 옆면을, 바깥에서 볼 때 왼쪽 끝 → 오른쪽 끝으로 각이 변하게 기울임
+    pd_variable_angle_draft: {
+      solid: true,
+      init: (_, ed) => ({ a0: (ed && ed.v && ed.v.angle_start) ?? 5, a1: (ed && ed.v && ed.v.angle_end) ?? 15, editing: !!ed }),
+      dec(d, m) {
+        bindNum(ctl(d, 'Angle'), m, 'a0', 0, 60, 0.5); bindNum(ctl(d, 'End angle'), m, 'a1', 0, 60, 0.5);
+        info(ctl(d, 'Face(s) to draft'), faceOr(m.editing ? '기존 면 유지 (새 면을 찍으면 변경)' : '3D 에서 평평한 옆면을 찍으세요'), '기울일 평평한 옆면 하나를 3D 에서 찍습니다. 바깥에서 볼 때 왼쪽 끝이 Angle, 오른쪽 끝이 End angle 입니다');
+        info(ctl(d, 'Neutral element'), '아랫면 (자동)', '중립면은 엔진이 기울일 면과 만나는 아랫면으로 잡습니다');
+        info(ctl(d, 'Pulling direction'), '중립면에 수직 (자동)', '뽑는 방향은 중립면에 수직입니다');
+      },
+      pick(d, m, p) { if (p.kind === 'face') return `Face to draft = ${p.name || '찍은 면'}`; },
+      ok: m => {
+        if (bad(m.a0, 0, 60) || bad(m.a1, 0, 60)) return 'Angle 은 0 ~ 60°';
+        if (!m.editing && !(P && P.selFace)) return '3D 에서 기울일 평평한 옆면을 먼저 찍으세요';
+        return ['ApplyVariableDraft', { angle_start: m.a0, angle_end: m.a1 }];
+      },
+    },
+    // Draft Reflect Line (36번 04, 기획서 93): 찍은 둥근 면(원통)의 반사선에서 Angle 로 접하는 평면을 분할면까지 내려 채움
+    pd_draft_reflect_line: {
+      solid: true,
+      init: (_, ed) => ({ angle: (ed && ed.v && ed.v.angle) || 5, both: !!(ed && ed.v && ed.v.both_sides), parting: (ed && ed.v && ed.v.parting) || 0, usePart: !!(ed && ed.v && ed.v.parting), editing: !!ed }),
+      dec(d, m) {
+        bindNum(ctl(d, 'Angle'), m, 'angle', 0.5, 80, 0.5);
+        info(ctl(d, 'Face(s) to draft'), faceOr(m.editing ? '기존 면 유지 (새 면을 찍으면 변경)' : '3D 에서 둥근 면(원통)을 찍으세요'), '반사선을 낼 둥근 면을 3D 에서 찍습니다');
+        bindCk(ctl(d, 'Define parting element'), m, 'usePart');
+        const pls = surfAll().filter(x => x.isPlane), pe = ctl(d, 'Parting element');
+        if (pe) toSelect(pe, [['0', '축을 지나는 평면 (자동)'], ...pls.map(x => [String(x.id), x.name])], String(m.parting || 0), v => { m.parting = +v; m.usePart = m.parting > 0; this.dec(d, m); });
+        bindCk(ctl(d, 'Both sides'), m, 'both');
+      },
+      pick(d, m, p) {
+        if (p.kind === 'plane' && p.feature) { m.parting = p.feature; m.usePart = true; return `Parting element = ${p.name}`; }
+        if (p.kind === 'face') return `Face to draft = ${p.name || '찍은 면'}`;
+      },
+      ok: m => {
+        if (bad(m.angle, 0.01, 80)) return 'Angle 은 0.01 ~ 80°';
+        if (!m.editing && !(P && P.selFace)) return '3D 에서 둥근 면(원통)을 먼저 찍으세요';
+        return ['ApplyDraftReflectLine', { angle_deg: m.angle, both_sides: !!m.both, parting: (m.usePart && m.parting) || null }];
+      },
+    },
     pd_shell: {
       solid: true,
       init: (sp, ed) => ({ t: (ed && ed.v && ed.v.t) || sp.shell || 6 }),
@@ -1579,8 +1618,8 @@
           `</select></div>` +
           `<div class="f"><label>첫째 한계 길이</label><input type="number" data-on="1" data-k="l1" min="0" max="2000" step="1" value="${m.length}"><span class="u">mm</span></div>` +
           `<div class="f"><label>둘째 한계 길이</label><input type="number" data-on="1" data-k="l2" min="0" max="2000" step="1" value="${m.second_length}"><span class="u">mm</span></div>` +
-          `<div class="f"><label>두께 1 (Thickness 1)</label><input type="number" data-on="1" data-k="t1" min="0" max="200" step="0.5" value="${m.t1}"><span class="u">mm</span></div>` +
-          `<div class="f"><label>두께 2 (Thickness 2)</label><input type="number" data-on="1" data-k="t2" min="0" max="200" step="0.5" value="${m.t2}"><span class="u">mm</span></div>` +
+          `<div class="f"><label title="닫힌 윤곽의 안쪽으로 두께">두께 1 안쪽 (Thickness1)</label><input type="number" data-on="1" data-k="t1" min="0" max="200" step="0.5" value="${m.t1}"><span class="u">mm</span></div>` +
+          `<div class="f"><label title="닫힌 윤곽의 바깥쪽으로 두께">두께 2 바깥쪽 (Thickness2)</label><input type="number" data-on="1" data-k="t2" min="0" max="200" step="0.5" value="${m.t2}"><span class="u">mm</span></div>` +
           `<label class="ck"><input type="checkbox" data-on="1" data-k="neu" ${m.neutral ? 'checked' : ''}>중립 섬유 대칭 두께 (Neutral fiber)</label>` +
           `<label class="ck"><input type="checkbox" data-on="1" data-k="rev" ${m.reverse ? 'checked' : ''}>방향 반전 (Reverse Direction)</label></fieldset>`;
         wrap.querySelector('[data-k="sk"]').onchange = e => { m.sketch = +e.target.value; };
@@ -1662,6 +1701,20 @@
     { type: 'selection', label: 'Lump face', value: 'No selection' },
     { type: 'check', label: 'Keep only selected lump', checked: false },
   ]);
+  const VAR_DRAFT_DLG = mkSimpleDlg('Variable Angle Draft Definition', 'Insert > Dress-Up Features > Variable Angle Draft...', 'Variable Angle Draft', [
+    { type: 'number', label: 'Angle', value: 5, unit: 'deg' },
+    { type: 'number', label: 'End angle', value: 15, unit: 'deg' },
+    { type: 'selection', label: 'Face(s) to draft', value: 'No selection' },
+    { type: 'selection', label: 'Neutral element', value: 'No selection' },
+    { type: 'selection', label: 'Pulling direction', value: 'No selection' },
+  ]);
+  const REFLECT_DRAFT_DLG = mkSimpleDlg('Draft Reflect Line Definition', 'Insert > Dress-Up Features > Draft Reflect Line...', 'Draft Reflect Line', [
+    { type: 'number', label: 'Angle', value: 5, unit: 'deg' },
+    { type: 'selection', label: 'Face(s) to draft', value: 'No selection' },
+    { type: 'check', label: 'Define parting element', checked: false },
+    { type: 'select', label: 'Parting element', options: ['축을 지나는 평면 (자동)'] },
+    { type: 'check', label: 'Both sides', checked: false },
+  ]);
   const THIN_PAD_DLG = mkSimpleDlg('Thin Pad Definition', 'Insert > Sketch-Based Features > Pad (Thin)...', '박판 패드', []);
   const THIN_POCKET_DLG = mkSimpleDlg('Thin Pocket Definition', 'Insert > Sketch-Based Features > Pocket (Thin)...', '박판 포켓', []);
 
@@ -1677,6 +1730,8 @@
     if (!CAT.dialogs.pd_user_pattern) CAT.dialogs.pd_user_pattern = USER_PATTERN_DLG;
     if (!CAT.dialogs.pd_remove_lump) CAT.dialogs.pd_remove_lump = REMOVE_LUMP_DLG;
     if (!CAT.dialogs.pd_thin_pad) CAT.dialogs.pd_thin_pad = THIN_PAD_DLG;
+    if (!CAT.dialogs.pd_variable_angle_draft) CAT.dialogs.pd_variable_angle_draft = VAR_DRAFT_DLG;
+    if (!CAT.dialogs.pd_draft_reflect_line) CAT.dialogs.pd_draft_reflect_line = REFLECT_DRAFT_DLG;
     if (!CAT.dialogs.pd_thin_pocket) CAT.dialogs.pd_thin_pocket = THIN_POCKET_DLG;
     if (!CAT.dialogs.pd_multi_pocket && CAT.dialogs.pd_multi_pad) {
       CAT.dialogs.pd_multi_pocket = Object.assign(JSON.parse(JSON.stringify(CAT.dialogs.pd_multi_pad)), { title: 'Multi-Pocket Definition', menuPath: 'Insert > Sketch-Based Features > Multi-Pocket...', status: 'done' });
@@ -1724,18 +1779,30 @@
         else cmd('UpdatePartOp', { id: ed.id, cmd: r[0], arg: r[1] });
       } else cmd(r[0], r[1]);
     };
+    // 새 엔진(state.partPreview): PartPreview {cmd, args} 로 문서를 바꾸지 않고 형상만 보임. 그 엔진이 못 보이는 것(솔리드가 아직 없음·패턴 등)이면 예전처럼 실제로 넣어 보임
+    let ppMode = false;
     const unshow = () => {
       if (!shown) return; shown = null;
+      if (ppMode) { ppMode = false; cmd('PartPreviewClear'); return; }
       if (ed) { if (orig) send1(orig); else cmd('Undo'); return; }
       if (P && P.features > before) cmd('Undo');      // 미리보기로 피처가 실제로 생겼을 때만 되돌린다
     };
+    const legacy = (r, k) => { before = (P && P.features) || 0; send1(r); shown = k; };
     const preview = () => {
       if (!ed && def.solid && noBody()) return say(needSolid(title));
       const r = def.ok(m); if (typeof r === 'string') return say(`${ed ? ed.name : title} : ${r}`);
-      if (r[0] === 'EnterPositionedSketch') return say(`${title} : 이 방식은 미리보기 없이 OK 로 진행합니다`);
+      if (r[0] === 'EnterPositionedSketch' || r[0] === 'CommitAxisSystem') return say(`${title} : 이 방식은 미리보기 없이 OK 로 진행합니다`);
       const k = JSON.stringify(r); if (shown === k) return;
-      unshow(); before = (P && P.features) || 0; send1(r); shown = k;
-      setTimeout(() => say(`${ed ? ed.name : title} : 미리보기 — OK 로 확정, Cancel 로 되돌림`), 300);
+      unshow();
+      if (P && P.partPreview && r[0] !== 'ApplyBoolean') {
+        ppMode = true; shown = k; cmd('PartPreview', { cmd: r[0], args: r[1] });
+        setTimeout(() => {
+          if (shown !== k || !ppMode || !d.isConnected) return;
+          const msg = String((window.SW && SW.state && SW.state() && SW.state().msg) || '');
+          if (/^미리보기:|연결되지 않은 명령/.test(msg)) { ppMode = false; shown = null; cmd('PartPreviewClear'); legacy(r, k); }
+        }, 250);
+      } else legacy(r, k);
+      setTimeout(() => say(`${ed ? ed.name : title} : 미리보기 — OK 로 확정, Cancel 로 되돌림`), 400);
     };
     const closeDlg = () => {
       unshow();
@@ -1776,7 +1843,8 @@
     const ok = () => {
       if (!ed && def.solid && noBody()) return say(needSolid(title));
       const r = def.ok(m); if (typeof r === 'string') return say(`${ed ? ed.name : title} : ${r}`);
-      if (shown !== JSON.stringify(r)) { unshow(); send1(r); }
+      if (ppMode) { ppMode = false; shown = null; cmd('PartPreviewClear'); send1(r); }
+      else if (shown !== JSON.stringify(r)) { unshow(); send1(r); }
       shown = null;
       d.remove();
       if (P && !P.solid) return;
@@ -1844,8 +1912,8 @@
     'Chordal Fillet...': openCustom('pd_chordal_fillet'),
     'Face-Face Fillet...': openCustom('pd_face_fillet'),
     'Tritangent Fillet...': openCustom('pd_tritangent_fillet'),
-    'Draft Reflect Line...': openCustom('pd_draft'),
-    'Variable Angle Draft...': openCustom('pd_draft'),
+    'Draft Reflect Line...': openCustom('pd_draft_reflect_line'),
+    'Variable Angle Draft...': openCustom('pd_variable_angle_draft'),
     'Sew Surface...': openCustom('pd_sew_surface'),
     'Symmetry...': openTransform('Symmetry'),
     'Axis To Axis...': openTransform('AxisToAxis'),
@@ -1868,8 +1936,8 @@
     'Chordal Fillet': openCustom('pd_chordal_fillet'),
     'Face-Face Fillet': openCustom('pd_face_fillet'),
     'Tritangent Fillet': openCustom('pd_tritangent_fillet'),
-    'Draft Reflect Line': openCustom('pd_draft'),
-    'Variable Angle Draft': openCustom('pd_draft'),
+    'Draft Reflect Line': openCustom('pd_draft_reflect_line'),
+    'Variable Angle Draft': openCustom('pd_variable_angle_draft'),
     'Sew Surface': openCustom('pd_sew_surface'),
     Symmetry: openTransform('Symmetry'),
     'Axis To Axis': openTransform('AxisToAxis'),

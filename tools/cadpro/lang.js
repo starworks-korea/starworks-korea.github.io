@@ -593,6 +593,18 @@
     },
 
     /** 한글 문장에 섞인 영어 이름을 바꾼다: 'Trim: 선 두 개를…' → '트림: 선 두 개를…' (상태줄, 창 아래 설명 글) */
+    /** 영어 화면일 때 상태줄의 정해진 한글 안내를 영어로 (연속 탄젠시 선택 안내, 공통 디자인 V66) */
+    msgEn(text) {
+      if (L.ko || typeof text !== 'string') return text;
+      let m = /^연속 탄젠시 선택: (.+?) 이어진 선 (\d+)개 \(직선 (\d+)·호 (\d+), ([\d.]+) mm(, 닫힘)?\) — 토막 하나만 고르려면 Alt\+클릭$/.exec(text);
+      if (m) return `Tangent chain selected: ${m[1]} — ${m[2]} connected curves (${m[3]} lines, ${m[4]} arcs, ${m[5]} mm${m[6] ? ', closed' : ''}). Alt+click to pick a single segment`;
+      m = /^연속 탄젠시 선택: (.+?) 연속선\.(\d+) \(모서리 토막 (\d+)개\) — 토막 하나만 고르려면 3D 에서 Alt\+클릭$/.exec(text);
+      if (m) return `Tangent chain selected: ${m[1]} Chain.${m[2]} (${m[3]} edge segments). Alt+click in 3D to pick a single segment`;
+      m = /^토막 하나 선택: (.+?) — 이어진 선 전체\(연속 탄젠시\)는 Alt 없이 클릭$/.exec(text);
+      if (m) return `Single segment selected: ${m[1]}. Click without Alt to pick the whole tangent chain`;
+      return text;
+    },
+
     mix(text) {
       if (!L.ko || L.scope !== 'all' || typeof text !== 'string' || !/[가-힣]/.test(text)) return text;
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);

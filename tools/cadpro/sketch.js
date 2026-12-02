@@ -9,6 +9,7 @@
   const BGA = { usual: .38, low: .72, none: 1 };
   let SK = null;                                  // 엔진이 보낸 스케치
   const V = { s: 3, ox: 0, oy: 0, fit: false };   // 보기: 1 mm = s 픽셀, 원점 자리
+  let projWait = null;                            // Project 3D Elements: 고른 선 가져오기 결과를 기다리는 중
   let cur = null;                                 // 마우스 자리(mm)
   let dimBox = [];                                // 화면에 그린 치수 글자 자리 [{ci,x,y,w,h}]
   let symBox = [];
@@ -65,7 +66,12 @@
     sk_con_dialog: () => conDialog(),
     // Project 3D Elements: 스케치 평면 위에 놓인 제품 모서리를 스케치 선으로 가져온다 (계산은 엔진)
     // 누르면 "하나씩 따오기"를 기다린다. 스케치 평면 위에 놓인 모서리 전부는 오른쪽 메뉴의 Project 3D Elements (All On Plane)
-    sk_project3d: () => { if (!inSk('Project 3D Elements')) return; if (!(SK.bg || []).length && !(SK.bgsil || []).length && !(SK.bgarc || []).length) return say('Project 3D Elements: 스케치 뒤에 비친 제품 모서리가 없습니다 (제품이 있는 상태에서 스케치에 들어가면 모서리가 옅게 비칩니다)');
+    sk_project3d: () => { if (!inSk('Project 3D Elements')) return;
+      // 먼저 3D 에서 골라 둔 선(스케치에 들어오기 전에 고른 것 포함)을 가져온다 (엔진 SketchProjectSelected). 가져온 것이 없으면 하나씩 따오기로
+      if (projWait) clearTimeout(projWait.t);
+      projWait = { n: SK.geos.length, t: setTimeout(() => { projWait = null; if (SK) ACT.sk_project3d_pick(); }, 350) };
+      cmd('SketchProjectSelected'); },
+    sk_project3d_pick: () => { if (!inSk('Project 3D Elements')) return; if (!(SK.bg || []).length && !(SK.bgsil || []).length && !(SK.bgarc || []).length) return say('Project 3D Elements: 스케치 뒤에 비친 제품 모서리가 없습니다 (제품이 있는 상태에서 스케치에 들어가면 모서리가 옅게 비칩니다)');
       if (SK.tool !== 'Select' || SK.cmd.length || SK.refs.length) sk('tool', { name: 'Select' }); setX('project'); },
     sk_intersect3d: () => { if (!inSk('Intersect 3D Elements')) return; if (!(SK.bgint || []).length && !(SK.bgintarc || []).length && !(SK.bgintcur || []).length) return say('Intersect 3D Elements: 이 스케치 평면이 자르는 제품이 없습니다 (평면이 제품을 지나가야 교선이 생깁니다)');
       if (SK.tool !== 'Select' || SK.cmd.length || SK.refs.length) sk('tool', { name: 'Select' }); setX('intersect'); },
@@ -570,6 +576,7 @@
   window.nativeSketch = s => {
     if (s) lastSk = s;
     SK = s;
+    if (projWait && s && s.geos.length > projWait.n) { clearTimeout(projWait.t); projWait = null; }   // 고른 선이 들어왔다 — 하나씩 따오기로 넘어가지 않음
     if (s && !wasOn) { V.fit = false; cur = null; }
     if (!s) closeEd();
     wasOn = !!s;
