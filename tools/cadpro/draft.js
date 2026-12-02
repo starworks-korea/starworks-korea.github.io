@@ -80,7 +80,7 @@
   function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
   async function openFile(f, into) {
     if (!f) return;
-    if (!/\.(dxf|dwg|svg)$/i.test(f.name)) return tell(f.name + ' : DXF·DWG·SVG 파일을 엽니다');
+    if (!/\.(dxf|dwg|svg|drawing_sw)$/i.test(f.name)) return tell(f.name + ' : Drawing_SW·DXF·DWG·SVG 파일을 엽니다');
     if (!live()) return tell('견본 도면입니다. 파일 열기는 엔진이 연결되면 동작합니다');
     tell(f.name + ' 읽는 중…');
     const u8 = new Uint8Array(await f.arrayBuffer());
@@ -88,9 +88,30 @@
   }
   function importFile(into) {
     if (!live()) return tell('견본 도면입니다. 파일 열기는 엔진이 연결되면 동작합니다');
-    const i = el('input'); i.type = 'file'; i.accept = '.dxf,.dwg,.svg'; i.onchange = () => openFile(i.files[0], into); i.click();
+    const i = el('input'); i.type = 'file'; i.accept = into ? '.dxf,.dwg,.svg' : DRW_OPEN; i.onchange = () => openFile(i.files[0], into); i.click();
   }
   const exportFile = o => send(Object.assign({ c: 'export' }, o));
+  /* 자체 도면 파일 .Drawing_SW : 시트·뷰(원본 3D 연결)·치수(공차)·주석·표제란·도면틀을 모두 담아 다시 열면 그대로 고칠 수 있음. DXF·SVG·PDF 는 2D Save(내보내기) */
+  function saveSW() {
+    if (!live()) return tell('견본 도면입니다. 저장은 엔진이 연결되면 동작합니다');
+    if (!D || D.none) return tell('저장할 도면이 없습니다 — Drawing 문서에서 저장하세요');
+    tell('도면 저장 중 (.Drawing_SW)…'); exportFile({ fmt: 'swd' });
+  }
+  /* File > Open (드래프팅): 도면(.Drawing_SW)·2D(DXF·DWG·SVG)·3D 를 한 창에서 고름. 3D 는 공통 열기로 넘김 */
+  const DRW_OPEN = '.Drawing_SW,.drawing_sw,.dxf,.dwg,.svg';
+  function openAny() {
+    const S = window.SW || {}, cad3d = S.CAD3D || '';
+    const i = el('input'); i.type = 'file'; i.accept = DRW_OPEN + (cad3d ? ',' + cad3d : '');
+    i.onchange = async () => {
+      const f = i.files[0]; if (!f) return;
+      if (/\.(dxf|dwg|svg|drawing_sw)$/i.test(f.name)) return openFile(f, false);
+      if (!S.send) return tell(f.name + ' : 3D 파일은 공통 열기로 엽니다');
+      tell('읽는 중: ' + f.name);
+      const u8 = new Uint8Array(await f.arrayBuffer());
+      S.send({ t: 'file', op: 'open', name: f.name, b64: b64(u8) });
+    };
+    i.click();
+  }
 
   /* ───── PDF 한글 글꼴: 브라우저는 PC 글꼴 파일을 못 읽으므로 한 번 골라 주면 이 기기에 기억해 둔다 ───── */
   let pendingFont = null, fontTried = false;
@@ -140,6 +161,7 @@
   /* ───── 보기 ───── */
   const sx = x => V.tx + x * V.s, sy = y => V.ty - y * V.s;
   const wx = x => (x - V.tx) / V.s, wy = y => (V.ty - y) / V.s;
+  window.drwXY = p => [sx(p[0]), sy(p[1])];   // 도면 좌표 → 캔버스 화면 좌표 (시험·다른 창이 씀)
   function fitView() {
     const d = doc(); V.fit = false; if (!d || !W) return;
     const r = d.sheet && d.sheet.has ? d.sheet.rect : d.bbox ? [d.bbox[0], d.bbox[1], d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]] : [0, 0, 420, 297];
@@ -227,11 +249,13 @@
         g.lineWidth = 2;
       }
     }
-    if (!tool || !cur) return;
-    if (tool.k === 'fview' || tool.k === 'pview') {   // 놓을 뷰의 미리보기 (점선 없이 옅은 선)
+    if (tool && tool.k === 'fview' && cur && !tool.hold) tool.at = cur.slice();
+    if (!tool || !(cur || ((tool.k === 'fview' || tool.hold) && tool.at))) return;
+    if (tool.k === 'fview' || tool.k === 'pview') {   // 놓을 뷰의 미리보기 (점선 없이 옅은 선). Front View 는 마우스가 도면 밖이어도 마지막 자리에 보여 줌
       const pv = tool.k === 'fview' ? tool.pv : tool.cache[tool.side];
-      if (pv && pv.L) {
-        let ox = cur[0], oy = cur[1];
+      const at = tool.k === 'fview' || tool.hold ? tool.at : cur;
+      if (pv && pv.L && at) {
+        let ox = at[0], oy = at[1];
         if (pv.fix) { if (pv.fix[0] === 0) ox = pv.fix[1]; else oy = pv.fix[1]; }
         g.save(); g.globalAlpha = 0.75; g.lineWidth = 1; g.strokeStyle = SEL; g.beginPath();
         const L = pv.L; for (let i = 0; i + 3 < L.length; i += 4) { g.moveTo(sx(ox + L[i]), sy(oy + L[i + 1])); g.lineTo(sx(ox + L[i + 2]), sy(oy + L[i + 3])); }
@@ -325,11 +349,13 @@
     if (e.button === 1) e.preventDefault();
     if (e.button === 2) return;
     cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0;
+    if (selLayer >= 0 && e.button === 0) { selLayer = -1; tree(); }
     pan = e.pointerType !== 'mouse' || e.button === 1 || e.shiftKey;
     drag = null;
-    if (!tool && sel && sel.view != null && e.button === 0 && !e.shiftKey && pts.size === 1) {   // 고른 뷰를 끌어 옮김
+    if (!tool && e.button === 0 && !e.shiftKey && pts.size === 1 && D) {   // 고른 뷰 안, 또는 아무 뷰의 테두리·이름을 잡고 끌면 그 뷰를 옮김 (CATIA 처럼)
       const m = at(e), p = [wx(m[0]), wy(m[1])];
-      if (viewAt(p) === sel.view) { const vw = doc().views[sel.view]; drag = { v: sel.view, x: p[0], y: p[1], dx: 0, dy: 0, al: vw.free ? 0 : vw.kind }; pan = false; }
+      const v = sel && sel.view != null && viewAt(p) === sel.view ? sel.view : viewEdgeAt(p);
+      if (v >= 0) { const vw = doc().views[v]; if (!sel || sel.view !== v) selView(v); drag = { v, x: p[0], y: p[1], dx: 0, dy: 0, al: vw.free ? 0 : vw.kind }; pan = false; }
     }
     box = null;
     if (!tool && !drag && !pan && e.button === 0 && pts.size === 1 && live() && D && S.wb !== 'bg') {
@@ -405,12 +431,13 @@
       { label: 'Modify (자르기·모서리·띄우기·빗금)', children: modMenu() },
       { label: 'Annotations (글·풍선·데이텀·표)', children: noteMenu() },
       { label: 'Line Type (지금부터 그릴 선)', children: ltMenu() },
+      { label: 'New Sheet (새 시트)...', fn: newSheetDlg },
       { label: 'Frame and Title Block...', icon: 'drw_sheet_background', fn: frameDlg },
       { label: bgm ? 'Working Views 로 돌아가기' : 'Sheet Background', fn: () => ACT.drw_sheet_background() },
       { sep: true },
-      { label: 'Open 2D file (DXF·DWG·SVG)...', icon: 'std_open', fn: () => importFile(false) },
+      { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', icon: 'std_open', fn: () => importFile(false) },
       { label: 'Import into this drawing...', fn: () => importFile(true) },
-      { label: '2D Save (2D 저장: DXF·SVG)...', icon: 'std_save', fn: saveAs },
+      { label: '2D Save (2D 저장: DXF·SVG·PDF)...', icon: 'std_save', fn: saveAs },
       { label: 'Print (PDF)...', fn: printDlg },
     ].concat(sel && sel.view != null ? [{ sep: true }].concat(alignItem(sel.view), [{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }])
       : sel ? [{ sep: true }, { label: 'Hidden / Visible Line (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel },
@@ -574,8 +601,8 @@
       t.pts = t.kind === 'profile' ? [q] : [];   // 같은 도구로 이어서 그림 (Esc 나 오른쪽 단추로 끝)
       need();
     });
-    if (tool.k === 'fview') { if (!tool.pv) return tell('Front View : 미리보기를 만드는 중입니다'); const t = tool; tool = null; closeFV(); send({ c: 'view1', src: t.src, scope: t.scope, r: t.r, u: t.u, at: p, hidden: PREF.hidden !== false }); return need(); }
-    if (tool.k === 'pview') { const t = tool; if (!t.side) return; tool = null; send({ c: 'view1', parent: t.v, side: t.side, at: p, hidden: PREF.hidden !== false }); return need(); }
+    if (tool.k === 'fview') { if (!tool.pv) return tell('Front View : 미리보기를 만드는 중입니다'); tool.at = p.slice(); tool.hold = true; need(); return tell('Front View : 자리를 잡았습니다. 방향(▲▼◀▶·⟳⟲)을 맞춘 뒤 OK 를 누르세요 (다시 누르면 자리 옮김, Esc = 그만)'); }
+    if (tool.k === 'pview') { const t = tool; t.hold = false; pviewMove(); if (!t.side) return; t.at = p.slice(); t.hold = true; pvPane(); need(); return tell('Projection View : 자리를 잡았습니다. OK 를 누르면 만듭니다 (다른 쪽을 누르면 다시 고름, Esc = 그만)'); }
     if (tool.k === 'note') {
       const t = tool;
       if (t.kind === 'table') { tool = null; send(Object.assign({ c: 'note', kind: 'table', p }, t.o)); return need(); }
@@ -829,15 +856,19 @@
       F.set('Thread', F.radio('dt-in', '나사 종류', ['암나사 / 탭 구멍 (바깥 3/4 가는 원호)', '수나사 / 축 (안쪽 3/4 가는 원호)'], 0) + '<p style="margin:0;color:var(--ink-2)">확인 후 도면의 원이나 구멍을 찍으면 KS/ISO 나사산 기호를 그립니다.</p>'),
       [['OK', d => { sel = null; tool = { k: 'thread_dress', internal: d.pick('dt-in') === 0 }; tell('나사산 표시: 원이나 구멍을 찍으세요 (Esc = 끝)'); need(); }], ['Cancel']]);
   }
-  function newSheetDlg() {
+  /* New Sheet = 지금 도면에 Sheet.2, Sheet.3 … 더함 (CATIA 와 같음). New Drawing = 새 도면 문서 */
+  function newDrawingDlg() { newSheetDlg(true); }
+  function newSheetDlg(newDoc) {
     if (!live()) return tell('견본 도면입니다. 새 시트 만들기는 엔진이 연결되면 동작합니다');
-    dlg('새 도면 시트 (New Sheet)',
+    const cur = doc(), addSheet = newDoc !== true && cur && !cur.none;
+    dlg(addSheet ? '새 시트 (New Sheet) — ' + cur.name + ' 에 추가' : '새 도면 (New Drawing)',
       F.set('Sheet', sheetFields({ paper: PREF.paper, landscape: PREF.landscape, third: PREF.third }, '1:1')) +
       F.set('Title Block', titleFields({ title: 'Drawing', no: '', material: '', author: PREF.author, date: today(), company: PREF.company })),
       [['OK', d => {
         const o = readSheet(d), t = readTitle(d);
         keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company });
         V.fit = true;
+        if (addSheet) return send(Object.assign(o, { c: 'sheet_add', title: t }));
         send({ c: 'new' });
         send(Object.assign(o, { c: 'frame', title: t }));
       }], ['Cancel']], true);
@@ -939,15 +970,66 @@
   const later = (name, why) => () => tell(name + ' : ' + (why || '계산부가 준비되면 연결됩니다'));
   /* 뷰: 빈 곳을 찍으면 그 뷰를 고름. 고른 뷰는 끌어 옮기고 Delete 로 지움 */
   function viewAt(p) { const d = doc(), vs = d && d.views || [], m = 4 * ((d || {}).k || 1); for (let i = 0; i < vs.length; i++) { const r = vs[i].r; if (p[0] >= r[0] - m && p[0] <= r[2] + m && p[1] >= r[1] - m && p[1] <= r[3] + m) return i; } return -1; }
+  /* 뷰 테두리(점선 틀) 둘레나 아래 이름 자리를 눌렀는가 → 그 뷰 번호 */
+  function viewEdgeAt(p) {
+    const d = doc(), vs = d && d.views || [], k = (d || {}).k || 1, m = 4 * k, t = Math.max(2.5 * k, 6 / V.s);
+    for (let i = 0; i < vs.length; i++) {
+      const r = vs[i].r, x0 = r[0] - m, y0 = r[1] - m, x1 = r[2] + m, y1 = r[3] + m;
+      const inX = p[0] >= x0 - t && p[0] <= x1 + t, inY = p[1] >= y0 - t && p[1] <= y1 + t;
+      const nearEdge = inX && inY && (Math.abs(p[0] - x0) < t || Math.abs(p[0] - x1) < t || Math.abs(p[1] - y0) < t || Math.abs(p[1] - y1) < t);
+      const onLabel = p[0] >= x0 && p[0] <= x0 + Math.max(40 * k, (x1 - x0) * 0.5) && p[1] <= y0 && p[1] >= y0 - 14 * k;
+      if (nearEdge || onLabel) return i;
+    }
+    return -1;
+  }
   function alignItem(i) { const vw = (doc() && doc().views || [])[i]; if (!vw || (vw.kind !== 1 && vw.kind !== 2)) return []; return [vw.free ? { label: 'Align view (정면도에 정렬)', fn: () => { send({ c: 'vfree', v: i, free: false }); } } : { label: 'Do not align view (정렬 풀기)', fn: () => { send({ c: 'vfree', v: i, free: true }); } }]; }
   function selView(i) { const vw = (doc() && doc().views || [])[i]; if (!vw) return; sel = { view: i }; tool = null; tree(); need(); tell(vnm(vw.name) + ' 뷰를 골랐습니다 (끌면 옮기기' + (vw.free || vw.kind === 0 || vw.kind === 3 ? '' : vw.kind === 1 ? ' · 정면도에 정렬되어 세로로만' : ' · 정면도에 정렬되어 가로로만') + ', Delete = 뷰 지우기)'); }
   function hidSel() { if (!live()) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다'); if (!sel || !D || sel.view != null) return tell('Hidden / Visible Line : 먼저 제품 선을 고르세요'); send({ c: 'hid', i: sel.i, n: D.n }); sel = null; need(); }
   function delSel() { if (!sel || !D) return; send(sel.view != null ? { c: 'vdel', v: sel.view, n: D.n } : Object.assign({ c: 'del', i: sel.i, n: D.n }, idsOf(sel))); sel = null; need(); }
+  let selLayer = -1;
+  const closeMenus = () => document.querySelectorAll('.menu').forEach(m => m.remove());
+  function layerMenu(i, x, y) {
+    const l = doc() && doc().layers[i]; if (!l) return;
+    popMenu([{ label: l.on ? 'Hide (숨기기)' : 'Show (보이기)', key: 'H · Space', fn: () => toggleLayer(i) }, { label: 'Show All (모두 보이기)', key: 'Shift+Space', fn: () => allLayers(true) }, { sep: true }, { label: 'Properties (속성)...', fn: () => layerProps(i) }], x, y);
+  }
+  function layerProps(i) {
+    const d = doc(), l = d && d.layers[i]; if (!l) return;
+    const LTN = { OUTLINE: '굵은 실선 (외형선)', THIN: '가는 실선', HIDDEN: '점선 (숨은선)', CENTER: '1점 쇄선 (중심선)', PHANTOM: '2점 쇄선 (가상선)', DIM: '가는 실선 (치수·주석)', TEXT: '글', FRAME: '틀·표제란', REF: '참조선 (저장 안 함)' };
+    const kind = Object.keys(LTN).find(k => l.name === k || l.name.startsWith(k + '_')) || '';
+    dlg('Properties', F.set('Layer (레이어)', `<div class="f"><label>Name</label><span>${esc(l.name)}</span></div><div class="f"><label>Elements</label><span>${l.n} 개</span></div>` +
+      `<div class="f"><label>Line type</label><span>${esc(LTN[kind] || '실선')}${/_THICK$/.test(l.name) ? ' · 굵게' : ''}</span></div>` + F.chk('lp-on', 'Visible (보이기)', l.on) +
+      '<p style="margin:4px 0 0;color:var(--ink-2)">선 하나의 종류·굵기·색은 그 선을 고르고 오른쪽 단추로 바꿉니다. 숨긴 레이어는 2D 저장·PDF 에서 빠집니다.</p>'),
+      [['OK', dd => { const on = dd.querySelector('#lp-on').checked; if (on !== l.on) toggleLayer(i); }], ['Cancel']]);
+  }
+  /* 뷰 숨기기·보이기 (트리에서 뷰를 고르고 Space, 또는 오른쪽 단추). 숨긴 뷰는 저장·출력에서도 빠짐 */
+  function toggleView(i) { const d = doc(), vw = d && (d.views || [])[i]; if (!vw) return; send({ c: 'vhide', name: vw.name }); }
+  function viewMenu(i, x, y) {
+    const vw = (doc().views || [])[i] || {};
+    popMenu(alignItem(i).concat([{ label: vw.hid ? 'Show (보이기)' : 'Hide (숨기기)', key: 'Space', fn: () => toggleView(i) }, { label: 'Show All Views (뷰 모두 보이기)', key: 'Shift+Space', fn: () => send({ c: 'vhide', name: '' }) }, { sep: true }, { label: 'Properties (뷰 속성)...', fn: () => viewProps(i) }, { label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { sep: true }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]), x, y);
+  }
+  function viewProps(i) {
+    const vw = (doc() && doc().views || [])[i]; if (!vw) return;
+    const KIND = ['정면도 (기준 뷰)', '투영 뷰 (위·아래, 정면도와 세로 정렬)', '투영 뷰 (좌·우, 정면도와 가로 정렬)', '등각도·보조 뷰 (자유)'];
+    const r = vw.r, f = v => (Math.round(v * 10) / 10).toFixed(1);
+    dlg('Properties', F.set('View (뷰)', `<div class="f"><label>Name</label><span>${esc(vnm(vw.name))}</span></div><div class="f"><label>Type</label><span>${esc(KIND[vw.kind] || '')}</span></div>` +
+      `<div class="f"><label>Position</label><span>X ${f((r[0] + r[2]) / 2)} · Y ${f((r[1] + r[3]) / 2)} mm</span></div><div class="f"><label>Size</label><span>${f(r[2] - r[0])} × ${f(r[3] - r[1])} mm</span></div>` +
+      ((vw.kind === 1 || vw.kind === 2) ? F.chk('vp-al', 'Aligned to front view (정면도에 정렬)', !vw.free) : '') +
+      '<p style="margin:4px 0 0;color:var(--ink-2)">뷰는 테두리나 이름을 잡고 끌어 옮깁니다. 정렬된 투영 뷰는 정면도와 줄을 맞춘 채 움직입니다.</p>'),
+      [['OK', d => { const c = d.querySelector('#vp-al'); if (c && c.checked === !!vw.free) send({ c: 'vfree', v: i, free: !c.checked }); }], ['Cancel']]);
+  }
   function toggleLayer(i) { const d = doc(), l = d && d.layers[i]; if (!l) return; l.on = !l.on; if (live()) send({ c: 'layer', name: l.name, on: l.on }); tree(); need(); tell('레이어 ' + l.name + (l.on ? ' 보임' : ' 숨김')); }
   function allLayers(on) { const d = doc(); if (!d) return; d.layers.forEach(l => l.on = on); if (live()) send({ c: 'layer', all: true, on }); tree(); need(); }
 
   /* ───── 창 (모양은 42번 기준서: 기존 .dlg 부품 그대로) ───── */
-  const PAPERS = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'];
+  const PAPERS = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'Letter', 'Custom (사용자 크기)'];
+  /* 용지 고르기 칸: 표준 크기 + 사용자 크기(가로 × 세로 mm). 사용자 크기는 "500x300" 으로 보냄 */
+  const paperField = (id, paper) => {
+    const cm = /^(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)$/.exec(String(paper || '')), std = PAPERS.slice(0, -1).includes(paper);
+    return F.sel(id, 'Format (용지)', PAPERS, std ? paper : cm ? PAPERS[PAPERS.length - 1] : 'A3') +
+      `<div class="f" id="${id}-cu"${cm ? '' : ' style="display:none"'}><label>Custom (mm)</label><span><input id="${id}-w" type="number" min="20" max="5000" style="width:70px" value="${cm ? cm[1] : 500}"> × <input id="${id}-h" type="number" min="20" max="5000" style="width:70px" value="${cm ? cm[2] : 350}"></span></div>`;
+  };
+  const paperWire = (d, id) => { const s = d.querySelector('#' + id); if (!s) return; const f = () => { d.querySelector('#' + id + '-cu').style.display = s.selectedIndex === PAPERS.length - 1 ? '' : 'none'; }; s.addEventListener('change', f); f(); };
+  const paperRead = (d, id) => { const s = d.querySelector('#' + id); if (s.selectedIndex !== PAPERS.length - 1) return s.value; const w = +d.val(id + '-w'), h = +d.val(id + '-h'); return (w >= 20 && h >= 20 ? w + 'x' + h : 'A3'); };
   const SCALES = [['Automatic', null], ['1:1', 1], ['1:2', 2], ['1:2.5', 2.5], ['1:5', 5], ['1:10', 10], ['1:20', 20], ['2:1', .5], ['5:1', .2]];
   const F = {
     sel: (id, label, opts, v) => `<div class="f"><label for="${id}">${esc(label)}</label><select id="${id}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`,
@@ -962,7 +1044,9 @@
       const b = el('button', '', (name === 'OK' ? '<i style="background:var(--ok)"></i>' : name === 'Cancel' ? '<i style="background:var(--cancel)"></i>' : '') + esc(name));
       b.onclick = () => { if (fn && fn(d) === false) return; d.remove(); }; bt.append(b);
     });
-    d.append(el('div', 'db', html), bt);
+    const body = el('div', 'db', html); body.style.maxHeight = 'calc(100vh - 150px)'; body.style.overflowY = 'auto';   // 긴 창도 OK·Cancel 이 화면 안에 남게
+    d.append(body, bt);
+    paperWire(d, 'dv-paper'); paperWire(d, 'dp-paper'); paperWire(d, 'ds-paper');
     d.val = id => d.querySelector('#' + id).value;
     d.on = id => d.querySelector('#' + id).checked;
     d.pick = name => +(d.querySelector(`input[name="${name}"]:checked`) || { value: 0 }).value;
@@ -973,9 +1057,9 @@
   /* File > Print... : PDF 저장 (32번 B장) */
   function printDlg() {
     const d0 = doc(); if (!d0 || !d0.n) return tell('찍을 도면이 없습니다');
-    const read = d => ({ paper: d.val('dp-paper'), landscape: d.pick('dp-or') === 0, color: d.pick('dp-col') === 1, tiled: d.pick('dp-sc') === 1 });
+    const read = d => ({ paper: paperRead(d, 'dp-paper'), landscape: d.pick('dp-or') === 0, color: d.pick('dp-col') === 1, tiled: d.pick('dp-sc') === 1 });
     const d = dlg('Print', F.set('Layout',
-      F.sel('dp-paper', 'Format', PAPERS, PREF.paper) + F.radio('dp-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], PREF.landscape ? 0 : 1) +
+      paperField('dp-paper', PREF.paper) + F.radio('dp-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], PREF.landscape ? 0 : 1) +
       F.radio('dp-col', 'Color', ['Monochrome (흑백)', 'Color (컬러)'], PREF.color ? 1 : 0) +
       F.radio('dp-sc', 'Scale', ['Fit in page (용지에 맞춤)', '1:1 실제 크기 (크면 여러 장으로 나눔)'], PREF.tiled ? 1 : 0)) +
       F.set('Result', `<div class="f"><label>Pages</label><span id="dp-info">${live() ? '계산 중…' : '엔진이 연결되면 쪽 수를 보여 줍니다'}</span></div><div class="f"><label>File</label><span>PDF${d0.layers.some(l => !l.on) ? ' · 꺼 둔 레이어는 빠집니다' : ''}</span></div>` +
@@ -985,23 +1069,26 @@
     d.querySelectorAll('select,input').forEach(x => x.onchange = info); info();
     const fb = d.querySelector('#dp-fontbtn'); if (fb) fb.onclick = pickFont;
   }
-  /* 2D Save (2D 저장): 형식(DXF·SVG·DWG), DXF 판(R12 ~ AutoCAD 2018), 글을 문자로 / 선으로, 선 정리. Ctrl+S·File > Save·Save As 도 드래프팅에서는 이 창 */
+  /* 2D Save (2D 저장): 형식(DXF·SVG·DWG), DXF 판(R12 ~ AutoCAD 2018), 글을 문자로 / 선으로, 선 정리. File > 2D Save. (File > Save·Save As 는 자체 도면 파일 .Drawing_SW) */
   const DXFVER = [['R12', 'R12 (가장 오래된 판, 거의 모든 CAD)'], ['2000', 'AutoCAD 2000'], ['2004', 'AutoCAD 2004'], ['2007', 'AutoCAD 2007'], ['2010', 'AutoCAD 2010'], ['2013', 'AutoCAD 2013'], ['2018', 'AutoCAD 2018']];
   function saveAs() {
     const d0 = doc(); if (!d0 || !d0.n) return tell('저장할 도면이 없습니다');
     if (!live()) return tell('견본 도면입니다. 저장은 엔진이 연결되면 동작합니다');
-    const fi = { dxf: 0, svg: 1, dwg: 2 }[PREF.fmt] || 0;
+    const FM = ['dxf', 'svg', 'pdf', 'dwg'], fi = Math.max(0, FM.indexOf(PREF.fmt));
     const verLabel = (DXFVER.find(v => v[0] === (PREF.dxfver || '2018')) || DXFVER[6])[1];
     const d = dlg('2D Save', F.set('2D 저장 (2D Save)', F.text('ds-name', 'File name', d0.name.replace(/\.(dxf|svg|dwg)$/i, '')) +
-        F.radio('ds-fmt', 'Save as type', ['DXF (*.dxf)', 'SVG (*.svg)', 'DWG (*.dwg) — 준비 중'], fi) +
+        F.radio('ds-fmt', 'Save as type', ['DXF (*.dxf)', 'SVG (*.svg)', 'PDF (*.pdf)', 'DWG (*.dwg) — 준비 중'], fi) +
         F.sel('ds-ver', 'DXF version (판)', DXFVER.map(v => v[1]), verLabel)) +
+      `<div id="ds-pdf">` + F.set('PDF (용지)', paperField('ds-paper', PREF.paper) + F.radio('ds-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], PREF.landscape ? 0 : 1) +
+        F.radio('ds-col', 'Color', ['Monochrome (흑백)', 'Color (컬러)'], PREF.color ? 1 : 0) + F.radio('ds-sc', 'Scale', ['Fit in page (용지에 맞춤)', '1:1 실제 크기 (크면 여러 장으로 나눔)'], PREF.tiled ? 1 : 0)) + `</div>` +
       F.set('Text (글자)', F.radio('ds-text', 'Save text as', ['문자로 (Text: 다른 CAD 에서 글을 고칠 수 있음)', '그래픽으로 (Curves: 글꼴이 없어도 모양 그대로)'], PREF.textCurve ? 1 : 0) +
         `<div class="f" id="ds-fontrow" style="align-items:flex-start"><label>Korean font (한글 글꼴)</label><div><span id="dp-font">${esc(fontText())}</span><br><button type="button" id="ds-fontbtn" style="margin-top:4px">Font file (글꼴 파일 고르기)...</button></div></div>`) +
       F.set('Lines (선)', F.chk('ds-clean', '선 정리: 0.1 mm 이하 틈 잇기 · 겹친 선 지우기', PREF.clean !== false)) +
       '<p id="ds-note" style="margin:4px 0 0;color:var(--ink-2)"></p>' +
       (d0.layers.some(l => !l.on) ? '<p style="margin:0;color:var(--ink-2)">꺼 둔 레이어는 저장에서 빠집니다.</p>' : ''),
       [['OK', d => {
-        const f = ['dxf', 'svg', 'dwg'][d.pick('ds-fmt')];
+        const f = FM[d.pick('ds-fmt')];
+        if (f === 'pdf') { const o = { paper: paperRead(d, 'ds-paper'), landscape: d.pick('ds-or') === 0, color: d.pick('ds-col') === 1, tiled: d.pick('ds-sc') === 1 }; keep(Object.assign({ fmt: f }, o)); exportFile(Object.assign({ fmt: 'pdf' }, o)); return; }
         if (f === 'dwg') { d.querySelector('#ds-note').textContent = 'DWG 로 바로 쓰는 기능은 아직 없습니다. DXF(AutoCAD 2018 판)로 저장하시면 AutoCAD 에서 그대로 열리고, 거기서 DWG 로 다시 저장하실 수 있습니다.'; return false; }
         const ver = DXFVER[d.querySelector('#ds-ver').selectedIndex][0], curve = d.pick('ds-text') === 1, clean = d.querySelector('#ds-clean').checked;
         keep({ fmt: f, dxfver: ver, textCurve: curve, clean });
@@ -1011,8 +1098,10 @@
     const sync = () => {
       const f = d.pick('ds-fmt'), curve = d.pick('ds-text') === 1;
       d.querySelector('#ds-ver').disabled = f !== 0;
-      d.querySelector('#ds-fontrow').style.display = curve ? '' : 'none';
-      d.querySelector('#ds-note').textContent = f === 2 ? 'DWG 는 아직 바로 쓰지 못합니다. DXF 를 고르시면 AutoCAD 에서 열어 DWG 로 저장하실 수 있습니다.'
+      d.querySelector('#ds-pdf').style.display = f === 2 ? '' : 'none';
+      d.querySelectorAll('input[name="ds-text"],#ds-clean').forEach(x => x.disabled = f === 2);
+      d.querySelector('#ds-fontrow').style.display = curve || f === 2 ? '' : 'none';
+      d.querySelector('#ds-note').textContent = f === 3 ? 'DWG 는 아직 바로 쓰지 못합니다. DXF 를 고르시면 AutoCAD 에서 열어 DWG 로 저장하실 수 있습니다.'
         : f === 0 && d.querySelector('#ds-ver').selectedIndex === 0 ? 'R12 는 한글을 CP949 로, 2007 이상은 UTF-8 로 씁니다. 원호는 ARC·CIRCLE 그대로입니다.' : '';
     };
     d.querySelectorAll('input,select').forEach(x => x.addEventListener('change', sync)); sync();
@@ -1022,11 +1111,27 @@
     F.text('dt-author', '작성 (Author)', t.author) + F.text('dt-date', '날짜 (Date)', t.date) + F.text('dt-co', '회사 (Company)', t.company);
   const readTitle = d => ({ title: d.val('dt-title'), no: d.val('dt-no'), material: d.val('dt-mat'), author: d.val('dt-author'), date: d.val('dt-date'), company: d.val('dt-co') });
   const today = () => { const n = new Date(), z = v => String(v).padStart(2, '0'); return n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate()); };
-  const sheetFields = (sh, k) => F.sel('dv-paper', 'Format', PAPERS, sh.paper) + F.radio('dv-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], sh.landscape ? 0 : 1) +
+  const sheetFields = (sh, k) => paperField('dv-paper', sh.paper) + F.radio('dv-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], sh.landscape ? 0 : 1) +
     F.sel('dv-scale', 'Scale', SCALES.map(s => s[0]), k) + F.radio('dv-proj', 'Projection', ['Third angle (제3각법)', 'First angle (제1각법)'], sh.third ? 0 : 1);
-  const readSheet = d => { const o = { paper: d.val('dv-paper'), landscape: d.pick('dv-or') === 0, third: d.pick('dv-proj') === 0 }, k = (SCALES.find(s => s[0] === d.val('dv-scale')) || [])[1]; if (k) o.k = k; return o; };
+  const readSheet = d => { const o = { paper: paperRead(d, 'dv-paper'), landscape: d.pick('dv-or') === 0, third: d.pick('dv-proj') === 0 }, k = (SCALES.find(s => s[0] === d.val('dv-scale')) || [])[1]; if (k) o.k = k; return o; };
 
   /* Insert > Front View : 3D 문서에서 정면·평면·측면·등각 도면 한 장 */
+  /* 마법사 뷰 배치: 가운데 = 정면(늘 있음), 둘레 = 위·아래·왼쪽·오른쪽·뒤·등각. 간격은 용지 mm (비우면 자동) */
+  const WIZ_POS = ['top', 'bottom', 'left', 'right', 'rear', 'iso'];
+  const WIZ_FRONT = [['Front (앞)', 'front'], ['Back (뒤)', 'back'], ['Left (왼쪽)', 'left'], ['Right (오른쪽)', 'right'], ['Top (위)', 'top'], ['Bottom (아래)', 'bottom']];
+  function wizLayoutHtml() {
+    const on = p => (PREF.wizLayout || ['top', PREF.third === false ? 'left' : 'right'].concat(PREF.iso === false ? [] : ['iso'])).includes(p);
+    const cb = (p, t) => `<label class="ck" style="justify-content:center;border:1px solid var(--line,#94a3b8);border-radius:3px;padding:4px 2px;margin:0"><input type="checkbox" id="dw-${p}" ${on(p) ? 'checked' : ''}>${t}</label>`;
+    const fr = '<div style="text-align:center;border:2px solid var(--ok,#16a34a);border-radius:3px;padding:4px 2px;font-weight:bold">Front<br>정면</div>';
+    const grid = '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-width:340px;margin:2px 0 6px">' +
+      '<span></span>' + cb('top', 'Top<br>위') + cb('iso', 'Iso<br>등각') + '<span></span>' +
+      cb('left', 'Left<br>왼쪽') + fr + cb('right', 'Right<br>오른쪽') + cb('rear', 'Rear<br>뒤') +
+      '<span></span>' + cb('bottom', 'Bottom<br>아래') + '<span></span><span></span></div>';
+    const pre = '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">' + [['Front only', ''], ['Front·Top·Right', 'top,right'], ['Front·Top·Left', 'top,left'], ['3 views + Iso', 'top,right,iso'], ['All (6+Iso)', 'top,bottom,left,right,rear,iso']].map(([t, v]) => `<button type="button" class="wzp" data-v="${v}">${t}</button>`).join('') + '</div>';
+    return pre + grid + F.sel('dw-front', 'Front view direction (정면으로 볼 쪽)', WIZ_FRONT.map(x => x[0]), (WIZ_FRONT.find(x => x[1] === PREF.wizFront) || WIZ_FRONT[0])[0]) +
+      F.text('dw-gap', 'Spacing between views (뷰 사이 간격, 용지 mm · 비우면 자동)', PREF.wizGap || '') +
+      '<p style="margin:2px 0 0;color:var(--ink-2)">투영 뷰는 정면도와 줄이 맞게 놓입니다. 제1각법이면 위·아래, 왼쪽·오른쪽에 들어가는 모양이 서로 바뀝니다.</p>';
+  }
   function viewsDlg() {
     if (!live()) return tell('견본 도면입니다. 뷰 만들기는 엔진이 연결되면 동작합니다');
     if (S.wb === 'bg') setWB('drw');
@@ -1039,16 +1144,22 @@
     dlg('View Creation Wizard', F.set('Reference', F.sel('dv-src', '3D document', names, names[cur0]) +
       F.sel('dv-scope', '도면화 범위 (3D 에서 고른 부품·바디만 그리려면)', scopeOpts(srcs[cur0]), scopeDef(srcs[cur0])) + F.radio('dv-into', 'Target', ['New drawing (새 도면)', 'This drawing (지금 도면을 바꿈)'], D && empty ? 1 : 0)) +
       F.set('Sheet', sheetFields({ paper: PREF.paper, landscape: PREF.landscape, third: PREF.third }, 'Automatic')) +
-      F.set('Views', '<p style="margin:0 0 2px;color:var(--ink-2)">Front · Top · Right view</p>' + F.chk('dv-iso', 'Isometric view', PREF.iso) + F.chk('dv-hid', 'Hidden lines', PREF.hidden) + F.chk('dv-dim', 'Dimensions and center lines', PREF.dims)) +
+      F.set('Views (뷰 배치)', wizLayoutHtml()) +
+      F.set('Options', F.chk('dv-hid', 'Hidden lines', PREF.hidden) + F.chk('dv-dim', 'Dimensions and center lines', PREF.dims)) +
       F.set('Title Block', titleFields({ title: base, no: '', material: '', author: PREF.author, date: today(), company: PREF.company })),
       [['OK', d => {
         const o = readSheet(d), t = readTitle(d), i = Math.max(0, names.indexOf(d.val('dv-src')));
         const sv = srcs[i], si = scopeOpts(sv).indexOf(d.val('dv-scope'));
-        Object.assign(o, { c: 'views', src: sv.i, into: d.pick('dv-into') === 1, iso: d.on('dv-iso'), hidden: d.on('dv-hid'), dims: d.on('dv-dim'), title: t });
+        const lay = WIZ_POS.filter(p => d.on('dw-' + p)), front = WIZ_FRONT[d.querySelector('#dw-front').selectedIndex][1], gapS = String(d.val('dw-gap')).trim();
+        const std = front === 'front' && !gapS && lay.every(p => p === 'top' || p === 'iso' || p === (o.third ? 'right' : 'left')) && lay.includes('top') && lay.includes(o.third ? 'right' : 'left');
+        Object.assign(o, { c: std ? 'views' : 'wizard', src: sv.i, into: d.pick('dv-into') === 1, iso: lay.includes('iso'), layout: lay, front, hidden: d.on('dv-hid'), dims: d.on('dv-dim'), title: t });
+        if (gapS) { const g = +gapS; if (!isFinite(g) || g < 0) { tell('간격은 0 이상의 수(mm)로 적어 주세요'); return false; } o.gap = g; }
+        PREF.wizLayout = lay; PREF.wizFront = front; PREF.wizGap = gapS;
         if (si > 0 && sv.parts[si - 1]) o.scope = sv.parts[si - 1][0];
         keep({ paper: o.paper, landscape: o.landscape, third: o.third, iso: o.iso, hidden: o.hidden, dims: o.dims, author: t.author, company: t.company });
         tell('뷰를 만드는 중…'); V.fit = true; send(o);
       }], ['Cancel']], true);
+    document.querySelectorAll('.wzp').forEach(b => b.onclick = () => { const v = b.dataset.v.split(',').filter(Boolean); WIZ_POS.forEach(p => { const c = document.querySelector('#dw-' + p); if (c) c.checked = v.includes(p); }); });
     const src = document.querySelector('#dv-src'), tt = document.querySelector('#dt-title');
     const scp = document.querySelector('#dv-scope');
     const fillScope = sv => { if (!scp) return; scp.innerHTML = ''; scopeOpts(sv).forEach(t => { const op = document.createElement('option'); op.textContent = t; scp.append(op); }); scp.value = scopeDef(sv); };
@@ -1137,7 +1248,8 @@
         '<div style="display:grid;grid-template-columns:repeat(3,34px);gap:3px;justify-content:center"><span></span><button data-rt="up" title="위쪽 면을 봄">▲</button><span></span>' +
         '<button data-rt="left" title="왼쪽 면을 봄">◀</button><button data-rt="cw" title="시계 방향으로 90°">⟳</button><button data-rt="right" title="오른쪽 면을 봄">▶</button>' +
         '<button data-rt="ccw" title="반시계 방향으로 90°">⟲</button><button data-rt="down" title="아래쪽 면을 봄">▼</button><span></span></div>' +
-        '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="fv-x2">Cancel</button></div>';
+        '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="fv-ok"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;background:var(--ok,#16a34a)"></i>OK</button><button id="fv-x2"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;background:var(--cancel,#dc2626)"></i>Cancel</button></div>';
+      FV.pane.querySelector('#fv-ok').onclick = fvPlace;
       FV.pane.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => fvTurn(b.dataset.rt));
       FV.pane.querySelector('#fv-x2').onclick = () => { closeFV(); tell('Front View 를 그만두었습니다'); };
       fvPreview();
@@ -1153,6 +1265,20 @@
     if (srcs.length && SWp.cmd) SWp.cmd('ActivateDocument', srcs[cur0].i);
     tell('Front View : 3D 창에서 평평한 면이나 기준 평면(xy·yz·zx)을 누르세요');
   }
+  /* Front View 미리보기의 처음 자리: 시트 왼쪽 위 (3각법 정면도 자리), 이미 뷰가 있으면 그 오른쪽 빈 곳 */
+  function fvSpot() {
+    const d0 = doc(), sh = d0 && d0.sheet;
+    const r = sh && sh.rect ? sh.rect : d0 && d0.bbox ? d0.bbox : [0, 0, 420, 297];
+    const vs = (d0 && d0.views) || [];
+    if (!vs.length) return [r[0] + (r[2] - r[0]) * 0.32, r[1] + (r[3] - r[1]) * 0.6];
+    const x1 = Math.max(...vs.map(w => w.r ? w.r[2] : r[0]));
+    return [Math.min(r[2] - (r[2] - r[0]) * 0.15, x1 + (r[2] - r[0]) * 0.18), r[1] + (r[3] - r[1]) * 0.6];
+  }
+  function fvPlace() {
+    const t = tool; if (!t || t.k !== 'fview') return;
+    if (!t.pv) return tell('Front View : 미리보기를 만드는 중입니다');
+    tool = null; closeFV(); send({ c: 'view1', src: t.src, scope: t.scope, r: t.r, u: t.u, at: t.at, hidden: PREF.hidden !== false }); need();
+  }
   function fvTurn(k) {
     if (!FV || !FV.r) return;
     const r = FV.r, u = FV.u, n = cross3(r, u);
@@ -1163,7 +1289,13 @@
     const id = ++seq;
     waiting[id] = r => {
       if (!FV) return;
-      const put = () => { if (!FV) return; if (!isDraft()) return setTimeout(put, 60); tool = { k: 'fview', src: FV.src, scope: FV.scope, r: FV.r, u: FV.u, pv: r }; need(); tell('Front View : 도면을 눌러 뷰를 놓으세요 (화살표로 방향 돌리기, Esc = 그만)'); };
+      const put = () => {
+        if (!FV) return; if (!isDraft()) return setTimeout(put, 60);
+        const at = (tool && tool.k === 'fview' && tool.at) || fvSpot();
+        const hold = !!(tool && tool.k === 'fview' && tool.hold);
+        tool = { k: 'fview', src: FV.src, scope: FV.scope, r: FV.r, u: FV.u, pv: r, at, hold }; need();
+        tell('Front View : 미리보기 자리를 확인하고 OK 를 누르거나, 도면을 눌러 그 자리에 놓으세요 (화살표로 방향 돌리기, Esc = 그만)');
+      };
       put();
     };
     send({ c: 'vprev', src: FV.src, scope: FV.scope, r: FV.r, u: FV.u, id });
@@ -1180,8 +1312,19 @@
     tool = { k: 'pview', v, cache: {}, side: null, asked: {} };
     tell('Projection View : ' + vnm(vs[v].name) + ' 의 위·아래·왼쪽·오른쪽으로 마우스를 옮겨 자리를 찍으세요 (Esc = 그만)'); need();
   }
+  function pvPane() {
+    closeFV();
+    const pane = fvPane('<b>Projection View</b><div style="margin:4px 0 6px">미리보기 자리를 확인하고 OK 를 누르세요. 도면의 다른 쪽을 누르면 그쪽으로 다시 고릅니다.</div><div style="display:flex;gap:6px;justify-content:flex-end"><button id="pv-ok">OK</button><button id="pv-x">Cancel</button></div>');
+    FV = { pane, unsub: null, pv: true };
+    pane.querySelector('#pv-ok').onclick = pvPlace;
+    pane.querySelector('#pv-x').onclick = () => { tool = null; closeFV(); need(); tell('Projection View 를 그만두었습니다'); };
+  }
+  function pvPlace() {
+    const t = tool; if (!t || t.k !== 'pview' || !t.side || !t.at) return;
+    tool = null; closeFV(); send({ c: 'view1', parent: t.v, side: t.side, at: t.at, hidden: PREF.hidden !== false }); need();
+  }
   function pviewMove() {
-    const t = tool; if (!t || t.k !== 'pview' || !cur) return;
+    const t = tool; if (!t || t.k !== 'pview' || !cur || t.hold) return;
     const w = (doc().views || [])[t.v]; if (!w) return;
     const cx = (w.r[0] + w.r[2]) / 2, cy = (w.r[1] + w.r[3]) / 2, dx = cur[0] - cx, dy = cur[1] - cy;
     t.side = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'top' : 'bottom');
@@ -1266,9 +1409,17 @@
     sh.r.onclick = () => tell(sheetName + ' — 도형 ' + d.n + '개');
     sh.r.ondblclick = frameDlg;
     if (openS && d.layers.length + views.length) { const u2 = el('ul');
-      views.forEach((vw, i) => { const li = row('k-sketch' + (sel && sel.view === i ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vnm(vw.name)); li.r.title = '누르면 뷰를 고름 (끌어 옮기기, Delete = 지우기)'; li.r.onclick = () => { selView(i); }; u2.append(li); });
-      d.layers.forEach((l, i) => { if (!l.n) return; const li = row('k-feat' + (l.on ? '' : ' hid'), GLYPH.feat, l.name + '  (' + l.n + ')'); li.r.title = '누르면 보이기·숨기기'; li.r.onclick = () => toggleLayer(i); u2.append(li); }); sh.append(u2); }
-    u1.append(sh); root.append(u1); ul.append(root); box.append(ul);
+      views.forEach((vw, i) => { const li = row('k-sketch' + (vw.hid ? ' hid' : '') + (sel && sel.view === i ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vnm(vw.name) + (vw.hid ? '  · 숨김' : '')); li.r.title = '누르면 뷰를 고름 (Space = 숨기기/보이기, 끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.title = '누르면 뷰를 고름 (끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.onclick = () => { selLayer = -1; selView(i); }; li.r.oncontextmenu = e => { e.preventDefault(); selLayer = -1; selView(i); viewMenu(i, e.clientX, e.clientY); }; li.r.ondblclick = () => viewProps(i); u2.append(li); });
+      d.layers.forEach((l, i) => { if (!l.n) return; const li = row('k-feat' + (l.on ? '' : ' hid') + (selLayer === i ? ' sel' : ''), GLYPH.feat, l.name + '  (' + l.n + ')' + (l.on ? '' : '  · 숨김')); li.r.title = '누르면 고름, 오른쪽 단추 = 보이기·숨기기·속성, Space = 숨기기/보이기'; li.r.onclick = () => { selLayer = i; sel = null; tree(); need(); tell('레이어 ' + l.name + ' 고름 · 도형 ' + l.n + '개 (오른쪽 단추 = 속성, Space = ' + (l.on ? '숨기기' : '보이기') + ')'); }; li.r.ondblclick = () => layerProps(i); li.r.oncontextmenu = e => { e.preventDefault(); selLayer = i; sel = null; tree(); layerMenu(i, e.clientX, e.clientY); }; u2.append(li); }); sh.append(u2); }
+    const pages = d.pages || ['Sheet.1'], pg = d.page || 0;
+    sh.r.querySelector('.nm').textContent = sheetName.replace(/^Sheet\.1/, pages[pg] || 'Sheet.1');
+    pages.forEach((nm, j) => {
+      if (j === pg) { u1.append(sh); return; }
+      const li = row('k-body', GLYPH.body, nm); li.r.title = '누르면 이 시트로 바꿈';
+      li.r.onclick = () => { V.fit = true; send({ c: 'sheet_go', i: j }); };
+      u1.append(li);
+    });
+    root.append(u1); ul.append(root); box.append(ul);
   };
 
   /* ───── 단추·메뉴·단축키 잇기 ───── */
@@ -1314,15 +1465,17 @@
   if (SWp && SWp.dialogs) SWp.dialogs({ drw_new_sheet: newSheetDlg });
   inDraft('view_fit_all', () => { V.fit = true; need(); tell('Fit All In'); });
   inDraft('std_undo', () => { send({ c: 'undo' }); });
-  inDraft('std_save', saveAs);
-  /* Ctrl+S · File > Save : 드래프팅에서는 Save As 창(DXF·SVG). 다른 작업대에서는 공통의 Save 그대로 */
+  inDraft('std_save', saveSW);
+  inDraft('std_open', openAny);
+  /* Ctrl+S · File > Save · Save As : 드래프팅에서는 자체 도면 파일(.Drawing_SW). DXF·SVG·PDF 는 File > 2D Save. 다른 작업대에서는 공통 그대로 */
   /* Insert > Dimensioning > Dimensions (Alt+Shift+D) : 메뉴 줄에 act 가 없어 여기서 받음. 드래프팅이 아니면 공통 동작 그대로 */
   if (window.SWKeys && SWKeys.on && SWKeys.run) { const dimHook = it => { if (isDraft()) return ACT.drw_dimension(); SWKeys.on('Dimensions', null); try { return SWKeys.run(it); } finally { SWKeys.on('Dimensions', dimHook); } }; SWKeys.on('Dimensions', dimHook); }
-  if (window.SWKeys && SWKeys.on && SWKeys.run) { const saveHook = it => { if (isDraft()) return saveAs(); SWKeys.on('Save', null); try { return SWKeys.run(it); } finally { SWKeys.on('Save', saveHook); } }; SWKeys.on('Save', saveHook); }
+  if (window.SWKeys && SWKeys.on && SWKeys.run) { const saveHook = it => { if (isDraft()) return saveSW(); SWKeys.on('Save', null); try { return SWKeys.run(it); } finally { SWKeys.on('Save', saveHook); } }; SWKeys.on('Save', saveHook); }
+  if (window.SWKeys && SWKeys.on && SWKeys.run) { const openHook = it => { if (isDraft()) return openAny(); SWKeys.on('Open...', null); try { return SWKeys.run(it); } finally { SWKeys.on('Open...', openHook); } }; SWKeys.on('Open...', openHook); }
   const fit0 = window.fit; window.fit = () => (isDraft() ? (V.fit = true, need()) : fit0 && fit0());
   const open0 = window.openDlg;
   window.openDlg = id => {
-    if (isDraft()) { if (id === 'file_print') return printDlg(); if (id === 'file_save_as') return saveAs(); if (id === 'drw_views') return viewsDlg(); if (id === 'drw_new_sheet') return newSheetDlg(); }
+    if (isDraft()) { if (id === 'file_print') return printDlg(); if (id === 'file_save_as') return saveSW(); if (id === 'drw_views') return viewsDlg(); if (id === 'drw_new_sheet') return newSheetDlg(); }
     return open0(id);
   };
   const DRW_DIRECT = {
@@ -1393,12 +1546,13 @@
     const items = menu0(n);
     if (n === 'File' && isDraft()) {
       const out = []; let put = false;
-      (items || []).forEach(it => { out.push(it); if (!put && it && /^Save As/.test(String(it.en || it.label || ''))) { out.push({ label: '2D Save (2D 저장)...', icon: 'std_save', fn: saveAs }); put = true; } });
+      (items || []).forEach(it => { out.push(it); if (!put && it && /^Save As/.test(String(it.en || it.label || ''))) { out.push({ label: '2D Save (2D 저장: DXF·SVG·PDF)...', icon: 'std_save', fn: saveAs }); put = true; } });
+      out.splice(Math.min(1, out.length), 0, { label: 'New Drawing (새 도면 문서)...', fn: newDrawingDlg }, { label: 'New Sheet (지금 도면에 시트 추가: A0~A5·B0~B5·Letter·사용자 크기)...', fn: newSheetDlg });
       if (!put) out.unshift({ label: '2D Save (2D 저장)...', icon: 'std_save', fn: saveAs });
       return out;
     }
     if (n !== 'Insert' || !isDraft()) return items;
-    return patchDrwMenu(items).concat([{ sep: true }, { label: 'Open 2D file (DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
+    return patchDrwMenu(items).concat([{ sep: true }, { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
   };
   const wb0 = window.setWB;
   window.setWB = (k, m) => { const was = isDraft(); wb0(k, m); tool = null; pos.hidden = !isDraft(); if (isDraft()) { if (!was) V.fit = true; need(); } };
@@ -1408,7 +1562,13 @@
     if (e.key === 'Enter' && tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) { mine(); mdimNext(); }
     else if (e.key === 'Enter' && tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) { mine(); polyDone(); }
     else if (e.key === 'Escape' && (tool || FV)) { tool = null; closeFV(); need(); tell('명령을 끝냈습니다'); }
+    else if (tool && tool.k === 'fview' && e.key === 'Enter') { mine(); fvPlace(); }
+    else if (tool && tool.k === 'pview' && tool.hold && e.key === 'Enter') { mine(); pvPlace(); }
     else if (tool && tool.k === 'fview' && /^Arrow/.test(e.key)) { mine(); fvTurn({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key]); }
+    else if (e.code === 'Space' && !e.shiftKey && sel && typeof sel.view === 'number' && !tool && !e.ctrlKey && !e.altKey) { mine(); closeMenus(); toggleView(sel.view); }
+    else if (e.code === 'Space' && selLayer >= 0 && !tool && !e.ctrlKey && !e.altKey) { mine(); closeMenus(); if (e.shiftKey) allLayers(true); else toggleLayer(selLayer); }
+    else if (e.code === 'Space' && e.shiftKey && !tool && !e.ctrlKey && !e.altKey) { mine(); allLayers(true); send({ c: 'vhide', name: '' }); }
+    else if ((e.key === 'h' || e.key === 'H') && selLayer >= 0 && !sel && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); closeMenus(); toggleLayer(selLayer); }
     else if (e.key === 'Delete' && sel) { mine(); delSel(); }
     else if ((e.key === 'h' || e.key === 'H') && sel && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); hidSel(); }
     else if ((e.key === 'm' || e.key === 'M') && selItem() && !tool && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); moveTool(); }

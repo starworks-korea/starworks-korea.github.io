@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset=utf8><title>Starworks CAD-Pro (개발 중)</title><meta name="description" content="Starworks CAD-Pro — 브라우저에서 도는 3D CAD. 아직 완성되지 않은 개발 중 버전입니다."><link rel="icon" href="../icons/cadpro-192.png"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="ko"><head><meta charset=utf8><title>Starworks Craft CAD (개발 중)</title><meta name="description" content="Starworks Craft CAD — 브라우저에서 도는 3D CAD. 아직 완성되지 않은 개발 중 버전입니다."><link rel="icon" href="../icons/cadpro-192.png"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
 <style>
@@ -193,7 +193,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="ver" title="게시 판 번호" style="margin-left:auto;opacity:.6;font-size:11px;padding:0 6px">V79</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="ver" title="게시 판 번호" style="margin-left:auto;opacity:.6;font-size:11px;padding:0 6px">V87</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -230,8 +230,8 @@ const label=n=>LABEL[n]||n.replace(/^[a-z]+_/,'').replace(/_/g,' ').replace(/\b\
 const DLG={pd_draft_angle:'pd_draft',gsd_split:'gsd_split_trim',gsd_trim:'gsd_split_trim',asm_coincidence:'asm_constraint',asm_contact:'asm_constraint',asm_offset:'asm_constraint',asm_fix:'asm_constraint',
  drw_front_view:'drw_views',drw_projection_view:'drw_views',drw_section_view:'drw_views',drw_detail_view:'drw_views',std_new:'file_new',std_open:'file_open',std_save:'file_save_as',view_measure:'analyze_measure'};
 const SHORT={pd_pad:'Ctrl+Alt+P',pd_shaft:'Ctrl+Alt+S',pd_groove:'Ctrl+Alt+G',pd_pocket:'Ctrl+Alt+E',pd_hole:'Ctrl+Alt+H',pd_thickness:'Ctrl+Alt+T',pd_circ_pattern:'Ctrl+Alt+C',pd_rect_pattern:'Ctrl+Alt+L',
- pd_sketch:'Ctrl+Shift+S',sk_exit:'Ctrl+Shift+E',sk_con_dialog:'Ctrl+Shift+D',sk_constraint:'Ctrl+Shift+C',sk_profile:'Ctrl+Shift+P',sk_circle:'Ctrl+Shift+O',sk_line:'Ctrl+Shift+L',sk_construction:'Ctrl+Shift+H',sk_rectangle:'Ctrl+Shift+R',sk_point:'Ctrl+Shift+I',
- gsd_point:'Alt+Shift+P',gsd_line:'Alt+Shift+L',gsd_plane:'Alt+Shift+A',gsd_extrude:'Alt+Shift+E',gsd_split:'Alt+Shift+S',drw_projection_view:'Alt+Shift+J',drw_front_view:'Alt+Shift+F',drw_dimension:'Alt+Shift+D'};
+ pd_sketch:'Ctrl+Shift+S',sk_exit:'Ctrl+Shift+E',sk_con_dialog:'Ctrl+Shift+D',sk_constraint:'D / Ctrl+Shift+C',sk_profile:'Ctrl+Shift+P',sk_circle:'Ctrl+Shift+O',sk_line:'Ctrl+Shift+L',sk_construction:'Ctrl+Shift+H',sk_rectangle:'Ctrl+Shift+R',sk_point:'Ctrl+Shift+U / Ctrl+Shift+I',
+ gsd_point:'Alt+Shift+P',gsd_line:'Alt+Shift+L',gsd_plane:'Alt+Shift+A',gsd_extrude:'Alt+Shift+E',gsd_split:'Alt+Shift+S',drw_projection_view:'Alt+Shift+J',drw_front_view:'Alt+Shift+F',drw_dimension:'D / Alt+Shift+D'};
 const ACT={
  pd_sketch:()=>setWB('sk','xy plane 에서 Sketcher 진입'), sk_exit:()=>setWB('pd','Exit workbench 완료. 3D 로 돌아왔습니다'),
  drw_sheet_background:()=>setWB(S.wb==='bg'?'drw':'bg'),
@@ -669,7 +669,7 @@ function catalogDlg(){
 }
 function keysDlg(){
   const d=win('단축키 (대표님 CATIA 설정 기준)',false),rows=Object.entries(SHORT).map(([n,k])=>`<tr><td>${k}</td><td>${label(n)}</td></tr>`).join('');
-  d.append(el('div','db',`<div class="tw2"><table><tr><th>키</th><th>명령</th></tr>${rows}<tr><td>F3</td><td>트리 보이기/숨기기</td></tr><tr><td>C R H P W E D</td><td>오른쪽 단추 메뉴의 글자 키</td></tr></table></div><p style="margin:8px 0 0;color:var(--ink-2)">브라우저가 먼저 가져가는 키는 이 검토판에서 듣지 않을 수 있습니다. PC 프로그램에서는 모두 동작합니다.</p>`));
+  d.append(el('div','db',`<div class="tw2"><table><tr><th>키</th><th>명령</th></tr>${rows}<tr><td>F3</td><td>트리 보이기/숨기기</td></tr><tr><td colspan=2>Ctrl+Shift+C·I 는 Chrome·Edge 개발자 도구와 겹칩니다. 치수는 D, 스케치 Point 는 Ctrl+Shift+U 를 쓰세요.</td></tr><tr><td>C R H P W E D</td><td>오른쪽 단추 메뉴의 글자 키</td></tr></table></div><p style="margin:8px 0 0;color:var(--ink-2)">브라우저가 먼저 가져가는 키는 이 검토판에서 듣지 않을 수 있습니다. PC 프로그램에서는 모두 동작합니다.</p>`));
 }
 
 /* ───── 실행 환경 점검: Rust → WebAssembly, WebGPU, WebGL2 ───── */
@@ -712,7 +712,7 @@ $('#env').onclick=()=>{const d=win('실행 환경 점검 (이 기기 기준)',fa
 /* ───── 공통 ───── */
 function refresh(){tree();draw()}
 function setWB(k,m){S.wb=k;S.sel=null;S.zoom=1;S.px=0;S.py=0;document.querySelector('.dlg')?.remove();closeMenus();bars();refresh();say(m||('작업대: '+WB[k].name))}
-const KEYS={};Object.entries(SHORT).forEach(([n,k])=>KEYS[k.toLowerCase()]=n);
+const KEYS={};Object.entries(SHORT).forEach(([n,k])=>k.split(' / ').forEach(x=>{if(/[+]/.test(x))KEYS[x.toLowerCase()]=n}));   // 'D / Ctrl+Shift+C' 처럼 둘이면 조합 키만 여기서 (한 글자 D 는 keys.js 가 스케치·드래프팅 안에서만)
 addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.treeMode){treeMode(false);return}
   if(e.key==='F3'&&e.shiftKey){e.preventDefault();treeMode(!S.treeMode);return}
@@ -734,18 +734,18 @@ bars();refresh();probe().then(()=>startGpu());
 {const t=$('#tree');trApply();trDrag(t,false);
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();trZoom(e.deltaY)},{passive:false});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=79').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=87').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script src="engine.js?v=79"></script>
-<script src="bridge.js?v=79"></script>
-<script src="lang.js?v=79"></script>
-<script src="keys.js?v=79"></script>
-<script src="sketch.js?v=79"></script>
-<script src="part.js?v=79"></script>
-<script src="gsd.js?v=79"></script>
-<script src="asm.js?v=79"></script>
-<script src="draft.js?v=79"></script>
+<script src="engine.js?v=87"></script>
+<script src="bridge.js?v=87"></script>
+<script src="lang.js?v=87"></script>
+<script src="keys.js?v=87"></script>
+<script src="sketch.js?v=87"></script>
+<script src="part.js?v=87"></script>
+<script src="gsd.js?v=87"></script>
+<script src="asm.js?v=87"></script>
+<script src="draft.js?v=87"></script>
 
 </body></html>

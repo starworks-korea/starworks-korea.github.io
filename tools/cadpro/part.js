@@ -44,10 +44,47 @@
     const s = el('select'); s.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
     s.id = c.id; s.value = String(val); on(s); s.onchange = () => change(s.value); c.replaceWith(s); return s;
   };
+  // 칸에서 오른쪽 버튼 → Create Point·Line·Plane… 을 이 창 위에 겹쳐 열고, 만든 것을 그 칸에 넣음 (GSD 의 SW.stackCreate)
+  const STACK_LABEL = { point: 'Create Point', line: 'Create Line', axis: 'Create Axis', plane: 'Create Plane', spline: 'Create Spline', polyline: 'Create Polyline', circle: 'Create Circle', helix: 'Create Helix' };
+  const stackMenu = (c, kinds, done) => {
+    if (!c) return; c.dataset.stack = kinds.join(',');
+    c.oncontextmenu = e => {
+      e.preventDefault(); e.stopPropagation();
+      document.querySelectorAll('.gctx').forEach(x => x.remove());
+      if (!(window.SW && SW.stackCreate)) return say('지금 판에는 겹쳐 만들기(Create Point·Line…)가 없습니다');
+      const hold = c.closest('.dlg'), mn = el('div', 'gctx');
+      mn.style.cssText = `position:fixed;left:${e.clientX}px;top:${e.clientY}px;z-index:9999;background:var(--panel,#fff);border:1px solid #8aa0c0;box-shadow:0 3px 10px rgba(0,0,0,.25);padding:3px 0;font-size:12px;min-width:160px`;
+      kinds.forEach(k => {
+        const b = el('div', 'gctx-i', esc(STACK_LABEL[k] || k)); b.dataset.en = STACK_LABEL[k] || k; b.style.cssText = 'padding:4px 14px;cursor:pointer;white-space:nowrap';
+        b.onmouseenter = () => { b.style.background = 'rgba(80,130,220,.18)'; }; b.onmouseleave = () => { b.style.background = ''; };
+        b.onclick = ev => { ev.stopPropagation(); mn.remove();
+          const ok = SW.stackCreate(k, { hold, accept: () => true, done: it => { try { done(it); } finally { if (hold && hold.isConnected) setTimeout(() => hold.querySelector('.db') && hold.querySelector('.db').dispatchEvent(new Event('pd-repaint')), 0); } }, cancel: () => say('만들기를 취소했습니다') });
+          if (!ok) say('이 판에서는 그 요소를 만들 수 없습니다'); };
+        mn.append(b);
+      });
+      document.body.append(mn);
+      const off = ev => { if (!mn.contains(ev.target)) { mn.remove(); document.removeEventListener('pointerdown', off, true); } };
+      setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+    };
+    if (!/오른쪽 버튼/.test(c.title || '')) c.title = (c.title ? c.title + ' · ' : '') + '오른쪽 버튼: 새로 만들어 넣기';
+  };
   const lockRest = d => d.querySelectorAll('.db input, .db select').forEach(c => { if (!c.dataset.on) { c.disabled = true; c.title = NO; } });
   const bad = (v, lo, hi) => !(Number.isFinite(v) && v >= lo && v <= hi);
   const solidName = () => (P && (P.solid || P.pad)) || 'PartBody';
   const faceOr = t => (P && P.selFaceName) || t;                   // 3D 에서 면을 찍어 두었으면 그 면 이름
+  // ISO 미터 나사 (KS B 0201·0204): [호칭, 피치, 탭 드릴 지름, 보통(coarse)?]. 탭 드릴은 보통 D − P 를 반올림한 공구 지름
+  const METRIC = [
+    ['M2', 0.4, 1.6, 1], ['M2.5', 0.45, 2.05, 1], ['M3', 0.5, 2.5, 1], ['M4', 0.7, 3.3, 1], ['M5', 0.8, 4.2, 1], ['M6', 1.0, 5.0, 1], ['M6', 0.75, 5.2, 0],
+    ['M8', 1.25, 6.8, 1], ['M8', 1.0, 7.0, 0], ['M10', 1.5, 8.5, 1], ['M10', 1.25, 8.8, 0], ['M10', 1.0, 9.0, 0],
+    ['M12', 1.75, 10.2, 1], ['M12', 1.5, 10.5, 0], ['M12', 1.25, 10.8, 0], ['M14', 2.0, 12.0, 1], ['M14', 1.5, 12.5, 0],
+    ['M16', 2.0, 14.0, 1], ['M16', 1.5, 14.5, 0], ['M18', 2.5, 15.5, 1], ['M18', 1.5, 16.5, 0], ['M20', 2.5, 17.5, 1], ['M20', 1.5, 18.5, 0],
+    ['M22', 2.5, 19.5, 1], ['M22', 1.5, 20.5, 0], ['M24', 3.0, 21.0, 1], ['M24', 2.0, 22.0, 0], ['M27', 3.0, 24.0, 1], ['M30', 3.5, 26.5, 1], ['M30', 2.0, 28.0, 0],
+  ].map(([n, p, drill, c]) => ({ desc: `${n}x${p}`, label: `${n}×${p}`, d: parseFloat(n.slice(1)), p, drill, coarse: !!c }));
+  const metric = desc => METRIC.find(x => x.desc === String(desc || '').replace(/×/g, 'x').replace(/x(\d+)\.0$/, 'x$1')) || METRIC.find(x => x.desc === 'M10x1.5');
+  // 나사를 켜면 구멍 지름 = 탭 드릴, 나사 깊이 = 1.5D(구멍 깊이 − 2P 보다 깊지 않게)
+  const applyThread = m => { const s = metric(m.threadDesc); m.threadDesc = s.desc; m.diameter = s.drill; if (!(m.threadDepth > 0)) m.threadDepth = Math.max(s.p * 2, Math.min(Math.round(s.d * 1.5), m.depth - 2 * s.p)); m.threadDepth = Math.min(m.threadDepth, m.depth); };
+  // 고른 면 개수 표시 (Shell·Remove Face). 접하는 면 함께면 엔진이 이어진 면을 더해서 처리함
+  const faceCount = (none, prop) => { const n = (P && P.selFacesCount) || (P && P.selFace ? 1 : 0); if (!n) return none; return `${n > 1 ? `${P.selFaceName || '선택한 면'} 포함 ${n}개 면` : `${P.selFaceName || '선택한 면'} (1개 면)`}${prop ? ' + 접하는 면' : ''}`; };
   const needSolid = t => `${t} : 먼저 PartBody 에 Pad 나 Shaft 솔리드를 만드세요`;
   const noBody = () => P && !P.solid && !P.sketchPads && !(P.features > 4);   // 깎을 솔리드가 아예 없음
   const surf = () => (P && P.wave ? '가장 최근 GSD Extrude 서피스' : '서피스 없음 → 기본 물결면');
@@ -413,10 +450,11 @@
     return {
       solid: isSlot,
       init: (_, ed) => {
-        if (ed && ed.v) return { profile: ed.v.profile || 0, center: ed.v.center || 0, ctrl: 'Keep angle', merge: true };
+        const keep = v => ({ ctrl: (v && v.ctrl) || 'keep_angle', pull: (v && v.pull) || 'z', ref: (v && v.ref) || 0, merge: !!(v && v.merge) });
+        if (ed && ed.v) return Object.assign({ profile: ed.v.profile || 0, center: ed.v.center || 0 }, keep(ed.v));
         const c = closed(), pf = P && P.profile, s = (pf && c.find(x => x.id === pf.id)) || c[c.length - 1], prof = s ? s.id : 0;
         const others = curvesAll().filter(x => x.id !== prof);
-        return { profile: prof, center: others.length ? others[others.length - 1].id : 0, ctrl: 'Keep angle', merge: true };
+        return Object.assign({ profile: prof, center: others.length ? others[others.length - 1].id : 0 }, keep(null));
       },
       dec(d, m) {
         const fs = group(d, 'Definition'), mark = (label, key) => { const r = row(d, label) || (fs && fs.querySelector(`[data-px="${key}"]`)); if (r) r.dataset.px = key; return r && r.querySelector('input, select'); };
@@ -425,15 +463,36 @@
         if (closed().length && pc) toSelect(pc, closed().map(s => [s.id, s.name]), m.profile, v => { m.profile = +v; if (m.center === m.profile) m.center = 0; again(); }).title = '목록에서 고르거나, 이 칸을 누른 뒤 3D 에서 스케치 선을 찍으세요';
         else info(pc, 'No selection', why);
         const cs = curvesAll().filter(x => x.id !== m.profile);
-        if (cs.length && cc) toSelect(cc, (m.center ? [] : [[0, 'No selection']]).concat(cs.map(s => [s.id, s.name])), m.center, v => { m.center = +v; again(); }).title = '목록에서 고르거나 3D 에서 스케치 선 · GSD Spline · Line 을 찍으세요';
-        else info(cc, 'No selection', why);
-        const pctrl = ctl(d, 'Profile control');
-        if (pctrl) { on(pctrl); pctrl.onchange = () => { m.ctrl = pctrl.value; }; }
-        const mg = ctl(d, "Merge rib's ends") || ctl(d, "Merge slot's ends");
-        if (mg) bindCk(mg, m, 'merge');
+        const setC = it => { m.center = it.id; again(); setTimeout(again, 400); };
+        if (cs.length && cc) stackMenu(Object.assign(toSelect(cc, (m.center ? [] : [[0, 'No selection']]).concat(cs.map(s => [s.id, s.name])), m.center, v => { m.center = +v; again(); }), { title: '목록에서 고르거나 3D 에서 스케치 선 · GSD Spline · Line 을 찍으세요' }), ['spline', 'polyline', 'line', 'circle', 'helix'], setC);
+        else { info(cc, 'No selection', why); stackMenu(cc, ['spline', 'polyline', 'line', 'circle', 'helix'], setC); }
+        // Profile control (CATIA Rib·Slot): 윤곽이 중심 곡선을 따라갈 때 무엇과 이루는 각을 유지하나
+        //   Keep angle = 곡선 접선과 / Pulling direction = 고른 방향과 / Reference surface = 고른 면의 법선과
+        const pctrl = ctl(d, 'Profile control'), CTRL = [['keep_angle', 'Keep angle'], ['pulling_direction', 'Pulling direction'], ['reference_surface', 'Reference surface']];
+        const ready = !!(P && P.sweepControl), soon = '엔진 준비 중 — 지금은 Keep angle(곡선 접선과 각 유지)로 만듭니다';
+        if (pctrl) { const s = pctrl.tagName === 'SELECT' && pctrl.dataset.sw ? pctrl : toSelect(pctrl, CTRL, m.ctrl, v => { m.ctrl = v; again(); }); s.dataset.sw = '1'; s.value = m.ctrl; s.title = ready ? '윤곽이 중심 곡선을 따라갈 때 유지할 기준' : soon; }
+        if (fs) {
+          fs.querySelectorAll('[data-px="pull"],[data-px="ref"],[data-px="swnote"]').forEach(r => r.remove());
+          const after = pctrl && (fs.querySelector('[data-sw]') || {}).closest ? fs.querySelector('[data-sw]').closest('.f') : null;
+          if (m.ctrl === 'pulling_direction') {
+            const c = addText(fs, 'pull', 'Selection (direction)', after);
+            toSelect(c, AXES.map(([k, l]) => [k, l]).concat([['-x', '-X Axis'], ['-y', '-Y Axis'], ['-z', '-Z Axis']]), m.pull, v => { m.pull = v; again(); }).title = '윤곽이 이 방향과 이루는 각을 유지합니다 (예: Z = 위쪽을 늘 같은 방향으로)';
+          } else if (m.ctrl === 'reference_surface') {
+            const c = addText(fs, 'ref', 'Selection (surface)', after), list = surfAll();
+            stackMenu(c, ['plane'], it => { m.ref = it.id; again(); setTimeout(again, 400); });
+            if (list.length) stackMenu(toSelect(c, (m.ref ? [] : [[0, '기준 면 선택...']]).concat(list.map(s => [s.id, `${s.name} (${s.isPlane ? '평면' : '서피스'})`])), m.ref, v => { m.ref = +v; again(); }), ['plane'], it => { m.ref = it.id; again(); setTimeout(again, 400); });
+            else info(c, '기준 면 없음', '먼저 기준 평면이나 GSD 서피스를 만드세요');
+          }
+          if (!ready && m.ctrl !== 'keep_angle') addRow(fs, 'swnote', el('div', 'f', `<label style="color:#b45309">${esc(soon)}</label>`));
+          const mg = ctl(d, "Merge rib's ends") || ctl(d, "Merge slot's ends") || addCk(fs, 'merge', isSlot ? "Merge slot's ends" : "Merge rib's ends");
+          bindCk(mg, m, 'merge'); mg.title = (isSlot ? '홈 끝을 바디 끝까지 늘려 뚫습니다' : '리브 끝을 맞닿는 바디 면까지 늘려 붙입니다') + (ready ? '' : ' (엔진 준비 중)');
+        }
       },
+      // Reference surface 일 때 트리에서 평면·서피스를 고르면 그것으로
+      sel(m, was) { if (m.ctrl !== 'reference_surface' || !P || P.selId == null || P.selId === was.selId) return; const s = surfAll().find(x => x.id === P.selId); if (s && s.id !== m.ref) { m.ref = s.id; return `Reference surface = ${s.name}`; } },
       // Profile 칸을 눌러 둔 채 찍으면 윤곽, 그 밖에는 중심 곡선(스케치 또는 3D Spline·Line)
       pick(d, m, p, focus) {
+        if (m.ctrl === 'reference_surface' && (p.kind === 'plane' || p.kind === 'face') && p.feature && surfAll().some(s => s.id === p.feature)) { m.ref = p.feature; return `Reference surface = ${p.name}`; }
         if (p.kind === 'line' && p.feature) {
           m.center = p.feature;
           return `Center curve = ${p.name || '선택한 곡선'}`;
@@ -447,7 +506,11 @@
       ok: m => {
         if (!m.profile) return '먼저 닫힌 윤곽(Profile)을 스케치로 그리세요';
         if (!m.center || m.center === m.profile) return '중심 곡선(Center curve)이 될 다른 스케치나 GSD Spline·Line 을 고르세요';
-        return [command, { profile: m.profile, center_curve: m.center }];
+        if (m.ctrl === 'reference_surface' && !m.ref) return 'Reference surface 로 쓸 평면이나 서피스를 고르세요';
+        const a = { profile: m.profile, center_curve: m.center, profile_control: m.ctrl, merge_ends: !!m.merge };
+        if (m.ctrl === 'pulling_direction') { const s = m.pull[0] === '-' ? -1 : 1, k = m.pull.slice(-1); a.pull_dir = [k === 'x' ? s : 0, k === 'y' ? s : 0, k === 'z' ? s : 0]; }
+        if (m.ctrl === 'reference_surface') a.ref_surface = m.ref;
+        return [command, a];
       },
     };
   }
@@ -487,7 +550,8 @@
         if (has) {
           bindNum(ctl(d, 'Second angle'), m, 'second', 0, 360, 1);
           if (pc) toSelect(pc, sk().map(s => [s.id, s.name]), m.sketch, v => { m.sketch = +v; m.axis = firstAxis(m); again(); }).title = '목록에서 고르거나, 이 칸을 누른 뒤 3D 에서 스케치 선을 찍으세요';
-          if (ac) toSelect(ac, axisOpts(m), m.axis, v => { m.axis = v; }).title = '목록에서 고르거나 3D 에서 스케치 선·GSD 직선을 찍으세요';
+          if (ac) stackMenu(toSelect(ac, axisOpts(m), m.axis, v => { m.axis = v; }), ['line', 'axis'], it => { m.axis = 'picked'; m.pickedName = it.name || ''; cmd('SelectFeature', it.id); again(); });
+          const acx = ar && ar.querySelector('select'); if (acx) acx.title = '목록에서 고르거나 3D 에서 스케치 선·GSD 직선을 찍으세요 · 오른쪽 버튼: 새로 만들어 넣기';
           if (pa) bindCk(addCk(pa, 'rev', 'Reverse Direction'), m, 'reverse');
         } else if (dims) {
           if (fs) {
@@ -601,6 +665,8 @@
             headAngle: ed.v.headAngle || 90,
             threaded: !!ed.v.threaded,
             threadDesc: ed.v.threadDesc || 'M10x1.5',
+            threadDepth: ed.v.threadDepth || 0,
+            bottom: ed.v.bottom || 'v', pointAngle: ed.v.pointAngle || 118,
             editing: true,
           };
         }
@@ -619,6 +685,8 @@
           headAngle: 90,
           threaded: false,
           threadDesc: 'M10x1.5',
+          threadDepth: 0,
+          bottom: 'v', pointAngle: 118,   // 드릴 끝: 일반 트위스트 드릴 118°
           editing: false,
         };
       },
@@ -653,25 +721,49 @@
           }
           let twrap = body.querySelector('[data-hole-thread]');
           if (!twrap) { body.innerHTML = ''; twrap = el('div', ''); twrap.dataset.holeThread = '1'; body.append(twrap); }
-          const stds = ['M3x0.5', 'M4x0.7', 'M5x0.8', 'M6x1.0', 'M8x1.25', 'M10x1.5', 'M12x1.75', 'M16x2.0', 'M20x2.5', 'M24x3.0'];
+          if (m.threaded) applyThread(m);
+          const cur = metric(m.threadDesc), dis = m.threaded ? '' : 'disabled';
+          const opt = c => METRIC.filter(x => x.coarse === c).map(x => `<option value="${x.desc}" ${cur.desc === x.desc ? 'selected' : ''}>${x.label}${c ? '' : ' (가는 나사)'} — 탭 드릴 Ø${x.drill}</option>`).join('');
           twrap.innerHTML =
             `<fieldset><legend>나사산 정의 (Thread Definition)</legend>` +
-            `<label class="ck"><input type="checkbox" data-on="1" data-k="th_on" ${m.threaded ? 'checked' : ''}>나사산 내기 (Threaded)</label>` +
-            `<div class="f" style="margin-top:6px"><label>호칭 규격</label><select data-on="1" data-k="th_desc" ${m.threaded ? '' : 'disabled'}>` +
-            stds.map(s => `<option value="${s}" ${m.threadDesc === s ? 'selected' : ''}>${s} (ISO 미터 나사)</option>`).join('') +
-            `</select></div></fieldset>`;
-          const ton = twrap.querySelector('[data-k="th_on"]'), tds = twrap.querySelector('[data-k="th_desc"]');
-          if (ton) ton.onchange = () => { m.threaded = ton.checked; again(); };
-          if (tds) tds.onchange = () => { m.threadDesc = tds.value; };
+            `<label class="ck"><input type="checkbox" data-on="1" data-k="th_on" ${m.threaded ? 'checked' : ''}>나사산 내기 (Threaded) — 탭 구멍</label>` +
+            `<div class="f" style="margin-top:6px"><label>호칭 규격 (Thread description)</label><select data-on="1" data-k="th_desc" ${dis}><optgroup label="보통 나사 (Coarse)">${opt(true)}</optgroup><optgroup label="가는 나사 (Fine)">${opt(false)}</optgroup></select></div>` +
+            `<div class="f"><label>나사 지름 (Thread diameter)</label><input type="text" readonly value="${cur.d} mm" ${dis}></div>` +
+            `<div class="f"><label>피치 (Pitch)</label><input type="text" readonly value="${cur.p} mm" ${dis}></div>` +
+            `<div class="f"><label>탭 드릴 지름 (Hole diameter)</label><input type="text" readonly value="Ø${cur.drill} mm (자동)" ${dis}></div>` +
+            `<div class="f"><label>나사 깊이 (Thread depth)</label><input type="number" data-on="1" data-k="th_depth" min="1" max="500" step="0.5" value="${m.threaded ? m.threadDepth : ''}" ${dis}><span class="u">mm</span></div>` +
+            `<div style="font-size:11.5px;color:#475569;margin-top:4px">${m.threaded ? `구멍은 Ø${cur.drill} 로 뚫고, 나사 정보(${cur.label}, 깊이 ${m.threadDepth} mm)가 Hole 피처에 저장됩니다. 도면에서 ${cur.label} 로 표기됩니다.` : '켜면 규격에 맞춰 구멍 지름이 탭 드릴 지름으로 바뀝니다 (예: M12×1.75 → Ø10.2).'}</div></fieldset>`;
+          const ton = twrap.querySelector('[data-k="th_on"]'), tds = twrap.querySelector('[data-k="th_desc"]'), tdp = twrap.querySelector('[data-k="th_depth"]');
+          if (ton) ton.onchange = () => { m.threaded = ton.checked; if (m.threaded) { m.threadDepth = 0; applyThread(m); } again(); };
+          if (tds) tds.onchange = () => { m.threadDesc = tds.value; m.threadDepth = 0; applyThread(m); again(); };
+          if (tdp) tdp.onchange = () => { m.threadDepth = Math.max(1, Math.min(+tdp.value || 1, m.depth)); again(); };
           return;
         }
-        bindNum(ctl(fs, 'Diameter'), m, 'diameter', 1, 200, 0.5); bindNum(ctl(fs, 'Depth'), m, 'depth', 1, 500, 1);
+        if (m.threaded) applyThread(m);
+        bindNum(ctl(fs, 'Diameter'), m, 'diameter', 1, 200, 0.5); bindNum(ctl(fs, 'Depth'), m, 'depth', 1, 500, 1, () => { if (m.threaded) m.threadDepth = Math.min(m.threadDepth, m.depth); });
+        // 바닥 (Bottom): 막힌 구멍의 드릴 끝 원뿔. 얇은 벽이면 끝이 뚫고 나가는지 보이도록
+        { const bg = group(d, 'Bottom & Direction') || fs, bc0 = ctl(bg, 'Bottom'), bc = bc0 || addText(bg, 'hbottom', 'Bottom'); const brow = bc.closest('.f'); if (brow) brow.dataset.px = 'hbottom';
+          const bs = bc.dataset.hb ? bc : toSelect(bc, [['v', 'V-Bottom (드릴 끝 원뿔)'], ['flat', 'Flat (평평한 바닥)']], m.bottom, v => { m.bottom = v; again(); });
+          bs.dataset.hb = '1'; bs.value = m.bottom; bs.title = '막힌 구멍의 바닥 모양. V-Bottom 은 드릴 끝 원뿔까지 만들어 얇은 벽을 뚫고 나가는지 볼 수 있습니다';
+          const fs = bg, PRE = [90, 118, 120, 140], ac = addText(fs, 'hangle_pt', 'Angle (drill point)', fs.querySelector('[data-px="hbottom"]')) || fs.querySelector('[data-px="hangle_pt"] select');
+          const as = ac.tagName === 'SELECT' ? ac : toSelect(ac, PRE.map(a => [String(a), `${a}°${a === 118 ? ' (일반 드릴)' : a === 90 ? ' (센터·접시)' : a === 140 ? ' (스텐·경질재)' : ''}`]).concat([['c', '직접 입력...']]), PRE.includes(m.pointAngle) ? String(m.pointAngle) : 'c', v => { if (v !== 'c') m.pointAngle = +v; else if (PRE.includes(m.pointAngle)) m.pointAngle = 100; again(); });
+          as.value = PRE.includes(m.pointAngle) ? String(m.pointAngle) : 'c';
+          const cn = addNum(fs, 'hangle_c', 'Angle (custom)', '°', fs.querySelector('[data-px="hangle_pt"]'));
+          bindNum(cn, m, 'pointAngle', 30, 179, 1);
+          fs.querySelector('[data-px="hangle_pt"]').hidden = m.bottom !== 'v'; cn.closest('.f').hidden = m.bottom !== 'v' || PRE.includes(m.pointAngle);
+          const tip = m.bottom === 'v' && m.pointAngle > 0 ? (m.diameter / 2) / Math.tan(m.pointAngle * Math.PI / 360) : 0;
+          as.title = `드릴 끝 원뿔 높이 ≈ ${tip.toFixed(2)} mm (Depth 아래로 더해짐)`;
+          fs.querySelectorAll('[data-px="hbnote"]').forEach(r => r.remove());
+          if (m.bottom === 'v' && !(P && P.holeBottom)) addRow(fs, 'hbnote', el('div', 'f', `<label style="color:#b45309">드릴 끝 원뿔은 엔진 준비 중 — 지금은 평평한 바닥으로 만듭니다 (원뿔 높이 ≈ ${tip.toFixed(1)} mm)</label>`), fs.querySelector('[data-px="hangle_c"]')); }
+        { const dc = ctl(fs, 'Diameter'); if (dc && m.threaded) { dc.readOnly = true; dc.title = `${metric(m.threadDesc).label} 탭 드릴 지름 (Thread 탭에서 규격을 바꾸면 따라 바뀜)`; } }
         const cell = (key, label) => { addText(fs, key, label); const r = fs.querySelector(`[data-px="${key}"]`); return [r, r.querySelector('input, select')]; };
         const at = holeAt();
         const [, sup] = cell('support', 'Support face'); on(sup); sup.value = faceOr(m.editing && m.mode === 'center' ? '기존 구멍 자리 유지 (새 면을 찍으면 변경)' : m.mode === 'pick' ? '자리에서 가장 가까운 면' : m.mode === 'sketch' ? '점에서 가장 가까운 면 — 3D 에서 면을 찍으면 그 면' : solidName() + ' 윗면'); sup.title = '구멍을 낼 면: 3D 에서 평면 면을 찍으면 그 면. 안 찍으면 윗면(자리를 준 때는 자리에서 가장 가까운 면)';
         const modes = [[ 'center', m.editing ? '기존 구멍 자리 유지 / 면 가운데' : 'Face center (면 가운데)' ]].concat(at ? [['pick', 'Picked point (3D 에서 면을 찍은 자리)'], ['sketch', 'Positioning Sketch (스케치의 점·원 가운데)']] : [], [['xy', 'Face center + X·Y'], ['four', '4-Corner Mounting Pattern (네 귀 구멍 — 네모 면에서만)']]);
         const [, mc] = cell('mode', 'Positioning'); toSelect(mc, modes, m.mode, v => { m.mode = v; again(); }).title = '3D 에서 면을 찍으면 그 자리로 바뀝니다';
         const [pr, pc] = cell('at', 'Position'); pr.hidden = m.mode !== 'pick'; on(pc); pc.value = m.at ? m.at.map(v => (+v).toFixed(2)).join(', ') : '3D 에서 면을 찍으세요'; pc.title = '창을 연 채로 3D 에서 솔리드의 면을 찍으면 그 점이 구멍 자리가 됩니다';
+        const setPt = it => { if (Array.isArray(it.p) && it.p.length === 3) { m.at = it.p.map(Number); m.mode = 'pick'; again(); } else say(`${it.name} 의 자리를 읽지 못했습니다 — 3D 에서 그 점을 찍으세요`); };
+        stackMenu(pc, ['point'], setPt); stackMenu(mc.isConnected ? mc : fs.querySelector('[data-px="mode"] select'), ['point'], setPt);
         const [sr, sc] = cell('psk', 'Positioning Sketch'); sr.hidden = m.mode !== 'sketch'; const ps = skAll().filter(s => s.pts > 0);
         if (ps.length) toSelect(sc, ps.map(s => [s.id, `${s.name} (${s.pts})`]), m.sketch, v => { m.sketch = +v; }).title = '이 스케치의 점과 원의 가운데마다 구멍을 냅니다';
         else toSelect(sc, [[0, 'No selection']], 0, () => {}).title = '점(Point)이나 원을 그린 스케치가 없습니다. 스케치에서 구멍 자리에 점을 찍으세요';
@@ -694,7 +786,9 @@
         if (bad(m.depth, 1, 500)) return 'Depth 는 1 ~ 500 mm';
         const isCounter = m.holeType !== 'Simple' || m.threaded;
         if (m.holeType !== 'Simple' && !(m.headDiam > m.diameter)) return '카운터보어·접시머리 지름은 기본 구멍 지름보다 커야 합니다';
-        const a = { diameter: m.diameter, depth: m.depth }, at = holeAt();
+        if (m.bottom === 'v' && bad(m.pointAngle, 30, 179)) return '드릴 끝 각도는 30 ~ 179°';
+        // bottom·point_angle: 드릴 끝 원뿔 (엔진이 받으면 모양에 반영, 지금 엔진은 평평한 바닥)
+        const a = { diameter: m.diameter, depth: m.depth, bottom: m.bottom, point_angle: m.bottom === 'v' ? m.pointAngle : 0 }, at = holeAt();
         if (isCounter && at) {
           const ca = {
             ...a,
@@ -705,8 +799,10 @@
             head_depth: m.headDepth || 5,
             head_angle: m.headAngle || 90,
             threaded: !!m.threaded,
-            thread_desc: m.threadDesc || '',
+            thread_desc: m.threaded ? metric(m.threadDesc).desc : '',
           };
+          // 나사 규격 칸 (엔진이 저장·3D 표시·도면 표기에 쓸 값. 지금 엔진은 thread_desc 만 저장)
+          if (m.threaded) { const s = metric(m.threadDesc); Object.assign(ca, { thread_d: s.d, thread_pitch: s.p, thread_depth: Math.min(m.threadDepth || s.d * 1.5, m.depth) }); }
           if (m.mode === 'pick' && !m.at) return '3D 에서 구멍을 낼 자리(솔리드의 면)를 찍으세요';
           if (m.mode === 'sketch' && !m.sketch) return '점(Point)이나 원을 그린 스케치가 없습니다';
           return ['ApplyCounterHole', ca];
@@ -773,25 +869,43 @@
     pd_removed_multi_sections: msolid(true),
     pd_stiffener: {
       init: (_, ed) => {
-        if (ed && ed.v) return { sketch: ed.v.sketch || 0, t: ed.v.t || 5, reverse: !!ed.v.reverse };
+        // mode: From side(스케치 평면 안에서 벽까지 채움) / From top(스케치 평면에서 수직으로 벽까지)
+        // neutral: 두께를 스케치 선 양쪽 반씩(Neutral fiber). 끄면 Thickness1 한쪽(+ Thickness2 반대쪽), flip 은 두께 쪽 뒤집기
+        const more = v => ({ mode: (v && v.mode) || 'side', neutral: v && 'neutral' in v ? !!v.neutral : true, t2: (v && v.t2) || 0, flip: !!(v && v.flip) });
+        if (ed && ed.v) return Object.assign({ sketch: ed.v.sketch || 0, t: ed.v.t || 5, reverse: !!ed.v.reverse }, more(ed.v));
         const l = skAll(), o = l.filter(s => s.closed === false), u = o.length ? o : l;
-        return { sketch: u.length ? u[u.length - 1].id : 0, t: 5, reverse: false };
+        return Object.assign({ sketch: u.length ? u[u.length - 1].id : 0, t: 5, reverse: false }, more(null));
       },
       dec(d, m) {
         const fs = group(d, 'Definition'), l = skAll();
-        bindNum(ctl(d, 'Thickness'), m, 't', 0.5, 200, 0.5);
+        const again = () => this.dec(d, m), ready = !!(P && P.stiffenerEx), soon = '엔진 준비 중 — 지금은 From side, 양쪽 반씩(Neutral fiber)으로 만듭니다';
+        const mc = ctl(d, 'Mode');
+        if (mc) { const s = mc.dataset.st ? mc : toSelect(mc, [['side', 'From side'], ['top', 'From top']], m.mode, v => { m.mode = v; again(); }); s.dataset.st = '1'; s.value = m.mode; s.title = 'From side = 스케치 평면 안에서 두께를 주고 바디 벽까지 채움 · From top = 스케치 평면에 수직으로 바디까지 내림' + (ready ? '' : ' (' + soon + ')'); }
+        const th = ctl(d, 'Thickness'); bindNum(th, m, 't', 0.5, 200, 0.5);
+        const nf = ctl(d, 'Neutral fiber'); if (nf) { bindCk(nf, m, 'neutral', again); nf.title = '켜면 스케치 선 양쪽으로 반씩, 끄면 한쪽(Thickness1)과 반대쪽(Thickness2)'; }
+        if (fs) {
+          fs.querySelectorAll('[data-px="t2"],[data-px="flip"],[data-px="stnote"]').forEach(x => x.remove());
+          const nrow = nf && nf.closest('label, .f');
+          if (!m.neutral) {
+            const t2 = addNum(fs, 't2', 'Thickness2 (반대쪽)', 'mm', nrow); bindNum(t2, m, 't2', 0, 200, 0.5);
+            bindCk(addCk(fs, 'flip', '두께 쪽 뒤집기 (Reverse thickness side)', fs.querySelector('[data-px="t2"]')), m, 'flip');
+          }
+          if (!ready && (m.mode !== 'side' || !m.neutral)) addRow(fs, 'stnote', el('div', 'f', `<label style="color:#b45309">${esc(soon)}</label>`));
+        }
         const r = row(d, 'Profile') || (fs && fs.querySelector('[data-px="profile"]')); if (r) r.dataset.px = 'profile';
         const c = r && r.querySelector('input, select');
         if (c && l.length) toSelect(c, l.map(s => [s.id, s.name]), m.sketch, v => { m.sketch = +v; }).title = '목록에서 고르거나 3D 에서 스케치 선을 찍으세요';
         else info(c, 'No selection', '먼저 보강살의 윤곽 선을 스케치로 그리세요');
-        if (fs) bindCk(addCk(fs, 'rev', 'Reverse Direction'), m, 'reverse');
+        if (fs) bindCk(addCk(fs, 'rev', '채우는 방향 뒤집기 (Reverse Direction)'), m, 'reverse');
       },
       pick(d, m, p) { if (p.kind === 'sketch_line' && skAll().some(s => s.id === p.sketch)) { m.sketch = p.sketch; return `Profile = ${(p.name || '').split('\\')[0]}`; } },
       ok: m => {
         if (!m.sketch) return '먼저 보강살의 윤곽 선을 스케치로 그리세요';
         if (bad(m.t, 0.5, 200)) return 'Thickness 는 0.5 ~ 200 mm';
         if (!(P && P.stiffener)) return '엔진에 아직 없습니다 (엔진 작업 중)';
-        return ['ApplyStiffener', { sketch: m.sketch, thickness: m.t, reverse: m.reverse }];
+        if (!m.neutral && bad(m.t2, 0, 200)) return 'Thickness2 는 0 ~ 200 mm';
+        // mode·neutral·thickness2·flip_side: 엔진이 받으면 반영 (지금 엔진은 From side · 양쪽 반씩)
+        return ['ApplyStiffener', { sketch: m.sketch, thickness: m.t, reverse: m.reverse, mode: m.mode, neutral: !!m.neutral, thickness2: m.neutral ? 0 : m.t2, flip_side: !m.neutral && !!m.flip }];
       },
     },
     pd_shaft: revolve('ApplyShaft', true),
@@ -904,9 +1018,15 @@
     },
     pd_shell: {
       solid: true,
-      init: (sp, ed) => ({ t: (ed && ed.v && ed.v.t) || sp.shell || 6 }),
-      dec(d, m) { bindNum(ctl(d, 'Default inside thickness'), m, 't', 1, 50, 0.5); info(ctl(d, 'Faces to remove'), faceOr(solidName() + ' 윗면 (수정 시 기존 열린 면 유지)'), '3D 에서 면을 찍으면 그 면, 안 찍으면 윗면(수정 시 기존 열린 면)을 열고 안쪽 두께만 남깁니다'); },
-      ok: m => (bad(m.t, 1, 50) ? 'Default inside thickness 는 1 ~ 50 mm' : ['ApplyShellToActive', { thickness: m.t }]),
+      init: (sp, ed) => ({ t: (ed && ed.v && ed.v.t) || sp.shell || 6, propagate: ed && ed.v && 'propagate' in ed.v ? !!ed.v.propagate : true }),
+      dec(d, m) {
+        bindNum(ctl(d, 'Default inside thickness'), m, 't', 1, 50, 0.5);
+        info(ctl(d, 'Faces to remove'), faceCount(solidName() + ' 윗면 (수정 시 기존 열린 면 유지)', m.propagate), '3D 에서 면을 찍으면 그 면(Ctrl+클릭으로 여러 면), 안 찍으면 윗면(수정 시 기존 열린 면)을 열고 안쪽 두께만 남깁니다');
+        const fs = d.querySelector('.db fieldset');
+        if (fs) bindCk(addCk(fs, 'propagate', '접하는 면 함께 (Tangent propagation)'), m, 'propagate', () => this.dec(d, m));
+      },
+      // propagate (기획서 96): 고른 면에 매끈하게(접해) 이어진 면까지 함께 엶. 그렇게 비울 수 없으면 엔진이 고른 면만 엶
+      ok: m => (bad(m.t, 1, 50) ? 'Default inside thickness 는 1 ~ 50 mm' : ['ApplyShellToActive', { thickness: m.t, propagate: !!m.propagate }]),
     },
     pd_split: {
       solid: true,
@@ -923,8 +1043,8 @@
         if (r) r.dataset.px = 'cutter';
         const c = r && r.querySelector('input, select');
         if (c && list.length) {
-          toSelect(c, (m.cutter ? [] : [[0, '분할할 평면 · 서피스 선택...']]).concat(list.map(s => [s.id, `${s.name} (${s.isPlane ? '평면' : '서피스'})`])), m.cutter, v => { m.cutter = +v; again(); })
-            .title = '솔리드를 자를 기준 평면(xy/yz/zx · Plane.N) 또는 GSD 서피스를 고르거나 3D 화면에서 클릭하세요';
+          stackMenu(Object.assign(toSelect(c, (m.cutter ? [] : [[0, '분할할 평면 · 서피스 선택...']]).concat(list.map(s => [s.id, `${s.name} (${s.isPlane ? '평면' : '서피스'})`])), m.cutter, v => { m.cutter = +v; again(); }),
+            { title: '솔리드를 자를 기준 평면(xy/yz/zx · Plane.N) 또는 GSD 서피스를 고르거나 3D 화면에서 클릭하세요' }), ['plane'], it => { m.cutter = it.id; again(); setTimeout(again, 400); });
         } else {
           info(c, '선택 가능한 평면·서피스 없음', '먼저 기준 평면이나 GSD 서피스를 만드세요');
         }
@@ -998,20 +1118,20 @@
     },
     pd_remove_face: {
       solid: true,
-      init: (_, ed) => ({ editing: !!(ed && ed.v) }),
-      dec(d) {
+      // 대표님 12/02: CATIA 처럼 고른 면만 지움(Ctrl+클릭으로 바닥·옆면 함께). 접하는 면 함께는 골라서 켬
+      init: (_, ed) => ({ editing: !!(ed && ed.v), propagate: ed && ed.v && 'propagate' in ed.v ? !!ed.v.propagate : false }),
+      dec(d, m) {
         const fs = d.querySelector('.db fieldset'); if (!fs) return;
-        const nFaces = (P && P.selFacesCount) || (P && P.selFace ? 1 : 0);
         const c = ctl(d, 'Faces to remove');
-        const txt = nFaces > 1 ? `${P.selFaceName || '선택한 면'} 포함 총 ${nFaces}개 면 선택됨` : (P && P.selFaceName) ? P.selFaceName : '3D 화면에서 지울 구멍 벽·바닥·포켓·필렛 면을 클릭하세요';
-        info(c, txt, '구멍(Hole)의 원통 안쪽 벽이나 바닥 면을 클릭하고 확인을 누르면 구멍 전체가 깔끔하게 메워져 사라집니다 (Ctrl+클릭 다중 면 선택 가능)');
+        info(c, faceCount('3D 화면에서 지울 구멍 벽·바닥·포켓·필렛 면을 클릭하세요', m.propagate), '구멍(Hole)의 원통 안쪽 벽이나 바닥 면을 클릭하고 확인을 누르면 구멍 전체가 깔끔하게 메워져 사라집니다 (Ctrl+클릭 다중 면 선택 가능)');
+        bindCk(addCk(fs, 'propagate', '접하는 면 함께 (Tangent propagation)'), m, 'propagate', () => this.dec(d, m));
       },
       pick(d, m, p) {
         if (p.kind === 'face') return `제거할 면 선택됨 = ${p.name || '찍은 면'} (Ctrl+클릭으로 여러 면 추가 가능)`;
       },
-      ok: () => {
+      ok: m => {
         if (!(P && P.selFace)) return '먼저 3D 화면에서 제거할 구멍 안쪽 면·포켓·필렛·챔퍼 면을 클릭하세요';
-        return ['RemoveFace', {}];
+        return ['RemoveFace', { propagate: !!m.propagate }];
       },
     },
     pd_mirror: {
@@ -1878,7 +1998,10 @@
           return [{ kind: 'arc', center, axis: ax, from: g.c, angle: ang }, line(center, ax, clamp(g.size * 0.6, 10, 150))];
         }
         case 'ApplyRib': case 'ApplySlot': {
-          const p = geo(a.center_curve), g = geo(a.profile); if (!p || !p.body.length) return [];
+          const p = geo(a.center_curve), g = geo(a.profile); if (!p) return [];
+          // 원호·스플라인처럼 선 목록이 비고 꼭짓점(corners)만 있는 곡선: 꼭짓점을 이어 꺾은선으로 봄
+          if (!p.body.length) { const cs = (p.s.corners || []).filter(ok3); for (let i = 0; i + 1 < cs.length; i++) p.body.push({ a: cs[i], b: cs[i + 1] }); }
+          if (!p.body.length) return [];
           const ref = g ? g.c : p.body[0].a, ends = [];
           p.body.forEach(l => { ends.push([l.a, sub(l.b, l.a)], [l.b, sub(l.a, l.b)]); });
           const deg = q => ends.filter(e => len(sub(e[0], q)) < 1e-3).length;
@@ -1888,6 +2011,12 @@
         case 'ApplyLoft': case 'ApplyMultiSections': case 'ApplyMultiSectionsEx': {
           const gs = (a.sections || []).map(geo).filter(Boolean), out = [];
           for (let i = 0; i + 1 < gs.length; i++) { const d = sub(gs[i + 1].c, gs[i].c), l = len(d); if (l > 1e-3) out.push(line(gs[i].c, d, l * 0.9)); }
+          return out;
+        }
+        case 'ApplyStiffener': {   // 두께 쪽: 양쪽 반씩이면 양쪽, 아니면 한쪽 (스케치 평면 법선 방향)
+          const g = geo(a.sketch); if (!g || !g.n) return [];
+          const L = clamp(g.size * 0.3, 6, 60), s = a.flip_side ? -1 : 1, out = [line(g.c, mul(g.n, s), L)];
+          if (a.neutral !== false || (a.thickness2 || 0) > 0) out.push(line(g.c, mul(g.n, -s), a.neutral !== false ? L : L * 0.6));
           return out;
         }
         case 'ApplyPartSplit': return a.cutter ? [{ kind: 'split', cutter: a.cutter, keep_other: !!a.keep_other }] : [];
@@ -2174,7 +2303,7 @@
   const openTransform = kind => () => { ensureCustomDialogs(); presetTransform = kind; window.openDlg('pd_translate_rotate'); };
   const openRemoveFace = openCustom('pd_remove_face');
   const removeFace = () => {
-    if (P && P.selFace) return cmd('RemoveFace', {});
+    if (P && P.selFace) return cmd('RemoveFace', { propagate: false });
     openRemoveFace();
   };
   const openRemovedMs = openCustom('pd_removed_multi_sections');

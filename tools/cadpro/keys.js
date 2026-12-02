@@ -31,7 +31,7 @@
     const m = cat.menus, ins = (m.InsertByWb || {})[wbs && st && wbs[st.wb] ? wbs[st.wb].ins : ''] || [];
     const lists = [m.File, m.Edit, m.View, ins, m.Tools, st && st.wb === 'asm' ? m.Analyze : null, m.Window, m.Help];
     let hit = null;
-    const walk = a => (a || []).some(it => !it.sep && ((it.shortcut === c && !it.children && (hit = it)) || walk(it.children)));
+    const walk = a => (a || []).some(it => !it.sep && ((!it.children && it.shortcut && String(it.shortcut).split(' / ').includes(c) && (hit = it)) || walk(it.children)));
     lists.some(walk);
     return hit;
   }
@@ -106,7 +106,8 @@
     const c = combo(e); if (!c || c === 'F3' || c === 'Escape') return;
     if (/Space$/.test(c) && e.target && e.target.closest && e.target.closest('.dlg, .menu, .skdim')) return;   // 창·메뉴 안의 Space 는 그 단추 누르기
     const ik = g('KEYS'); if (ik && ik[c.toLowerCase()]) return;                   // 아이콘 단축키는 index.html 몫
-    if (!/^(Ctrl\+|Alt\+|Shift\+|F\d|Del$|Space$)/.test(c)) return;                     // 글자 하나짜리 키는 트리 글쇠(H·E·P·W·R)에 양보
+    const st0 = g('S'), one = c === 'D' && st0 && (st0.wb === 'sk' || st0.wb === 'drw');   // D = 치수(스케치 Constraint, 드래프팅 Dimensions). Ctrl+Shift+C 는 Chrome·Edge 개발자 도구가 먼저 가져가서 대신 쓴다
+    if (!one && !/^(Ctrl\+|Alt\+|Shift\+|F\d|Del$|Space$)/.test(c)) return;                     // 그 밖의 글자 하나짜리 키는 트리 글쇠(H·E·P·W·R)에 양보
     const st = g('S');                                                                  // 스케치 중의 되돌리기·다시 하기·지우기는 sketch.js 몫
     if (st && st.wb === 'sk' && /^(Ctrl\+Z|Ctrl\+Y|Ctrl\+Shift\+Z|Del|Space)$/.test(c)) return;   // 스케치 안에서는 Space 로 가리지 않는다
     const it = find(c); if (!it) return;

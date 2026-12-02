@@ -129,8 +129,8 @@
   const pickFile = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
     i.onchange = () => { const f = i.files[0]; i.remove(); if (!f) return res(null); f.arrayBuffer().then(b => res({ name: f.name, u8: new Uint8Array(b) })); }; i.click(); });
   const download = (name, mime, data) => { const u8 = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
-  const CAD3D = '.Part_SW,.Product_SW,.part_sw,.product_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb';
-  const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); setTimeout(() => send({ t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });
+  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb';
+  const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
   const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
@@ -666,4 +666,59 @@
   viewRect(); tell3d(); send({ t: 'ready' });
   // 엔진의 첫 상태가 오기 전에 검토판 견본(Part1·Pad.1 블록)이 잠깐 보였다가 사라지던 것을 막는다(대표 지적 12/02): 처음부터 엔진 기준으로 비워 그린다
   try { tree(); draw(); if (!N) say('엔진을 켜는 중입니다…'); } catch (e) {}
+})();
+
+/* 정밀도 창 (기획서 96, 12/02): 시작할 때 한 번 묻고, Tools > Precision 에서 다시 고침.
+   주 선택 = 허용 편차(mm). 배수는 '고급'에. 값은 이 브라우저에만 기억(localStorage). 기본 = 빠르게(끔) */
+(() => {
+  const KEY = 'swcad.precision';
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
+  const save = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} };
+  const OPTS = [[0, '빠르게 (기본)', 'Fast (default)', '화면 확인·스케치 위주. 둥근 면은 조각으로 보입니다', 'For viewing and sketching. Round faces show facets'],
+    [0.1, '3D 프린터 — 0.1 mm', '3D printing — 0.1 mm', 'FDM·SLA 출력용 STL', 'STL for FDM / SLA printing'],
+    [0.01, '사출 금형 — 0.01 mm', 'Injection mould — 0.01 mm', '금형·정밀 부품', 'Moulds and precise parts'],
+    [0.001, '기계 가공 — 0.001 mm', 'Machining — 0.001 mm', 'MCT·CNC 가공용 (계산이 조금 늘어남)', 'For MCT / CNC machining (a little slower)']];
+  const en = () => !!(window.SWLang && SWLang.lang === 'en');
+  const apply = v => { if (window.SW && SW.cmd) SW.cmd('SetPrecision', { tol: +v.tol || 0, mult: +v.mult || 1 }); };
+  const dlg = startup => {
+    if (typeof win !== 'function') return;
+    const cur = load() || { tol: 0, mult: 1, ask: true };
+    const d = win(en() ? 'Modeling Precision' : '모델링 정밀도 (Precision)', false);
+    const rows = OPTS.map(([t, k, e, h, he], i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;cursor:pointer"><input type="radio" name="swprec" value="${t}" ${(+cur.tol || 0) === t ? 'checked' : ''}><span><b>${en() ? e : k}</b><br><small style="color:var(--ink-2)">${en() ? he : h}</small></span></label>`).join('');
+    const body = el('div', 'db', `<fieldset><legend>${en() ? 'Allowed deviation from the true surface' : '참 곡면과의 허용 편차'}</legend>${rows}</fieldset>
+      <details style="margin-top:6px"><summary>${en() ? 'Advanced: circle division multiplier' : '고급: 원 나누기 배수'}</summary>
+      <div style="margin:6px 0"><input id="swprec-m" type="number" min="0.25" max="500" step="0.25" value="${+cur.mult || 1}" style="width:90px"> ×
+      <small style="display:block;color:var(--ink-2);margin-top:4px">${en() ? "1 = fast. ×20 takes about 2.5 s to recompute, ×50 about 12 s, ×100 and above very long. Usually choose only the deviation above. GSD surfaces stop at 0.25° (1,440 per turn), so very large multipliers give GSD the same density as ×20." : "1 = 빠름. ×20 은 다시 계산에 약 2.5초, ×50 은 약 12초, ×100 이상은 매우 오래 걸립니다. 보통은 위의 허용 편차만 고르세요. GSD 곡면은 0.25°(한 바퀴 1,440 조각)가 한계라, 아주 큰 배수에서도 GSD 곡면 밀도는 ×20 과 같습니다."}</small></div></details>
+      ${startup ? `<label style="display:flex;gap:6px;margin-top:8px"><input id="swprec-ask" type="checkbox" ${cur.ask === false ? 'checked' : ''}>${en() ? 'Do not ask at startup' : '다음부터 시작할 때 묻지 않기'}</label>` : ''}
+      <small style="display:block;margin-top:6px;color:var(--ink-2)">${en() ? 'Change later in Tools > Precision.' : '나중에 Tools > Precision (정밀도) 에서 바꿀 수 있습니다.'}</small>`);
+    const bt = el('div', 'bt');
+    const ok = el('button', '', '<i style="background:var(--ok)"></i>OK'), no = el('button', '', '<i style="background:var(--cancel)"></i>Cancel');
+    ok.onclick = () => {
+      const r = d.querySelector('input[name=swprec]:checked'), m = Math.min(500, Math.max(0.25, +d.querySelector('#swprec-m').value || 1));
+      const a = d.querySelector('#swprec-ask');
+      const v = { tol: r ? +r.value : 0, mult: m, ask: a ? !a.checked : cur.ask !== false };
+      save(v); d.remove();
+      if (v.tol !== (+cur.tol || 0) || v.mult !== (+cur.mult || 1) || startup) apply(v);
+    };
+    no.onclick = () => d.remove();
+    bt.append(ok, no); d.append(body, bt);
+  };
+  window.SWPrecision = { dialog: () => dlg(false), get: load };
+  // Tools 메뉴에 'Precision (정밀도)...' 를 Options 바로 아래에
+  const mi0 = window.menuItems;
+  if (typeof mi0 === 'function') window.menuItems = n => {
+    const items = mi0(n); if (n !== 'Tools' || !Array.isArray(items)) return items;
+    const out = []; let put = false;
+    items.forEach(it => { out.push(it); if (!put && it && /^Options/.test(String(it.en || it.label || ''))) { out.push({ label: 'Precision (정밀도)...', fn: () => dlg(false) }); put = true; } });
+    if (!put) out.push({ sep: true }, { label: 'Precision (정밀도)...', fn: () => dlg(false) });
+    return out;
+  };
+  // 시작: 엔진이 준비되면 기억한 값을 적용하고, '묻지 않기'가 아니면 창을 띄움 (자동 시험 브라우저에서는 띄우지 않음)
+  const t0 = Date.now(), wait = () => {
+    if (!(window.SWWEB && SWWEB.ready)) { if (Date.now() - t0 < 120000) setTimeout(wait, 300); return; }
+    const v = load();
+    if (v && ((+v.tol || 0) !== 0 || (+v.mult || 1) !== 1)) apply(v);
+    if (!navigator.webdriver && !(v && v.ask === false)) dlg(true);
+  };
+  setTimeout(wait, 300);
 })();

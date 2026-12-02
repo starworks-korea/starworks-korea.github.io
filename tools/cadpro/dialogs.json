@@ -6773,7 +6773,7 @@
         },
         {
          "label": "Constraint",
-         "shortcut": "Ctrl+Shift+C",
+         "shortcut": "D / Ctrl+Shift+C",
          "dis": true
         },
         {
@@ -6953,7 +6953,7 @@
        "children": [
         {
          "label": "Point by Clicking",
-         "shortcut": "Ctrl+Shift+I",
+         "shortcut": "Ctrl+Shift+U / Ctrl+Shift+I",
          "dis": true
         },
         {
@@ -7369,7 +7369,7 @@
      "children": [
       {
        "label": "Dimensions",
-       "shortcut": "Alt+Shift+D",
+       "shortcut": "D / Alt+Shift+D",
        "info": "치수 기입",
        "icon": "drw_dimension"
       },
