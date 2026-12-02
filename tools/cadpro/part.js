@@ -912,11 +912,101 @@
     pd_groove: revolve('ApplyGroove', false),
     pd_edge_fillet: edgeOp('ApplyFilletToActive', 'ApplyFilletEdges', 'Radius', 'radius', 'fillet', 5, 'Object(s) to fillet', '둥글립니다'),
     pd_chamfer: edgeOp('ApplyChamferToActive', 'ApplyChamferEdges', 'Length 1', 'size', 'chamfer', 4, 'Object(s) to chamfer', '45° 로 깎습니다'),
+    // Draft Angle (36번 04 p.154): 기울일 면(Ctrl 여러 개)·중립면·당기는 방향을 3D·트리에서 고름. 미리보기·방향 화살표(누르면 뒤집기)
+    // 대표님 12/02 "드래프트 기능 구현 안되는데" → 엔진 명령(각도만)을 쓰지 않고 part.rs 가 엔진 형식 PartOp::Draft 를 직접 짜서 넣음 (state.draftEx)
     pd_draft: {
       solid: true,
-      init: (sp, ed) => ({ angle: (ed && ed.v && ed.v.angle) || sp.draft || 5 }),
-      dec(d, m) { bindNum(ctl(d, 'Angle'), m, 'angle', 0.5, 30, 0.5); info(ctl(d, 'Face(s) to draft'), solidName() + ' 옆면', '지금 엔진: 옆면 전체에 한 각도로 적용합니다. 면·중립면·뽑는 방향 고르기는 아직 없습니다'); },
-      ok: m => (bad(m.angle, 0.5, 30) ? 'Angle 은 0.5 ~ 30°' : ['ApplyDraftToActive', { angle_deg: m.angle }]),
+      init: (sp, ed) => {
+        const v = (ed && ed.v) || {};
+        return {
+          angle: v.angle || sp.draft || 5, editId: ed ? ed.id : 0, reverse: false, propagate: true, target: 'faces',
+          faces: Array.isArray(v.faces) ? v.faces.map((r, i) => ({ ref: r, name: `기존 면 ${i + 1}` })) : [],
+          neutral: Array.isArray(v.neutral) ? { ref: v.neutral, name: '기존 중립면' } : null,
+          pull: Array.isArray(v.pull) ? { vec: v.pull, name: '기존 방향' } : null,
+        };
+      },
+      dec(d, m) {
+        const rep = () => this.dec(d, m);
+        // Draft Type: Variable 을 고르면 Variable Angle Draft 창으로
+        const tr = row(d, 'Draft Type');
+        if (tr) tr.querySelectorAll('input[type=radio]').forEach(r => { on(r); const isVar = /Variable/.test(tx(r.parentElement) || r.value || ''); r.checked = !isVar; r.onchange = () => { if (isVar && r.checked) { const x = d.querySelector('.dt button'); if (x) x.click(); setTimeout(() => window.openDlg('pd_variable_angle_draft'), 0); } }; });
+        bindNum(ctl(d, 'Angle'), m, 'angle', 0.1, 60, 0.5);
+        const mark = (r, key) => { if (!r) return; r.dataset.px = key; r.style.outline = m.target === key ? '2px solid #ff6a00' : ''; r.style.borderRadius = '3px';
+          r.onclick = r.onfocusin = () => { if (m.target !== key) { m.target = key; d.querySelectorAll('[data-px=faces],[data-px=neutral],[data-px=pull]').forEach(x => { x.style.outline = x.dataset.px === key ? '2px solid #ff6a00' : ''; }); say(`Draft : 이제 3D·트리에서 고르면 ${{ faces: 'Face(s) to draft', neutral: 'Neutral Element', pull: 'Pulling Direction' }[key]} 칸에 들어갑니다`); } }; };
+        // 기울일 면
+        const fc = ctl(d, 'Face(s) to draft'), fr = row(d, 'Face(s) to draft');
+        const fn = m.faces.length ? `${m.faces.length}개 면: ${m.faces.slice(0, 3).map(f => f.name).join(', ')}${m.faces.length > 3 ? ' …' : ''}${m.propagate ? ' + 접하는 면' : ''}` : '자동: 당기는 방향에 나란한 옆면 전부';
+        info(fc, fn, '이 칸을 누른 뒤 3D 에서 옆면을 찍으면 그 면만 기울입니다 (Ctrl+클릭으로 여러 면, 원통은 한 조각만 찍어도 접하는 면 함께). 안 찍으면 옆면 전부');
+        mark(fr, 'faces');
+        const fs = fr && fr.closest('fieldset');
+        if (fs) {
+          const ck = addCk(fs, 'dprop', '접하는 면 함께 (Tangent propagation)', fr); bindCk(ck, m, 'propagate', rep);
+          const cr = addRow(fs, 'dclear', el('div', 'f', '<label></label><button type="button" style="padding:1px 8px">고른 면 비우기 (Clear)</button>'), ck.closest('[data-px]'));
+          cr.querySelector('button').onclick = e => { e.preventDefault(); m.faces = []; rep(); say('Draft : 고른 면을 비웠습니다 — 옆면 전부에 적용합니다'); };
+        }
+        // 중립면
+        const planes = surfAll().filter(x => x.isPlane);
+        const nr = row(d, 'Neutral Element'), nc = ctl(d, 'Neutral Element');
+        if (nc) {
+          const cur = !m.neutral ? 'auto' : m.neutral.plane ? 'pl' + m.neutral.plane : 'picked';
+          const opts = [['auto', '자동: 당기는 방향으로 가장 낮은 면']].concat(planes.map(p => ['pl' + p.id, p.name]), cur === 'picked' ? [['picked', m.neutral.name]] : []);
+          const s = toSelect(nc, opts, cur, val => { if (val === 'auto') m.neutral = null; else if (val.startsWith('pl')) { const p = planes.find(x => 'pl' + x.id === val); m.neutral = { plane: p.id, name: p.name }; } rep(); });
+          s.title = '이 칸을 누른 뒤 3D 에서 면이나 평면을 찍거나 트리에서 평면을 고르세요. 면은 그 자리에서 기울기가 시작됩니다 (두께가 안 변하는 선)';
+          stackMenu(s, ['plane'], it => { m.neutral = { plane: it.id, name: it.name }; rep(); });
+        }
+        mark(nr, 'neutral');
+        // 당기는 방향
+        const pr = row(d, 'Pulling Direction'), pc = ctl(d, 'Pulling Direction');
+        if (pc) {
+          const ax = { '+X': [1, 0, 0], '+Y': [0, 1, 0], '+Z': [0, 0, 1] };
+          const cur = !m.pull ? 'auto' : m.pull.plane ? 'pl' + m.pull.plane : m.pull.vec && ax[m.pull.name] ? m.pull.name : 'picked';
+          const opts = [['auto', m.neutral ? '자동: 중립면에 수직' : '자동: 첫 Pad 방향']].concat(Object.keys(ax).map(k => [k, `${k} 축`]), planes.map(p => ['pl' + p.id, `${p.name} 법선`]), cur === 'picked' ? [['picked', m.pull.name]] : []);
+          const s = toSelect(pc, opts, cur, val => { if (val === 'auto') m.pull = null; else if (ax[val]) m.pull = { vec: ax[val], name: val }; else if (val.startsWith('pl')) { const p = planes.find(x => 'pl' + x.id === val); m.pull = { plane: p.id, name: p.name }; } rep(); });
+          s.title = '이 칸을 누른 뒤 3D 에서 면(법선)·모서리·평면을 찍거나 트리에서 평면·축을 고르세요. 3D 의 주황 화살표를 누르면 뒤집힙니다';
+          stackMenu(s, ['line', 'plane'], it => { m.pull = it.t === 'plane' || /Plane/i.test(it.name || '') ? { plane: it.id, name: it.name } : { line: it.p && it.p.length === 2 ? it.p : null, lineId: it.id, name: it.name }; rep(); });
+          if (pr && pr.closest('fieldset')) bindCk(addCk(pr.closest('fieldset'), 'drev', '방향 뒤집기 (Reverse Direction)', pr), m, 'reverse', rep);
+        }
+        mark(pr, 'pull');
+        if (!(P && P.draftEx)) info(fc, solidName() + ' 옆면', '이 판의 엔진은 옆면 전체에 한 각도만 적용합니다');
+      },
+      pick(d, m, p) {
+        if (!p) return;
+        const ent = p.kind === 'face' && p.feature ? { feature: p.feature, face: p.face, name: p.name || `Face.${p.face}` } : null;
+        const t = p.kind === 'plane' && m.target === 'faces' ? 'neutral' : m.target;   // 기울일 면 칸에서 평면을 찍으면 중립면으로
+        if (t === 'faces' && ent) {
+          let list = m.faces.filter(f => !f.ref);   // 고치는 중 "기존 면"은 새로 찍으면 바뀜
+          const i = list.findIndex(f => f.feature === ent.feature && f.face === ent.face);
+          if (p.add) { if (i >= 0) list.splice(i, 1); else list.push(ent); } else list = [ent];
+          m.faces = list;
+          return `Face(s) to draft = ${m.faces.length}개 면`;
+        }
+        if (t === 'neutral' && (ent || (p.kind === 'plane' && p.feature))) {
+          m.neutral = ent || { plane: p.feature, name: p.name }; m.target = 'faces';
+          return `Neutral Element = ${m.neutral.name} (다음 찍기는 Face(s) to draft)`;
+        }
+        if (t === 'pull') {
+          if (ent) m.pull = ent;
+          else if (p.kind === 'plane' && p.feature) m.pull = { plane: p.feature, name: p.name };
+          else if (Array.isArray(p.a) && Array.isArray(p.b)) m.pull = { line: [p.a, p.b], name: p.name || '찍은 모서리' };
+          else return;
+          m.target = 'faces'; m.reverse = false;
+          return `Pulling Direction = ${m.pull.name} (다음 찍기는 Face(s) to draft)`;
+        }
+      },
+      sel(m, was) {
+        if (!P || P.selId == null || P.selId === was.selId || m.target === 'faces') return;
+        const s = surfAll().find(x => x.id === P.selId && x.isPlane); if (!s) return;
+        if (m.target === 'neutral') m.neutral = { plane: s.id, name: s.name }; else m.pull = { plane: s.id, name: s.name };
+        const k = m.target; m.target = 'faces';
+        return `${k === 'neutral' ? 'Neutral Element' : 'Pulling Direction'} = ${s.name}`;
+      },
+      ok: m => {
+        if (!(P && P.draftEx)) return bad(m.angle, 0.5, 30) ? 'Angle 은 0.5 ~ 30°' : ['ApplyDraftToActive', { angle_deg: m.angle }];
+        if (bad(m.angle, 0.1, 60)) return 'Angle 은 0.1 ~ 60°';
+        const one = x => (!x ? null : x.ref ? x.ref : x.plane ? { plane: x.plane } : x.vec ? x.vec : x.line ? { line: x.line } : x.feature ? { feature: x.feature, face: x.face } : null);
+        if (m.pull && m.pull.lineId && !m.pull.line) return 'Pulling Direction: 만든 선의 끝점을 읽지 못했습니다 — 3D 에서 모서리를 찍으세요';
+        return ['PartDraftEx', { edit: m.editId || 0, angle_deg: m.angle, faces: m.faces.map(one), neutral: one(m.neutral), pull: one(m.pull), reverse: !!m.reverse, propagate: !!m.propagate }];
+      },
     },
     // Variable Angle Draft (36번 04 Part Design, 기획서 93): 찍은 평평한 옆면을, 바깥에서 볼 때 왼쪽 끝 → 오른쪽 끝으로 각이 변하게 기울임
     pd_variable_angle_draft: {
@@ -1928,6 +2018,8 @@
     if (!CAT.dialogs.pd_remove_lump) CAT.dialogs.pd_remove_lump = REMOVE_LUMP_DLG;
     if (!CAT.dialogs.pd_thin_pad) CAT.dialogs.pd_thin_pad = THIN_PAD_DLG;
     if (!CAT.dialogs.pd_variable_angle_draft) CAT.dialogs.pd_variable_angle_draft = VAR_DRAFT_DLG;
+    // Draft: 면·중립면·당기는 방향 고르기가 들어감 (state.draftEx) → "일부 구현" 표시를 뗌
+    if (CAT.dialogs.pd_draft && P && P.draftEx) CAT.dialogs.pd_draft.status = 'done';
     if (!CAT.dialogs.pd_draft_reflect_line) CAT.dialogs.pd_draft_reflect_line = REFLECT_DRAFT_DLG;
     if (!CAT.dialogs.pd_powercopy_create) CAT.dialogs.pd_powercopy_create = PC_CREATE_DLG;
     if (!CAT.dialogs.pd_powercopy_instantiate) CAT.dialogs.pd_powercopy_instantiate = PC_INST_DLG;
@@ -2019,6 +2111,7 @@
           if (a.neutral !== false || (a.thickness2 || 0) > 0) out.push(line(g.c, mul(g.n, -s), a.neutral !== false ? L : L * 0.6));
           return out;
         }
+        case 'PartDraftEx': return [Object.assign({}, a, { kind: 'draft' })];   // 중립면 네모 + 당기는 방향 (part.rs draft_arrows)
         case 'ApplyPartSplit': return a.cutter ? [{ kind: 'split', cutter: a.cutter, keep_other: !!a.keep_other }] : [];
         case 'ApplyFilletEdges': case 'ApplyChamferEdges': case 'ApplyVariableFillet': case 'ApplyChordalFillet':
           return (a.edges || []).filter(s => Array.isArray(s) && s.length === 6).slice(0, 24).map(s => {
@@ -2170,6 +2263,7 @@
     let shown = null, before = 0;
     const orig = (() => { if (!ed) return null; try { const r = def.ok(JSON.parse(JSON.stringify(m))); return Array.isArray(r) ? r : null; } catch (_) { return null; } })();
     const send1 = r => {
+      if (r[0] === 'PartDraftEx') return SW.send(Object.assign({ t: 'part', op: 'draft', mode: 'apply' }, r[1]));   // Draft: part.rs 가 직접 넣기·고치기 (edit = 고칠 피처)
       if (ed) {
         if (r[0] === 'ApplyBoolean') cmd('UpdateBoolean', Object.assign({ id: ed.id }, r[1]));
         else if (r[0] === 'CommitAxisSystem' || r[0] === 'EnterPositionedSketch') cmd(r[0], r[1]);
@@ -2191,7 +2285,8 @@
       if (r[0] === 'EnterPositionedSketch' || r[0] === 'CommitAxisSystem') return say(`${title} : 이 방식은 미리보기 없이 OK 로 진행합니다`);
       const k = JSON.stringify(r); if (shown === k) return;
       unshow();
-      if (P && P.partPreview && r[0] !== 'ApplyBoolean') {
+      if (r[0] === 'PartDraftEx') { ppMode = true; shown = k; SW.send(Object.assign({ t: 'part', op: 'draft', mode: 'preview' }, r[1])); }
+      else if (P && P.partPreview && r[0] !== 'ApplyBoolean') {
         ppMode = true; shown = k; cmd('PartPreview', { cmd: r[0], args: r[1] });
         setTimeout(() => {
           if (shown !== k || !ppMode || !d.isConnected) return;
@@ -2361,7 +2456,7 @@
   setTimeout(ensureCustomDialogs, 300);
 
   // ───── 엔진 → 화면: bridge.js 의 nativeState 뒤에 Part Design 상태를 받는다 ─────
-  const take = p => { P = p || null; syncAsk(); syncEdit(); if (live) live(); };
+  const take = p => { P = p || null; if (P && P.draftEx && typeof CAT !== 'undefined' && CAT && CAT.dialogs && CAT.dialogs.pd_draft && CAT.dialogs.pd_draft.status !== 'done') ensureCustomDialogs(); syncAsk(); syncEdit(); if (live) live(); };
   // ───── 트리 줄 두 번 누르기 → 그 피처의 Definition 창 (CATIA: 트리에서 피처를 두 번 누르면 고치는 창) ─────
   // gsd.js 는 PartBody 의 솔리드 피처(Hole·Multi-sections Solid 등)도 서피스 항목으로 받아 dblclick 을 막는다.
   // GSD 정의 창이 없는 줄이면 여기서(window 캡처, gsd.js 보다 먼저) 엔진의 EditFeature 로 보낸다

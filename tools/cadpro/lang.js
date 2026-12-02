@@ -1,4 +1,4 @@
-/* lang.js — 메뉴 한글·영어 전환 (Starworks CAD-Pro 웹 화면)
+/* lang.js — 메뉴 한글·영어 전환 (Starworks Craft CAD 웹 화면)
    PC 프로그램(crates/cad-ui/src/catia_menu.rs)과 같은 방식:
      · Help 옆 단추 "EN → 한" / "한 → EN" 으로 바꿈
      · 한국어일 때 메뉴 제목은 시작(S) 파일(F) 편집(E) 보기(V) 삽입(I) 도구(T) 분석(A) 창(W) 도움말(H)
@@ -184,7 +184,7 @@
     'New Window': '새 창', 'Tile Horizontally': '가로 바둑판식 배열', 'Tile Vertically': '세로 바둑판식 배열',
     'Cascade': '계단식 배열', 'Workbench Help': '작업대 도움말', 'Contents, Index and Search': '목차, 색인 및 검색',
     'User Companion': '사용자 길잡이', "What's This?": '이것은 무엇입니까?', 'Starworks 교재 예제': 'Starworks 교재 예제',
-    'About Starworks CAD-Pro': 'Starworks CAD-Pro 정보',
+    'About Starworks Craft CAD': 'Starworks Craft CAD 정보',
     // 트리 오른쪽 단추 메뉴 (bridge.js)
     'Reframe On': '화면에 맞추기', 'Center graph': '트리 가운데로', 'Define In Work Object': '작업 오브젝트로 정의',
     'Open in New Window': '새 창에서 열기',
@@ -230,7 +230,7 @@
     'Capture (Image / Album / Video)': '캡처 (이미지 / 앨범 / 비디오)', 'Macros': '매크로', 'Batch Monitor (Utility)': '배치 모니터 (유틸리티)',
     'Show / Hide by Element Type': '요소 종류별 표시 / 숨기기', 'Parents and Children': '부모와 자식',
     'Delete Useless Elements': '쓸모없는 요소 삭제', 'Publication': '공개', 'Customize': '사용자 정의',
-    'Visualization Filters': '표시 필터', 'Standard Definition': '표준 정의', 'About Starworks CAD-Pro': 'Starworks CAD-Pro 정보',
+    'Visualization Filters': '표시 필터', 'Standard Definition': '표준 정의', 'About Starworks Craft CAD': 'Starworks Craft CAD 정보',
     // 탭
     'List of Types': '유형 목록', 'Select Template': '템플릿 선택', 'Open File': '파일 열기', 'Documents': '문서',
     'Print Settings': '인쇄 설정', 'Page Setup': '페이지 설정', 'Document Graph': '문서 그래프', 'Send To': '보내기',

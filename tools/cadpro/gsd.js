@@ -117,7 +117,7 @@
       sel('curve', 'Curve', isCurve, { need: 'Curve 를 고르세요', on: [7] }), sel('cp', 'Point', isPoint, { empty: 'Default (Middle)', nopre: true, on: [7] }),
       num('A', 'A', 0, { u: '', on: [9] }), num('B', 'B', 0, { u: '', on: [9] }), num('C', 'C', 1, { u: '', on: [9] }), num('D', 'D', 0, T(9)),
       { t: 'pts', k: 'pts', on: [10] },
-      sel('center', 'Center point', isPoint, { empty: 'Default (평면 위치 그대로)', nopre: true, on: [2, 3, 4, 6, 9] })] }],
+      sel('center', 'Center point', isPoint, { empty: 'Default (평면 위치 그대로)', nopre: true, on: [2, 3, 4, 5, 6, 7, 8, 9] })] }],
       // Offset from plane 에서 점을 찍으면: 그 점을 지나고 그 점이 가운데인 평행 평면(Parallel through point)으로 바꾼다
       autopv: true,
       pick: (it, v, c) => { if ((v.type || 0) !== 0 || !isPoint(it)) return false; c.setType(1); c.put('pt', it); c.autoPv(); say('Plane: ' + it.name + ' 을 지나는 평행 평면으로 바꿨습니다 (그 점이 평면 가운데)'); return true; },
@@ -127,7 +127,7 @@
       send: v => [{ ref: planeArg(v.ref), offset: v.offset, reverse: v.reverse }, { ref: planeArg(v.ref), pt: v.pt && v.pt.id },
         { ref: planeArg(v.ref), axis: v.axis && v.axis.id, angle: v.angle }, { p1: v.a1 && v.a1.id, p2: v.a2 && v.a2.id, p3: v.a3 && v.a3.id },
         { l1: v.l1 && v.l1.id, l2: v.l2 && v.l2.id }, { pt: v.pt && v.pt.id, line: v.ln && v.ln.id }, { curve: v.pc && v.pc.id }, { curve: v.curve && v.curve.id, pt: v.cp ? v.cp.id : null }, { surf: v.ts && v.ts.id, pt: v.pt && v.pt.id },
-        { A: v.A, B: v.B, C: v.C, D: v.D }, { points: v.pts.map(p => p.id) }].map((o, i) => Object.assign(o, { type: i }, [2, 3, 4, 6, 9].includes(i) && v.center ? { center: v.center.id } : {}))[v.type] },
+        { A: v.A, B: v.B, C: v.C, D: v.D }, { points: v.pts.map(p => p.id) }].map((o, i) => Object.assign(o, { type: i }, [2, 3, 4, 5, 6, 7, 8, 9].includes(i) && v.center ? { center: v.center.id } : {}))[v.type] },
 
     // Spline: 점(Point.N 또는 3D 꼭짓점·스케치 모서리 끝점 클릭) + 닫기 + 지지면 투영(Geometry on support) + 점별 접선 방향·반전·장력(Tension) 모두 지원
     gsd_spline: { title: 'Spline Definition', cmd: 'GsdSpline', groups: [
@@ -278,8 +278,15 @@
       // 길(Helix · Spline · Line …)이 Profile 칸에 들어가면 Guide curve 로 옮긴다. 방금 만든 Helix 가 골라진 채로 창을 열어도,
       // 가이드를 먼저 찍어도 원 · 스케치가 Profile 이 된다
       fix: (v, c) => {
+        // 스프링(가이드가 Helix): Position profile 을 켜고, 당김 방향을 Helix 의 축으로 (한 번만, 사용자가 바꾼 뒤에는 건드리지 않음)
+        if ((v.type || 0) === 0 && v.guide && /^Helix\./.test(v.guide.name) && c.spring !== v.guide.id) {
+          c.spring = v.guide.id;
+          const df = v.guide.def || {}, aid = (df.v && df.v.axis) || (df.raw && df.raw.refs && df.raw.refs[1]), ax = aid && G.items.find(i => i.id === aid && isDir(i));
+          c.setv('position', true); c.setv('ctrl', 1); if (ax) c.put('pull', ax); else c.setv('pax', 2);
+          say('Sweep: 스프링 — Position profile 을 켜고 당김 방향을 ' + (ax ? ax.name : 'Z 축') + ' 으로 두었습니다');
+        }
         if ((v.type || 0) !== 0 || !v.profile || !isPath(v.profile) || (v.guide && isPath(v.guide))) return;
-        const p = v.profile, g = v.guide; c.put('guide', p); if (g) c.put('profile', g); else { c.put('profile', null); }
+        const p = v.profile, g = v.guide; c.put('guide', p); if (g) c.put('profile', g); else { c.put('profile', null); c.focusSel('profile'); }
         say('Sweep: ' + p.name + ' 은(는) 길이라 Guide curve 로 넣었습니다' + (g ? ', ' + g.name + ' 은(는) Profile 로' : ' — Profile(원 · 스케치)을 고르세요'));
       },
       groups: [{ f: [
@@ -290,6 +297,8 @@
       opt('pax', 'Pulling direction (선·평면을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2, on: [0], when: v => v.ctrl === 1 }),
       sel('rsurf', 'Reference surface', hasShape, { need: 'Reference surface 를 고르세요', nopre: true, on: [0], when: v => v.ctrl === 2 }),
       num('sangle', 'Angle', 0, { min: -360, max: 360, u: 'deg', on: [0] }),
+      sel('spine', 'Spine', isCurve, { empty: 'Default (Guide curve)', nopre: true, on: [0] }),
+      sel('secpt', 'Section point (단면 기준점)', isPoint, { empty: 'Default (프로파일 가운데)', nopre: true, on: [0] }),
       chk('position', 'Position profile (프로파일 위치 옮기기)', T(0)),
       num('ox', 'Origin X', 0, { min: -100000, max: 100000, on: [0], when: v => v.position }), num('oy', 'Origin Y', 0, { min: -100000, max: 100000, on: [0], when: v => v.position }),
       sel('ddir', 'Draft direction', isDir, { empty: '아래 방향 사용', on: [1], nopre: true }), opt('ax', 'Draft direction (선·평면을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2, on: [1] }),
@@ -298,12 +307,12 @@
       note: 'Profile control — 각도 유지: 가이드를 따라 프로파일이 처음 각도를 지킵니다. 당김 방향: 프로파일이 늘 그 방향을 기준으로 섭니다. 기준 서피스: 프로파일이 서피스 법선을 따라 돕니다. Angle 은 프로파일을 가이드 둘레로 돌리고, Position profile 은 프로파일을 가이드 시작점 기준으로 옮깁니다',
       send: v => (v.type === 2 ? gop('Sweep', [v.center], [v.radius], ['type=circle'])
         : v.type === 1 ? gop('Sweep', [v.guide, v.ddir], [v.angle, v.l1, v.l2], ['type=line'].concat(v.ddir ? [] : ['axis=' + 'xyz'[v.ax]]))
-        : gop('Sweep', [v.profile, v.guide].concat(v.ctrl === 1 ? [v.pull] : v.ctrl === 2 ? [v.rsurf] : []), [v.sangle, v.position ? v.ox : 0, v.position ? v.oy : 0],
+        : gop('Sweep', [v.profile, v.guide, v.ctrl === 1 ? v.pull : v.ctrl === 2 ? v.rsurf : null, v.spine, v.secpt], [v.sangle, v.position ? v.ox : 0, v.position ? v.oy : 0],
           ['type=explicit'].concat(v.ctrl === 1 ? ['ctrl=pull'].concat(v.pull ? [] : ['axis=' + 'xyz'[v.pax]]) : v.ctrl === 2 ? ['ctrl=surface'] : [], v.position ? ['position'] : []))),
       from: (r, n, o) => (optOf(o, 'type') === 'circle' ? { type: 2, center: r[0], radius: n[0] }
         : optOf(o, 'type') === 'line' ? { type: 1, guide: r[0], ddir: r[1], angle: n[0], l1: n[1], l2: n[2], ax: Math.max(0, 'xyz'.indexOf(optOf(o, 'axis') || 'z')) }
         : { type: 0, profile: r[0], guide: r[1], ctrl: optOf(o, 'ctrl') === 'pull' ? 1 : optOf(o, 'ctrl') === 'surface' ? 2 : 0, pull: optOf(o, 'ctrl') === 'pull' ? r[2] : null,
-          rsurf: optOf(o, 'ctrl') === 'surface' ? r[2] : null, pax: Math.max(0, 'xyz'.indexOf(optOf(o, 'axis') || 'z')), sangle: n[0] || 0, ox: n[1] || 0, oy: n[2] || 0, position: (o || []).includes('position') }) },
+          rsurf: optOf(o, 'ctrl') === 'surface' ? r[2] : null, spine: r[3] || null, secpt: r[4] || null, pax: Math.max(0, 'xyz'.indexOf(optOf(o, 'axis') || 'z')), sangle: n[0] || 0, ox: n[1] || 0, oy: n[2] || 0, position: (o || []).includes('position') }) },
 
     gsd_fill: { title: 'Fill Surface Definition', cmd: 'GsdOp', groups: [{ label: 'Boundary', f: [{ t: 'pts', k: 'curves', accept: isCurve, what: '둘레 곡선' },
       num('tol', 'Gap tolerance', 0.001, { min: 0, max: 10 }), chk('force', '억지 맞춤 (force)')] }],
@@ -786,7 +795,7 @@
           setSel(f, it);
         } else if (f.t === 'chk') {
           row = el('label', 'ck' + (f.dis ? ' dis' : ''), `<input type="checkbox" ${f.dis ? 'disabled title="' + NA + '"' : ''}>${esc(f.l)}`);
-          if (!f.dis) { const n = row.querySelector('input'); v[f.k] = n.checked = !!D[f.k]; n.onchange = e => { v[f.k] = e.target.checked; if (HAS_WHEN) vis(); }; }
+          if (!f.dis) { const n = row.querySelector('input'); inp[f.k] = n; v[f.k] = n.checked = !!D[f.k]; n.onchange = e => { v[f.k] = e.target.checked; if (HAS_WHEN) vis(); }; }
         } else if (f.t === 'opt') {
           row = el('div', 'f', `<label>${esc(f.l)}</label><select>${f.o.map((o, i) => `<option value="${i}" ${(Array.isArray(f.n) ? !f.n.includes(i) : i >= f.n) ? 'disabled' : ''}>${esc(o)}${(Array.isArray(f.n) ? !f.n.includes(i) : i >= f.n) ? ' — 준비 중' : ''}</option>`).join('')}</select>`);
           const n = row.querySelector('select'); inp[f.k] = n; v[f.k] = f.k in D ? +D[f.k] || 0 : f.v || 0; n.value = v[f.k]; n.onchange = e => { v[f.k] = +e.target.value; if (f.ty) vis(); };
@@ -934,6 +943,8 @@
     };
     c.wantsEdge = () => { const f = c.addPt && shown(c.ptsF) ? c.ptsF : c.act || sels.find(shown); return !!f && (f.accept({ t: 'curve' }) || f.accept({ t: 'line' })) && !f.accept({ t: 'surf', m: true }); };
     c.setType = t => { v.type = t; if (inp.type) inp.type.value = t; vis(); };
+    c.setv = (k, x) => { v[k] = x; const n = inp[k]; if (n && n.type === 'checkbox') n.checked = !!x; else if (n && !Array.isArray(n)) n.value = x; vis(); };
+    c.focusSel = k => { const f = sels.find(s => s.k === k); if (f) setAct(f); };
     c.put = (k, it) => { const f = sels.find(s => s.k === k); if (f) { setSel(f, it); setAct(sels.find(s => s !== f && shown(s) && !v[s.k]) || f); } };
     c.pick = it => {
       if (sp.pick && sp.pick(it, v, c)) return;

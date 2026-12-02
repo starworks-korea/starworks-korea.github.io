@@ -1,4 +1,4 @@
-/* keys.js — 메뉴에 적힌 단축키를 누르면 그 메뉴 항목이 실행된다 (Starworks CAD-Pro 웹 화면)
+/* keys.js — 메뉴에 적힌 단축키를 누르면 그 메뉴 항목이 실행된다 (Starworks Craft CAD 웹 화면)
    · 단축키 표는 따로 없다. dialogs.json 의 menus 에 적힌 shortcut 이 곧 단축키라 메뉴와 어긋나지 않는다.
    · 아이콘 단축키(index.html 의 SHORT)는 index.html 이 이미 처리하므로 여기서는 건드리지 않는다.
    · exe 전용 통로를 쓰지 않는다. 브라우저에서 그대로 돈다.

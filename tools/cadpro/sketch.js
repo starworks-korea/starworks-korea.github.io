@@ -295,7 +295,10 @@
     // H·V 축
     const axOn = i => (SK.axsel || [])[i] || SK.refs.some(r => r[0] === 'G' && r[1] === i), axHov = i => hov && hov[0] === 'G' && hov[1] === i;
     [0, 1].forEach(i => { g.strokeStyle = axOn(i) ? COL.sel : axHov(i) ? '#fff3a8' : '#ffe14a'; g.lineWidth = axOn(i) ? 2.8 : axHov(i) ? 2.6 : 1.5; g.beginPath(); if (i) { g.moveTo(V.ox, 0); g.lineTo(V.ox, H); } else { g.moveTo(0, V.oy); g.lineTo(W, V.oy); } g.stroke(); });
-    g.fillStyle = '#ffe14a'; g.font = '13px Ubuntu, sans-serif'; g.fillText('H', W - 18, Math.min(H - 8, Math.max(14, V.oy - 6))); g.fillText('V', Math.min(W - 16, Math.max(4, V.ox + 8)), 16);
+    g.fillStyle = '#ffe14a'; g.font = '13px Ubuntu, sans-serif'; { // H·V 가 3D 의 어느 축인지 함께 적는다 (zx 평면은 H = Z, V = X — CATIA 와 같음. 기울어진 면은 축 이름 없음)
+      const ax = SK.tilt ? null : ({ XY: ['X', 'Y'], YZ: ['Y', 'Z'], ZX: ['Z', 'X'] })[SK.plane];
+      const hl = ax ? `H (${ax[0]})` : 'H', vl = ax ? `V (${ax[1]})` : 'V';
+      g.fillText(hl, W - (ax ? 40 : 18), Math.min(H - 8, Math.max(14, V.oy - 6))); g.fillText(vl, Math.min(W - (ax ? 40 : 16), Math.max(4, V.ox + 8)), 16); }
     // 도형
     const picked = new Set(SK.refs.filter(r => r[0] === 'G').map(r => r[1]));
     // 곡선(스플라인·타원 등)은 토막 하나에 마우스를 올려도 곡선 전체가 굵어진다 (14차)
