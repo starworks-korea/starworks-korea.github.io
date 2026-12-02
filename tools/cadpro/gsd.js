@@ -132,7 +132,7 @@
     // Spline: 점(Point.N 또는 3D 꼭짓점·스케치 모서리 끝점 클릭) + 닫기 + 지지면 투영(Geometry on support) + 점별 접선 방향·반전·장력(Tension) 모두 지원
     gsd_spline: { title: 'Spline Definition', cmd: 'GsdSpline', groups: [
       { label: 'Points', f: [
-        { t: 'pts', k: 'pts', tan: true },
+        { t: 'pts', k: 'pts', tan: true, nopre: true },
         chk('closed', 'Close Spline'),
         chk('onsupport', 'Geometry on support'),
         sel('support', 'Support', isSurf, { empty: '지지 평면 · 서피스 선택 (선택 시 투영)', nopre: true })
@@ -160,7 +160,7 @@
     // Helix: CATIA 대로 시작점 + 축. (지지면을 쓰는 것은 Spiral)
     gsd_helix: { title: 'Helix Curve Definition', cmd: 'GsdHelix', groups: [
       { f: [sel('pt', 'Starting Point', isPoint, { need: 'Starting Point 로 쓸 점을 트리나 화면에서 고르세요' }), sel('axis', 'Axis', isAxis, { empty: '아래 축 사용' }),
-        opt('ax', 'Axis (선을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 })] },
+        opt('ax', 'Axis (when no line is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 })] },
       { label: 'Type', f: [num('pitch', 'Pitch', 1, { min: 0.01, max: 1000 }), num('height', 'Height', 20, { min: 0.1, max: 10000 }),
         opt('orient', 'Orientation', ['Counterclockwise', 'Clockwise'], 2), num('start', 'Starting Angle', 0, { min: -360, max: 360, u: 'deg' })] },
       { label: 'Radius variation', f: [num('taper', 'Taper Angle', 0, { min: 0, max: 60, u: 'deg' }), opt('way', 'Way', ['Inward', 'Outward'], 2)] }],
@@ -180,7 +180,7 @@
     gsd_extrude: { title: 'Extruded Surface Definition', cmd: 'GsdExtrude', groups: [
       { f: [sel('profile', 'Profile', isCurve, { need: 'Profile 로 쓸 스케치 · 선 · 곡선을 트리나 화면에서 고르세요' }),
         sel('dir', 'Direction', isDir, { empty: '아래 방향 사용' }),
-        opt('ax', 'Direction (선·평면을 안 고를 때)', ['Profile 평면의 법선', 'X Axis', 'Y Axis', 'Z Axis'], 4)] },
+        opt('ax', 'Direction (when no line or plane is selected)', ['Normal of profile plane', 'X Axis', 'Y Axis', 'Z Axis'], 4)] },
       { label: 'Extrusion Limits', f: [ro('Type', 'Dimension'), num('l1', 'Limit 1 Dimension', 20, { min: -100000, max: 100000 }), num('l2', 'Limit 2 Dimension', 0, { min: -100000, max: 100000 }),
         chk('mirrored', 'Mirrored Extent'), chk('reverse', 'Reverse Direction')] }],
       note: 'Direction 은 선(그 방향)이나 평면(그 법선)을 고르거나, 아래에서 X · Y · Z 축을 고릅니다. 열린 선 하나도 밀 수 있습니다',
@@ -191,7 +191,7 @@
         sel('axis', 'Sphere axis', isDir, { empty: 'Default (Z Axis)', nopre: true }),
         num('radius', 'Sphere radius', 20, { min: 0.1, max: 100000 })] },
       { label: 'Sphere Limitations', f: [
-        opt('type', 'Limitation', ['Whole Sphere (구 전체)', 'Angles (부분 구 각도 지정)'], 2, { ty: 1 }),
+        opt('type', 'Limitation', ['Whole Sphere', 'Angles'], 2, { ty: 1 }),
         num('p_min', 'Parallel Start Angle', -45, { min: -90, max: 89.9, u: 'deg', on: [1] }),
         num('p_max', 'Parallel End Angle', 45, { min: -89.9, max: 90, u: 'deg', on: [1] }),
         num('m_min', 'Meridian Start Angle', 0, { min: -360, max: 360, u: 'deg', on: [1] }),
@@ -202,7 +202,7 @@
     gsd_cylinder: { title: 'Cylinder Surface Definition', cmd: 'GsdCylinder', groups: [
       { f: [sel('point', 'Point', isPoint, { empty: '좌표 입력', fill: 'c', nopre: true }), xyz('c', [0, 0, 0]),
         sel('dir', 'Direction', isDir, { empty: '아래 축 사용', nopre: true }),
-        opt('ax', 'Direction (선·평면을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 })] },
+        opt('ax', 'Direction (when no line or plane is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 })] },
       { label: 'Parameters', f: [
         num('radius', 'Radius', 20, { min: 0.1, max: 100000 }),
         num('height', 'Length 1', 20, { min: 0, max: 100000 }),
@@ -217,7 +217,7 @@
     /* ───── 고른 형상으로 만드는 곡면 · 곡선 (엔진 연산 GsdOp, 67번 기획서 B장). 고른 것을 번호로 보내므로 원본을 고치면 따라온다 ───── */
     gsd_revolve: { title: 'Revolution Surface Definition', cmd: 'GsdOp', groups: [
       { f: [sel('profile', 'Profile', isCurve, { need: 'Profile 로 쓸 곡선(Sketch · Line · Spline 등)을 고르세요' }), sel('axis', 'Revolution axis', isAxis, { empty: '아래 축 사용' }),
-        opt('ax', 'Axis (선을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 })] },
+        opt('ax', 'Axis (when no line is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 })] },
       { label: 'Angular Limits', f: [num('a1', 'Angle 1', 180, { min: 0, max: 360, u: 'deg' }), num('a2', 'Angle 2', 0, { min: 0, max: 360, u: 'deg' })] }],
       send: v => gop('Revolve', [v.profile, v.axis], [v.a1, v.a2], v.axis ? [] : ['axis=' + 'xyz'[v.ax]]),
       from: (r, n, o) => ({ profile: r[0], axis: r[1], a1: n[0], a2: n[1], ax: Math.max(0, 'xyz'.indexOf(optOf(o, 'axis') || 'z')) }) },
@@ -229,7 +229,7 @@
       from: (r, n, o) => ({ surf: r[0], offset: n[0], reverse: o.includes('reverse'), both: o.includes('both') }) },
 
     gsd_multi_sections: { title: 'Multi-Sections Surface Definition', cmd: 'GsdOp', groups: [
-      { label: 'Sections', f: [{ t: 'pts', k: 'secs', accept: isCurve, what: '단면 곡선' }, chk('closed', 'Closing (처음과 끝 단면을 이음)')] },
+      { label: 'Sections', f: [{ t: 'pts', k: 'secs', accept: isCurve, what: '단면 곡선' }, chk('closed', 'Closing')] },
       { label: 'Guides', f: [{ t: 'pts', k: 'guides', accept: isCurve, what: 'Guide 곡선' }] }],
       note: '단면으로 쓸 곡선(Sketch · Spline · Circle 등)을 지나갈 차례대로 2개 이상 고르세요. Guide 는 Guides 목록을 누른 뒤 고릅니다(단면들을 가로지르는 곡선, 없어도 됨). Spine 은 ' + NA,
       check: v => (v.secs.length < 2 ? 'Multi-Sections: 단면을 2개 이상 고르세요' : v.closed && v.guides.length ? 'Multi-Sections: Closing 과 Guide 는 함께 쓸 수 없습니다' : ''),
@@ -238,7 +238,7 @@
 
     gsd_join: { title: 'Join Definition', cmd: 'GsdOp', groups: [{ label: 'Elements To Join', f: [
       { t: 'pts', k: 'els', accept: i => i.m || isCurve(i), what: '합칠 형상' }, num('merge', 'Merging distance', 0.001, { min: 0, max: 10 }),
-      chk('force', '억지 맞춤 (force)'), num('limit', 'Upper limit', 0.1, { min: 0, max: 10 }),
+      chk('force', 'Force'), num('limit', 'Upper limit', 0.1, { min: 0, max: 10 }),
       chk('', 'Check tangency', { dis: true }), chk('', 'Check connexity', { dis: true }), chk('', 'Check manifold', { dis: true })] }],
       note: '합칠 서피스를 트리나 화면에서 2개 이상 고르세요 (Ctrl 로 함께 골라 둔 것은 창을 열 때 들어옵니다)',
       check: v => (v.els.length < 2 ? 'Join: 합칠 형상을 2개 이상 고르세요' : ''),
@@ -247,7 +247,7 @@
 
     gsd_healing: { title: 'Healing Definition', cmd: 'GsdOp', groups: [{ label: 'Elements To Heal', f: [
       { t: 'pts', k: 'els', accept: i => i.m, what: '고칠 서피스' }, num('merge', 'Merging distance', 0.001, { min: 0, max: 10 }),
-      chk('force', '억지 맞춤 (force)'), num('limit', 'Upper limit', 0.1, { min: 0, max: 10 })] }],
+      chk('force', 'Force'), num('limit', 'Upper limit', 0.1, { min: 0, max: 10 })] }],
       check: v => (v.els.length < 1 ? 'Healing: 서피스를 고르세요' : ''),
       send: v => gop('Healing', v.els, [v.merge, v.limit], flags(v, 'force')),
       from: (r, n, o) => ({ els: r, merge: n[0] ?? 0.001, limit: n[1] ?? 0.1, force: (o || []).includes('force') }) },
@@ -291,17 +291,17 @@
       },
       groups: [{ f: [
       opt('type', 'Profile type', ['Explicit', 'Line (With draft direction)', 'Circle (Center and radius)'], 3, { ty: 1 }),
-      opt('ctrl', 'Profile control', ['Keep angle (각도 유지)', 'Pulling direction (당김 방향)', 'Reference surface (기준 서피스)'], 3, { ty: 1, on: [0] }),
+      opt('ctrl', 'Profile control', ['Keep angle', 'Pulling direction', 'Reference surface'], 3, { ty: 1, on: [0] }),
       sel('profile', 'Profile', isCurve, { need: 'Profile 곡선을 고르세요', on: [0] }), sel('guide', 'Guide curve', isCurve, { need: 'Guide curve 를 고르세요', on: [0, 1] }),
       sel('pull', 'Pulling direction', isDir, { empty: '아래 축 사용', nopre: true, on: [0], when: v => v.ctrl === 1 }),
-      opt('pax', 'Pulling direction (선·평면을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2, on: [0], when: v => v.ctrl === 1 }),
+      opt('pax', 'Pulling direction (when no line or plane is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2, on: [0], when: v => v.ctrl === 1 }),
       sel('rsurf', 'Reference surface', hasShape, { need: 'Reference surface 를 고르세요', nopre: true, on: [0], when: v => v.ctrl === 2 }),
       num('sangle', 'Angle', 0, { min: -360, max: 360, u: 'deg', on: [0] }),
       sel('spine', 'Spine', isCurve, { empty: 'Default (Guide curve)', nopre: true, on: [0] }),
-      sel('secpt', 'Section point (단면 기준점)', isPoint, { empty: 'Default (프로파일 가운데)', nopre: true, on: [0] }),
-      chk('position', 'Position profile (프로파일 위치 옮기기)', T(0)),
+      sel('secpt', 'Section point', isPoint, { empty: 'Default (프로파일 가운데)', nopre: true, on: [0] }),
+      chk('position', 'Position profile', T(0)),
       num('ox', 'Origin X', 0, { min: -100000, max: 100000, on: [0], when: v => v.position }), num('oy', 'Origin Y', 0, { min: -100000, max: 100000, on: [0], when: v => v.position }),
-      sel('ddir', 'Draft direction', isDir, { empty: '아래 방향 사용', on: [1], nopre: true }), opt('ax', 'Draft direction (선·평면을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2, on: [1] }),
+      sel('ddir', 'Draft direction', isDir, { empty: '아래 방향 사용', on: [1], nopre: true }), opt('ax', 'Draft direction (when no line or plane is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2, on: [1] }),
       num('angle', 'Angle', 0, { min: -89, max: 89, u: 'deg', on: [1] }), num('l1', 'Length 1', 20, { min: 0, max: 100000, on: [1] }), num('l2', 'Length 2', 0, { min: 0, max: 100000, on: [1] }),
       sel('center', 'Center curve', isCurve, { need: 'Center curve 를 고르세요', on: [2] }), num('radius', 'Radius', 10, { min: 0.001, max: 100000, on: [2] })] }],
       note: 'Profile control — 각도 유지: 가이드를 따라 프로파일이 처음 각도를 지킵니다. 당김 방향: 프로파일이 늘 그 방향을 기준으로 섭니다. 기준 서피스: 프로파일이 서피스 법선을 따라 돕니다. Angle 은 프로파일을 가이드 둘레로 돌리고, Position profile 은 프로파일을 가이드 시작점 기준으로 옮깁니다',
@@ -315,7 +315,7 @@
           rsurf: optOf(o, 'ctrl') === 'surface' ? r[2] : null, spine: r[3] || null, secpt: r[4] || null, pax: Math.max(0, 'xyz'.indexOf(optOf(o, 'axis') || 'z')), sangle: n[0] || 0, ox: n[1] || 0, oy: n[2] || 0, position: (o || []).includes('position') }) },
 
     gsd_fill: { title: 'Fill Surface Definition', cmd: 'GsdOp', groups: [{ label: 'Boundary', f: [{ t: 'pts', k: 'curves', accept: isCurve, what: '둘레 곡선' },
-      num('tol', 'Gap tolerance', 0.001, { min: 0, max: 10 }), chk('force', '억지 맞춤 (force)')] }],
+      num('tol', 'Gap tolerance', 0.001, { min: 0, max: 10 }), chk('force', 'Force')] }],
       note: '닫힌 둘레를 이루는 곡선을 차례대로 고르세요 (닫힌 Sketch 하나도 됩니다). Support · Continuity 는 ' + NA,
       check: v => (v.curves.length < 1 ? 'Fill: 둘레 곡선을 고르세요' : ''),
       send: v => gop('Fill', v.curves, [v.tol], flags(v, 'force')),
@@ -352,7 +352,7 @@
 
     gsd_connect: { title: 'Connect Curve Definition', cmd: 'GsdOp', groups: [
       { label: 'First Curve', f: [sel('c1', 'Curve', isCurve, { need: 'First Curve 를 고르세요' }), opt('k1', 'Continuity', ['Point', 'Tangency'], 2, { v: 1 }), num('t1', 'Tension', 1, { u: '', min: 0, max: 100 })] },
-      { label: 'Second Curve', f: [sel('c2', 'Curve', isCurve, { need: 'Second Curve 를 고르세요' }), ro('Continuity', 'First Curve 와 같음'), num('t2', 'Tension', 1, { u: '', min: 0, max: 100 })] },
+      { label: 'Second Curve', f: [sel('c2', 'Curve', isCurve, { need: 'Second Curve 를 고르세요' }), ro('Continuity', 'Same as First Curve'), num('t2', 'Tension', 1, { u: '', min: 0, max: 100 })] },
       { f: [chk('', 'Trim elements', { dis: true })] }],
       note: '두 곡선의 가까운 끝과 끝을 잇습니다. Tangency 는 양쪽 접선에 맞춰 부드럽게, Point 는 곧게 잇습니다',
       send: v => gop('Connect', [v.c1, v.c2], [v.t1, v.t2], v.k1 ? [] : ['point']),
@@ -385,7 +385,7 @@
       num('count', 'Instance(s)', 5, { min: 1, max: 200, u: '' }),
       chk('endpoints', 'With end points'),
       chk('planes', 'Also create normal planes'),
-      chk('individual', '개별 Point · Plane 피처들로 풀어서 생성'),
+      chk('individual', 'Create as separate Point / Plane features'),
       chk('reverse', 'Reverse Direction')] }],
       note: '곡선을 따라 등간격으로 점(및 수직 평면)을 만듭니다. 개별 피처 체크 시 트리에 Point.N · Plane.N 이 각각 추가됩니다.',
       send: v => gop('PointsRepetition', [v.curve], [Math.round(v.count)], flags(v, 'endpoints', 'planes', 'individual', 'reverse')),
@@ -394,8 +394,8 @@
     gsd_extremum: { title: 'Extremum Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('elem', 'Element', i => i.m || isCurve(i), { need: '극값 점을 찾을 곡선 · 서피스 · 솔리드를 고르세요' }),
       sel('dir', 'Direction', isDir, { empty: '아래 축 사용', nopre: true }),
-      opt('ax', 'Direction (선·평면을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 }),
-      opt('minmax', 'Mode', ['Max (최댓값 점)', 'Min (최솟값 점)'], 2)] }],
+      opt('ax', 'Direction (when no line or plane is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 }),
+      opt('minmax', 'Mode', ['Max', 'Min'], 2)] }],
       send: v => gop('Extremum', [v.elem, v.dir], [], (v.dir ? [] : ['axis=' + 'xyz'[v.ax]]).concat(v.minmax === 1 ? ['min'] : [])),
       from: (r, n, o) => ({ elem: r[0], dir: r[1], ax: Math.max(0, 'xyz'.indexOf(optOf(o, 'axis') || 'z')), minmax: o.includes('min') ? 1 : 0 }) },
 
@@ -411,13 +411,13 @@
     gsd_axis: { title: 'Axis Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('elem', 'Element', i => isCurve(i) || i.m, { need: '중심축을 뽑을 원 · 타원 · 장공 · 원통 서피스를 고르세요' }),
       sel('dir', 'Direction', isDir, { empty: '자동 추정 (아래 유형 적용)', nopre: true }),
-      opt('mode', 'Axis type', ['Auto (원·원통 중심축 / 장공 장축)', 'Major axis (장축)', 'Minor axis (단축)', 'Normal to circle / curve (수직 회전축)'], 4)] }],
+      opt('mode', 'Axis type', ['Auto (circle / cylinder axis, slot major axis)', 'Major axis', 'Minor axis', 'Normal to circle / curve'], 4)] }],
       send: v => gop('Axis', [v.elem, v.dir], [], ['axis_mode=' + ['auto', 'major', 'minor', 'normal'][v.mode || 0]]),
       from: (r, n, o) => ({ elem: r[0], dir: r[1], mode: Math.max(0, ['auto', 'major', 'minor', 'normal'].indexOf(optOf(o, 'axis_mode') || 'auto')) }) },
 
     gsd_polyline: { title: 'Polyline Definition', cmd: 'GsdOp', groups: [{ label: 'Points', f: [
-      { t: 'pts', k: 'pts' },
-      num('radius', 'Corner radius (모깍기)', 0, { min: 0, max: 100000 }),
+      { t: 'pts', k: 'pts', nopre: true },
+      num('radius', 'Corner radius', 0, { min: 0, max: 100000 }),
       chk('closed', 'Close Polyline')] }],
       note: '지나갈 점(Point.N 또는 3D 꼭짓점 클릭)을 차례대로 2개 이상 고르세요. Corner radius 를 주면 꺾이는 모서리가 둥글어집니다.',
       check: v => (v.pts.length < 2 ? 'Polyline: 점을 2개 이상 고르세요' : ''),
@@ -427,7 +427,7 @@
     gsd_planes_between: { title: 'Planes Between Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('p1', 'Plane 1', isPlane, { need: '첫째 기준 평면(Plane 1)을 고르세요' }),
       sel('p2', 'Plane 2', isPlane, { need: '둘째 기준 평면(Plane 2)을 고르세요', nopre: true }),
-      num('count', 'Instances (사이 평면 수)', 3, { min: 1, max: 100, u: '' })] }],
+      num('count', 'Instances', 3, { min: 1, max: 100, u: '' })] }],
       note: '두 평면 사이에 등간격으로 평면들을 만듭니다. 만들어진 각 평면은 스케치 평면으로도 바로 쓸 수 있습니다.',
       send: v => gop('PlanesBetween', [v.p1, v.p2], [Math.round(v.count)], []),
       from: (r, n) => ({ p1: r[0], p2: r[1], count: n[0] || 3 }) },
@@ -437,7 +437,7 @@
       sel('c2', 'Curve 2', isCurve, { need: 'Curve 2 를 고르세요' }),
       sel('d1', 'Direction 1', isDir, { empty: 'Curve 1 평면의 법선 (Normal)', nopre: true }),
       sel('d2', 'Direction 2', isDir, { empty: 'Curve 2 평면의 법선 (Normal)', nopre: true }),
-      chk('all', 'All solutions (만나는 가닥 모두 생성)')] }],
+      chk('all', 'All solutions')] }],
       note: '두 평면 곡선을 각자의 법선(또는 지정 방향)으로 밀었을 때 만나는 3D 결합 곡선을 구합니다.',
       send: v => gop('Combine', [v.c1, v.c2, v.d1, v.d2], [], flags(v, 'all')),
       from: (r, n, o) => ({ c1: r[0], c2: r[1], d1: r[2], d2: r[3], all: o.includes('all') }) },
@@ -445,7 +445,7 @@
     gsd_reflect_line: { title: 'Reflect Line Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('surf', 'Support', hasShape, { need: '반사선을 뽑을 서피스를 고르세요' }),
       sel('dir', 'Direction', isDir, { empty: '아래 축 사용', nopre: true }),
-      opt('ax', 'Direction (선·평면을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 }),
+      opt('ax', 'Direction (when no line or plane is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 }),
       num('angle', 'Angle', 90, { min: 0, max: 180, u: 'deg' })] }],
       note: '서피스 법선과 방향이 지정 각도(90° = 실루엣 파팅 라인)를 이루는 윤곽 곡선을 뽑습니다.',
       send: v => gop('ReflectLine', [v.surf, v.dir], [v.angle], v.dir ? [] : ['axis=' + 'xyz'[v.ax]]),
@@ -463,7 +463,7 @@
     gsd_curve_offset_3d: { title: '3D Curve Offset Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('curve', 'Curve', isCurve, { need: '3D 오프셋할 Curve 를 고르세요' }),
       sel('dir', 'Pulling direction', isDir, { empty: '아래 방향 사용', nopre: true }),
-      opt('ax', 'Pulling direction (미선택 시)', ['자동 (곡선 주평면 법선)', 'X Axis', 'Y Axis', 'Z Axis'], 4),
+      opt('ax', 'Pulling direction (when none selected)', ['자동 (곡선 주평면 법선)', 'X Axis', 'Y Axis', 'Z Axis'], 4),
       num('dist', 'Offset', 5, { min: -100000, max: 100000 }),
       num('corner', 'Corner radius', 1, { min: 0, max: 10000 }),
       chk('reverse', 'Reverse Direction')] }],
@@ -475,11 +475,11 @@
         sel('p1', 'Start Point', isPoint, { need: 'Start Point 를 고르세요' }),
         sel('p2', 'End Point', isPoint, { need: 'End Point 를 고르세요' }),
         sel('ctrl', 'Passing / Tangent Intersection Point', isPoint, { empty: '양 끝 접선 교점 사용', nopre: true }),
-        sel('t1', 'Start Tangent (직선)', isDir, { empty: '미지정', nopre: true }),
-        sel('t2', 'End Tangent (직선)', isDir, { empty: '미지정', nopre: true })] },
+        sel('t1', 'Start Tangent (line)', isDir, { empty: '미지정', nopre: true }),
+        sel('t2', 'End Tangent (line)', isDir, { empty: '미지정', nopre: true })] },
       { label: 'Parameter', f: [
-        num('rho', 'Parameter (0.5=포물선, <0.5=타원, >0.5=쌍곡선)', 0.5, { min: 0.05, max: 0.95, u: '' }),
-        chk('passing', '고른 기준점을 곡선이 직접 통과 (Passing point)')] }],
+        num('rho', 'Parameter (0.5 parabola, <0.5 ellipse, >0.5 hyperbola)', 0.5, { min: 0.05, max: 0.95, u: '' }),
+        chk('passing', 'Passing point')] }],
       check: v => (!v.ctrl && (!v.t1 || !v.t2) ? 'Conic: 기준 점(Passing Point)을 고르거나 시작·끝 접선 방향을 모두 고르세요' : ''),
       send: v => gop('Conic', [v.p1, v.p2, v.ctrl, v.t1, v.t2], [v.rho], flags(v, 'passing')),
       from: (r, n, o) => ({ p1: r[0], p2: r[1], ctrl: r[2], t1: r[3], t2: r[4], rho: n[0] ?? 0.5, passing: o.includes('passing') }) },
@@ -493,9 +493,9 @@
 
     gsd_isoparam: { title: 'Isoparametric Curve Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('surf', 'Surface', hasShape, { need: '등매개변수 곡선을 뽑을 서피스를 고르세요' }),
-      sel('pt', 'Point (선택 시 그 점을 지남)', isPoint, { empty: '아래 비율(Parameter) 위치 사용', nopre: true }),
-      num('ratio', 'Parameter (0 ~ 1 비율)', 0.5, { min: 0.02, max: 0.98, u: '' }),
-      chk('swap', 'Swap U / V Direction (가로 ↔ 세로 방향 전환)')] }],
+      sel('pt', 'Point (passes through it if selected)', isPoint, { empty: '아래 비율(Parameter) 위치 사용', nopre: true }),
+      num('ratio', 'Parameter (0 to 1)', 0.5, { min: 0.02, max: 0.98, u: '' }),
+      chk('swap', 'Swap U / V Direction')] }],
       send: v => gop('IsoCurve', [v.surf, v.pt], [v.ratio], flags(v, 'swap')),
       from: (r, n, o) => ({ surf: r[0], pt: r[1], ratio: n[0] ?? 0.5, swap: o.includes('swap') }) },
 
@@ -511,7 +511,7 @@
     gsd_rough_offset: { title: 'Rough Offset Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('surf', 'Surface', hasShape, { need: '러프 오프셋할 서피스를 고르세요' }),
       num('dist', 'Offset', 5, { min: -10000, max: 10000 }),
-      num('dev', 'Deviation (허용 편차)', 0.5, { min: 0.01, max: 1000 }),
+      num('dev', 'Deviation', 0.5, { min: 0.01, max: 1000 }),
       chk('reverse', 'Reverse Direction')] }],
       send: v => gop('RoughOffset', [v.surf], [v.dist, v.dev], flags(v, 'reverse')),
       from: (r, n, o) => ({ surf: r[0], dist: n[0] ?? 5, dev: n[1] ?? 0.5, reverse: o.includes('reverse') }) },
@@ -519,9 +519,9 @@
     gsd_adaptive_sweep: { title: 'Adaptive Sweep Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('profile', 'Profile', isCurve, { need: 'Profile 곡선을 고르세요' }),
       sel('guide', 'Guide curve', isCurve, { need: 'Guide curve 를 고르세요' }),
-      num('s0', 'Start Scale (시작 배율)', 1.0, { min: 0.01, max: 100, u: '배' }),
-      num('s1', 'End Scale (끝 배율)', 0.5, { min: 0.01, max: 100, u: '배' }),
-      num('twist', 'Twist Angle (비틀림 각도)', 0, { min: -1440, max: 1440, u: 'deg' })] }],
+      num('s0', 'Start Scale', 1.0, { min: 0.01, max: 100, u: '배' }),
+      num('s1', 'End Scale', 0.5, { min: 0.01, max: 100, u: '배' }),
+      num('twist', 'Twist Angle', 0, { min: -1440, max: 1440, u: 'deg' })] }],
       send: v => gop('AdaptiveSweep', [v.profile, v.guide], [v.s0, v.s1, v.twist], []),
       from: (r, n) => ({ profile: r[0], guide: r[1], s0: n[0] ?? 1, s1: n[1] ?? 0.5, twist: n[2] || 0 }) },
 
@@ -540,7 +540,7 @@
 
     gsd_disassemble: { title: 'Disassemble Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('elem', 'Element', i => i.m || isCurve(i), { need: '분해할 결합 서피스나 복합 곡선을 고르세요' }),
-      opt('mode', 'Disassemble mode', ['All cells (모든 면 · 조각)', 'Domains only (떨어진 덩어리만)'], 2)] }],
+      opt('mode', 'Disassemble mode', ['All cells', 'Domains only'], 2)] }],
       note: '합쳐진 서피스나 여러 가닥의 곡선을 연결된 조각마다 독립된 피처로 분해합니다.',
       send: v => gop('Disassemble', [v.elem], [], ['mode=' + (v.mode ? 'domains' : 'all')]),
       from: (r, n, o) => ({ elem: r[0], mode: optOf(o, 'mode') === 'domains' ? 1 : 0 }) },
@@ -548,7 +548,7 @@
     gsd_extract: { title: 'Extract Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('elem', 'Element to extract', i => i.m || isCurve(i), { need: '추출할 서피스 면이나 곡선을 고르세요' }),
       opt('prop', 'Propagation type', ['No propagation', 'Tangent continuity', 'Point continuity'], 3, { v: 1 }),
-      chk('complementary', 'Complementary mode (나머지 반대 영역 추출)')] }],
+      chk('complementary', 'Complementary mode')] }],
       send: v => gop('MultipleExtract', [v.elem], [], ['prop=' + ['none', 'tangent', 'point'][v.prop || 0]].concat(flags(v, 'complementary'))),
       from: (r, n, o) => ({ elem: r[0], prop: Math.max(0, ['none', 'tangent', 'point'].indexOf(optOf(o, 'prop') || 'tangent')), complementary: o.includes('complementary') }) },
 
@@ -572,7 +572,7 @@
 
     gsd_edge_fillet: { title: 'Edge Fillet Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('s1', 'Object to fillet', hasShape, { need: '필렛할 서피스를 고르세요' }),
-      sel('s2', 'Second Support (두 서피스 사이일 때)', hasShape, { empty: '단일 절곡 서피스 내부 모서리', nopre: true }),
+      sel('s2', 'Second Support (between two surfaces)', hasShape, { empty: '단일 절곡 서피스 내부 모서리', nopre: true }),
       num('r', 'Radius', 5, { min: 0.1, max: 10000 }),
       chk('notrim', '원본 트림 안 함 (필렛 면만 생성)')] }],
       send: v => gop('ShapeFillet', [v.s1, v.s2], [v.r], ['mode=edge'].concat(flags(v, 'notrim'))),
@@ -580,7 +580,7 @@
 
     gsd_var_fillet: { title: 'Variable Radius Fillet Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('s1', 'Support 1 / Surface', hasShape, { need: '필렛할 서피스를 고르세요' }),
-      sel('s2', 'Support 2 (선택)', hasShape, { empty: '단일 절곡 서피스 내부 모서리', nopre: true }),
+      sel('s2', 'Support 2 (optional)', hasShape, { empty: '단일 절곡 서피스 내부 모서리', nopre: true }),
       num('r0', 'Start Radius', 3, { min: 0.1, max: 10000 }),
       num('r1', 'End Radius', 8, { min: 0.1, max: 10000 }),
       chk('notrim', '원본 트림 안 함')] }],
@@ -589,8 +589,8 @@
 
     gsd_chordal_fillet: { title: 'Chordal Fillet Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('s1', 'Support 1 / Surface', hasShape, { need: '필렛할 서피스를 고르세요' }),
-      sel('s2', 'Support 2 (선택)', hasShape, { empty: '단일 절곡 서피스 내부 모서리', nopre: true }),
-      num('chord', 'Chordal Length (현 길이)', 6, { min: 0.1, max: 10000 }),
+      sel('s2', 'Support 2 (optional)', hasShape, { empty: '단일 절곡 서피스 내부 모서리', nopre: true }),
+      num('chord', 'Chordal Length', 6, { min: 0.1, max: 10000 }),
       chk('notrim', '원본 트림 안 함')] }],
       send: v => gop('ShapeFillet', [v.s1, v.s2], [v.chord], ['mode=chordal'].concat(flags(v, 'notrim'))),
       from: (r, n, o) => ({ s1: r[0], s2: r[1], chord: n[0] ?? 6, notrim: o.includes('notrim') }) },
@@ -619,7 +619,7 @@
       opt('type', 'Vector Definition', ['Direction, distance', 'Point to point', 'Coordinates'], 3, { ty: 1 }),
       sel('elem', 'Element', i => i.t !== 'set' && i.t !== 'other', { need: '이동할 형상을 고르세요' }),
       sel('dir', 'Direction', isDir, { empty: '아래 축 사용', nopre: true, on: [0] }),
-      opt('ax', 'Direction (미선택 시)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 0, on: [0] }),
+      opt('ax', 'Direction (when none selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 0, on: [0] }),
       num('dist', 'Distance', 30, { min: -100000, max: 100000, on: [0] }),
       chk('reverse', 'Reverse Direction', T(0)),
       sel('p1', 'Start point', isPoint, { need: 'Start point 를 고르세요', nopre: true, on: [1] }),
@@ -635,7 +635,7 @@
     gsd_rotate: { title: 'Rotate Definition', cmd: 'GsdOp', groups: [{ f: [
       sel('elem', 'Element', i => i.t !== 'set' && i.t !== 'other', { need: '회전할 형상을 고르세요' }),
       sel('axis', 'Axis', isAxis, { empty: '아래 축 사용', nopre: true }),
-      opt('ax', 'Axis (선을 안 고를 때)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 }),
+      opt('ax', 'Axis (when no line is selected)', ['X Axis', 'Y Axis', 'Z Axis'], 3, { v: 2 }),
       num('angle', 'Angle', 45, { min: -3600, max: 3600, u: 'deg' }),
       chk('reverse', 'Reverse Direction')] }],
       send: v => gop('TransformGsd', [v.elem, v.axis], [v.angle], ['mode=rotate'].concat(v.axis ? [] : ['axis=' + 'xyz'[v.ax]]).concat(flags(v, 'reverse'))),
@@ -677,7 +677,7 @@
       from: r => ({ elem: r[0], src: r[1], dst: r[2] }) },
 
     gsd_near: { title: 'Near / Far Definition', cmd: 'GsdOp', groups: [{ f: [
-      opt('mode', 'Selection mode', ['Near (가장 가까운 요소)', 'Far (가장 먼 요소)'], 2),
+      opt('mode', 'Selection mode', ['Near', 'Far'], 2),
       sel('elem', 'Multiple element', i => i.m || isCurve(i), { need: '여러 조각을 가진 곡선 · 서피스를 고르세요' }),
       sel('ref', 'Reference element', i => i.t !== 'set' && i.t !== 'other', { need: '거리 기준이 될 점 · 곡선 · 서피스를 고르세요', nopre: true })] }],
       send: v => gop('Near', [v.elem, v.ref], [], v.mode === 1 ? ['far'] : []),
@@ -819,10 +819,10 @@
             const pt = v[f.k][cur], tn = tanOf(pt.id);
             const sub = el('fieldset', '', `<legend>점별 접선 설정 — ${esc(pt.name)}</legend>`);
             sub.style.marginTop = '6px';
-            const dirs = [['', '자동 (부드러운 Catmull-Rom 접선)'], ['xy', 'xy plane 법선 (Z)'], ['yz', 'yz plane 법선 (X)'], ['zx', 'zx plane 법선 (Y)']]
+            const dirs = [['', '자동 (부드럽게)'], ['xy', 'xy plane 법선 (Z)'], ['yz', 'yz plane 법선 (X)'], ['zx', 'zx plane 법선 (Y)']]
               .concat((G ? G.items.filter(isDir) : []).map(i => [String(i.id), `${i.name} (${i.t === 'line' ? '선 방향' : '평면 법선'})`]));
             const curVal = tn.dir ? (tn.dir.id != null ? String(tn.dir.id) : tn.dir.key || '') : ((tn.dx || tn.dy || tn.dz) ? '__vec__' : '');
-            const rDir = el('div', 'f', `<label>접선 방향</label><select>${dirs.concat([['__vec__', '직접 벡터 입력 (X·Y·Z)']]).map(([valK, txt]) => `<option value="${esc(valK)}" ${valK === curVal ? 'selected' : ''}>${esc(txt)}</option>`).join('')}</select><button type="button" style="padding:2px 7px;flex:none">${tn.rev ? '반전됨 ⇄' : '방향 반전'}</button>`);
+            const rDir = el('div', 'f', `<label>접선 방향</label><select style="flex:1;min-width:0">${dirs.concat([['__vec__', '직접 벡터 입력 (X·Y·Z)']]).map(([valK, txt]) => `<option value="${esc(valK)}" ${valK === curVal ? 'selected' : ''}>${esc(txt)}</option>`).join('')}</select><button type="button" style="padding:2px 7px;flex:none">${tn.rev ? '반전됨 ⇄' : '방향 반전'}</button>`);
             const selEl = rDir.querySelector('select'), revBtn = rDir.querySelector('button');
             const rVec = el('div', 'f xyz', '<label>접선 벡터</label>' + ['dx', 'dy', 'dz'].map(( axisK, ai) => `<small>${'XYZ'[ai]}</small><input type="number" step="0.1" value="${tn[axisK] || 0}">`).join(''));
             rVec.style.display = curVal === '__vec__' ? '' : 'none';
@@ -908,7 +908,7 @@
             if (L.length) cur = L.length - 1;
           }
           // 창을 열기 전에 하나 골라 둔 것이 이 목록에 맞으면 첫 줄로 넣는다 (CATIA 의 선택 후 명령). 여럿을 함께 골라 둔 것은 아래에서 차례로 들어간다
-          if (shown(f) && !ed && pre && acc(pre) && !(c.lists && c.lists.length) && multi().length < 2) { L.push(pre); cur = 0; }
+          if (shown(f) && !ed && !f.nopre && pre && acc(pre) && !(c.lists && c.lists.length) && multi().length < 2) { L.push(pre); cur = 0; }
           if (shown(f)) pre = null;
           // 목록이 둘 이상인 창(Multi-Sections 의 Sections · Guides): 누른 목록이 고른 것을 받는다
           const use = () => { c.addPt = add; c.ptsF = f; if (c.lists.length > 1) c.lists.forEach(l => { l.box.style.outline = l.f === f ? '2px solid var(--orange)' : ''; }); };

@@ -194,6 +194,22 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    // GSD 창 칸 이름 (GSD 웹 12/02 gsd_한영_짝.json) · 선택 칸 기본값
+    "No selection": "선택 없음", "No selection (Dimension mode)": "선택 없음 (치수 모드)", "All cells": "모든 면 · 조각",
+    "All solutions": "모든 해 (만나는 가닥 모두)", "Angles": "각도 지정 (부분 구)", "Auto (circle / cylinder axis, slot major axis)": "자동 (원·원통 중심축 / 장공 장축)",
+    "Axis (when no line is selected)": "축 (선을 안 고를 때)", "Direction (when none selected)": "방향 (고르지 않을 때)", "Direction (when no line or plane is selected)": "방향 (선·평면을 안 고를 때)",
+    "Domains only": "떨어진 덩어리만", "Draft direction (when no line or plane is selected)": "구배 방향 (선·평면을 안 고를 때)", "End Scale": "끝 배율",
+    "End Tangent (line)": "끝 접선 (직선)", "Far": "가장 먼 요소", "Same as First Curve": "First Curve 와 같음",
+    "Gap tolerance": "틈 허용값", "Instances": "개수 (사이 평면 수)", "Major axis": "장축",
+    "Max": "최댓값 점", "Min": "최솟값 점", "Minor axis": "단축",
+    "Normal to circle / curve": "원·곡선에 수직 (회전축)", "Origin X": "원점 X", "Origin Y": "원점 Y",
+    "Parameter (0 to 1)": "매개변수 (0 ~ 1 비율)", "Parameter (0.5 parabola, <0.5 ellipse, >0.5 hyperbola)": "매개변수 (0.5=포물선, <0.5=타원, >0.5=쌍곡선)", "Part Arc (Point 1 → 2 → 3)": "부분 원호 (Point 1 → 2 → 3)",
+    "Point (passes through it if selected)": "점 (고르면 그 점을 지남)", "Position profile": "프로파일 위치 지정", "Normal of profile plane": "Profile 평면의 법선",
+    "Pulling direction (when none selected)": "당김 방향 (고르지 않을 때)", "Pulling direction (when no line or plane is selected)": "당김 방향 (선·평면을 안 고를 때)", "Second Support (between two surfaces)": "두 번째 받침 (두 서피스 사이일 때)",
+    "Section point": "단면 기준점", "Start Scale": "시작 배율", "Start Tangent (line)": "시작 접선 (직선)",
+    "Support 2 (optional)": "받침 2 (선택)", "Swap U / V Direction": "U / V 방향 바꾸기", "Twist Angle": "비틀림 각도",
+    "Upper limit": "상한", "Whole Sphere": "구 전체", "Direction Y": "방향 Y",
+    "Direction Z": "방향 Z", "Create as separate Point / Plane features": "개별 Point · Plane 피처들로 풀어서 생성", "Force": "억지 맞춤",
     // 단추
     'OK': '확인', 'Cancel': '취소', 'Preview': '미리보기', 'Close': '닫기', 'Apply': '적용', 'Reset': '재설정', 'Open': '열기',
     'Save': '저장', 'Propagate directory': '디렉토리 전파', 'Page Setup...': '페이지 설정...', 'Find...': '찾기...',
@@ -644,13 +660,23 @@
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
       const look = k => (has(DK, k) ? DK[k] : has(KO, k) ? KO[k] : null);
       if (/^[^가-힣]*\([^()]*[가-힣][^()]*\)(\.\.\.)?\s*$/.test(text)) return text;        // 'Flatness (평면도)' 처럼 이미 한글 풀이가 붙은 글은 그대로
-      return text.replace(/\b[A-Z][A-Za-z]*(?:[ \-][A-Za-z]+)*\b(?!\.\w)/g, run => {
+      return text.replace(/(?<!Chrome\W?)\b[A-Z][A-Za-z]*(?:[ \-][A-Za-z]+)*\b(?!\.\w)/g, run => {   // 'Chrome·Edge' 같은 브라우저 이름은 그대로
         const w = run.split(' '); let out = [], i = 0;
         while (i < w.length) { let n = w.length, hit = null;
           for (; n > i; n--) { hit = look(w.slice(i, n).join(' ')); if (hit != null) break; }
-          if (hit != null) { out.push(hit); i = n; } else { out.push(w[i]); i++; } }
+          if (hit != null) { out.push('\u0001' + hit + '\u0002'); i = n; } else { out.push(w[i]); i++; } }
         return out.join(' ');
-      });
+      }).replace(/\u0001([^\u0002]*)\u0002 (으로|로|은|는|을|를|이|가|과|와)(?=[\s,.)·]|$)/g, (m, word, j) => word + L.josa(word, j))   // 'Point 는' → '점은', 'Constraint 로' → '구속으로'
+        .replace(/[\u0001\u0002]/g, '');
+    },
+    /** 한글 낱말 뒤 조사를 받침에 맞춘다: josa('점','는') → '은', josa('구속','로') → '으로' */
+    josa(word, j) {
+      const c = word.charCodeAt(word.length - 1), hang = c >= 0xAC00 && c <= 0xD7A3, jong = hang ? (c - 0xAC00) % 28 : -1;
+      if (jong < 0) return ' ' + j;                                   // 한글로 끝나지 않으면 그대로 띄운다
+      const has = jong > 0, rieul = jong === 8, pair = { '은': '는', '는': '는', '을': '를', '를': '를', '이': '가', '가': '가', '과': '와', '와': '와' };
+      if (j === '로' || j === '으로') return has && !rieul ? '으로' : '로';
+      const plain = pair[j]; if (!plain) return j;
+      return has ? { '는': '은', '를': '을', '가': '이', '와': '과' }[plain] : plain;
     },
 
     /** 대화상자·풍선말 글자: 'Pad Definition' → '패드 정의', 'Pad  (Ctrl+Alt+P)' → '패드  (Ctrl+Alt+P)' */
@@ -795,7 +821,18 @@
       LAST.set(n, want);
     }
   }
-  function paintAll() { document.querySelectorAll('.dlg').forEach(paint); paint(document.getElementById('tip')); paint(document.getElementById('msg')); }
+  // 선택 칸(읽기 전용 input.selection)의 글자: 'No selection' → '선택 없음'. 영어 원문은 data-en 에 둔다
+  function paintInputs(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('input.selection').forEach(i => {
+      const v = i.value; if (!v) return;
+      if (i.dataset.ko !== v) i.dataset.en = v;                       // 화면 쪽이 새로 쓴 값이면 그것이 원본
+      const want = L.ko ? L.d(i.dataset.en) : i.dataset.en;
+      if (v !== want) i.value = want;
+      if (L.ko) i.dataset.ko = want; else delete i.dataset.ko;
+    });
+  }
+  function paintAll() { document.querySelectorAll('.dlg').forEach(paintInputs); document.querySelectorAll('.dlg').forEach(paint); paint(document.getElementById('tip')); paint(document.getElementById('msg')); }
   let queued = false;
   const queue = () => { if (queued) return; queued = true; Promise.resolve().then(() => { queued = false; paintAll(); }); };
   function watch() {

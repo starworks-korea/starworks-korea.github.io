@@ -710,8 +710,8 @@
   if (typeof mi0 === 'function') window.menuItems = n => {
     const items = mi0(n); if (n !== 'Tools' || !Array.isArray(items)) return items;
     const out = []; let put = false;
-    items.forEach(it => { out.push(it); if (!put && it && /^Options/.test(String(it.en || it.label || ''))) { out.push({ label: 'Precision (정밀도)...', fn: () => dlg(false) }); put = true; } });
-    if (!put) out.push({ sep: true }, { label: 'Precision (정밀도)...', fn: () => dlg(false) });
+    items.forEach(it => { out.push(it); if (!put && it && /^Options/.test(String(it.en || it.label || ''))) { out.push({ label: en() ? 'Precision...' : '정밀도...', en: 'Precision...', fn: () => dlg(false) }); put = true; } });
+    if (!put) out.push({ sep: true }, { label: en() ? 'Precision...' : '정밀도...', en: 'Precision...', fn: () => dlg(false) });
     return out;
   };
   // 시작: 엔진이 준비되면 기억한 값을 적용하고, '묻지 않기'가 아니면 창을 띄움 (자동 시험 브라우저에서는 띄우지 않음)

@@ -824,7 +824,7 @@
       init: (_, ed) => ({ t: (ed && ed.v && ed.v.t) ?? 2, hasFaces: !!(ed && ed.v && ed.v.hasFaces) }),
       dec(d, m) {
         bindNum(ctl(d, 'Default thickness'), m, 't', -200, 200, 0.5);
-        info(ctl(d, 'Default thickness faces'), faceOr(m.hasFaces ? '기존 선택한 면 (바꾸려면 3D 에서 새 면 클릭)' : 'No selection'), '창을 연 채로 3D 에서 솔리드의 평면 면을 찍으세요. 양수 = 바깥으로, 음수 = 안으로');
+        info(ctl(d, 'Default thickness faces'), faceOr(m.hasFaces ? '기존 선택한 면 (바꾸려면 3D 에서 새 면 클릭)' : 'No selection'), '창을 연 채로 3D 에서 솔리드의 평면 면을 찍으세요. 양수 = 바깥으로, 음수 = 안으로. 컵 바닥에 벽보다 큰 값을 주면 바닥 꼴 그대로 위로 돋습니다(양각)');
         info(ctl(d, 'Other thickness faces'), 'No selection', '면마다 다른 두께는 엔진에 아직 없습니다');
       },
       pick(d, m, p) { if (p.kind === 'face') return `Default thickness faces = ${p.name || '찍은 면'}`; },
@@ -907,7 +907,7 @@
         if (bad(m.t, 0.5, 200)) return 'Thickness 는 0.5 ~ 200 mm';
         if (!(P && P.stiffener)) return '엔진에 아직 없습니다 (엔진 작업 중)';
         if (!m.neutral && bad(m.t2, 0, 200)) return 'Thickness2 는 0 ~ 200 mm';
-        // mode·neutral·thickness2·flip_side: 엔진이 받으면 반영 (지금 엔진은 From side · 양쪽 반씩)
+        // mode·neutral·thickness2·flip_side: 엔진 08ea0de 가 받음 (기획서 103, state.stiffenerEx)
         return ['ApplyStiffener', { sketch: m.sketch, thickness: m.t, reverse: m.reverse, mode: m.mode, neutral: !!m.neutral, thickness2: m.neutral ? 0 : m.t2, flip_side: !m.neutral && !!m.flip }];
       },
     },
@@ -1238,37 +1238,11 @@
       pick(d, m, p) { const k = p.kind === 'plane' && /^(xy|yz|zx)\b/i.exec(p.name || ''); if (k) { m.plane = k[1].toUpperCase(); return `Mirroring element = ${p.name}`; } },
       ok: m => ['ApplyMirror', { plane: m.plane }],
     },
-    pd_rect_pattern: {
-      solid: true, quiet: true,
-      init: (_, ed) => ({ nx: (ed && ed.v && ed.v.nx) || 2, ny: (ed && ed.v && ed.v.ny) || 2, sx: (ed && ed.v && ed.v.sx) ?? 190, sy: (ed && ed.v && ed.v.sy) ?? 130 }),
-      dec(d, m) {
-        const a = group(d, 'Direction 1'), b = group(d, 'Direction 2'), why = '지금 엔진: 솔리드 전체를 X·Y 방향으로 늘어놓습니다. 방향·대상 고르기는 아직 없습니다';
-        if (a) { bindNum(ctl(a, 'Instance(s)'), m, 'nx', 1, 8, 1); bindNum(ctl(a, 'Spacing'), m, 'sx', -10000, 10000, 1); info(ctl(a, 'Reference element'), 'X Axis', why); info(ctl(a, 'Object to Pattern'), solidName(), why); }
-        if (b) { bindNum(ctl(b, 'Instance(s)'), m, 'ny', 1, 8, 1); bindNum(ctl(b, 'Spacing'), m, 'sy', -10000, 10000, 1); info(ctl(b, 'Reference element'), 'Y Axis', why); }
-      },
-      ok: m => {
-        if (bad(m.nx, 1, 8) || bad(m.ny, 1, 8)) return 'Instance(s) 는 방향마다 1 ~ 8';
-        if (bad(m.sx, -10000, 10000) || bad(m.sy, -10000, 10000)) return 'Spacing 을 넣으세요';
-        return ['ApplyRectPattern', { nx: Math.round(m.nx), ny: Math.round(m.ny), sx: m.sx, sy: m.sy }];
-      },
-    },
-    pd_circ_pattern: {
-      solid: true, quiet: true,
-      init: (_, ed) => ({ count: (ed && ed.v && ed.v.count) || 4, r: (ed && ed.v && ed.v.r) ?? 120 }),
-      dec(d, m) {
-        const fs = group(d, 'Parameters'), ang = ctl(d, 'Angular spacing'), why = '지금 엔진: 솔리드 전체를 Z 축 둘레로 한 바퀴(360°) 고르게 늘어놓습니다. 축·대상 고르기는 아직 없습니다';
-        const sync = () => { if (ang) ang.value = Number.isFinite(m.count) && m.count > 0 ? +(360 / m.count).toFixed(3) : ''; };
-        if (ang) { on(ang); ang.readOnly = true; ang.title = 'Complete crown: 360° ÷ Instance(s)'; }
-        bindNum(ctl(d, 'Instance(s)'), m, 'count', 2, 16, 1, sync); sync();
-        if (fs) bindNum(addNum(fs, 'cr', 'Radial Offset', 'mm', ang && ang.closest('.f')), m, 'r', 0, 1000, 1);
-        info(ctl(d, 'Reference element'), 'Z Axis', why); info(ctl(d, 'Object to Pattern'), solidName(), why);
-      },
-      ok: m => {
-        if (bad(m.count, 2, 16)) return 'Instance(s) 는 2 ~ 16';
-        if (bad(m.r, 0, 1000)) return 'Radial Offset 은 0 ~ 1000 mm';
-        return ['ApplyCircPattern', { count: Math.round(m.count), radius_offset: m.r }];
-      },
-    },
+    // Rectangular · Circular Pattern (기획서 105, 대표님 12/02 "축을 임의로 잡을 수가 없어 XY 로 돼 있다, 방향도 고를 수 있어야"):
+    // 방향 1·2 / 기준 축 = X·Y·Z 축, 평면(법선), 트리의 선·평면, 3D 에서 찍은 모서리·면(원통면이면 그 축). 반대 방향 단추.
+    // Object to Pattern = 트리에서 고른 피처들(Ctrl 로 여러 개). 비면 바로 앞 피처. 엔진이 옛 판이면(state.patternEx 없음) 예전처럼 솔리드 전체·고정 축
+    pd_rect_pattern: patternDef(false),
+    pd_circ_pattern: patternDef(true),
     // Boolean Operations (기획서 37·43): 첫 줄 = 더하거나 뺄 바디, 둘째 줄 = 대상 바디. PC 창과 같은 규칙
     pd_boolean: {
       init: (_, ed) => {
@@ -1512,12 +1486,18 @@
     pd_thread_tap: {
       solid: true,
       init: (_, ed) => {
-        if (ed && ed.v) return { desc: ed.v.desc || 'M10x1.5', nominal_d: ed.v.nominal_d || 10, pitch: ed.v.pitch || 1.5, depth: ed.v.depth || 15, left_hand: !!ed.v.left_hand, editing: true };
-        return { desc: 'M10x1.5', nominal_d: 10, pitch: 1.5, depth: 15, left_hand: false, editing: false };
+        if (ed && ed.v) return { kind: ed.v.is_tap === false ? 'thread' : 'tap', desc: ed.v.desc || 'M10x1.5', nominal_d: ed.v.nominal_d || 10, pitch: ed.v.pitch || 1.5, depth: ed.v.depth || 15, left_hand: !!ed.v.left_hand, editing: true };
+        // 수나사(Thread) = 원기둥 바깥면, 암나사(Tap) = 구멍 안벽 (CATIA Thread/Tap 창의 두 단추). 강의 S04 P2: 수나사가 Tap 으로만 나가던 것
+        return { kind: 'thread', desc: 'M10x1.5', nominal_d: 10, pitch: 1.5, depth: 15, left_hand: false, editing: false };
       },
       dec(d, m) {
         const fs = group(d, 'Numerical Definition') || d.querySelector('.db fieldset');
         const again = () => this.dec(d, m);
+        { const gs = group(d, 'Geometrical Selection'), lf = ctl(d, 'Lateral Face');
+          const kc = gs && (gs.querySelector('[data-px="ttkind"] select') || addText(gs, 'ttkind', 'Thread / Tap', null));
+          if (kc) { const row = kc.closest('.f'); if (row && lf && lf.closest('.f') && row.nextElementSibling !== lf.closest('.f')) lf.closest('.f').before(row);
+            const s = kc.tagName === 'SELECT' ? kc : toSelect(kc, [['thread', 'Thread (수나사 — 원기둥 바깥면)'], ['tap', 'Tap (암나사 — 구멍 안벽)']], m.kind, v => { m.kind = v; });
+            s.value = m.kind; s.title = '원기둥 바깥면에는 Thread, 구멍 안벽에는 Tap'; } }
         info(ctl(d, 'Lateral Face'), faceOr(m.editing ? '기존 나사산 면 유지' : '3D 에서 구멍 안벽이나 원기둥 옆면 클릭'), '구멍 안벽을 찍으면 암나사(Tap), 원기둥 바깥면을 찍으면 수나사(Thread)로 자동 인식합니다');
         info(ctl(d, 'Limit Face'), '선택한 원통의 시작 끝면 자동 인식', '원통 시작 끝단에서 지정한 나사 깊이만큼 나사산을 냅니다');
         const stds = [
@@ -1542,7 +1522,7 @@
       ok: m => {
         if (!(P && P.selFace) && !m.editing) return '3D 화면에서 나사산을 낼 구멍 안벽(Tap)이나 원기둥 옆면(Thread)을 클릭하세요';
         if (bad(m.depth, 1, 500)) return '나사 깊이는 1 ~ 500 mm 사이여야 합니다';
-        return ['ApplyThreadTap', { is_tap: true, nominal_d: m.nominal_d, pitch: m.pitch, depth: m.depth, left_hand: !!m.left_hand, desc: m.desc }];
+        return ['ApplyThreadTap', { is_tap: m.kind === 'tap', nominal_d: m.nominal_d, pitch: m.pitch, depth: m.depth, left_hand: !!m.left_hand, desc: m.desc }];
       },
     },
     pd_replace_face: {
@@ -1703,7 +1683,8 @@
         } else {
           info(c, '스케치가 없습니다', '복제할 위치들에 점(Point)이나 원(Circle)을 찍은 Sketch 를 먼저 만드세요');
         }
-        info(ctl(d, 'Object to Pattern'), solidName(), '바로 앞 피처(Hole · Pocket · Pad) 또는 바디를 스케치의 각 점 위치로 복제합니다');
+        { const sk = sks.find(s => s.id === m.sketch); if (sk && sk.pts === 1) say('User Pattern : 이 스케치에는 점이 하나뿐입니다 — 복제할 위치마다 점(Point)을 더 찍으세요 (첫 점 = 원래 자리)'); }
+        info(ctl(d, 'Object to Pattern'), '자동: 바로 앞 피처', '바로 앞 피처(Hole · Pocket · Pad)를 스케치의 각 점 위치로 복제합니다. 첫 점이 원래 자리이고 나머지 점마다 하나씩 생깁니다');
         const _ = fs;
       },
       pick(d, m, p) { if (p.kind === 'sketch_line' && p.sketch) { m.sketch = p.sketch; return `패턴 위치 스케치 = ${p.name}`; } },
@@ -1798,6 +1779,162 @@
   };
   // Part Design 의 모든 대화상자가 엔진 연산과 연결 완료됨
   const TODO = [];
+
+  // ---- Pattern 창 (사각·원형) — 위 pd_rect_pattern · pd_circ_pattern
+  function patternDef(circ) {
+    const AX = { x: 'X 축', y: 'Y 축', z: 'Z 축' };
+    const nameOf = id => { const r = treeRows().find(t => t.id === id); return r ? r.label : `#${id}`; };
+    // 늘어놓을 수 있는 피처: 스케치·평면·바디·기하 세트 줄은 뺀다
+    const isFeat = r => r && !/^(Sketch|PartBody|Body|Geometrical Set|Part\d|xy plane|yz plane|zx plane|Plane|Point|Line|Axis System)/i.test(r.label);
+    const featsOf = ids => (ids || []).map(id => treeRows().find(t => t.id === id)).filter(isFeat).map(r => ({ id: r.id, name: r.label }));
+    // 고친 값(엔진이 풀어 둔 방향) → 다시 보낼 값
+    const axisOf = v => { const k = ['x', 'y', 'z'].find((_, i) => Math.abs(Math.abs(v[i]) - 1) < 1e-6 && v.every((c, j) => j === i || Math.abs(c) < 1e-6)); return k && v['xyz'.indexOf(k)] > 0 ? k : null; };
+    const fromEdit = v => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && axisOf(v) ? { ax: axisOf(v), name: AX[axisOf(v)] }
+      : Array.isArray(v) && v.length === 2 && Array.isArray(v[0]) && v[1].every(Number.isFinite) && axisOf(v[1]) && v[0].every(c => Math.abs(c) < 1e-6) ? { ax: axisOf(v[1]), name: AX[axisOf(v[1])] }
+      : Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? { ref: v, name: `기존 방향 (${v.map(c => +(+c).toFixed(3)).join(', ')})` }
+      : Array.isArray(v) && v.length === 2 && Array.isArray(v[0]) ? { ref: { point: v[0], dir: v[1] }, name: '기존 축' } : null);
+    const refOf = x => (!x ? null : x.ax ? x.ax : x.ref ? x.ref : x.edge ? { edge: x.edge } : x.face != null ? { feature: x.feature, face: x.face } : x.feat ? { feature: x.feat } : null);
+    const keys = circ ? ['objects', 'axis'] : ['objects', 'dir1', 'dir2'];
+    const LBL = { objects: 'Object to Pattern', axis: 'Reference element', dir1: 'Reference element (방향 1)', dir2: 'Reference element (방향 2)' };
+    return {
+      solid: true, quiet: true,
+      init: (_, ed) => {
+        const v = (ed && ed.v) || {};
+        const pre = !ed && P && Array.isArray(P.selIds) ? featsOf(P.selIds) : [];
+        const objects = Array.isArray(v.objects) && v.objects.length ? v.objects.map(id => ({ id, name: nameOf(id) })) : pre;
+        if (circ) {
+          const mode = v.angleStep ? 'step' : v.totalAngle ? 'total' : 'crown';
+          return { count: v.count || 4, r: v.r ?? 0, mode, step: Math.abs(v.angleStep || v.step || 90), total: Math.abs(v.totalAngle || 180), rev: (v.angleStep || v.totalAngle || 0) < 0,
+            objects, axis: fromEdit(v.axis) || { ax: 'z', name: AX.z }, target: 'objects', editing: !!ed };
+        }
+        return { nx: v.nx || 2, ny: v.ny || 1, sx: Math.abs(v.sx ?? 40), sy: Math.abs(v.sy ?? 40), mode1: 'is', mode2: 'is', len1: 80, len2: 80, rev1: (v.sx ?? 1) < 0, rev2: (v.sy ?? 1) < 0,
+          objects, dir1: fromEdit(v.dir1) || { ax: 'x', name: AX.x }, dir2: fromEdit(v.dir2) || { ax: 'y', name: AX.y }, target: 'objects', editing: !!ed };
+      },
+      dec(d, m) {
+        const rep = () => this.dec(d, m), ex = !!(P && P.patternEx);
+        const planes = surfAll().filter(x => x.isPlane), lines = surfAll().filter(x => !x.isPlane && /^Line|Axis/i.test(x.name || ''));
+        const mark = (r, key) => { if (!r) return; r.dataset.px = r.dataset.px || key; r.dataset.pt = key; r.style.outline = m.target === key ? '2px solid #ff6a00' : ''; r.style.borderRadius = '3px';
+          r.onclick = r.onfocusin = () => { if (m.target === key) return; m.target = key; d.querySelectorAll('[data-pt]').forEach(x => { x.style.outline = x.dataset.pt === key ? '2px solid #ff6a00' : ''; });
+            say(`${circ ? 'Circular' : 'Rectangular'} Pattern : 이제 ${key === 'objects' ? '트리에서 고른 피처가 Object to Pattern' : '3D 에서 찍은 모서리·면 또는 트리의 평면·선이 ' + LBL[key]} 칸에 들어갑니다`); } };
+        // 기준 요소 칸: 목록(X·Y·Z·평면·선 + 찍은 것) — 오른쪽 버튼으로 Create Line·Plane
+        const refRow = (c, key) => {
+          if (!c) return;
+          const x = m[key], cur = x && x.ax ? x.ax : x && x.feat ? 'f' + x.feat : 'picked';
+          const opts = Object.keys(AX).map(k => [k, AX[k]]).concat(planes.map(p => ['f' + p.id, `${p.name} ${circ ? '법선 축' : '법선'}`]), lines.map(l => ['f' + l.id, l.name]), cur === 'picked' && x ? [['picked', x.name]] : []);
+          const s = toSelect(c, opts, cur, val => { if (AX[val]) m[key] = { ax: val, name: AX[val] }; else if (val[0] === 'f') { const id = +val.slice(1), it = surfAll().find(t => t.id === id); m[key] = { feat: id, name: it ? it.name : `#${id}` }; } m.target = key; rep(); });
+          s.title = (circ ? '돌릴 축: ' : '늘어놓을 방향: ') + '목록에서 고르거나, 이 칸을 누른 뒤 3D 에서 모서리·면(원통면은 그 축)을 찍거나 트리에서 평면·선을 고르세요. 오른쪽 버튼 = Create Line·Plane';
+          if (!ex) { s.disabled = true; s.title = '이 판의 엔진은 고정 축만 씁니다 (새 엔진이 실리면 고를 수 있음)'; }
+          stackMenu(s, ['line', 'plane'], it => { m[key] = it.p && it.p.length === 2 ? { edge: it.p, name: it.name } : { feat: it.id, name: it.name }; rep(); });
+          mark(s.closest('.f'), key);
+        };
+        // 대상 피처 칸
+        const objRow = (c, fs) => {
+          if (!c) return;
+          const t = m.objects.length ? m.objects.map(o => o.name).join(', ') : '자동: 바로 앞 피처';
+          info(c, t, '이 칸을 누른 뒤 트리에서 늘어놓을 피처(Pocket·Hole·Pad …)를 고르세요. Ctrl+클릭으로 여러 개. 비우면 바로 앞 피처');
+          const r = c.closest('.f'); mark(r, 'objects');
+          if (fs && r) { const cr = addRow(fs, 'pclear', el('div', 'f', '<label></label><button type="button" style="padding:1px 8px">대상 비우기 (Clear)</button>'), r);
+            cr.querySelector('button').onclick = e => { e.preventDefault(); m.objects = []; rep(); say('Object to Pattern : 비웠습니다 — 바로 앞 피처를 늘어놓습니다'); }; }
+          if (!ex) info(c, solidName(), '이 판의 엔진은 솔리드 전체를 늘어놓습니다');
+        };
+        if (circ) {
+          const fs = group(d, 'Parameters') || d.querySelector('.db fieldset');
+          const pc = ctl(d, 'Parameters'), ang = ctl(d, 'Angular spacing');
+          if (pc) { const s = toSelect(pc, [['crown', 'Complete crown (360°)'], ['step', 'Instance(s) & Angular spacing'], ['total', 'Instance(s) & Total angle']], m.mode, v => { m.mode = v; rep(); }); if (!ex) { s.value = 'crown'; s.disabled = true; } }
+          bindNum(ctl(d, 'Instance(s)'), m, 'count', 2, 36, 1, () => { if (m.mode === 'crown' && ang) ang.value = +(360 / m.count).toFixed(3); });
+          if (ang) {
+            if (m.mode === 'crown') { on(ang); ang.readOnly = true; ang.value = Number.isFinite(m.count) && m.count > 0 ? +(360 / m.count).toFixed(3) : ''; ang.title = 'Complete crown: 360° ÷ Instance(s)'; }
+            else bindNum(ang, m, 'step', 0.1, 360, 1);
+            const ar = ang.closest('.f'); if (ar) ar.querySelector('label').textContent = m.mode === 'total' ? 'Angular spacing (자동)' : 'Angular spacing';
+            if (m.mode === 'total') { on(ang); ang.readOnly = true; ang.value = Number.isFinite(m.total) && m.count > 1 ? +(m.total / (m.count - 1)).toFixed(3) : ''; }
+          }
+          if (fs) {
+            fs.querySelectorAll('[data-px="ctotal"]').forEach(x => { if (m.mode !== 'total') x.remove(); });
+            if (m.mode === 'total') bindNum(addNum(fs, 'ctotal', 'Total angle', 'deg', ang && ang.closest('.f')), m, 'total', 0.1, 360, 1);
+            bindNum(addNum(fs, 'cr', 'Radial Offset', 'mm', fs.querySelector('[data-px="ctotal"]') || (ang && ang.closest('.f'))), m, 'r', 0, 1000, 1);
+          }
+          refRow(ctl(d, 'Reference element'), 'axis');
+          const ar = row(d, 'Reference element');
+          if (fs && ar) bindCk(addCk(fs, 'crev', '반대 방향 (Reverse)', ar), m, 'rev');
+          objRow(ctl(d, 'Object to Pattern'), fs);
+          return;
+        }
+        const g1 = group(d, 'Direction 1'), g2 = group(d, 'Direction 2');
+        const dirGroup = (g, k) => {
+          if (!g) return;
+          const n = k === 1 ? 'nx' : 'ny', sp = k === 1 ? 'sx' : 'sy', md = 'mode' + k, ln = 'len' + k, rv = 'rev' + k;
+          let pc = ctl(g, 'Parameters');
+          if (!pc) { pc = addText(g, 'pmode' + k, 'Parameters', g.querySelector('.f')); const r = pc.closest('.f'); if (r && g.firstElementChild !== r) g.querySelector('legend') ? g.querySelector('legend').after(r) : g.prepend(r); }
+          const s = toSelect(pc, [['is', 'Instance(s) & Spacing'], ['il', 'Instance(s) & Length'], ['sl', 'Spacing & Length']], m[md], v => { m[md] = v; rep(); });
+          s.closest('.f').dataset.px = s.closest('.f').dataset.px || 'pmode' + k;
+          const ic = ctl(g, 'Instance(s)'), sc = ctl(g, 'Spacing');
+          g.querySelectorAll(`[data-px="plen${k}"]`).forEach(x => { if (m[md] === 'is') x.remove(); });
+          const lc = m[md] !== 'is' ? addNum(g, 'plen' + k, 'Length', 'mm', sc && sc.closest('.f')) : null;
+          if (m[md] === 'sl') { if (ic) { on(ic); ic.readOnly = true; ic.value = Number.isFinite(m[ln] / m[sp]) && m[sp] > 0 ? Math.floor(m[ln] / m[sp] + 1e-9) + 1 : ''; } }
+          else bindNum(ic, m, n, 1, 20, 1, () => { if (m[md] === 'il' && sc) sc.value = m[n] > 1 ? +(m[ln] / (m[n] - 1)).toFixed(3) : 0; });
+          if (m[md] === 'il') { if (sc) { on(sc); sc.readOnly = true; sc.value = m[n] > 1 ? +(m[ln] / (m[n] - 1)).toFixed(3) : 0; } }
+          else bindNum(sc, m, sp, 0.001, 10000, 1);
+          if (lc) bindNum(lc, m, ln, 0.001, 100000, 1, () => { if (m[md] === 'il' && sc) sc.value = m[n] > 1 ? +(m[ln] / (m[n] - 1)).toFixed(3) : 0; if (m[md] === 'sl' && ic) ic.value = m[sp] > 0 ? Math.floor(m[ln] / m[sp] + 1e-9) + 1 : ''; });
+          if (!ex) { s.value = 'is'; s.disabled = true; }
+          refRow(ctl(g, 'Reference element'), 'dir' + k);
+          const rr = row(g, 'Reference element');
+          if (rr) bindCk(addCk(g, 'prev' + k, '반대 방향 (Reverse)', rr), m, rv);
+        };
+        dirGroup(g1, 1); dirGroup(g2, 2);
+        objRow(ctl(d, 'Object to Pattern'), g1);
+      },
+      pick(d, m, p) {
+        if (!p || m.target === 'objects') return;
+        const key = m.target;
+        if (p.kind === 'edge' && Array.isArray(p.a) && Array.isArray(p.b)) m[key] = { edge: [p.a, p.b], name: p.name || '찍은 모서리' };
+        else if ((p.kind === 'sketch_line' || p.kind === 'line') && Array.isArray(p.a) && Array.isArray(p.b)) m[key] = { edge: [p.a, p.b], name: p.name || '찍은 선' };
+        else if (p.kind === 'face' && p.feature) m[key] = { feature: p.feature, face: p.face, name: p.name || `Face.${p.face}` };
+        else if (p.kind === 'plane' && p.feature) m[key] = { feat: p.feature, name: p.name };
+        else return;
+        m.target = 'objects';
+        return `${LBL[key]} = ${m[key].name} (다음 고르기는 Object to Pattern)`;
+      },
+      sel(m, was) {
+        if (!P) return;
+        if (m.target === 'objects') {
+          const ids = Array.isArray(P.selIds) && P.selIds.length ? P.selIds : P.selId != null ? [P.selId] : [];
+          const old = (was && Array.isArray(was.selIds) && was.selIds.length ? was.selIds : was && was.selId != null ? [was.selId] : []);
+          if (JSON.stringify(ids) === JSON.stringify(old)) return;
+          const fs = featsOf(ids); if (!fs.length) return;
+          m.objects = fs;
+          return `Object to Pattern = ${fs.map(o => o.name).join(', ')}`;
+        }
+        if (P.selId == null || P.selId === (was && was.selId)) return;
+        const s = surfAll().find(x => x.id === P.selId); if (!s) return;
+        const key = m.target; m[key] = { feat: s.id, name: s.name }; m.target = 'objects';
+        return `${LBL[key]} = ${s.name}`;
+      },
+      ok: m => {
+        const ex = !!(P && P.patternEx), objs = m.objects.map(o => o.id);
+        if (circ) {
+          if (bad(m.count, 2, ex ? 36 : 16)) return `Instance(s) 는 2 ~ ${ex ? 36 : 16}`;
+          if (bad(m.r, 0, 1000)) return 'Radial Offset 은 0 ~ 1000 mm';
+          if (!ex) return ['ApplyCircPattern', { count: Math.round(m.count), radius_offset: m.r }];
+          const sg = m.rev ? -1 : 1;
+          if (m.mode === 'step' && bad(m.step, 0.1, 360)) return 'Angular spacing 은 0.1 ~ 360°';
+          if (m.mode === 'total' && bad(m.total, 0.1, 360)) return 'Total angle 은 0.1 ~ 360°';
+          const a = { count: Math.round(m.count), radius_offset: m.r, objects: objs, axis: refOf(m.axis),
+            angle_step: m.mode === 'step' ? sg * m.step : m.mode === 'crown' && m.rev ? -360 / Math.round(m.count) : 0, total_angle: m.mode === 'total' ? sg * m.total : 0 };
+          return ['ApplyCircPattern', a];
+        }
+        const solve = k => { const md = m['mode' + k], n = m[k === 1 ? 'nx' : 'ny'], s = m[k === 1 ? 'sx' : 'sy'], L = m['len' + k];
+          if (md === 'il') return [n, n > 1 ? L / (n - 1) : 0];
+          if (md === 'sl') return [s > 0 ? Math.floor(L / s + 1e-9) + 1 : NaN, s];
+          return [n, s]; };
+        const [nx, sx] = solve(1), [ny, sy] = solve(2);
+        if (bad(nx, 1, ex ? 20 : 8) || bad(ny, 1, ex ? 20 : 8)) return `Instance(s) 는 방향마다 1 ~ ${ex ? 20 : 8}`;
+        if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx > 10000 || sy > 10000) return 'Spacing·Length 를 넣으세요';
+        const a = { nx: Math.round(nx), ny: Math.round(ny), sx: (m.rev1 ? -1 : 1) * sx, sy: (m.rev2 ? -1 : 1) * sy };
+        if (!ex) return ['ApplyRectPattern', a];
+        return ['ApplyRectPattern', Object.assign(a, { objects: objs, dir1: refOf(m.dir1), dir2: refOf(m.dir2) })];
+      },
+    };
+  }
 
   function multiExtrude(cut) {
     return {
@@ -2352,7 +2489,7 @@
         setTimeout(() => { if (d.isConnected) paint(); }, 200);
       });
     }
-    { const now = () => ({ selPlane: P && P.selPlane, selEdge: P && P.selEdge, selFace: P && P.selFaceName, selId: P && P.selId }); let was = now();
+    { const now = () => ({ selPlane: P && P.selPlane, selEdge: P && P.selEdge, selFace: P && P.selFaceName, selId: P && P.selId, selIds: P && P.selIds }); let was = now();
       live = () => { if (!d.isConnected) { live = null; return; } const r = def.sel ? def.sel(m, was) : null, n = now(), moved = JSON.stringify(n) !== JSON.stringify(was); was = n; if (r) say(`${ed ? ed.name : title} : ${r}`); if (r || moved) paint(); }; }
     if (!ed && def.solid && noBody()) say(needSolid(title));
     const ok = () => {

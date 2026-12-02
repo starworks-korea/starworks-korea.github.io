@@ -10,6 +10,14 @@
   let SK = null;                                  // 엔진이 보낸 스케치
   const V = { s: 3, ox: 0, oy: 0, fit: false };   // 보기: 1 mm = s 픽셀, 원점 자리
   let projWait = null;                            // Project 3D Elements: 고른 선 가져오기 결과를 기다리는 중
+  // 격자·스냅 간격: 화면 배율을 따라간다 (1·2·5 단위, 0.001 mm 까지)
+  //  확대할수록 잘게 붙으므로 18.5 같은 값도 마우스로 찍힌다. Shift = 붙지 않음, 정확한 값은 치수로
+  const STEPS = []; for (let e = -3; e <= 3; e++) for (const m of [1, 2, 5]) STEPS.push(+(m * Math.pow(10, e)).toPrecision(1));
+  const gridStep = () => STEPS.find(st => st * V.s >= 10) || 1000;      // 그리는 눈금
+  const snapStep = () => STEPS.find(st => st * V.s >= 1) || 1000;     // 붙는 간격: 마우스 한 픽셀이 가릴 수 있는 가장 잘은 깔끔한 값 (보통 배율에서 0.5 mm)
+  const fmtStep = st => String(+st.toPrecision(1));
+  let sentStep = 0, sentAt = 0;
+  const syncStep = () => { const st = snapStep(); if (SK && Math.abs((SK.step || 0) - st) > st * 1e-4 && (st !== sentStep || Date.now() - sentAt > 500)) { sentStep = st; sentAt = Date.now(); sk('gridstep', { v: st }); } };
   let cur = null;                                 // 마우스 자리(mm)
   let dimBox = [];                                // 화면에 그린 치수 글자 자리 [{ci,x,y,w,h}]
   let symBox = [];
@@ -277,8 +285,9 @@
     //   Visu 3D: Usual = 비침(.38) · Low Light = 흐리게(.72) · No 3D Background = 가림
     if (window.SWWEB && window.ipc) { const k = [V.s, V.ox, V.oy, W, H].join(); if (k !== V.sent) { V.sent = k; window.ipc.postMessage(JSON.stringify({ t: 'skview', s: V.s, ox: V.ox, oy: V.oy, w: W, h: H })); } g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(41,70,130,' + BGA[V.bg || 'usual'] + ')'; g.fillRect(0, 0, W, H); }
     else { g.fillStyle = '#294682'; g.fillRect(0, 0, W, H); }
+    syncStep();
     if (SK.grid) {
-      let st = SK.step || 10; while (st * V.s < 7) st *= 5; const big = st * 5;
+      let st = gridStep(); const big = st * (/^2/.test(String(+st.toPrecision(1))) ? 5 : /^5/.test(String(+st.toPrecision(1))) ? 2 : 10);
       g.lineWidth = 1;
       for (let x = Math.ceil(mm(0, 0)[0] / st) * st; X_(x) < W; x += st) { g.strokeStyle = Math.abs(x / big - Math.round(x / big)) < 1e-6 ? 'rgba(255,255,255,.42)' : 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(X_(x), 0); g.lineTo(X_(x), H); g.stroke(); }
       for (let y = Math.ceil(mm(0, H)[1] / st) * st; Y(y) > 0; y += st) { g.strokeStyle = Math.abs(y / big - Math.round(y / big)) < 1e-6 ? 'rgba(255,255,255,.42)' : 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke(); }
@@ -327,7 +336,7 @@
     const t = SK.empty ? '빈 스케치 — 오른쪽 도구로 그리세요' : SK.iso ? '● ISO-CONSTRAINED (완전 구속: 녹색)' : `○ 자유도 ${SK.dof} (흰색 = 덜 구속)`;
     g.font = '12px Ubuntu, "Malgun Gothic", sans-serif'; const w = g.measureText(t).width + 16;
     g.fillStyle = 'rgba(15,23,42,.75)'; g.fillRect(12, H - 34, w, 24); g.fillStyle = SK.iso ? COL.iso : '#ffffff'; g.fillText(t, 20, H - 17);
-    const tl = `${SK.tilt ? 'Face (기울어진 면)' : SK.plane + ' plane'} · ${SK.tool}${SK.sticky ? ' (계속)' : ''}${SK.snap ? ' · Snap' : ''}${SK.construction ? ' · Construction' : ''}`;
+    const tl = `${SK.tilt ? 'Face (기울어진 면)' : SK.plane + ' plane'} · ${SK.tool}${SK.sticky ? ' (계속)' : ''}${SK.snap ? ' · Snap ' + fmtStep(snapStep()) + ' mm' : ''}${SK.construction ? ' · Construction' : ''}`;
     g.fillStyle = 'rgba(15,23,42,.75)'; const w2 = g.measureText(tl).width + 16; g.fillRect(W - w2 - 12, H - 34, w2, 24); g.fillStyle = '#cfe0fb'; g.fillText(tl, W - w2 - 4, H - 17);
   };
 
@@ -384,7 +393,7 @@
   cv.onpointermove = e => {
     if (!on()) return mv(e);
     cur = evmm(e);
-    if (SK.snap && drawing() && !e.shiftKey) { const s = SK.step || 10; cur = [Math.round(cur[0] / s) * s, Math.round(cur[1] / s) * s]; }
+    if (SK.snap && drawing() && !e.shiftKey) { const s = snapStep(); cur = [Math.round(cur[0] / s) * s, Math.round(cur[1] / s) * s]; }
     if (!P) { let re = (drawing() && SK.cmd.length) || (X && (X.k === 'pts' || X.k === 'spline'));
       const h = (SK.tool === 'Constraint' || SK.tool === 'Select') && !(X && (X.k === 'pts' || X.k === 'spline')) && !inBox(dimBox, evpx(e)) ? hovAt(evmm(e)) : null;
       if (String(h) !== String(hov)) { hov = h; re = true; }
@@ -533,7 +542,9 @@
   // ---- 복사·붙여넣기 (14차): 스케치끼리, 드래프팅에서 복사한 선, DXF 글자, DXF·SVG 파일
   //  주고받는 꼴: {sw2d:1, ents:[{t:'L',a,b,con} | {t:'C',c,r,con} | {t:'A',c,r,a0,a1(라디안),con} | {t:'P',p,con}]}  (mm, 스케치 평면 2D)
   //  window.SWClip 에 두고, 되면 시스템 클립보드에도 글자로 넣는다
-  // 붙일 자리: 스케치끼리는 같은 좌표 그대로. 드래프팅·DXF 는 묶음 가운데를 마우스 자리로(마우스가 밖이면 원점)
+  // 붙일 자리: 스케치끼리와 DXF·SVG(글자·파일)는 원래 좌표 그대로 (원점 기준으로 그린 도면이 그 자리에 와야 함 — 강의 S02 P3). 붙인 뒤 화면을 전체 맞춤
+  //  드래프팅에서 복사한 것만 시트 좌표라 묶음 가운데를 마우스 자리로(마우스가 밖이면 원점)
+  let fitNext = false;
   const pasteAt = () => cur ? [cur[0], cur[1]] : [0, 0];
   const skCopy = () => {
     if (!SK) return;
@@ -550,8 +561,8 @@
     if (!t) return false;
     const u = t.trim();
     if (u[0] === '{') { try { const o = JSON.parse(u); if (o && o.sw2d && Array.isArray(o.ents)) { sk('paste', Object.assign({ ents: o.ents }, o.from === 'sketch' ? {} : { at: pasteAt() })); return true; } } catch (_) {} return false; }
-    if (/(^|\n)\s*0\s*\r?\n\s*SECTION/.test(u) || /ENTITIES/.test(u) && /\n\s*0\s*\r?\n/.test(u)) { sk('paste', { dxf: u, name: 'clip.dxf', at: pasteAt() }); return true; }
-    if (/^<(\?xml|svg)/i.test(u) && /<svg/i.test(u)) { sk('paste', { dxf: u, name: 'clip.svg', at: pasteAt() }); return true; }
+    if (/(^|\n)\s*0\s*\r?\n\s*SECTION/.test(u) || /ENTITIES/.test(u) && /\n\s*0\s*\r?\n/.test(u)) { fitNext = true; sk('paste', { dxf: u, name: 'clip.dxf' }); return true; }
+    if (/^<(\?xml|svg)/i.test(u) && /<svg/i.test(u)) { fitNext = true; sk('paste', { dxf: u, name: 'clip.svg' }); return true; }
     return false;
   };
   const skPaste = () => {
@@ -568,7 +579,7 @@
       }, () => { if (!done) { done = true; clearTimeout(t0); fall(); } });
     } catch (_) { clearTimeout(t0); done = true; fall(); }
   };
-  const skPasteFile = () => SW.pickFile('.dxf,.svg').then(f => { if (f) sk('paste', { b64: SW.b64(f.u8), name: f.name, at: [0, 0] }); });
+  const skPasteFile = () => SW.pickFile('.dxf,.svg').then(f => { if (f) { fitNext = true; sk('paste', { b64: SW.b64(f.u8), name: f.name }); } });
   window.skCopy = skCopy; window.skPaste = skPaste; window.skPasteFile = skPasteFile;   // Edit 메뉴(공통)에서 부를 수 있게
 
   window.fitSketch = () => { V.fit = false; draw(); };
@@ -579,6 +590,7 @@
   window.nativeSketch = s => {
     if (s) lastSk = s;
     SK = s;
+    if (fitNext && s) { fitNext = false; V.fit = false; }
     if (projWait && s && s.geos.length > projWait.n) { clearTimeout(projWait.t); projWait = null; }   // 고른 선이 들어왔다 — 하나씩 따오기로 넘어가지 않음
     if (s && !wasOn) { V.fit = false; cur = null; }
     if (!s) closeEd();
