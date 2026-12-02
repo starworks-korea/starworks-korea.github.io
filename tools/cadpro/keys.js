@@ -76,6 +76,30 @@
     msg(t.replace(/\.\.\.$/, '') + (it.info ? ' : ' + it.info : ''));
   }
 
+  // 메뉴 접근 글자: Alt+글자 = 메뉴 줄 열기 (Alt+F = 파일(F)), 메뉴가 열린 동안 글자 = 그 줄 고르기 (lang.js 가 붙인 data-key).
+  // 오른쪽 단추 메뉴도 같아서, 트리에서 오른쪽 단추 → H 가 Hide/Show 이다. 트리 글쇠(index.html)보다 먼저 받도록 capture 차례에서 듣는다.
+  function openMenus() { return [...document.querySelectorAll('.menu')].filter(m => m.isConnected); }
+  function deepest() { const ms = openMenus(); return ms.filter(m => !m.querySelector(':scope>.mi.open>.menu')).pop() || null; }
+  addEventListener('keydown', e => {
+    if (e.isComposing || e.ctrlKey || e.metaKey) return;
+    if (e.target && e.target.matches && e.target.matches('input,select,textarea,[contenteditable]')) return;
+    const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(e.code || ''); if (!m) return;
+    const k = m[1] || m[2];
+    if (e.altKey && !e.shiftKey) {
+      const ik = g('KEYS'); if (ik && ik['alt+' + k.toLowerCase()]) return;          // 아이콘 단축키가 먼저
+      const b = [...document.querySelectorAll('#menubar .mbtn[data-m]')].find(x => x.dataset.key === k);
+      if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      if (typeof window.closeMenus === 'function') window.closeMenus();
+      b.click(); return;
+    }
+    if (e.altKey || e.shiftKey) return;
+    const menu = deepest(); if (!menu) return;
+    e.preventDefault(); e.stopPropagation();                                          // 메뉴가 열려 있으면 글자는 메뉴 몫 (트리 H·E 로 새지 않게)
+    const row = [...menu.querySelectorAll(':scope>.mi')].find(r => r.dataset.key === k);
+    if (row) row.click();
+  }, true);
+
   addEventListener('keydown', e => {
     if (e.defaultPrevented || e.isComposing) return;
     if (e.target && e.target.matches && e.target.matches('input,select,textarea,[contenteditable]')) return;

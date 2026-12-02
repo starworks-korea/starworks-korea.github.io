@@ -593,6 +593,39 @@
     },
 
     /** 한글 문장에 섞인 영어 이름을 바꾼다: 'Trim: 선 두 개를…' → '트림: 선 두 개를…' (상태줄, 창 아래 설명 글) */
+    /** 메뉴 접근 글자 (PC 프로그램 assign_mnemonics 와 같은 규칙): 영어 이름의 첫 글자, 이미 쓰였으면 이름 안의 다음 글자, 없으면 숫자.
+     *  영어 화면은 그 글자에 밑줄, 한국어 화면은 '패드(P)...' 처럼 뒤에 붙인다. 메뉴가 열린 동안 그 글자를 누르면 고른다 (keys.js) */
+    letters(labels) {
+      const used = [], out = [];
+      labels.forEach(l => {
+        const want = typeof l === 'object' && l ? l.key : null, name = typeof l === 'object' && l ? l.en : l;
+        let pick = want && !used.includes(String(want).toUpperCase()) ? String(want).toUpperCase() : null;
+        if (!pick) pick = [...String(name || '').replace(/\.\.\.$/, '').replace(/ ✓$/, '')].filter(c => /[A-Za-z]/.test(c)).map(c => c.toUpperCase()).find(c => !used.includes(c));
+        if (!pick) pick = '123456789'.split('').find(c => !used.includes(c)) || '';
+        used.push(pick); out.push(pick);
+      });
+      return out;
+    },
+    mnemonics(menu, src) {
+      const rows = [...menu.querySelectorAll(':scope>.mi')];
+      const ks = L.letters(rows.map((r, i) => ({ en: r.dataset.en || '', key: src[i] && src[i].key })));
+      rows.forEach((r, i) => {
+        const k = ks[i], lb = r.querySelector(':scope>.lb'); if (!k || !lb) return;
+        r.dataset.key = k;
+        r.querySelectorAll(':scope>.sc>u').forEach(u => u.parentNode.remove());      // index.html 의 key 표시는 글자 옆 표기로 대신한다
+        const txt = lb.textContent, en = r.dataset.en || txt;
+        if (L.ko) {
+          const m = /^(.*?)(\.\.\.)?( ✓)?$/.exec(txt);
+          lb.textContent = m[1] + '(' + k + ')' + (m[2] || '') + (m[3] || '');
+        } else {
+          const at = [...txt].findIndex(c => c.toUpperCase() === k && /[A-Za-z]/.test(c));
+          const ch = [...txt];
+          if (at >= 0) { lb.textContent = ''; lb.append(ch.slice(0, at).join('')); const u = document.createElement('u'); u.textContent = ch[at]; lb.append(u, ch.slice(at + 1).join('')); }
+          else if (/^[0-9]$/.test(k) || !txt.includes(k)) lb.textContent = txt + ' (' + k + ')';
+        }
+      });
+    },
+
     /** 영어 화면일 때 상태줄의 정해진 한글 안내를 영어로 (연속 탄젠시 선택 안내, 공통 디자인 V66) */
     msgEn(text) {
       if (L.ko || typeof text !== 'string') return text;
@@ -676,7 +709,11 @@
   function relabel() {
     const mb = document.getElementById('menubar'); if (!mb) return;
     let last = null;
-    mb.querySelectorAll('.mbtn[data-m]').forEach(b => { b.textContent = L.title(b.dataset.m); last = b; });
+    mb.querySelectorAll('.mbtn[data-m]').forEach(b => {
+      const t = TITLES[b.dataset.m], name = L.title(b.dataset.m); b.dataset.key = t ? t[1] : '';
+      if (!L.ko && t && name.indexOf(t[1]) >= 0) { const i = name.indexOf(t[1]); b.textContent = ''; const u = document.createElement('u'); u.textContent = t[1]; b.append(name.slice(0, i), u, name.slice(i + 1)); }
+      else b.textContent = name;
+      last = b; });
     let sw = document.getElementById('langsw');
     if (!sw) {
       sw = document.createElement('button'); sw.id = 'langsw'; sw.className = 'mbtn tool';
@@ -719,6 +756,7 @@
             const en = src[i] && src[i].label; if (typeof en !== 'string') return;
             r.dataset.en = en; const lb = r.querySelector(':scope>.lb'); if (lb) lb.dataset.en = en;
           });
+          if (m) L.mnemonics(m, src);
         } catch (e) {}
         return out;
       };

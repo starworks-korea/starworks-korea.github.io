@@ -410,7 +410,7 @@
       { sep: true },
       { label: 'Open 2D file (DXF·DWG·SVG)...', icon: 'std_open', fn: () => importFile(false) },
       { label: 'Import into this drawing...', fn: () => importFile(true) },
-      { label: 'Save As (DXF·SVG)...', icon: 'std_save', fn: saveAs },
+      { label: '2D Save (2D 저장: DXF·SVG)...', icon: 'std_save', fn: saveAs },
       { label: 'Print (PDF)...', fn: printDlg },
     ].concat(sel && sel.view != null ? [{ sep: true }].concat(alignItem(sel.view), [{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }])
       : sel ? [{ sep: true }, { label: 'Hidden / Visible Line (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel },
@@ -985,14 +985,38 @@
     d.querySelectorAll('select,input').forEach(x => x.onchange = info); info();
     const fb = d.querySelector('#dp-fontbtn'); if (fb) fb.onclick = pickFont;
   }
-  /* File > Save As... : DXF 가 원칙, SVG 도 됨 */
+  /* 2D Save (2D 저장): 형식(DXF·SVG·DWG), DXF 판(R12 ~ AutoCAD 2018), 글을 문자로 / 선으로, 선 정리. Ctrl+S·File > Save·Save As 도 드래프팅에서는 이 창 */
+  const DXFVER = [['R12', 'R12 (가장 오래된 판, 거의 모든 CAD)'], ['2000', 'AutoCAD 2000'], ['2004', 'AutoCAD 2004'], ['2007', 'AutoCAD 2007'], ['2010', 'AutoCAD 2010'], ['2013', 'AutoCAD 2013'], ['2018', 'AutoCAD 2018']];
   function saveAs() {
     const d0 = doc(); if (!d0 || !d0.n) return tell('저장할 도면이 없습니다');
     if (!live()) return tell('견본 도면입니다. 저장은 엔진이 연결되면 동작합니다');
-    dlg('Save As', F.set('Save As', F.text('ds-name', 'File name', d0.name.replace(/\.(dxf|svg|dwg)$/i, '')) + F.radio('ds-fmt', 'Save as type', ['DXF R12 (*.dxf)', 'SVG (*.svg)'], PREF.fmt === 'svg' ? 1 : 0)) +
+    const fi = { dxf: 0, svg: 1, dwg: 2 }[PREF.fmt] || 0;
+    const verLabel = (DXFVER.find(v => v[0] === (PREF.dxfver || '2018')) || DXFVER[6])[1];
+    const d = dlg('2D Save', F.set('2D 저장 (2D Save)', F.text('ds-name', 'File name', d0.name.replace(/\.(dxf|svg|dwg)$/i, '')) +
+        F.radio('ds-fmt', 'Save as type', ['DXF (*.dxf)', 'SVG (*.svg)', 'DWG (*.dwg) — 준비 중'], fi) +
+        F.sel('ds-ver', 'DXF version (판)', DXFVER.map(v => v[1]), verLabel)) +
+      F.set('Text (글자)', F.radio('ds-text', 'Save text as', ['문자로 (Text: 다른 CAD 에서 글을 고칠 수 있음)', '그래픽으로 (Curves: 글꼴이 없어도 모양 그대로)'], PREF.textCurve ? 1 : 0) +
+        `<div class="f" id="ds-fontrow" style="align-items:flex-start"><label>Korean font (한글 글꼴)</label><div><span id="dp-font">${esc(fontText())}</span><br><button type="button" id="ds-fontbtn" style="margin-top:4px">Font file (글꼴 파일 고르기)...</button></div></div>`) +
+      F.set('Lines (선)', F.chk('ds-clean', '선 정리: 0.1 mm 이하 틈 잇기 · 겹친 선 지우기', PREF.clean !== false)) +
+      '<p id="ds-note" style="margin:4px 0 0;color:var(--ink-2)"></p>' +
       (d0.layers.some(l => !l.on) ? '<p style="margin:0;color:var(--ink-2)">꺼 둔 레이어는 저장에서 빠집니다.</p>' : ''),
-      [['OK', d => { const f = d.pick('ds-fmt') ? 'svg' : 'dxf'; keep({ fmt: f }); exportFile({ fmt: f }); }], ['Cancel']]);
-    const n = document.querySelector('#ds-name'); if (n) n.readOnly = true;
+      [['OK', d => {
+        const f = ['dxf', 'svg', 'dwg'][d.pick('ds-fmt')];
+        if (f === 'dwg') { d.querySelector('#ds-note').textContent = 'DWG 로 바로 쓰는 기능은 아직 없습니다. DXF(AutoCAD 2018 판)로 저장하시면 AutoCAD 에서 그대로 열리고, 거기서 DWG 로 다시 저장하실 수 있습니다.'; return false; }
+        const ver = DXFVER[d.querySelector('#ds-ver').selectedIndex][0], curve = d.pick('ds-text') === 1, clean = d.querySelector('#ds-clean').checked;
+        keep({ fmt: f, dxfver: ver, textCurve: curve, clean });
+        exportFile({ fmt: f, ver, text: curve ? 'curve' : 'text', clean });
+      }], ['Cancel']]);
+    const n = d.querySelector('#ds-name'); if (n) n.readOnly = true;
+    const sync = () => {
+      const f = d.pick('ds-fmt'), curve = d.pick('ds-text') === 1;
+      d.querySelector('#ds-ver').disabled = f !== 0;
+      d.querySelector('#ds-fontrow').style.display = curve ? '' : 'none';
+      d.querySelector('#ds-note').textContent = f === 2 ? 'DWG 는 아직 바로 쓰지 못합니다. DXF 를 고르시면 AutoCAD 에서 열어 DWG 로 저장하실 수 있습니다.'
+        : f === 0 && d.querySelector('#ds-ver').selectedIndex === 0 ? 'R12 는 한글을 CP949 로, 2007 이상은 UTF-8 로 씁니다. 원호는 ARC·CIRCLE 그대로입니다.' : '';
+    };
+    d.querySelectorAll('input,select').forEach(x => x.addEventListener('change', sync)); sync();
+    const fb = d.querySelector('#ds-fontbtn'); if (fb) fb.onclick = pickFont;
   }
   const titleFields = t => F.text('dt-title', '도명 (Title)', t.title) + F.text('dt-no', '도번 (Drawing No.)', t.no) + F.text('dt-mat', '재질 (Material)', t.material) +
     F.text('dt-author', '작성 (Author)', t.author) + F.text('dt-date', '날짜 (Date)', t.date) + F.text('dt-co', '회사 (Company)', t.company);
@@ -1367,6 +1391,12 @@
   const menu0 = window.menuItems;
   window.menuItems = n => {
     const items = menu0(n);
+    if (n === 'File' && isDraft()) {
+      const out = []; let put = false;
+      (items || []).forEach(it => { out.push(it); if (!put && it && /^Save As/.test(String(it.en || it.label || ''))) { out.push({ label: '2D Save (2D 저장)...', icon: 'std_save', fn: saveAs }); put = true; } });
+      if (!put) out.unshift({ label: '2D Save (2D 저장)...', icon: 'std_save', fn: saveAs });
+      return out;
+    }
     if (n !== 'Insert' || !isDraft()) return items;
     return patchDrwMenu(items).concat([{ sep: true }, { label: 'Open 2D file (DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
   };

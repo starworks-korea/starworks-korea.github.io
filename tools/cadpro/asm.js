@@ -225,15 +225,17 @@
       const graft = ctxMode && n.k === 'part' && n.act && N && N.tree && Array.isArray(N.tree.c), inner = common || graft;
       const li = el('li'), kids = (graft ? N.tree.c : n.c) || [], open = !S.closed[n.id], real = typeof n.id === 'number';
       // 고른 부품의 이름 줄을 선택 색으로 (3D 에서 찍어도, 트리에서 눌러도 같음 — 대표 11/30)
-      const sel = (N && real && N.sel === n.id) || (!!A.sel && (n.k === 'inst' || n.k === 'grp') && (n.id === A.sel.id || n.comp === A.sel.id)) || inSelSet(n) || (n.k === 'prod' && prodPick), inwork = n.inwork || (ctxMode && real && N && N.inwork === n.id);
+      const sel = (N && real && N.sel === n.id) || (!!A.sel && (n.k === 'inst' || n.k === 'grp') && (n.id === A.sel.id || n.comp === A.sel.id)) || inSelSet(n) || (n.k === 'prod' && prodPick) || (ctxPick != null && ctxPick === n.id), inwork = n.inwork || (ctxMode && real && N && N.inwork === n.id);
       const r = el('div', `row k-${n.k}${sel ? ' sel' : ''}${n.hid ? ' hid' : ''}${inwork ? ' inwork' : ''}${n.act ? ' act' : ''}${n.bad ? ' bad' : ''}`,
         `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; drawTree(); };
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
-      r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } const wasProd = prodPick; prodPick = false; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
+      r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
         if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) return pickProd(n);
         if (ctxMode && n.k === 'prod') { prodPick = true; asm('pickProduct'); drawTree(); return say(n.label + ' 선택 — 조립 전체 (두 번 누르면 조립으로 돌아갑니다)'); }   // 부품을 제자리에서 고치는 중에도 Product 줄이 선택 색으로 (대표 12/02)
         if (wasProd) { cmd('ContextTintAll', { on: false }); drawTree(); }
+        if (ctxMode && n.k === 'inst' && !n.act && n.comp != null) { ctxPick = n.id; asm('pickInst', { inst: +n.comp }); drawTree(); return say(n.label + ' 선택 — 두 번 누르면 이 부품을 그 자리에서 활성화합니다'); }   // 제자리 편집 중 다른 부품 줄: 트리·3D 강조 (검수 AF 12-02)
+        if (wasInst != null) { asm('pickInst', { inst: 0 }); drawTree(); }
         localSel = null;
         if (real) cmd('SelectFeature', n.id); else say(n.label + (n.k === 'part' || (ctxMode && n.k === 'inst') ? (n.act ? ' : 지금 고치는 부품' : ' : 두 번 누르면 이 부품을 그 자리에서 활성화합니다') : '')); };
       r.ondblclick = () => {
@@ -698,7 +700,7 @@
     localSel = { ids, root: n.k === 'prod' }; cmd('SelectFeatures', { ids });
     say(n.label + ' 선택 — 부품 ' + ids.filter(i => !(A.comps || []).some(c => +c[0] === i && c[3])).length + '개');
   }
-  let prodPick = false;
+  let prodPick = false, ctxPick = null;
   const inSelSet = n => { const ids = A.selIds || (localSel && localSel.ids) || []; if (ids.length < 2 && !(n.k === 'prod' && localSel && localSel.root && ids.length)) return false;
     if (n.k === 'prod') return compIds().length > 0 && compIds().every(i => ids.includes(i));
     return (n.k === 'inst' || n.k === 'grp') && ids.includes(n.comp); };

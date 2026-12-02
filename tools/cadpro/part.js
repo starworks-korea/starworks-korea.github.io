@@ -942,6 +942,13 @@
           return `분할 기준 = ${found ? found.name : p.name}`;
         }
       },
+      // 트리(또는 3D)에서 평면·서피스를 고르면 Splitting element 를 바꿈
+      sel(m, was) {
+        const list = surfAll();
+        let s = P && P.selId != null && P.selId !== was.selId ? list.find(x => x.id === P.selId) : null;
+        if (!s && P && P.selPlane && P.selPlane !== was.selPlane) s = list.find(x => x.name.toLowerCase() === `${String(P.selPlane).toLowerCase()} plane`);
+        if (s && s.id !== m.cutter) { m.cutter = s.id; return `분할 기준 = ${s.name}`; }
+      },
       ok: m => (!m.cutter ? '분할 기준이 될 평면이나 서피스를 선택하세요' : ['ApplyPartSplit', { cutter: m.cutter, keep_other: !!m.keep_other }]),
     },
     pd_thick_surface: {
@@ -1820,6 +1827,193 @@
   // ───── 창 열기: 단추·메뉴·단축키·Power Input·트리 더블클릭 수정이 모두 openDlg 를 거친다 ─────
   const open0 = window.openDlg;
   const buttons = (d, fn) => d.querySelectorAll('.bt button').forEach(b => { if (!b.classList.contains('more')) b.onclick = () => fn(tx(b)); });
+  // ───── 3D 방향·남는 쪽 화살표 (대표님 12/02: "패드를 눌렀을때 방향 나오게, 자를 때도 남는 방향") ─────
+  // 창 값(def.ok 가 만드는 명령)으로 화살표 자리를 계산해 part.rs 의 op:'marker' 로 보낸다. 엔진이 미리보기 메쉬에 붙여 그린다.
+  // 화살표를 3D 에서 누르면 Reverse(Split 은 남는 쪽)를 뒤집는다
+  const MK = (() => {
+    const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const len = a => Math.sqrt(dot(a, a)), unit = a => { const l = len(a); return l > 1e-9 ? mul(a, 1 / l) : null; };
+    const ok3 = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    // 스케치(또는 GSD 곡선)의 가운데·법선·크기·선들. 원·호만 있는 스케치는 lines 에 선이 없으므로 corners(윤곽 꼭짓점)도 씀
+    const geo = id => {
+      const s = curvesAll().find(x => x.id === id); if (!s) return null;
+      const ls = (s.lines || []).filter(l => ok3(l.a) && ok3(l.b)), sys = ls.filter(l => l.kind === 'sys'), body = ls.filter(l => l.kind !== 'sys' && l.kind !== 'axis');
+      const pts = body.flatMap(l => [l.a, l.b]).concat((s.corners || []).filter(ok3)); if (!pts.length) return null;
+      const c = mul(pts.reduce(add, [0, 0, 0]), 1 / pts.length);
+      const H = sys.find(l => /^H/.test(l.label || '')), Vd = sys.find(l => /^V/.test(l.label || ''));
+      let n = H && Vd ? unit(cross(sub(H.b, H.a), sub(Vd.b, Vd.a))) : null;
+      for (let i = 0; !n && i < body.length; i++) for (let j = i + 1; !n && j < body.length; j++) n = unit(cross(sub(body[i].b, body[i].a), sub(body[j].b, body[j].a)));
+      for (let i = 1; !n && i + 1 < pts.length; i++) n = unit(cross(sub(pts[i], pts[0]), sub(pts[i + 1], pts[0])));
+      const size = Math.max(10, 2 * Math.max(...pts.map(p => len(sub(p, c)))));
+      return { s, c, n, size, body, ls };
+    };
+    const line = (at, dir, l) => ({ kind: 'line', at, dir, len: l });
+    // 더하기(Pad 류)는 돌출 끝에서 바깥으로, 깎기(Pocket 류)는 윤곽에서 파 들어가는 쪽으로
+    const extrude = (g, sign, l, both, cut) => {
+      if (!g || !g.n) return [];
+      const a = clamp(g.size * 0.5, 8, 80), one = d => { const dir = mul(g.n, d); return cut ? line(g.c, dir, a) : line(add(g.c, mul(dir, l)), dir, a); };
+      return [one(sign)].concat(both ? [one(-sign)] : []);
+    };
+    // 명령 → 화살표 목록
+    const arrows = r => {
+      if (!Array.isArray(r)) return [];
+      const [c, a] = r; if (!a) return [];
+      switch (c) {
+        case 'ApplyPocket': { const g = geo(a.sketch); return extrude(g, a.reverse ? 1 : -1, 0, !!a.mirrored, true); }
+        case 'ApplyMultiExtrude': case 'ApplyDraftedFilletedExtrude': case 'ApplyThinExtrude': {
+          const g = geo(a.sketch), l = a.length || (Array.isArray(a.lengths) ? a.lengths[0] : 0) || 20;
+          return extrude(g, (a.cut ? -1 : 1) * (a.reverse ? -1 : 1), l, (a.second_length || 0) > 0, !!a.cut);
+        }
+        case 'ApplyShaft': case 'ApplyGroove': {
+          const g = geo(a.sketch); if (!g) return [];
+          let p0 = [0, 0, 0], ax = null;
+          if (a.axis === 'sketch_line') { const s = curvesAll().find(x => x.id === a.axis_sketch), l = s && (s.lines || []).find(l => l.i === a.axis_line); if (l) { p0 = l.a; ax = unit(sub(l.b, l.a)); } }
+          else ax = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }[a.axis] || null;
+          if (!ax) return [];
+          const center = add(p0, mul(ax, dot(sub(g.c, p0), ax)));
+          const ang = Math.min(300, Math.max(20, +a.first_angle || 360)) * (a.reverse ? -1 : 1);
+          return [{ kind: 'arc', center, axis: ax, from: g.c, angle: ang }, line(center, ax, clamp(g.size * 0.6, 10, 150))];
+        }
+        case 'ApplyRib': case 'ApplySlot': {
+          const p = geo(a.center_curve), g = geo(a.profile); if (!p || !p.body.length) return [];
+          const ref = g ? g.c : p.body[0].a, ends = [];
+          p.body.forEach(l => { ends.push([l.a, sub(l.b, l.a)], [l.b, sub(l.a, l.b)]); });
+          const deg = q => ends.filter(e => len(sub(e[0], q)) < 1e-3).length;
+          const free = ends.filter(e => deg(e[0]) === 1), pick = (free.length ? free : ends).reduce((b, e) => len(sub(e[0], ref)) < len(sub(b[0], ref)) ? e : b);
+          return [line(pick[0], pick[1], clamp(g ? g.size * 0.8 : 20, 8, 150))];
+        }
+        case 'ApplyLoft': case 'ApplyMultiSections': case 'ApplyMultiSectionsEx': {
+          const gs = (a.sections || []).map(geo).filter(Boolean), out = [];
+          for (let i = 0; i + 1 < gs.length; i++) { const d = sub(gs[i + 1].c, gs[i].c), l = len(d); if (l > 1e-3) out.push(line(gs[i].c, d, l * 0.9)); }
+          return out;
+        }
+        case 'ApplyPartSplit': return a.cutter ? [{ kind: 'split', cutter: a.cutter, keep_other: !!a.keep_other }] : [];
+        case 'ApplyFilletEdges': case 'ApplyChamferEdges': case 'ApplyVariableFillet': case 'ApplyChordalFillet':
+          return (a.edges || []).filter(s => Array.isArray(s) && s.length === 6).slice(0, 24).map(s => {
+            const A = s.slice(0, 3), B = s.slice(3), d = sub(B, A), l = len(d);
+            return Object.assign(line(add(A, mul(d, 0.35)), d, clamp(l * 0.3, 3, 40)), { small: true });
+          });
+      }
+      return [];
+    };
+    let cur = [], key = '', on = false;
+    const send = (list, force) => {
+      const k = JSON.stringify(list); if (!force && k === key) return; key = k; cur = list;
+      if (window.SW && SW.send && P && P.markers) SW.send({ t: 'part', op: 'marker', arrows: list });
+    };
+
+    // ── 화면 위 겹친 그림 ──
+    // 3D 메쉬로 그리면 솔리드에 묻히므로, 엔진이 준 화살표(markerArrows)를 카메라 행렬(markerVP, 화면비 1)로 화면에 비춰
+    // 3D 화면 위 투명 캔버스에 그린다. 크기는 화면 픽셀 기준이라 확대·축소와 관계없이 늘 잘 보임.
+    // 화살표를 누르면 그 클릭은 3D 선택으로 넘기지 않고(가로챔) 방향·남는 쪽만 뒤집는다.
+    const COL = '#ff6a00', HALO = 'rgba(255,255,255,0.9)';
+    let cv = null, segs = [], flipFn = null;
+    const view = () => document.querySelector('#view') || (document.querySelector('#gl') || {}).parentElement;
+    const canvas = () => {
+      const v = view(); if (!v) return null;
+      if (!cv || !cv.isConnected) {
+        cv = document.createElement('canvas'); cv.id = 'pdmk';
+        cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
+        const t = v.querySelector('#tree'); t ? v.insertBefore(cv, t) : v.appendChild(cv);
+      }
+      return cv;
+    };
+    const proj = (vp, q, w, h) => {
+      const cx = vp[0] * q[0] + vp[4] * q[1] + vp[8] * q[2] + vp[12], cy = vp[1] * q[0] + vp[5] * q[1] + vp[9] * q[2] + vp[13], cw = vp[3] * q[0] + vp[7] * q[1] + vp[11] * q[2] + vp[15];
+      if (!(cw > 1e-6)) return null; return [(cx / cw / (w / h) + 1) * 0.5 * w, (1 - cy / cw) * 0.5 * h, cw];
+    };
+    const head = (g, tip, d, s) => {   // 화살촉: tip 에서 d(단위 2D) 반대쪽으로
+      const nx = -d[1], ny = d[0], bx = tip[0] - d[0] * s, by = tip[1] - d[1] * s;
+      g.beginPath(); g.moveTo(tip[0], tip[1]); g.lineTo(bx + nx * s * 0.45, by + ny * s * 0.45); g.lineTo(bx - nx * s * 0.45, by - ny * s * 0.45); g.closePath();
+      g.lineWidth = 3; g.strokeStyle = HALO; g.stroke(); g.fillStyle = COL; g.fill();
+    };
+    const stroke = (g, pts, wd) => {
+      if (pts.length < 2) return;
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      [[wd + 4, HALO], [wd, COL]].forEach(([lw, c]) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(p => g.lineTo(p[0], p[1])); g.lineWidth = lw; g.strokeStyle = c; g.stroke(); });
+      for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i], pts[i + 1]]);
+    };
+    let drawnKey = '';
+    const draw = () => {
+      const lst = P && Array.isArray(P.markerArrows) ? P.markerArrows : [], vp = P && Array.isArray(P.markerVP) && P.markerVP.length === 16 ? P.markerVP : null;
+      const v = view(); if (!v) return;
+      const r = v.getBoundingClientRect(), w = r.width, h = r.height, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const k = lst.length && vp ? JSON.stringify([lst, vp, w, h]) : '';
+      if (k === drawnKey) return; drawnKey = k;
+      const c = canvas(); if (!c) return;
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+      const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      segs = []; if (!k) return;
+      const P2 = q => proj(vp, q, w, h);
+      lst.forEach(m => {
+        if (m.kind === 'side') {      // 자르는 면 자리의 네모 (반투명)
+          const n = unit(m.dir || [0, 0, 1]); if (!n || !ok3(m.at || [])) return;
+          const t = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], u = unit(cross(n, t)), vv = cross(n, u), s = (m.size || 50) / 2;
+          const q = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => P2(add(m.at, add(mul(u, a * s), mul(vv, b * s))))); if (q.some(x => !x)) return;
+          g.beginPath(); q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
+          g.fillStyle = 'rgba(255,106,0,0.12)'; g.fill(); g.setLineDash([8, 5]); g.lineWidth = 2; g.strokeStyle = COL; g.stroke(); g.setLineDash([]);
+          q.forEach((p, i) => segs.push([p, q[(i + 1) % 4]]));   // 네모 테두리를 눌러도 뒤집기
+          return;
+        }
+        if (m.kind === 'arc') {
+          const ax = unit(m.axis || [0, 0, 1]); if (!ax || !ok3(m.center || []) || !ok3(m.from || [])) return; const r0 = sub(m.from, m.center), pts = [];
+          for (let i = 0; i <= 36; i++) { const t = (m.angle || 90) * Math.PI / 180 * i / 36, cs = Math.cos(t), sn = Math.sin(t); const p = P2(add(m.center, add(add(mul(r0, cs), mul(cross(ax, r0), sn)), mul(ax, dot(ax, r0) * (1 - cs))))); if (p) pts.push(p); }
+          stroke(g, pts, 4); const a = pts[pts.length - 1], b = pts[Math.max(0, pts.length - 3)];
+          if (a && b) { const d = [a[0] - b[0], a[1] - b[1]], l = Math.hypot(...d); if (l > 0.5) head(g, a, [d[0] / l, d[1] / l], 20); }
+          return;
+        }
+        const d3 = unit(m.dir || [0, 0, 0]); if (!d3 || !ok3(m.at || [])) return;
+        const p0 = P2(m.at), p1 = P2(add(m.at, mul(d3, m.len || 10))); if (!p0 || !p1) return;
+        const dv = [p1[0] - p0[0], p1[1] - p0[1]], l = Math.hypot(...dv), small = !!m.small;
+        if (l < 6) {   // 화면을 똑바로 향함: 점(앞으로) 또는 X(뒤로) 원
+          const rr = small ? 8 : 12; g.beginPath(); g.arc(p0[0], p0[1], rr, 0, Math.PI * 2); g.lineWidth = 6; g.strokeStyle = HALO; g.stroke(); g.lineWidth = 3; g.strokeStyle = COL; g.stroke();
+          if (p1[2] < p0[2]) { g.beginPath(); g.arc(p0[0], p0[1], 4, 0, Math.PI * 2); g.fillStyle = COL; g.fill(); }
+          else { g.beginPath(); g.moveTo(p0[0] - 6, p0[1] - 6); g.lineTo(p0[0] + 6, p0[1] + 6); g.moveTo(p0[0] + 6, p0[1] - 6); g.lineTo(p0[0] - 6, p0[1] + 6); g.stroke(); }
+          segs.push([[p0[0] - rr, p0[1]], [p0[0] + rr, p0[1]]], [[p0[0], p0[1] - rr], [p0[0], p0[1] + rr]]);
+          return;
+        }
+        // 화면 길이: 모델 비율을 살리되 너무 작거나 크지 않게
+        const L = small ? clamp(l, 28, 60) : clamp(l, 70, 160), u2 = [dv[0] / l, dv[1] / l], tip = [p0[0] + u2[0] * L, p0[1] + u2[1] * L];
+        const hs = small ? 13 : 22;
+        stroke(g, [p0, [tip[0] - u2[0] * hs * 0.8, tip[1] - u2[1] * hs * 0.8]], small ? 3 : 5); head(g, tip, u2, hs); segs.push([p0, tip]);
+      });
+    };
+    (function loop() { try { draw(); } catch (_) { } requestAnimationFrame(loop); })();
+    // 화살표 위 클릭 → 가로채서 뒤집기 (#cv 가 3D 클릭을 받으므로 window 캡처 단계에서 먼저 처리)
+    const near = (x, y) => segs.some(([a, b]) => { const ab = [b[0] - a[0], b[1] - a[1]], l2 = ab[0] * ab[0] + ab[1] * ab[1], t = l2 > 0 ? clamp(((x - a[0]) * ab[0] + (y - a[1]) * ab[1]) / l2, 0, 1) : 0; return Math.hypot(x - a[0] - ab[0] * t, y - a[1] - ab[1] * t) < 14; });
+    let swallow = null;
+    const onDown = e => {
+      if (e.button !== 0 || !segs.length || !(flipFn || padDlg())) return;
+      const v = view(); if (!v || !(e.target === v || (e.target.closest && e.target.closest('#view canvas')))) return;
+      const r = v.getBoundingClientRect(); if (!near(e.clientX - r.left, e.clientY - r.top)) return;
+      e.stopImmediatePropagation(); e.preventDefault(); swallow = e.pointerId ?? 'm';
+      if (e.type === 'pointerdown') (flipFn || flipPad)();
+    };
+    const onUp = e => { if (swallow == null) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'click') swallow = null; else if (e.type === 'pointerup') setTimeout(() => { swallow = null; }, 60); };
+    window.addEventListener('pointerdown', onDown, true); window.addEventListener('mousedown', e => { if (swallow != null) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    ['pointerup', 'mouseup', 'click'].forEach(t => window.addEventListener(t, onUp, true));
+    // 엔진 Pad 창(bridge.js 가 여는 Pad Definition): 화살표는 엔진이 미리보기 방향으로 줌, 누르면 Reverse Direction 체크
+    const padBox = () => [...document.querySelectorAll('.dlg')].find(x => /^Pad Definition/.test((x.querySelector('.dt span') || {}).textContent || ''));
+    const padDlg = () => { const st = window.SW && SW.state && SW.state(), q = st && st.dlg; return !!(q && (q.kind === 'Pad' || q.kind === 'PadEdit') && padBox()); };
+    const flipPad = () => {
+      const d = padBox(); if (!d) return; const ck = d.querySelectorAll('fieldset')[1]?.querySelectorAll('input[type=checkbox]') || [];
+      if (ck[1]) { ck[1].checked = !ck[1].checked; ck[1].dispatchEvent(new Event('change')); say('Pad : 방향을 뒤집었습니다 (Reverse Direction)'); }
+    };
+    return {
+      arrows,
+      show: (r, force) => { on = true; send(arrows(r), force || !!(P && P.markers && !Array.isArray(P.markerArrows) && cur.length)); },
+      again: () => { if (on) send(cur, true); },
+      clear: () => { flipFn = null; if (!on) return; on = false; send([], true); cur = []; key = ''; },
+      onFlip: fn => { flipFn = fn; },
+      segs: () => segs,
+    };
+  })();
+  // 화살표를 누르면 뒤집을 값: Reverse 가 있으면 그것, Split 은 남는 쪽
+  const flipKey = m => ('reverse' in m ? 'reverse' : 'keep_other' in m ? 'keep_other' : null);
+
   window.openDlg = id => {
     ensureCustomDialogs();
     const def = DEF[id];
@@ -1876,10 +2070,11 @@
           if (/^미리보기:|연결되지 않은 명령/.test(msg)) { ppMode = false; shown = null; cmd('PartPreviewClear'); legacy(r, k); }
         }, 250);
       } else legacy(r, k);
+      MK.again(); setTimeout(() => MK.again(), 300);
       setTimeout(() => say(`${ed ? ed.name : title} : 미리보기 — OK 로 확정, Cancel 로 되돌림`), 400);
     };
     const closeDlg = () => {
-      unshow();
+      unshow(); MK.clear();
       if (ed) cmd('ClearEditPart');
       d.remove();
     };
@@ -1901,6 +2096,13 @@
       }
     };
     paint();
+    // 화살표를 누르면 (MK 가 클릭을 가로채서) 방향·남는 쪽 뒤집기
+    MK.onFlip(() => { if (!d.isConnected) return; const k = flipKey(m); if (!k) return; m[k] = !m[k]; paint(); say(`${ed ? ed.name : title} : ${k === 'reverse' ? '방향을 뒤집었습니다 (Reverse Direction)' : '남는 쪽을 바꿨습니다'}`); if (shown) preview(); });
+    const mkT = setInterval(() => {
+      if (!d.isConnected) { clearInterval(mkT); MK.clear(); return; }
+      let r = null; try { r = def.ok(JSON.parse(JSON.stringify(m))); } catch (_) { r = null; }
+      MK.show(Array.isArray(r) ? r : null);
+    }, 300);
     obs = new MutationObserver(paint);
     obs.observe(body, { childList: true });
     if (window.SW && SW.onPick) {
@@ -1912,7 +2114,7 @@
         setTimeout(() => { if (d.isConnected) paint(); }, 200);
       });
     }
-    { const now = () => ({ selPlane: P && P.selPlane, selEdge: P && P.selEdge, selFace: P && P.selFaceName }); let was = now();
+    { const now = () => ({ selPlane: P && P.selPlane, selEdge: P && P.selEdge, selFace: P && P.selFaceName, selId: P && P.selId }); let was = now();
       live = () => { if (!d.isConnected) { live = null; return; } const r = def.sel ? def.sel(m, was) : null, n = now(), moved = JSON.stringify(n) !== JSON.stringify(was); was = n; if (r) say(`${ed ? ed.name : title} : ${r}`); if (r || moved) paint(); }; }
     if (!ed && def.solid && noBody()) say(needSolid(title));
     const ok = () => {
@@ -1921,7 +2123,7 @@
       if (ppMode) { ppMode = false; shown = null; cmd('PartPreviewClear'); send1(r); }
       else if (shown !== JSON.stringify(r)) { unshow(); send1(r); }
       shown = null;
-      d.remove();
+      d.remove(); MK.clear();
       if (P && !P.solid) return;
       if (def.quiet) { const t = ed ? `${ed.name} 수정 적용됨` : `${title} : ${solidName()} 에 적용했습니다`; setTimeout(() => say(t), 300); }
     };
@@ -2047,7 +2249,7 @@
     cmd('EditFeature', id);
   }, true);
 
-  window.PartDesign = { state: take, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null };
+  window.PartDesign = { state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null };
   const from = s => take(s && ((s.ext && s.ext.part) || s.part));
   if (window.SW && window.SW.onState) {
     window.SW.onState(from); if (window.SW.state) from(window.SW.state());
