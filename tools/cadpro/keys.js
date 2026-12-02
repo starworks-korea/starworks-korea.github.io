@@ -86,6 +86,7 @@
     const st = g('S');                                                                  // 스케치 중의 되돌리기·다시 하기·지우기는 sketch.js 몫
     if (st && st.wb === 'sk' && /^(Ctrl\+Z|Ctrl\+Y|Ctrl\+Shift\+Z|Del|Space)$/.test(c)) return;   // 스케치 안에서는 Space 로 가리지 않는다
     const it = find(c); if (!it) return;
+    if (/^(Ctrl\+[CXVFA])$/.test(c) && window.swPrepMenu) { const chk = window.swPrepMenu([it])[0]; if (chk && chk.dis) return; }   // 아직 준비 중인 복사·붙여넣기·찾기는 브라우저 기본 동작(글자 복사 등)을 막지 않는다
     if (/Space$/.test(c) && e.target && e.target.tagName === 'BUTTON') e.target.blur();      // 방금 누른 아이콘이 Space 로 다시 눌리지 않게
     e.preventDefault(); e.stopPropagation();                                            // 브라우저의 저장·인쇄·찾기 창이 뜨지 않게
     run(it);

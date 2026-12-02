@@ -292,15 +292,23 @@
     g.fillStyle = '#ffe14a'; g.font = '13px Ubuntu, sans-serif'; g.fillText('H', W - 18, Math.min(H - 8, Math.max(14, V.oy - 6))); g.fillText('V', Math.min(W - 16, Math.max(4, V.ox + 8)), 16);
     // 도형
     const picked = new Set(SK.refs.filter(r => r[0] === 'G').map(r => r[1]));
+    // 곡선(스플라인·타원 등)은 토막 하나에 마우스를 올려도 곡선 전체가 굵어진다 (14차)
+    const hc = hov && hov[0] === 'G' ? (SK.curves || []).find(c => c.g.includes(hov[1])) : null, hset = new Set(hc ? hc.g : hov && hov[0] === 'G' ? [hov[1]] : []);
     SK.geos.forEach(o => {
       const c = o.sel || picked.has(o.i) ? COL.sel : o.con ? COL.con : COL[o.st] || COL.under;
-      g.strokeStyle = c; g.fillStyle = c; g.lineWidth = o.sel ? 2.6 : hov && hov[0] === 'G' && hov[1] === o.i ? 3.6 : 2; g.setLineDash(o.con ? [6, 4] : []);
+      g.strokeStyle = c; g.fillStyle = c; g.lineWidth = o.sel ? 2.6 : hset.has(o.i) ? 3.6 : 2; g.setLineDash(o.con ? [6, 4] : []);
       if (o.k === 'L') line(o.a, o.b);
       else if (o.k === 'C') { g.beginPath(); g.arc(X_(o.c[0]), Y(o.c[1]), o.r * V.s, 0, 7); g.stroke(); }
       else if (o.k === 'A') { g.beginPath(); g.arc(X_(o.c[0]), Y(o.c[1]), o.r * V.s, -o.a0, -o.a1, true); g.stroke(); }
-      else if (o.k === 'P') { const x = X_(o.a[0]), y = Y(o.a[1]); g.setLineDash([]); g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.moveTo(x, y - 5); g.lineTo(x, y + 5); g.stroke(); }
+      else if (o.k === 'P') { const x = X_(o.a[0]), y = Y(o.a[1]); g.setLineDash([]); g.beginPath();
+        if (o.con) { g.lineWidth = 1.2; g.moveTo(x - 3.5, y - 3.5); g.lineTo(x + 3.5, y + 3.5); g.moveTo(x - 3.5, y + 3.5); g.lineTo(x + 3.5, y - 3.5); g.stroke(); g.beginPath(); g.arc(x, y, 5, 0, 7); }   // 참조점(보조점): 동그라미 안 ×, 3D 에 안 보임
+        else { g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.moveTo(x, y - 5); g.lineTo(x, y + 5); }   // 실선 점: +, 3D 에 노란 십자로 보임
+        g.stroke(); }
       g.setLineDash([]);
     });
+    // 고른 스플라인은 지나가는 점을 잇는 옅은 점선을 보여 준다 (끌어서 고칠 점)
+    (SK.curves || []).forEach(c => { if (c.k !== 'spline' || c.cp.length < 2 || !SK.geos.some(o => o.sel && c.g.includes(o.i))) return;
+      g.strokeStyle = 'rgba(255,208,138,.7)'; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); c.cp.forEach((q, i) => i ? g.lineTo(X_(q[0]), Y(q[1])) : g.moveTo(X_(q[0]), Y(q[1]))); if (c.closed) g.closePath(); g.stroke(); g.setLineDash([]); });
     const pp = new Set(SK.refs.filter(r => r[0] === 'P').map(r => r[1]));
     SK.pts.forEach(p => { const x = X_(p.p[0]), y = Y(p.p[1]); g.fillStyle = p.sel || pp.has(p.i) ? COL.sel : p.det ? COL.iso : '#ffffff'; g.fillRect(x - 2.5, y - 2.5, 5, 5); });
     SK.cons.forEach(c => c.t === 'dim' ? drawDim(c) : drawSym(c));
@@ -485,7 +493,9 @@
     }
     if (SK.cmd.length || SK.refs.length || SK.tool !== 'Select') return sk(SK.cmd.length || SK.refs.length ? 'end' : 'escape');
     const any = SK.geos.some(o => o.sel) || SK.cons.some(c => c.sel) || SK.pts.some(p => p.sel);
-    popMenu([{ label: 'Fit All In', fn: () => { V.fit = false; draw(); } }, { label: 'Delete', key: 'D', dis: !any, fn: () => sk('delete') }, { sep: true },
+    popMenu([{ label: 'Fit All In', fn: () => { V.fit = false; draw(); } }, { label: 'Delete', key: 'D', dis: !any, fn: () => sk('delete') },
+      { label: 'Copy', shortcut: 'Ctrl+C', dis: !SK.geos.some(o => o.sel), fn: () => skCopy() }, { label: 'Paste', shortcut: 'Ctrl+V', fn: () => skPaste() },
+      { label: 'DXF·SVG 파일에서 붙여 넣기...', fn: () => skPasteFile() }, { sep: true },
       { label: 'Construction/Standard Element', dis: !SK.geos.some(o => o.sel), fn: () => sk('construction') },
       { label: 'Constraints Defined in Dialog Box...', dis: !any, fn: () => conDialog() },
       { label: 'Project 3D Elements', fn: () => ACT.sk_project3d() },
@@ -505,11 +515,53 @@
       stop(); const pts = X.pts.slice(); X = null; mark(); hint = ''; return sk('shape', { kind: 'spline', pts, tol: tol() });
     }
     if (e.key === 'Escape') { if (document.querySelector('.dlg,.menu')) return; stop(); if (X) { const k = X.k; setX(null); return sk(k === 'axis' ? 'escape' : 'cancel'); } return sk('escape'); }
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) { stop(); return e.code === 'KeyC' ? skCopy() : skPaste(); }
     if (e.defaultPrevented) return;                 // 단축키 표(keys.js)가 이미 처리했다 — 두 번 되돌리지 않게
     if (e.key === 'Delete' || e.key === 'Backspace') { stop(); return sk('delete'); }
     if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ') { stop(); return sk('undo'); }
     if (e.ctrlKey && (e.code === 'KeyY' || e.shiftKey && e.code === 'KeyZ')) { stop(); return sk('redo'); }
   }, true);
+  // ---- 복사·붙여넣기 (14차): 스케치끼리, 드래프팅에서 복사한 선, DXF 글자, DXF·SVG 파일
+  //  주고받는 꼴: {sw2d:1, ents:[{t:'L',a,b,con} | {t:'C',c,r,con} | {t:'A',c,r,a0,a1(라디안),con} | {t:'P',p,con}]}  (mm, 스케치 평면 2D)
+  //  window.SWClip 에 두고, 되면 시스템 클립보드에도 글자로 넣는다
+  // 붙일 자리: 스케치끼리는 같은 좌표 그대로. 드래프팅·DXF 는 묶음 가운데를 마우스 자리로(마우스가 밖이면 원점)
+  const pasteAt = () => cur ? [cur[0], cur[1]] : [0, 0];
+  const skCopy = () => {
+    if (!SK) return;
+    const ents = SK.geos.filter(o => o.sel).map(o => o.k === 'L' ? { t: 'L', a: o.a, b: o.b, con: o.con } : o.k === 'C' ? { t: 'C', c: o.c, r: o.r, con: o.con }
+      : o.k === 'A' ? { t: 'A', c: o.c, r: o.r, a0: o.a0, a1: o.a1, con: o.con } : { t: 'P', p: o.a, con: o.con });
+    if (!ents.length) return say2('복사: 먼저 요소를 고르세요');
+    const txt = JSON.stringify({ sw2d: 1, from: 'sketch', ents });
+    window.SWClip = { sw2d: 1, from: 'sketch', ents, txt };
+    try { navigator.clipboard && navigator.clipboard.writeText(txt).catch(() => {}); } catch (_) {}
+    say2(`복사했습니다: 요소 ${ents.length}개 — 다른 스케치에서 Ctrl+V`);
+  };
+  const say2 = m => { if (typeof say === 'function') say(m); };
+  const pasteText = t => {
+    if (!t) return false;
+    const u = t.trim();
+    if (u[0] === '{') { try { const o = JSON.parse(u); if (o && o.sw2d && Array.isArray(o.ents)) { sk('paste', Object.assign({ ents: o.ents }, o.from === 'sketch' ? {} : { at: pasteAt() })); return true; } } catch (_) {} return false; }
+    if (/(^|\n)\s*0\s*\r?\n\s*SECTION/.test(u) || /ENTITIES/.test(u) && /\n\s*0\s*\r?\n/.test(u)) { sk('paste', { dxf: u, name: 'clip.dxf', at: pasteAt() }); return true; }
+    if (/^<(\?xml|svg)/i.test(u) && /<svg/i.test(u)) { sk('paste', { dxf: u, name: 'clip.svg', at: pasteAt() }); return true; }
+    return false;
+  };
+  const skPaste = () => {
+    const C = window.SWClip;
+    const fall = () => { if (C && C.ents && C.ents.length) sk('paste', Object.assign({ ents: C.ents }, C.from === 'sketch' ? {} : { at: pasteAt() })); else sk('paste', { ents: [] }); };
+    let done = false;
+    const t0 = setTimeout(() => { if (!done) { done = true; fall(); } }, 400);       // 클립보드 읽기 허락 창이 늦으면 안쪽 복사본으로
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) { clearTimeout(t0); done = true; return fall(); }
+      navigator.clipboard.readText().then(t => {
+        if (done) return; done = true; clearTimeout(t0);
+        if (C && C.txt && t === C.txt) return fall();
+        if (!pasteText(t)) fall();
+      }, () => { if (!done) { done = true; clearTimeout(t0); fall(); } });
+    } catch (_) { clearTimeout(t0); done = true; fall(); }
+  };
+  const skPasteFile = () => SW.pickFile('.dxf,.svg').then(f => { if (f) sk('paste', { b64: SW.b64(f.u8), name: f.name, at: [0, 0] }); });
+  window.skCopy = skCopy; window.skPaste = skPaste; window.skPasteFile = skPasteFile;   // Edit 메뉴(공통)에서 부를 수 있게
+
   window.fitSketch = () => { V.fit = false; draw(); };
   window.skView = () => ({ s: V.s, ox: V.ox, oy: V.oy, x: X ? X.k : '', dims: dimBox.map(b => ({ ci: b.ci, x: b.x + b.w / 2, y: b.y + b.h / 2 })) });   // 검수용: 보기 배율·원점 자리(읽기만)
 

@@ -675,7 +675,9 @@
         if (!holeAt()) return;
         const xyz = [p.a, p.p].find(v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite));
         if (p.kind === 'face' && m.mode === 'sketch') return `Support face = ${p.name || '찍은 면'} (스케치의 점을 이 면에 내려 구멍을 냅니다)`;   // Positioning Sketch 일 때 면을 찍으면 받침 면만 바뀜
-        if ((p.kind === 'face' || p.kind === 'point') && xyz) { m.at = xyz.map(Number); m.mode = 'pick'; return `자리 = ${m.at.map(v => v.toFixed(2)).join(', ')}`; }
+        // 솔리드 꼭짓점, GSD 점, 스케치에서 찍은 점(sketch_point)도 자리. 스케치 점은 그 스케치 전체를 Positioning Sketch 로 쓸 수도 있다
+        if (p.kind === 'sketch_point' && p.sketch && m.mode === 'sketch') { const s = skAll().find(x => x.id === p.sketch && x.pts > 0); if (s) { m.sketch = s.id; return `Positioning Sketch = ${s.name}`; } }
+        if ((p.kind === 'face' || p.kind === 'point' || p.kind === 'vertex' || p.kind === 'sketch_point') && xyz) { m.at = xyz.map(Number); m.mode = 'pick'; return `자리 = ${m.at.map(v => v.toFixed(2)).join(', ')}${p.kind === 'face' ? '' : ` (${p.name || '점'})`}`; }
         if (p.kind === 'sketch_line') { const s = skAll().find(x => x.id === p.sketch && x.pts > 0); if (s) { m.sketch = s.id; m.mode = 'sketch'; return `Positioning Sketch = ${s.name}`; } }
       },
       ok: m => {
@@ -1711,7 +1713,32 @@
       const hdr = d.querySelector('.dt span');
       if (hdr) hdr.textContent = `${title} — ${ed.name}`;
     }
+    // Preview: 지금 값으로 실제로 한 번 적용해 보여 준다(새 피처면 만들고, 고치는 중이면 고친다). 다시 누르거나 OK 로 값이 바뀌면 Undo 뒤 다시, Cancel 이면 Undo
+    // 고치는 중이면 처음 값 그대로의 명령을 기억해 두었다가 Cancel 때 다시 보낸다(Undo 를 쓰지 않으므로 미리보기가 실패해도 다른 것을 되돌리지 않음)
+    let shown = null, before = 0;
+    const orig = (() => { if (!ed) return null; try { const r = def.ok(JSON.parse(JSON.stringify(m))); return Array.isArray(r) ? r : null; } catch (_) { return null; } })();
+    const send1 = r => {
+      if (ed) {
+        if (r[0] === 'ApplyBoolean') cmd('UpdateBoolean', Object.assign({ id: ed.id }, r[1]));
+        else if (r[0] === 'CommitAxisSystem' || r[0] === 'EnterPositionedSketch') cmd(r[0], r[1]);
+        else cmd('UpdatePartOp', { id: ed.id, cmd: r[0], arg: r[1] });
+      } else cmd(r[0], r[1]);
+    };
+    const unshow = () => {
+      if (!shown) return; shown = null;
+      if (ed) { if (orig) send1(orig); else cmd('Undo'); return; }
+      if (P && P.features > before) cmd('Undo');      // 미리보기로 피처가 실제로 생겼을 때만 되돌린다
+    };
+    const preview = () => {
+      if (!ed && def.solid && noBody()) return say(needSolid(title));
+      const r = def.ok(m); if (typeof r === 'string') return say(`${ed ? ed.name : title} : ${r}`);
+      if (r[0] === 'EnterPositionedSketch') return say(`${title} : 이 방식은 미리보기 없이 OK 로 진행합니다`);
+      const k = JSON.stringify(r); if (shown === k) return;
+      unshow(); before = (P && P.features) || 0; send1(r); shown = k;
+      setTimeout(() => say(`${ed ? ed.name : title} : 미리보기 — OK 로 확정, Cancel 로 되돌림`), 300);
+    };
     const closeDlg = () => {
+      unshow();
       if (ed) cmd('ClearEditPart');
       d.remove();
     };
@@ -1725,7 +1752,7 @@
         def.dec(d, m); lockRest(d);
         d.querySelectorAll('.tabs button').forEach((tb, i) => { if (i > 0 && !def.tabsOk) { tb.classList.add('dis'); tb.title = NO; } });
         const mb = d.querySelector('.bt .more'); if (mb) { mb.classList.add('dis'); mb.title = '추가 상세 옵션은 준비 중입니다'; }
-        d.querySelectorAll('.bt button').forEach(b => { if (tx(b) === 'Preview' && !def.tabsOk) { b.classList.add('dis'); b.title = 'OK 로 바로 적용한 뒤 트리에서 더블클릭해 언제든 다시 수정할 수 있습니다'; } });
+        d.querySelectorAll('.bt button').forEach(b => { if (tx(b) === 'Preview') { b.classList.remove('dis'); b.title = '지금 값으로 형상을 미리 만들어 봅니다. Cancel 이면 되돌립니다'; } });
       } finally {
         if (obs) obs.takeRecords();
         painting = false;
@@ -1737,7 +1764,7 @@
     if (window.SW && SW.onPick) {
       let focus = ''; d.addEventListener('focusin', e => { const r = e.target.closest && e.target.closest('[data-px]'); focus = r ? r.dataset.px : ''; });
       const off = SW.onPick(p => {
-        if (!d.isConnected) return off();
+        if (!d.isConnected) { setTimeout(off, 0); return; }   // 지금 빼면 bridge 의 picks.forEach 가 다음 구독자(새로 연 창)를 건너뛴다
         const r = p && def.pick ? def.pick(d, m, p, focus) : null;
         if (r) { say(`${ed ? ed.name : title} : ${r}`); paint(); }
         setTimeout(() => { if (d.isConnected) paint(); }, 200);
@@ -1749,13 +1776,8 @@
     const ok = () => {
       if (!ed && def.solid && noBody()) return say(needSolid(title));
       const r = def.ok(m); if (typeof r === 'string') return say(`${ed ? ed.name : title} : ${r}`);
-      if (ed) {
-        if (r[0] === 'ApplyBoolean') cmd('UpdateBoolean', Object.assign({ id: ed.id }, r[1]));
-        else if (r[0] === 'CommitAxisSystem' || r[0] === 'EnterPositionedSketch') cmd(r[0], r[1]);
-        else cmd('UpdatePartOp', { id: ed.id, cmd: r[0], arg: r[1] });
-      } else {
-        cmd(r[0], r[1]);
-      }
+      if (shown !== JSON.stringify(r)) { unshow(); send1(r); }
+      shown = null;
       d.remove();
       if (P && !P.solid) return;
       if (def.quiet) { const t = ed ? `${ed.name} 수정 적용됨` : `${title} : ${solidName()} 에 적용했습니다`; setTimeout(() => say(t), 300); }
@@ -1763,7 +1785,7 @@
     buttons(d, t => {
       if (t === 'OK') return ok();
       if (t === 'Cancel' || t === 'Close') return closeDlg();
-      if (t === 'Preview') return say(`${title} : OK 로 바로 적용한 뒤 트리에서 다시 더블클릭하거나 Undo 로 수정할 수 있습니다`);
+      if (t === 'Preview') return preview();
       say(`${title} : ${t} 은(는) 엔진에 아직 없습니다`);
     });
     d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); ok(); } else if (e.key === 'Escape') closeDlg(); });
@@ -1862,6 +1884,22 @@
 
   // ───── 엔진 → 화면: bridge.js 의 nativeState 뒤에 Part Design 상태를 받는다 ─────
   const take = p => { P = p || null; syncAsk(); syncEdit(); if (live) live(); };
+  // ───── 트리 줄 두 번 누르기 → 그 피처의 Definition 창 (CATIA: 트리에서 피처를 두 번 누르면 고치는 창) ─────
+  // gsd.js 는 PartBody 의 솔리드 피처(Hole·Multi-sections Solid 등)도 서피스 항목으로 받아 dblclick 을 막는다.
+  // GSD 정의 창이 없는 줄이면 여기서(window 캡처, gsd.js 보다 먼저) 엔진의 EditFeature 로 보낸다
+  window.addEventListener('dblclick', e => {
+    const row = e.target && e.target.closest && e.target.closest('#tree .row');
+    if (!row || e.target.closest('.tw')) return;
+    const nm = row.querySelector('.nm'), name = nm ? (nm.dataset.en || nm.textContent).trim() : '';
+    const st = window.SW && SW.state && SW.state(); if (!name || !st) return;
+    const g = st.ext && st.ext.gsd, it = g && (g.items || []).find(i => i.name === name);
+    if (!it || it.def || it.t === 'sketch') return;                       // GSD 창이 있거나 GSD 항목이 아니면 원래대로
+    const ids = []; (function w(n) { if (!n) return; if (n.label === name && typeof n.id === 'number') ids.push(n.id); (n.c || []).forEach(w); })(st.tree);
+    const id = ids.includes(it.id) ? it.id : ids[0]; if (id == null) return;
+    e.stopPropagation(); e.preventDefault();
+    cmd('EditFeature', id);
+  }, true);
+
   window.PartDesign = { state: take, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null };
   const from = s => take(s && ((s.ext && s.ext.part) || s.part));
   if (window.SW && window.SW.onState) {

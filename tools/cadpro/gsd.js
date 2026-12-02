@@ -942,7 +942,7 @@
   if (HAS_ONPICK) SW.onPick(p => {
     if (!p || !CUR || !CUR.el.isConnected) return;
     if (p.kind === 'edge' && p.a && p.b && CUR.wantsEdge()) { extract(p.feature, p.a, p.b); return; }
-    if (p.kind === 'vertex' && Array.isArray(p.a) && CUR.wantsPoint && CUR.wantsPoint()) {
+    if ((p.kind === 'vertex' || p.kind === 'sketch_point') && Array.isArray(p.a) && CUR.wantsPoint && CUR.wantsPoint()) {
       CUR.last = null;
       if (SW.cmd) SW.cmd('EnsurePointAt', { pos: p.a, support: p.feature || 0 });
       return;
@@ -980,7 +980,7 @@
     if (!nm || !G || !live()) return;
     const name = nm.dataset.en || nm.textContent, it = (G.sel && G.sel.name === name ? G.sel : null) || G.items.find(i => i.name === name);
     if (!it || it.t === 'sketch') return;                                        // Sketch 는 원래 동작(스케치 고치기) 그대로
-    if (!it.def) { if (it.t === 'surf') { e.stopPropagation(); setTimeout(() => say(`${it.name} : 이 종류(Join · Split 등)를 고치는 기능은 ${NA}`), 250); } return; }
+    if (!it.def) { if (it.t === 'surf' && !it.pb) { e.stopPropagation(); setTimeout(() => say(`${it.name} : 이 종류(Join · Split 등)를 고치는 기능은 ${NA}`), 250); } return; }
     e.stopPropagation(); e.preventDefault();
     if (CUR && CUR.el.isConnected) CUR.el.remove();
     CUR = null; open(it.def.k, it);
@@ -1083,59 +1083,60 @@
 
   // Insert 메뉴(GSD): 와이어프레임 · 서피스 · 오퍼레이션 · 형상 변환 · 분석 항목 전면 활성화
   const menuItems0 = window.menuItems; let patched = false;
+  // 아이콘은 자기 것이 있는 항목만 붙인다 (다른 명령의 아이콘을 빌려 쓰지 않음 — 42번 기준서·원래 디자인 유지)
   const ON = {
     'Sketch': ['Sketcher', () => post({ t: 'cmd', c: 'SketchCommand', a: null }), 'pd_sketch'],
     'Positioned Sketch': ['Sketcher', () => (window.openDlg ? window.openDlg('pd_positioned_sketch') : post({ t: 'cmd', c: 'SketchCommand', a: null })), 'pd_sketch'],
     // Wireframe
-    'Points and Planes Repetition...': ['Wireframe', () => ACT['Points and Planes Repetition'](), 'gsd_point'],
-    'Extremum...': ['Wireframe', () => ACT.Extremum(), 'gsd_point'],
-    'Polar Extremum...': ['Wireframe', () => ACT['Polar Extremum'](), 'gsd_point'],
-    'Axis...': ['Wireframe', () => ACT.Axis(), 'gsd_line'],
-    'Polyline...': ['Wireframe', () => ACT.Polyline(), 'gsd_line'],
-    'Planes Between...': ['Wireframe', () => ACT['Planes Between'](), 'gsd_plane'],
-    'Combine...': ['Wireframe', () => ACT.Combine(), 'gsd_projection'],
-    'Reflect Line...': ['Wireframe', () => ACT['Reflect Line'](), 'gsd_projection'],
-    'Parallel Curve...': ['Wireframe', () => ACT['Parallel Curve'](), 'gsd_projection'],
-    '3D Curve Offset...': ['Wireframe', () => ACT['3D Curve Offset'](), 'gsd_projection'],
+    'Points and Planes Repetition...': ['Wireframe', () => ACT['Points and Planes Repetition']()],
+    'Extremum...': ['Wireframe', () => ACT.Extremum()],
+    'Polar Extremum...': ['Wireframe', () => ACT['Polar Extremum']()],
+    'Axis...': ['Wireframe', () => ACT.Axis()],
+    'Polyline...': ['Wireframe', () => ACT.Polyline()],
+    'Planes Between...': ['Wireframe', () => ACT['Planes Between']()],
+    'Combine...': ['Wireframe', () => ACT.Combine()],
+    'Reflect Line...': ['Wireframe', () => ACT['Reflect Line']()],
+    'Parallel Curve...': ['Wireframe', () => ACT['Parallel Curve']()],
+    '3D Curve Offset...': ['Wireframe', () => ACT['3D Curve Offset']()],
     'Circle...': ['Wireframe', () => ACT.gsd_circle_3d(), 'gsd_circle_3d'],
     'Corner...': ['Wireframe', () => ACT.gsd_corner(), 'gsd_corner'],
     'Connect Curve...': ['Wireframe', () => ACT.gsd_connect(), 'gsd_connect'],
-    'Conic...': ['Wireframe', () => ACT.Conic(), 'gsd_circle_3d'],
+    'Conic...': ['Wireframe', () => ACT.Conic()],
     'Helix...': ['Wireframe', () => ACT.Helix(), 'gsd_helix'],
     'Spiral...': ['Wireframe', () => ACT.Spiral(), 'gsd_spiral'],
-    'Spine...': ['Wireframe', () => ACT.Spine(), 'gsd_spline'],
-    'Isoparametric Curve...': ['Wireframe', () => ACT['Isoparametric Curve'](), 'gsd_spline'],
+    'Spine...': ['Wireframe', () => ACT.Spine()],
+    'Isoparametric Curve...': ['Wireframe', () => ACT['Isoparametric Curve']()],
     // Surfaces
     'Sphere...': ['Surfaces', () => ACT.gsd_sphere(), 'gsd_sphere'],
     'Cylinder...': ['Surfaces', () => ACT.gsd_cylinder(), 'gsd_cylinder'],
-    'Variable Offset...': ['Surfaces', () => ACT['Variable Offset'](), 'gsd_offset'],
-    'Rough Offset...': ['Surfaces', () => ACT['Rough Offset'](), 'gsd_offset'],
-    'Adaptive Sweep...': ['Surfaces', () => ACT['Adaptive Sweep'](), 'gsd_sweep'],
+    'Variable Offset...': ['Surfaces', () => ACT['Variable Offset']()],
+    'Rough Offset...': ['Surfaces', () => ACT['Rough Offset']()],
+    'Adaptive Sweep...': ['Surfaces', () => ACT['Adaptive Sweep']()],
     'Blend...': ['Surfaces', () => ACT.gsd_blend(), 'gsd_blend'],
     // Operations & Transformations
     'Healing...': ['Operations', () => ACT.gsd_healing(), 'gsd_healing'],
     'Curve Smooth...': ['Operations', () => ACT['Curve Smooth']()],
     'Untrim...': ['Operations', () => ACT.Untrim()],
     'Disassemble...': ['Operations', () => ACT.Disassemble()],
-    'Extract...': ['Operations', () => ACT.Extract(), 'gsd_boundary'],
-    'Multiple Extract...': ['Operations', () => ACT['Multiple Extract'](), 'gsd_boundary'],
-    'Shape Fillet...': ['Operations', () => ACT['Shape Fillet'](), 'pd_edge_fillet'],
+    'Extract...': ['Operations', () => ACT.Extract()],
+    'Multiple Extract...': ['Operations', () => ACT['Multiple Extract']()],
+    'Shape Fillet...': ['Operations', () => ACT['Shape Fillet']()],
     'Edge Fillet...': ['Operations', () => ACT.gsd_edge_fillet(), 'pd_edge_fillet'],
-    'Variable Fillet...': ['Operations', () => ACT.gsd_var_fillet(), 'pd_edge_fillet'],
-    'Chordal Fillet...': ['Operations', () => ACT.gsd_chordal_fillet(), 'pd_edge_fillet'],
-    'Face-Face Fillet...': ['Operations', () => ACT.gsd_face_fillet(), 'pd_edge_fillet'],
-    'Tritangent Fillet...': ['Operations', () => ACT.gsd_tritangent_fillet(), 'pd_edge_fillet'],
-    'Translate...': ['Operations', () => ACT.gsd_translate(), 'pd_mirror'],
-    'Rotate...': ['Operations', () => ACT.gsd_rotate(), 'pd_mirror'],
-    'Symmetry...': ['Operations', () => ACT.gsd_symmetry(), 'pd_mirror'],
-    'Scaling...': ['Operations', () => ACT.gsd_scaling(), 'pd_mirror'],
-    'Affinity...': ['Operations', () => ACT.gsd_affinity(), 'pd_mirror'],
-    'Axis To Axis...': ['Operations', () => ACT.gsd_axis_to_axis(), 'pd_mirror'],
+    'Variable Fillet...': ['Operations', () => ACT.gsd_var_fillet()],
+    'Chordal Fillet...': ['Operations', () => ACT.gsd_chordal_fillet()],
+    'Face-Face Fillet...': ['Operations', () => ACT.gsd_face_fillet()],
+    'Tritangent Fillet...': ['Operations', () => ACT.gsd_tritangent_fillet()],
+    'Translate...': ['Operations', () => ACT.gsd_translate()],
+    'Rotate...': ['Operations', () => ACT.gsd_rotate()],
+    'Symmetry...': ['Operations', () => ACT.gsd_symmetry()],
+    'Scaling...': ['Operations', () => ACT.gsd_scaling()],
+    'Affinity...': ['Operations', () => ACT.gsd_affinity()],
+    'Axis To Axis...': ['Operations', () => ACT.gsd_axis_to_axis()],
     'Invert Orientation...': ['Operations', () => ACT.gsd_invert()],
     'Near...': ['Operations', () => ACT.Near()],
     // Analysis
     'Connect Checker...': ['Analysis', openConnectChecker],
-    'Surfacic Curvature Analysis...': ['Analysis', () => { post({ t: 'cmd', c: 'SetDisplayMode', a: 'ZebraStripes' }); say('서피스 곡률/반사 줄무늬 분석 모드 켜짐 (기본 음영으로 돌아가려면 아래 Shading with Edges 아이콘을 누르세요)'); }, 'view_zebra'],
+    'Surfacic Curvature Analysis...': ['Analysis', () => { post({ t: 'cmd', c: 'SetDisplayMode', a: 'ZebraStripes' }); say('서피스 곡률/반사 줄무늬 분석 모드 켜짐 (기본 음영으로 돌아가려면 아래 Shading with Edges 아이콘을 누르세요)'); }],
   };
   window.menuItems = n => {
     const gsd = CAT.menus && CAT.menus.InsertByWb && CAT.menus.InsertByWb.GSD;

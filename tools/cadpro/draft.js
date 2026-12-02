@@ -28,6 +28,9 @@
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
   const CHANGES = { dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1 };
+  // 뷰 이름 한영 전환: 엔진이 붙인 한글 이름을 영어 화면에서는 CATIA 이름으로 보여 줌(도면 안의 글은 그대로)
+  const VN_EN = [['보조 투상도', 'Auxiliary view'], ['우측면도', 'Right view'], ['좌측면도', 'Left view'], ['정면도', 'Front view'], ['배면도', 'Rear view'], ['평면도', 'Top view'], ['저면도', 'Bottom view'], ['등각도', 'Isometric view'], ['단면도', 'Section view'], ['상세도', 'Detail view'], ['부분도', 'Clipping view']];
+  const vnm = n => { if (!n || !window.SWLang || SWLang.ko) return n; for (const [k, e] of VN_EN) if (n === k || n.startsWith(k + ' ')) return e + n.slice(k.length); return n; };
   const tell = t => { const h = hold = { t, eng: SWp && SWp.state() ? SWp.state().msg : null }; say(t); Promise.resolve().then(() => { if (hold === h) say(t); }); };
   function send(o) {
     if (!SWp) { tell('견본 도면입니다. 이 기능은 엔진이 연결되면 동작합니다'); return false; }
@@ -371,14 +374,46 @@
       { label: 'Import into this drawing...', fn: () => importFile(true) },
       { label: 'Save As (DXF·SVG)...', icon: 'std_save', fn: saveAs },
       { label: 'Print (PDF)...', fn: printDlg },
-    ].concat(sel && sel.view != null ? [{ sep: true }].concat(alignItem(sel.view), [{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }])
+    ].concat(sel && sel.view != null ? [{ sep: true }].concat(alignItem(sel.view), [{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }])
       : sel ? [{ sep: true }, { label: 'Hidden / Visible Line (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel },
         { label: 'Line Type (고른 선의 종류 바꾸기)', children: ltMenu() }, { label: 'Line Thickness (선 굵기)', children: widthMenu() }, { label: 'Line Color (선 색)...', fn: colorDlg },
         { label: 'Translate (옮기기)', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동)', fn: symTool },
-        { label: 'Delete', key: 'D', fn: delSel }] : []), e.clientX, e.clientY);
+        { label: 'Copy (복사 → 스케치에 붙여넣기)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete', key: 'D', fn: delSel }] : []), e.clientX, e.clientY);
   };
   $('#view').addEventListener('dragover', e => { if (isDraft()) e.preventDefault(); });
   $('#view').addEventListener('drop', e => { if (!isDraft()) return; e.preventDefault(); openFile(e.dataTransfer.files[0], !!(D && D.n)); });
+
+  /* ───── 복사 (Ctrl+C): 고른 선을 스케치로 붙일 수 있게 window.SWClip = {sw2d:1, from:'draft', ents:[L·C·A·P]} (mm, 각도는 라디안) ───── */
+  function clipOf(list) {
+    const ents = [], R = Math.PI / 180;
+    for (const e of list) {
+      const q = e.g || {};
+      if (e.kind === 'line') ents.push({ t: 'L', a: q.a, b: q.b });
+      else if (e.kind === 'circle') ents.push({ t: 'C', c: q.c, r: q.r });
+      else if (e.kind === 'arc') { let a0 = q.a0 * R, a1 = q.a1 * R; if (a1 <= a0) a1 += 2 * Math.PI; ents.push({ t: 'A', c: q.c, r: q.r, a0, a1 }); }
+      else if (e.kind === 'point') ents.push({ t: 'P', p: q.p });
+      else if (e.kind === 'polyline' && q.pts) { const p = q.pts; for (let i = 0; i + 1 < p.length; i++) ents.push({ t: 'L', a: p[i], b: p[i + 1] }); if (q.closed && p.length > 2) ents.push({ t: 'L', a: p[p.length - 1], b: p[0] }); }
+    }
+    return ents;
+  }
+  function putClip(list, what) {
+    const ents = clipOf(list);
+    if (!ents.length) return tell('복사: 선·원·호·점이 없습니다 (글자는 스케치로 옮기지 않음)');
+    const txt = JSON.stringify({ sw2d: 1, from: 'draft', ents });
+    window.SWClip = { sw2d: 1, from: 'draft', ents, txt };
+    try { navigator.clipboard && navigator.clipboard.writeText(txt).catch(() => {}); } catch (_) { /* 시스템 클립보드는 안 돼도 안쪽 복사본으로 붙음 */ }
+    tell('복사했습니다: ' + what + ' → 요소 ' + ents.length + '개 (스케치에서 Ctrl+V)');
+  }
+  function copySel() {
+    if (!sel || !live()) return tell('복사: 먼저 선이나 뷰를 고르세요');
+    if (sel.view != null) {   // 뷰를 골랐으면 뷰 안의 선을 모두
+      const vw = (doc().views || [])[sel.view]; if (!vw) return;
+      const id = ++seq; waiting[id] = r => putClip((r.ents || []).filter(e => !/^(DIM|TEXT|FRAME)/.test(e.layer || '')), vnm(vw.name));   // 치수·글자·틀은 빼고 형상 선만
+      return send({ c: 'box', lo: [vw.r[0] - 2, vw.r[1] - 2], hi: [vw.r[2] + 2, vw.r[3] + 2], id });
+    }
+    putClip([sel].concat(sel.more || []), '도형 ' + count() + '개');
+  }
+  window.drwCopy = copySel;
 
   /* ───── 찍기: 고르기와 도구 ───── */
   function pick(p, f) {
@@ -835,7 +870,7 @@
   /* 뷰: 빈 곳을 찍으면 그 뷰를 고름. 고른 뷰는 끌어 옮기고 Delete 로 지움 */
   function viewAt(p) { const d = doc(), vs = d && d.views || [], m = 4 * ((d || {}).k || 1); for (let i = 0; i < vs.length; i++) { const r = vs[i].r; if (p[0] >= r[0] - m && p[0] <= r[2] + m && p[1] >= r[1] - m && p[1] <= r[3] + m) return i; } return -1; }
   function alignItem(i) { const vw = (doc() && doc().views || [])[i]; if (!vw || (vw.kind !== 1 && vw.kind !== 2)) return []; return [vw.free ? { label: 'Align view (정면도에 정렬)', fn: () => { send({ c: 'vfree', v: i, free: false }); } } : { label: 'Do not align view (정렬 풀기)', fn: () => { send({ c: 'vfree', v: i, free: true }); } }]; }
-  function selView(i) { const vw = (doc() && doc().views || [])[i]; if (!vw) return; sel = { view: i }; tool = null; tree(); need(); tell(vw.name + ' 뷰를 골랐습니다 (끌면 옮기기' + (vw.free || vw.kind === 0 || vw.kind === 3 ? '' : vw.kind === 1 ? ' · 정면도에 정렬되어 세로로만' : ' · 정면도에 정렬되어 가로로만') + ', Delete = 뷰 지우기)'); }
+  function selView(i) { const vw = (doc() && doc().views || [])[i]; if (!vw) return; sel = { view: i }; tool = null; tree(); need(); tell(vnm(vw.name) + ' 뷰를 골랐습니다 (끌면 옮기기' + (vw.free || vw.kind === 0 || vw.kind === 3 ? '' : vw.kind === 1 ? ' · 정면도에 정렬되어 세로로만' : ' · 정면도에 정렬되어 가로로만') + ', Delete = 뷰 지우기)'); }
   function hidSel() { if (!live()) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다'); if (!sel || !D || sel.view != null) return tell('Hidden / Visible Line : 먼저 제품 선을 고르세요'); send({ c: 'hid', i: sel.i, n: D.n }); sel = null; need(); }
   function delSel() { if (!sel || !D) return; send(sel.view != null ? { c: 'vdel', v: sel.view, n: D.n } : Object.assign({ c: 'del', i: sel.i, n: D.n }, idsOf(sel))); sel = null; need(); }
   function toggleLayer(i) { const d = doc(), l = d && d.layers[i]; if (!l) return; l.on = !l.on; if (live()) send({ c: 'layer', name: l.name, on: l.on }); tree(); need(); tell('레이어 ' + l.name + (l.on ? ' 보임' : ' 숨김')); }
@@ -976,14 +1011,14 @@
     const ul = el('ul');
     if (!d) { ul.append(row('k-part', GLYPH.part, '(도면 없음)')); box.append(ul); return; }
     const openS = !S.closed['drw:sheet'], root = row('k-part', GLYPH.part, d.name, true, true), u1 = el('ul');
-    const sheetName = 'Sheet.1' + (d.sheet ? '  (' + d.sheet.paper + (d.sheet.landscape ? ' 가로' : ' 세로') + ' · ' + (d.k >= 1 ? '1:' + fmt(d.k) : fmt(1 / d.k) + ':1') + ')' : '');
+    const sheetName = 'Sheet.1' + (d.sheet ? '  (' + d.sheet.paper + (d.sheet.landscape ? (vnm('정면도') === '정면도' ? ' 가로' : ' landscape') : (vnm('정면도') === '정면도' ? ' 세로' : ' portrait')) + ' · ' + (d.k >= 1 ? '1:' + fmt(d.k) : fmt(1 / d.k) + ':1') + ')' : '');
     const views = d.views || [];
     const sh = row('k-body' + (S.wb === 'bg' ? ' inwork' : ''), GLYPH.body, sheetName, d.layers.length + views.length > 0, openS);
     sh.r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed['drw:sheet'] = openS; tree(); };
     sh.r.onclick = () => tell(sheetName + ' — 도형 ' + d.n + '개');
     sh.r.ondblclick = frameDlg;
     if (openS && d.layers.length + views.length) { const u2 = el('ul');
-      views.forEach((vw, i) => { const li = row('k-sketch' + (sel && sel.view === i ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vw.name); li.r.title = '누르면 뷰를 고름 (끌어 옮기기, Delete = 지우기)'; li.r.onclick = () => { selView(i); }; u2.append(li); });
+      views.forEach((vw, i) => { const li = row('k-sketch' + (sel && sel.view === i ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vnm(vw.name)); li.r.title = '누르면 뷰를 고름 (끌어 옮기기, Delete = 지우기)'; li.r.onclick = () => { selView(i); }; u2.append(li); });
       d.layers.forEach((l, i) => { if (!l.n) return; const li = row('k-feat' + (l.on ? '' : ' hid'), GLYPH.feat, l.name + '  (' + l.n + ')'); li.r.title = '누르면 보이기·숨기기'; li.r.onclick = () => toggleLayer(i); u2.append(li); }); sh.append(u2); }
     u1.append(sh); root.append(u1); ul.append(root); box.append(ul);
   };
@@ -1124,9 +1159,11 @@
     else if ((e.key === 'm' || e.key === 'M') && selItem() && !tool && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); moveTool(); }
     else if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ') { mine(); send({ c: 'undo' }); }
     else if (e.ctrlKey && e.code === 'KeyP') { mine(); printDlg(); }
+    else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyC' && sel && !tool) { mine(); copySel(); }
     }, true);   // 잡는 단계에서 먼저 듣는다 (index.html·keys.js 보다 앞)
   new ResizeObserver(() => { if (isDraft()) need(); }).observe($('#view'));
 
   if (SWp) send({ c: 'hello' });
+  addEventListener('sw-lang', () => { if (isDraft()) tree(); });
   if (isDraft()) { tree(); need(); }
 })();

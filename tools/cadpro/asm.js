@@ -18,7 +18,9 @@
   const svg = b => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">${b}</svg>`);
   const ICONS = {
     asm_new_part: svg(steel(7, 10, 30) + star(37, 12)),
-    asm_new_component: svg(pale(7, 10, 30) + star(37, 12)),
+    // New Component = 형상 없는 빈 묶음: 점선 테두리 상자 + 트리 가지 (New Part 의 꽉 찬 상자와 모양으로 구별, 검수 12차)
+    asm_new_component: svg(`<path d="M7 17.5l15-7.5 15 7.5-15 7.5zM7 17.5v16.5l15 7.5 15-7.5V17.5M22 25v16.5" fill="#F8FAFC" stroke="#4A76C4" stroke-width="1.8" stroke-dasharray="3 2" stroke-linejoin="round"/>` +
+      `<path d="M14 26v9h6M14 30h6" fill="none" stroke="#334155" stroke-width="1.8" stroke-linecap="round"/><rect x="19" y="28" width="4" height="4" fill="#8DB4F0"/><rect x="19" y="33" width="4" height="4" fill="#8DB4F0"/>` + star(37, 12)),
     asm_new_product: svg(pale(4, 16, 22) + steel(20, 20, 22) + star(37, 12)),
     asm_multi_inst: svg(steel(2, 22, 18) + steel(15, 15, 18) + steel(28, 8, 18)),
     asm_explode: svg(steel(4, 24, 17) + steel(27, 7, 17) + `<path d="M18 27l10-10M23 17h5v5" fill="none" stroke="#EA580C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`),
@@ -449,23 +451,21 @@
     closeDlg();
     const comps = (A.comps || []).filter(c => !c[3]);
     if (!comps.length) return say('부품 교체(Replace Component): 먼저 Product 안에 부품이 있어야 합니다');
-    const docs = A.partDocs || [];
-    if (!docs.length) return say('부품 교체: 교체할 대상 Part 문서가 열려 있지 않습니다. 상단 New(+)로 새 Part 문서를 먼저 만들어 주세요');
-    const selId = (A.sel && !A.sel.group && A.sel.id) || comps[0][0];
+    const docs = A.partDocs || [];   // 열린 Part 문서가 없으면 파일에서 고름 (CATIA Replace Component 와 같은 길)
+    const sid = A.sel && !A.sel.group ? Number(A.sel.id) : NaN, selId = comps.some(c => +c[0] === sid) ? sid : +comps[0][0];
     const d = frame('부품 교체 (Replace Component)', 'local:replace',
       `<fieldset><legend>교체 대상 및 새 파트</legend>
-        <div class="f"><label>교체할 부품</label><select id="arp-c">${comps.map(c => `<option value="${c[0]}" ${c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
-        <div class="f"><label>새 Part 문서</label><select id="arp-d">${docs.map(([i, n]) => `<option value="${i}">${esc(n)}</option>`).join('')}</select></div>
+        <div class="f"><label>교체할 부품</label><select id="arp-c">${comps.map(c => `<option value="${c[0]}" ${+c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>새 부품</label><select id="arp-d">${docs.map(([i, n]) => `<option value="${i}">${esc(n)}</option>`).join('')}<option value="-1">파일에서 고르기... (STEP·IGES·STL 등)</option></select></div>
         <label class="ck"><input type="checkbox" id="arp-all" checked>같은 원본 파트를 쓰는 모든 인스턴스 함께 교체</label>
       </fieldset>
       <p class="hint">기존 조립 위치(Transform)와 구속 관계는 그대로 유지한 채 부품 형상만 교체합니다.</p>`,
       [['OK', () => {
-        asm('replaceComp', {
-          comp: +d.querySelector('#arp-c').value,
-          doc: +d.querySelector('#arp-d').value,
-          all: d.querySelector('#arp-all').checked,
-        });
+        const comp = +d.querySelector('#arp-c').value, doc = +d.querySelector('#arp-d').value, all = d.querySelector('#arp-all').checked;
         closeDlg();
+        if (doc >= 0) return asm('replaceComp', { comp, doc, all });
+        if (typeof SW.pickFile !== 'function') return say('부품 교체: 이 화면에서는 파일을 고를 수 없습니다');
+        SW.pickFile(SW.CAD3D).then(f => { if (!f) return; say('읽는 중: ' + f.name); setTimeout(() => asm('replaceFile', { comp, all, name: f.name, b64: SW.b64(f.u8) }), 30); });
       }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
     d.querySelector('.dt button').onclick = closeDlg;
   }
@@ -515,7 +515,7 @@
     const defP = pats[0] || { kind: 'rect', n1: 3, s1: 40, n2: 1, s2: 40 };
     const d = frame('패턴 재사용 (Reuse Pattern)', 'local:reusepat',
       `<fieldset><legend>복제할 부품 및 참조 패턴</legend>
-        <div class="f"><label>대상 부품</label><select id="arp-comp">${comps.map(c => `<option value="${c[0]}" ${c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>대상 부품</label><select id="arp-comp">${comps.map(c => `<option value="${c[0]}" ${+c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
         ${pats.length ? `<div class="f"><label>감지된 파트 패턴</label><select id="arp-src">${pats.map((p, idx) => `<option value="${idx}">${esc(p.part)} / ${esc(p.name)} (${p.kind === 'circ' ? p.n1 + '개 원형' : p.n1 + '×' + p.n2})</option>`).join('')}</select></div>` : ''}
         <div class="f"><label>패턴 종류</label><select id="arp-k"><option value="rect" ${defP.kind === 'rect' ? 'selected' : ''}>직사각형 격자 배열 (Rectangular)</option><option value="circ" ${defP.kind === 'circ' ? 'selected' : ''}>원형 회전 배열 (Circular)</option></select></div>
         <div class="f"><label id="arp-l1">1방향 개수</label><input type="number" id="arp-n1" value="${defP.n1}" min="1" max="100" step="1"></div>
@@ -587,7 +587,7 @@
     const selId = (A.sel && !A.sel.group && A.sel.id) || comps[0][0];
     const d = frame('어셈블리 대칭 (Assembly Symmetry)', 'local:asmsym',
       `<fieldset><legend>대칭 기준 및 방식</legend>
-        <div class="f"><label>대상 부품</label><select id="asy-c">${comps.map(c => `<option value="${c[0]}" ${c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>대상 부품</label><select id="asy-c">${comps.map(c => `<option value="${c[0]}" ${+c[0] === selId ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
         <div class="f"><label>대칭 평면</label><select id="asy-p"><option value="YZ" selected>YZ 평면 (좌우 대칭)</option><option value="ZX">ZX 평면 (전후 대칭)</option><option value="XY">XY 평면 (상하 대칭)</option></select></div>
         <label class="ck"><input type="checkbox" id="asy-copy" checked>원본 부품을 유지하고 대칭 새 부품 생성</label>
       </fieldset>`,
@@ -606,18 +606,23 @@
     closeDlg();
     const comps = (A.comps || []).filter(c => !c[3]);
     if (comps.length < 2) return say(`어셈블리 ${op}: 연산할 부품이 2개 이상 필요합니다`);
-    const defMain = (A.sel && !A.sel.group && A.sel.id) || comps[0][0];
-    const defTool = (comps.find(c => c[0] !== defMain) || comps[0])[0];
+    // 기본값: 고른 부품(목록에 있을 때만)이 대상, 도구는 그와 다른 첫 부품 (검수 12차: 두 칸이 같은 부품으로 잡힘)
+    const selId = A.sel && !A.sel.group ? Number(A.sel.id) : NaN;
+    const defMain = comps.some(c => +c[0] === selId) ? selId : +comps[0][0];
+    // 도구는 대상과 원본 파트가 다른 것을 먼저 (같은 원본의 인스턴스끼리는 불리언이 안 됨, 검수 13차)
+    const srcOf = id => (comps.find(c => +c[0] === id) || [])[2];
+    const defTool = +(comps.find(c => +c[0] !== defMain && c[2] !== srcOf(defMain)) || comps.find(c => +c[0] !== defMain) || comps[0])[0];
     const d = frame(`어셈블리 ${op} (Assembly ${op})`, 'local:asmbool',
       `<fieldset><legend>부품 간 불리언 (${op})</legend>
-        <div class="f"><label>${op === 'Remove' ? '깎아낼 도구 부품' : '합칠 부품'}</label><select id="ab-tool">${comps.map(c => `<option value="${c[0]}" ${c[0] === defTool ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
-        <div class="f"><label>대상 기준 부품</label><select id="ab-main">${comps.map(c => `<option value="${c[0]}" ${c[0] === defMain ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>${op === 'Remove' ? '깎아낼 도구 부품' : '합칠 부품'}</label><select id="ab-tool">${comps.map(c => `<option value="${c[0]}" ${+c[0] === defTool ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f"><label>대상 기준 부품</label><select id="ab-main">${comps.map(c => `<option value="${c[0]}" ${+c[0] === defMain ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
       </fieldset>`,
       [['OK', () => {
         const t = +d.querySelector('#ab-tool').value, m = +d.querySelector('#ab-main').value;
-        if (t === m) return say('서로 다른 두 부품을 골라 주세요');
+        if (t === m) return say('도구와 대상이 같습니다 — 서로 다른 두 부품을 골라 주세요');
+        if (srcOf(t) === srcOf(m)) return say(`도구와 대상이 같은 부품(${srcOf(t)})입니다 — 같은 원본의 인스턴스끼리는 더하거나 뺄 수 없습니다. 원본이 다른 부품을 고르세요`);
         closeDlg();
-        cmd('ApplyBoolean', { op, target: m, tool: t, snap: null });
+        asm('asmBool', { bop: op, target: m, tool: t });
       }, 'ok'], ['Cancel', closeDlg, 'cancel']]);
     d.querySelector('.dt button').onclick = closeDlg;
   }

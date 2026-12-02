@@ -226,6 +226,15 @@
     if (it.dialog && window.swDialogReady(it.dialog, raw)) return Object.assign({}, it, { dis: false });
     return Object.assign({}, it, { dis: true });
   });
+  // Edit 메뉴의 "○○ object": 메뉴 자료에는 'Pad.1 object' 로 고정되어 있어 고른 것의 이름과 명령으로 바꾼다 (12/02 코디네이터 요청)
+  window.swObjectItem = it => {
+    const id = N && N.sel, f = id != null && findNode(id);
+    const name = f ? String(f.n.label || '') : '';
+    if (id == null || !name) return Object.assign({}, it, { label: 'Selected object', children: null, dis: true });
+    const def = () => { const g = N.ext && N.ext.gsd && N.ext.gsd.items, gi = g && g.find(i => i.id === id && i.def && i.t !== 'sketch');
+      if (gi && window.GSD && GSD.open) return GSD.open(gi.def.k, gi); cmd('EditFeature', id); };
+    return { label: name + ' object', children: [{ label: 'Definition...', key: 'E', fn: def }, { label: 'Deactivate', dis: true }, { label: 'Parent/Children...', dis: true }] };
+  };
   window.menuCmd = it => {
     const raw = String((it && (it.en || it.label)) || ''), base = raw.replace(/ ✓$/, ''), clean = base.replace(/\.\.\.$/, '');
     if (S.wb === 'sk' && SK_ACT[clean] && typeof ACT[SK_ACT[clean]] === 'function') { ACT[SK_ACT[clean]](); return true; }
@@ -239,7 +248,12 @@
   MENU['Hide/Show'] = hideSel;
   const subs = [], picks = [];
   window.nativePick = p => {
-    if (p && (p.kind === 'edge' || p.kind === 'face' || p.kind === 'vertex')) {
+    if (p && (p.kind === 'edge' || p.kind === 'face' || p.kind === 'vertex' || p.kind === 'sketch_point')) {
+      // Ctrl+면 찍기: 그 면의 피처(바디)를 함께 고른 목록에 더한다 — Space·Hide/Show·Boolean 이 여러 개에 듣게 (스케치 검수 H-1, 12/02)
+      if (p.kind === 'face' && add3d && p.add && typeof p.feature === 'number' && !MULTI.some(m => m.id === p.feature)) {
+        const f = findNode(p.feature); MULTI.push(f ? { id: f.n.id, label: f.n.label, k: f.n.k } : { id: p.feature, label: '#' + p.feature, k: 'feat' });
+        setTimeout(() => { tree(); multiSay(); syncSel(); }, 60);
+      }
       add3d = false;
       if (p.kind === 'edge') MULTI.length = 0;
     } else if (p && Array.isArray(p.ids)) {
@@ -253,7 +267,7 @@
       }
       tree();
     }
-    picks.forEach(fn => { try { fn(p); } catch (e) { console.warn(e); } });
+    picks.slice().forEach(fn => { try { fn(p); } catch (e) { console.warn(e); } });
   };   // 3D 에서 방금 찍은 것
   window.SW = {
     hideSelection: hideSel,

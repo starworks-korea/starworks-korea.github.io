@@ -489,6 +489,59 @@
     'Offset section': '오프셋 단면',
     'Positioning': '위치 지정', 'Position': '위치', 'First component': '첫째 컴포넌트', 'Second component': '둘째 컴포넌트', 'First': '첫째', 'Second': '둘째',
     'Reference Elements': '참조 요소',
+    'Edge': '모서리',
+    'Cycle Closing': '순환 닫기',
+    'Auto Closing': '자동 닫기',
+    'Up': '위로',
+    'Down': '아래로',
+    'Clear': '모두 지우기',
+    "Merge slot's ends": '슬롯 끝 합치기',
+    'Object to sew': '꿰맬 요소',
+    'Chordal Length': '현 길이',
+    'Faces to fillet': '필렛할 면',
+    'Face to remove': '지울 면',
+    'Target face': '목표 면',
+    'Replacing surface': '바꿀 서피스',
+    'Positions Sketch': '스케치 위치 지정',
+    'Lump face': '덩어리 면',
+    'Keep only selected lump': '고른 덩어리만 남기기',
+    'Thin Pocket Definition': '얇은 포켓 정의',
+    'Pad (Thin)': '얇은 패드',
+    'Pocket (Thin)': '얇은 포켓',
+    'Default (Z Axis)': '기본 (Z 축)',
+    'Axis type': '축 유형',
+    'Plane 1': '평면 1',
+    'Plane 2': '평면 2',
+    'Corner radius': '코너 반지름',
+    'CurveOffset3D': '3D 커브 오프셋',
+    'Boundary & Tangents': '경계와 접선',
+    'Passing / Tangent Intersection Point': '통과 / 접선 교차점',
+    'Planes / Sections': '평면 / 단면',
+    'Reverse Support 1 orientation': '지지면 1 방향 반전',
+    'Reverse Support 2 orientation': '지지면 2 방향 반전',
+    'Object to fillet': '필렛할 요소',
+    'Support 1 / Surface': '지지면 1 / 서피스',
+    'Face / Surface 1': '면 / 서피스 1',
+    'Face / Surface 2': '면 / 서피스 2',
+    'Reverse Face 1 normal': '면 1 법선 반전',
+    'Reverse Face 2 normal': '면 2 법선 반전',
+    'Reverse Support 1 normal': '지지면 1 법선 반전',
+    'Reverse Support 2 normal': '지지면 2 법선 반전',
+    'Distance X': 'X 거리',
+    'Distance Y': 'Y 거리',
+    'Distance Z': 'Z 거리',
+    'Element & Axis System': '요소와 좌표계',
+    'Ratios': '배율',
+    'Selection mode': '선택 방식',
+    'Reverse X': 'X 반전',
+    'Reverse Y': 'Y 반전',
+    'Reverse Z': 'Z 반전',
+    'Assembly Symmetry': '어셈블리 대칭',
+    'Assembly Add': '어셈블리 더하기',
+    'Assembly Remove': '어셈블리 빼기',
+    'Assembly Split': '어셈블리 분할',
+    'Assembly Hole': '어셈블리 홀',
+    'Assembly Pocket': '어셈블리 포켓',
     'Boolean Operation': '불리언 연산', 'Boolean': '불리언', 'Line 1': '선 1', 'Line 2': '선 2', 'Point 3': '점 3', 'Default (Middle)': '기본값 (가운데)',
     'Define Multi Instantiation': '다중 인스턴스화 정의', 'Multi Instantiation': '다중 인스턴스화', 'Coincidence Constraint': '일치 구속',
     'Offset Constraint': '오프셋 구속', 'Fix Component': '컴포넌트 고정', 'Update All': '모두 업데이트', 'Show All Components': '모든 컴포넌트 보이기',
@@ -534,6 +587,8 @@
       if (pre) { const x = L.t(pre[2]); if (x !== pre[2]) return pre[1] + x; }
       const sw = /^(.+?)( (?:끄기|켜기))$/.exec(base);                 // 'Grid 끄기'
       if (sw) { const x = L.t(sw[1]); if (x !== sw[1]) return x + sw[2] + dots + chk; }
+      const bi = /^([A-Za-z][^()가-힣]*?) \(([^()]*[가-힣][^()]*)\)$/.exec(base);   // 'Point (점)' 처럼 한글 풀이가 붙은 메뉴 항목 → 한글만
+      if (bi) return bi[2] + dots + chk;
       return label;
     },
 
@@ -542,7 +597,7 @@
       if (!L.ko || L.scope !== 'all' || typeof text !== 'string' || !/[가-힣]/.test(text)) return text;
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
       const look = k => (has(DK, k) ? DK[k] : has(KO, k) ? KO[k] : null);
-      if (/^[^가-힣]*\([^()]*[가-힣][^()]*\)\s*$/.test(text)) return text;        // 'Flatness (평면도)' 처럼 이미 한글 풀이가 붙은 글은 그대로
+      if (/^[^가-힣]*\([^()]*[가-힣][^()]*\)(\.\.\.)?\s*$/.test(text)) return text;        // 'Flatness (평면도)' 처럼 이미 한글 풀이가 붙은 글은 그대로
       return text.replace(/\b[A-Z][A-Za-z]*(?:[ \-][A-Za-z]+)*\b(?!\.\w)/g, run => {
         const w = run.split(' '); let out = [], i = 0;
         while (i < w.length) { let n = w.length, hit = null;
@@ -567,6 +622,10 @@
         if (col) { const x = one(col[1]); if (x !== col[1]) return x + col[2]; }
         return t;
       };
+      if (/^[A-Z][^>가-힣]* > [^가-힣]+$/.test(text)) {                // 메뉴 경로 안내: 'Insert > Dress-Up Features > Remove Face...'
+        const parts = text.split(' > '), tr = parts.map(x => L.t(x));
+        if (tr.some((x, i) => x !== parts[i])) return tr.map(x => x.replace(/\(([A-Z])\)$/, '')).join(' > ');
+      }
       const tip = /^(.+?)(\s{2,}\(.+\))$/.exec(text);                 // 아이콘 풍선말: 이름 + 두 칸 + (단축키)
       if (tip) return one(tip[1]) + tip[2];
       const nm = /^(.+?)( — .+)$/.exec(text);                         // 엔진이 연 창 제목: 'Pad Definition — Pad.1' → 앞쪽만 바꾼다

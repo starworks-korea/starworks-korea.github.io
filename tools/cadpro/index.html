@@ -193,7 +193,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="ver" title="게시 판 번호" style="margin-left:auto;opacity:.6;font-size:11px;padding:0 6px">V54</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="ver" title="게시 판 번호" style="margin-left:auto;opacity:.6;font-size:11px;padding:0 6px">V63</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -428,6 +428,8 @@ function flyOpen(parent,btn){
 }
 const ICON_OF={};Object.keys(LABEL).concat('pd_pad pd_pocket pd_shaft pd_groove pd_hole pd_rib pd_slot pd_edge_fillet pd_chamfer pd_shell pd_thickness pd_split pd_thick_surface pd_close_surface pd_mirror gsd_point gsd_line gsd_plane gsd_spline gsd_projection gsd_intersection gsd_extrude gsd_revolve gsd_offset gsd_sweep gsd_fill gsd_join gsd_boundary gsd_extrapolate asm_manipulation'.split(' ')).forEach(n=>{const d=DLG[n]||n;if(!ICON_OF[d])ICON_OF[d]=n});
 function popMenu(items,x,y,parent){
+  items=items.map(it=>{const e=it&&!it.sep&&(it.en||it.label||'');if(S.wb==='sk'&&(e==='Copy'||e==='Paste')&&window.skCopy)return Object.assign({},it,{dis:false,dialog:null,fn:()=>e==='Copy'?skCopy():skPaste()});return it;});
+  items=items.map(it=>it&&!it.sep&&/^Pad\.1 object$/.test(it.en||it.label||'')&&window.swObjectItem&&window.SWWEB&&SWWEB.ready?swObjectItem(it):it);
   const list=window.swPrepMenu?window.swPrepMenu(items):items;
   const m=el('div','menu');
   list.forEach(it=>{
@@ -714,7 +716,7 @@ const KEYS={};Object.entries(SHORT).forEach(([n,k])=>KEYS[k.toLowerCase()]=n);
 addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.treeMode){treeMode(false);return}
   if(e.key==='F3'&&e.shiftKey){e.preventDefault();treeMode(!S.treeMode);return}
-  if(e.key==='Escape'){closeMenus();document.querySelector('.dlg')?.remove();return}
+  if(e.key==='Escape'){closeMenus();document.querySelector('.dlg')?.remove();if(S.pendsk&&window.ipc){window.ipc.postMessage(JSON.stringify({t:'sketchcancel'}));if(typeof notice==='function')notice()}return}
   if(e.target.matches('input,select,textarea'))return;
   if(e.key==='F3'){e.preventDefault();S.treeOn=!S.treeOn;tree();return}
   const combo=(e.ctrlKey?'ctrl+':'')+(e.altKey?'alt+':'')+(e.shiftKey?'shift+':'')+e.code.replace(/^Key|^Digit/,'').toLowerCase();
@@ -732,17 +734,18 @@ bars();refresh();probe().then(()=>startGpu());
 {const t=$('#tree');trApply();trDrag(t,false);
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();trZoom(e.deltaY)},{passive:false});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=54').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=63').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script src="engine.js?v=54"></script>
-<script src="bridge.js?v=54"></script>
-<script src="lang.js?v=54"></script>
-<script src="keys.js?v=54"></script>
-<script src="sketch.js?v=54"></script>
-<script src="part.js?v=54"></script>
-<script src="gsd.js?v=54"></script>
-<script src="asm.js?v=54"></script>
-<script src="draft.js?v=54"></script>
+<script src="engine.js?v=63"></script>
+<script src="bridge.js?v=63"></script>
+<script src="lang.js?v=63"></script>
+<script src="keys.js?v=63"></script>
+<script src="sketch.js?v=63"></script>
+<script src="part.js?v=63"></script>
+<script src="gsd.js?v=63"></script>
+<script src="asm.js?v=63"></script>
+<script src="draft.js?v=63"></script>
+
 </body></html>
