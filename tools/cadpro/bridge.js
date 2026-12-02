@@ -91,7 +91,7 @@
   //    스케치·도면은 원래 화면 동작 그대로
   const dn = cv.onpointerdown, mv = cv.onpointermove, up = cv.onpointerup, wh = cv.onwheel;
   let last = null, moved = 0, hov = 0;
-  const at = (e, click) => { const r = cv.getBoundingClientRect(); send({ t: 'pick', x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, click, dlg: !!document.querySelector('.dlg'), add: !!(click && (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey)) }); };   // dlg: 창이 열린 동안 호버·클릭 모두 꼭짓점·모서리 우선, add: Ctrl·Shift 다중 선택
+  const at = (e, click) => { const r = cv.getBoundingClientRect(); send({ t: 'pick', x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, click, dlg: !!document.querySelector('.dlg'), add: !!(click && (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey)), alt: !!(click && e.altKey) }); };   // dlg: 창이 열린 동안 호버·클릭 모두 꼭짓점·모서리 우선, add: Ctrl·Shift 다중 선택
   cv.onpointerdown = e => { if (!is3d()) return dn(e); cv.setPointerCapture(e.pointerId); last = [e.clientX, e.clientY]; moved = 0; };
   cv.onpointermove = e => {
     if (!is3d()) return mv(e);
@@ -308,6 +308,8 @@
       r.onclick = e => {
         // Alt 또는 Ctrl 을 누른 채 누르면 여러 개를 함께 고른다(모든 작업대 트리 공통)
         if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return multiToggle(n); }
+        const chm = /^ch:(\d+):(\d+)$/.exec(String(n.id));
+        if (chm) { e.preventDefault(); cmd('SelectEdgeChain', { f: +chm[1], i: +chm[2], add: !!(e.shiftKey) }); return; }   // 연속선 줄: 그 연속선 전체를 3D 에서 고름
         MULTI.length = 0; ONE = real ? null : { id: n.id, label: n.label, k: n.k };
         if (real) cmd('SelectFeature', n.id); else { cmd('SelectFeatures', { ids: /^g:/.test(String(n.id)) ? (n.c || []).filter(c => typeof c.id === 'number').map(c => c.id) : [] }); say('선택됨: ' + n.label); tree(); }   // 묶음 줄: 안의 것을 모두 3D 에서 물들인다. 그 밖의 줄: 이전 강조를 푼다
       };

@@ -66,7 +66,7 @@
     asm_feat_hole: needProd('Assembly Hole', () => runAsmPartFeat('pd_hole')),
     asm_feat_pocket: needProd('Assembly Pocket', () => runAsmPartFeat('pd_pocket')),
     asm_object: () => {
-      if (A.sel && !A.sel.group) return cmd('AsmActivate', A.sel.id);
+      if (A.sel && !A.sel.group) return actPart(A.sel.id);
       if (N && N.sel) return cmd('EditFeature', N.sel);
       say('먼저 트리나 3D 화면에서 편집할 부품이나 구속을 선택하세요');
     },
@@ -194,13 +194,14 @@
       const id = n.comp;
       if (inCtx()) {                               // 부품을 고치는 중: 다른 부품은 옮겨 가거나, 그 바디를 당겨 와 Boolean
         const part = n.k !== 'grp';
-        return show({ hide: part && !n.act ? () => asm('hideComp', { inst: id }) : null, object: part ? [n.act ? off('Edit') : { label: 'Edit', key: 'E', fn: () => cmd('AsmActivate', id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }] : [off('Edit')],
+        return show({ hide: part && !n.act ? () => asm('hideComp', { inst: id }) : null, object: part ? [n.act ? off('Edit') : { label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }] : [off('Edit')],
           more: part && !n.act ? [boolFrom(id, null, n.label), ...tailMenu()] : tailMenu() });
       }
       cmd('SelectFeature', id);
       const part = n.k !== 'grp';
       return show({ hide: () => cmd('ToggleFeatureVisibility', id), del: n.k === 'part' ? null : () => cmd('DeleteFeature', id),
-        object: part ? [{ label: 'Edit', key: 'E', fn: () => cmd('AsmActivate', id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }] : [off('Edit'), off('Open in New Window')],
+        object: part ? [{ label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }]
+          : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
         more: [compMenu(), ...tailMenu(), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
           ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : [])] });
@@ -212,7 +213,7 @@
           .concat(n.k === 'body' && !n.used ? [{ sep: true }].concat(BOOL.map(op => ({ label: op + '...', fn: () => (window.PartDesign && PartDesign.boolean ? PartDesign.boolean(op, n.id) : cmd('ApplyBoolean', { op, target: 0, tool: n.id, snap: null })) }))) : []) });
     }
     const o = inCtx() && n.k === 'body' && pid(n.id);   // 다른 부품의 바디 줄
-    if (o) return show({ hide: fid(n.id) ? hideRow(n) : null, object: [{ label: 'Edit', key: 'E', fn: () => cmd('AsmActivate', o[0]) }], more: [boolFrom(o[0], o[1], n.label)] });
+    if (o) return show({ hide: fid(n.id) ? hideRow(n) : null, object: [{ label: 'Edit', key: 'E', fn: () => actPart(o[0]) }], more: [boolFrom(o[0], o[1], n.label)] });
     if (/^g:/.test(String(n.id))) return show({ hide: hideRow(n), work: n.id === 'g:PartBody' ? () => cmd('DefineInWorkObject', 0) : null, object: [off('Definition...')] });   // 지금 고치는 파트의 PartBody
     show({ hide: fid(n.id) ? hideRow(n) : null, object: [off('Definition...')] });   // 다른 부품의 기준 평면·피처 줄
   };
@@ -233,12 +234,12 @@
         if (real) cmd('SelectFeature', n.id); else say(n.label + (n.k === 'part' || (ctxMode && n.k === 'inst') ? (n.act ? ' : 지금 고치는 부품' : ' : 두 번 누르면 이 부품을 그 자리에서 활성화합니다') : '')); };
       r.ondblclick = () => {
         if (n.k === 'prod') return ctxMode ? cmd('AsmBack') : cmd('SetWorkbench', 'Assembly');
-        if (n.k === 'inst' || n.k === 'part') return n.act ? say(n.label + ' : 지금 고치는 부품입니다') : cmd('AsmActivate', n.comp);
+        if (n.k === 'inst' || n.k === 'part') return n.act ? say(n.label + ' : 지금 고치는 부품입니다') : actPart(n.comp);
         if (n.k === 'grp') return say(n.label + ' (묶음) : 이 묶음을 고른 채 New Part·Existing Component 를 하면 안으로 들어갑니다');
         if (real) return cmd('EditFeature', n.id);
         if (n.k === 'con' && n.val != null && !ctxMode) return editCon(n);
         if (n.k === 'con') return say(n.label + (n.bad ? ' : 지금 자리에서 맞지 않는 구속입니다. Update All 을 눌러 보세요' : ''));
-        const own = String(n.id).match(/^p(\d+):/); if (own) cmd('AsmActivate', +own[1]);   // 다른 부품의 피처 → 그 부품을 활성화
+        const own = String(n.id).match(/^p(\d+):/); if (own) actPart(+own[1]);   // 다른 부품의 피처 → 그 부품을 활성화
       };
       r.oncontextmenu = e => { e.preventDefault(); closeMenus(); rowMenu(n, e); fixIcons($('#layer')); };
       if (common && SW.rowHook) {                  // 공용 줄: 여러 개 고르기와 바디 둘 Boolean 메뉴는 공용 것을 그대로 붙임
@@ -679,7 +680,28 @@
   const pop0 = window.popMenu;
   window.popMenu = function () { const r = pop0.apply(this, arguments); fixIcons($('#layer')); return r; };
   const tree0 = window.tree;
-  window.tree = () => { pull(); if (hasTree()) return drawTree(); tree0(); parentRow(); };
+  // 문서 탭: 열린 Product 가 쓰는 Part 는 탭을 감추고, 제자리 편집 중에는 Product 탭이 켜진 것으로 보임 (대표 12-02: 조립 안 부품은 Product 창 안에서 고침)
+  // Open in New Window 로 따로 연 Part(제자리 편집이 아닌 활성 Part)만 탭이 보임
+  let lastInProd = [];
+  const fixTabs = () => { try {
+    const st = SW.state(), names = (st && st.docs) || [], ctx = A.ctx;
+    if (!A.inProd && A.kind === 'prod') lastInProd = (A.comps || []).filter(c => !c[3]).map(c => c[2]);   // 엔진 판이 옛것이면 마지막으로 본 Product 의 부품
+    const inProd = A.inProd || lastInProd.concat(ctx ? [ctx.part] : []);
+    document.querySelectorAll('#tabbar .asmfocus').forEach(x => x.remove());
+    document.querySelectorAll('#tabbar .doctab.ntab:not(.asmfocus)').forEach((t, i) => { const nm = names[i]; if (nm == null) return;
+      const solo = i === st.active && !ctx;
+      t.style.display = inProd.includes(nm) && !solo ? 'none' : '';
+      if (ctx && nm === ctx.product) { t.classList.remove('off'); t.onclick = () => cmd('AsmBack'); t.title = '두 번 누르지 않아도 조립으로 돌아갑니다'; }
+      // 하위 묶음을 따로 연 동안: 그 Product 탭은 꺼진 것으로, 옆에 묶음 탭(×로 닫음). Product 탭을 누르면 전체 조립으로
+      if (A.focus && nm === A.focus.product) { const fl = A.focus.label || 'Component';
+        if (i === st.active && !ctx) { t.classList.add('off'); const ft = el('div', 'doctab ntab asmfocus', `<img alt="" src="icons/wb_assembly.svg"><span>${esc(fl)}</span><span class="x">×</span>`);
+          ft.onclick = () => {}; ft.querySelector('.x').onclick = e => { e.stopPropagation(); asm('unfocus'); }; t.after(ft); }
+        t.onclick = () => { asm('unfocus'); if (i !== st.active) cmd('ActivateDocument', i); }; } });
+  } catch (e) {} };
+  // Open in New Window 로 따로 연 Part 는 그 Part 만 보임 — 위 Product 줄(parentRow)을 붙이지 않음 (대표 12-02). 조립으로는 Product 탭으로 돌아감
+  window.tree = () => { pull(); fixTabs(); if (hasTree()) return drawTree(); tree0(); };
+  // 부품을 두 번 누름·Edit: 그 Part 문서가 닫혀 있으면 먼저 다시 만들고 제자리 편집
+  function actPart(id) { asm('revive', { inst: +id }); cmd('AsmActivate', +id); }
   // Product 에서 Part Design·GSD·Sketcher 를 고르면 부품을 그 자리에서 활성화한다 (다른 부품과 트리가 그대로 보임)
   // 모두 보이기(Shift+Space 등): 엔진은 지금 문서만 살리므로, 조립이면 다른 부품 문서에서 감춘 것도 같이 살린다 (asm.rs showAll)
   const cmd0 = SW.cmd;

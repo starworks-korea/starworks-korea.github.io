@@ -193,7 +193,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="ver" title="게시 판 번호" style="margin-left:auto;opacity:.6;font-size:11px;padding:0 6px">V64</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="ver" title="게시 판 번호" style="margin-left:auto;opacity:.6;font-size:11px;padding:0 6px">V65</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -463,7 +463,7 @@ function treeData(){
     {id:'Constraints',k:'gset',c:[{id:'Fix.1 (Part1.1)',k:'con'},{id:'Coincidence.2 (Part1.1, Part2.1)',k:'con'}]}]};
   return {id:'Part1',k:'part',c:partNodes()};
 }
-const GLYPH={plane:'▱',body:'⚙',feat:'◧',sketch:'✎',gset:'〰',part:'⬡',prod:'⬢',inst:'⬡',con:'⚓'};
+const GLYPH={plane:'▱',body:'⚙',feat:'◧',sketch:'✎',gset:'〰',part:'⬡',prod:'⬢',inst:'⬡',con:'⚓',chain:'⌒'};
 function tree(){
   const box=$('#tree');box.hidden=!S.treeOn;box.innerHTML='';
   const walk=n=>{ if(S.deleted[n.id])return null;
@@ -734,18 +734,18 @@ bars();refresh();probe().then(()=>startGpu());
 {const t=$('#tree');trApply();trDrag(t,false);
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();trZoom(e.deltaY)},{passive:false});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=64').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=65').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script src="engine.js?v=64"></script>
-<script src="bridge.js?v=64"></script>
-<script src="lang.js?v=64"></script>
-<script src="keys.js?v=64"></script>
-<script src="sketch.js?v=64"></script>
-<script src="part.js?v=64"></script>
-<script src="gsd.js?v=64"></script>
-<script src="asm.js?v=64"></script>
-<script src="draft.js?v=64"></script>
+<script src="engine.js?v=65"></script>
+<script src="bridge.js?v=65"></script>
+<script src="lang.js?v=65"></script>
+<script src="keys.js?v=65"></script>
+<script src="sketch.js?v=65"></script>
+<script src="part.js?v=65"></script>
+<script src="gsd.js?v=65"></script>
+<script src="asm.js?v=65"></script>
+<script src="draft.js?v=65"></script>
 
 </body></html>
