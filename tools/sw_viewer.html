@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ==========================================================================
-     STAR Works CAD 뷰어 (2D · 3D 통합) — sw_viewer.html
+     스타웍스크래프트 뷰어 (2D · 3D 통합) — sw_viewer.html
      src/shell.html 기반 빌드 산출물 (node build.js). 직접 고치지 말고 src/ 를 고칩니다.
      2D: DWG(R14 ~ 2018 형식) · DXF · SVG · AI · PDF (WebGL2 선분 배칭, 치수 강조, 겹친 선 정리, 시트 자동 인식)
      3D: STEP · IGES · STL (어셈블리 트리, 분해도)
@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/viewer-192.png" />
   <link rel="apple-touch-icon" href="icons/viewer-192.png" />
-  <title>STAR Works CAD 뷰어 — DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</title>
+  <title>스타웍스크래프트 뷰어 — DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</title>
   <style>
 /* ============================================================================
  * shell.css — 통합 뷰어 틀 (머리줄 · 도구줄 · 본문 · 패널 · 서랍 · 상태줄)
@@ -670,7 +670,7 @@ body.theme-light #m2 .dim-val {
   <header class="sw-head">
     <button id="sw-brand" class="sw-brand" title="처음 화면">
       <span class="sw-badge">CAD</span>
-      <span class="sw-brand-txt">STAR Works 뷰어</span>
+      <span class="sw-brand-txt">스타웍스크래프트 뷰어</span>
     </button>
     <div class="sw-title">
       <div id="sw-file-name" class="sw-file-name">열린 파일 없음</div>
@@ -1242,7 +1242,7 @@ body.theme-light #m2 .dim-val {
   };
   if (lang !== 'en') { window.SWT = function (s) { return s; }; return; }
 
-  // 영어일 때는 영어 매니페스트(설치 이름 STAR Works CAD)
+  // 영어일 때는 영어 매니페스트(설치 이름 Starworks Craft Viewer)
   var ml = document.querySelector('link[rel="manifest"]');
   if (ml) ml.setAttribute('href', 'manifest.en.webmanifest');
 
@@ -1262,8 +1262,8 @@ body.theme-light #m2 .dim-val {
     '마지막에 잰 치수 지움': 'Erase the last measurement', '내가 잰 치수를 모두 지움': 'Erase all my measurements', '치수 재기 끝 (ESC)': 'Finish measuring (ESC)',
     '레이어 이름 찾기...': 'Find a layer...', '앞 파일 (PageUp)': 'Previous file (PageUp)', '다음 파일 (PageDown)': 'Next file (PageDown)',
     '앞 시트 (←)': 'Previous sheet (←)', '시트 목록': 'Sheet list', '다음 시트 (→)': 'Next sheet (→)', '전체 보기': 'Fit All', '파일 열기와 목록': 'Open files and list',
-    'STAR Works CAD 뷰어 — DWG · DXF · SVG · AI · PDF · STEP · IGES · STL': 'STAR Works CAD Viewer — DWG · DXF · SVG · AI · PDF · STEP · IGES · STL', 'STAR Works 뷰어': 'STAR Works Viewer',
-    'STAR Works CAD 뷰어': 'STAR Works CAD Viewer', '열린 파일 없음': 'No file open', '다운로드': 'Downloads', '카카오톡': 'KakaoTalk', '다른 위치': 'Browse',
+    '스타웍스크래프트 뷰어 — DWG · DXF · SVG · AI · PDF · STEP · IGES · STL': 'Starworks Craft Viewer — DWG · DXF · SVG · AI · PDF · STEP · IGES · STL', '스타웍스크래프트 뷰어': 'Starworks Craft Viewer',
+    '스타웍스크래프트 뷰어': 'Starworks Craft Viewer', '열린 파일 없음': 'No file open', '다운로드': 'Downloads', '카카오톡': 'KakaoTalk', '다른 위치': 'Browse',
     '열기': 'Open', '목록': 'Files', '패널': 'Panel', '중심부 맞춤': 'Fit Core', '치수 강조 ON': 'Dims ON', '치수 강조 OFF': 'Dims OFF', '격자': 'Grid',
     '시점 초기화': 'Reset View', 'PNG 저장': 'Save PNG', '정면': 'Front', '상면': 'Top', '우측': 'Right', '등각': 'Iso', '배면': 'Back', '하면': 'Bottom', '좌측': 'Left', '맞춤': 'Fit',
     '어두운 화면': 'Dark', '밝은 화면': 'Light', '청사진': 'Blueprint', '도면 · 모델 파일 열기': 'Open drawings and models',
@@ -1338,13 +1338,13 @@ body.theme-light #m2 .dim-val {
     'Download 폴더 자체는 휴대폰이 막아 둡니다. 그 안의 KakaoTalk 폴더는 됩니다.': 'The phone blocks the Download folder itself. The KakaoTalk folder inside it works.',
     'PC: 문서 › 카카오톡 받은 파일 (휴대폰: Download › KakaoTalk)': 'PC: Documents › KakaoTalk received files (phone: Download › KakaoTalk)', '폴더 고르기': 'Choose folder',
     '열어 둔 파일': 'Open files', '위 버튼으로 파일을 열어 주세요.': 'Use the buttons above to open a file.', '카카오톡에서 바로 열기': 'Open straight from KakaoTalk',
-    '카카오톡 대화의 파일을 길게 눌러': 'Long-press a file in a KakaoTalk chat, then', '공유': 'Share', '(다른 앱으로 열기) ›': ' (open with another app) ›', '스타웍스 CAD': 'STAR Works CAD',
+    '카카오톡 대화의 파일을 길게 눌러': 'Long-press a file in a KakaoTalk chat, then', '공유': 'Share', '(다른 앱으로 열기) ›': ' (open with another app) ›', '스타웍스크래프트 뷰어': 'Starworks Craft Viewer',
     '를 고르면 이 앱에서 바로 열립니다.': ' to open it in this app.', '아이폰': 'iPhone',
     '아이폰은 다른 앱의 파일을 바로 넘겨받지 못합니다. [다른 위치]로 파일 앱에서 골라 주세요.': 'An iPhone cannot receive files straight from other apps. Use [Browse] to pick from the Files app.',
     '카카오톡에서 한 번에 열기 (앱으로 설치)': 'One-tap open from KakaoTalk (install as an app)', '설치해 두면 카카오톡 대화의 파일을 길게 눌러': 'Once installed, long-press a file in a KakaoTalk chat, then',
     '로 바로 열 수 있습니다. 폴더를 찾아 들어갈 필요가 없습니다.': ' to open it here. No folder hunting.', '앱으로 설치': 'Install app', '먼저 크롬에서 이 화면을 열어 주세요.': 'Please open this page in Chrome first.',
     '크롬 오른쪽 위': 'In Chrome, tap', '홈 화면에 추가': 'Add to Home screen', '(앱 설치)를 눌러 주세요.': ' (install app).',
-    '설치했습니다. 이제 카카오톡에서 파일 › 공유 › 스타웍스 CAD 로 바로 열 수 있습니다.': 'Installed. From KakaoTalk you can now use file › Share › STAR Works CAD.',
+    '설치했습니다. 이제 카카오톡에서 파일 › 공유 › 스타웍스크래프트 뷰어 로 바로 열 수 있습니다.': 'Installed. From KakaoTalk you can now use file › Share › Starworks Craft Viewer.',
     '받은 파일이 없습니다. 카카오톡에서 파일을 다시 공유해 주세요.': 'No file was received. Share the file from KakaoTalk again.',
     // 2D 상태 글
     'DXF 도면 분석 중...': 'Analyzing the DXF drawing...', 'DXF 파일 읽는 중...': 'Reading the DXF file...', '엔진: WebGL2 GPU 배칭': 'Engine: WebGL2 GPU batching', '엔진: Canvas2D 폴백': 'Engine: Canvas2D fallback',
@@ -1394,7 +1394,7 @@ body.theme-light #m2 .dim-val {
     [/쪽 (\d+)개 · 아래 쪽 ◀ ▶ 로 한 쪽씩 넘깁니다\./g, '$1 pages · use Page ◀ ▶ below to turn one page at a time.'], [/대지 (\d+)개 · 아래 대지 ◀ ▶ 로 한 장씩 넘깁니다\./g, '$1 artboards · use Artboard ◀ ▶ below to step through them.'],
     [/ · 쪽 (\d+)개/g, ' · $1 pages'], [/ · 대지 (\d+)개/g, ' · $1 artboards'], [/^쪽$/g, 'Page'], [/^대지$/g, 'Artboard'],
     [/시트 (\d+)장을 찾았습니다\. 번호가 붙은 틀을 누르면 그 장이 크게 보입니다\./g, 'Found $1 sheets. Tap a numbered frame to zoom to that sheet.'],
-    [/ — STAR Works CAD 뷰어/g, ' — STAR Works CAD Viewer'], [/폭 ([\d.,]+) × 높이 ([\d.,]+)/g, 'W $1 × H $2'], [/ · 레이어 /g, ' · layer '],
+    [/ — 스타웍스크래프트 뷰어/g, ' — Starworks Craft Viewer'], [/폭 ([\d.,]+) × 높이 ([\d.,]+)/g, 'W $1 × H $2'], [/ · 레이어 /g, ' · layer '],
     [/선형 치수/g, 'Linear'], [/정렬 치수/g, 'Aligned'], [/반지름 치수/g, 'Radius'], [/지름 치수/g, 'Diameter'], [/각도 치수/g, 'Angular'], [/좌표 치수/g, 'Ordinate'],
     [/(\d+)개 ·/g, '$1 ·'], [/^(\d+)장$/g, '$1 sheets'],
     [/카카오톡 폴더의 가장 최근 파일을 열었습니다\. 아래 ◀ ▶ 로 다른 파일\((\d+)개\)을 넘겨 봅니다\./g, 'Opened the latest file in the KakaoTalk folder. Use ◀ ▶ below for the other files ($1).'],
@@ -9995,7 +9995,7 @@ earcut.flatten = function (data) {
   function setTitle(name, sub) {
     $('sw-file-name').textContent = name || '열린 파일 없음';
     $('sw-file-sub').textContent = sub || 'DWG · DXF · SVG · AI · PDF · STEP · IGES · STL';
-    document.title = (name ? name + ' — ' : '') + 'STAR Works CAD 뷰어';
+    document.title = (name ? name + ' — ' : '') + '스타웍스크래프트 뷰어';
   }
 
   // ==================== 파일 항목 만들기 ====================
@@ -10704,12 +10704,12 @@ earcut.flatten = function (data) {
     if (!el || !IS_MOBILE || !IS_WEB || window.top !== window) { if (el) el.hidden = true; return; }
     let h = '';
     if (STANDALONE) {
-      h = '<b class="t">카카오톡에서 바로 열기</b>카카오톡 대화의 파일을 길게 눌러 <b>공유</b>(다른 앱으로 열기) › <b>스타웍스 CAD</b>를 고르면 이 앱에서 바로 열립니다.';
+      h = '<b class="t">카카오톡에서 바로 열기</b>카카오톡 대화의 파일을 길게 눌러 <b>공유</b>(다른 앱으로 열기) › <b>스타웍스크래프트 뷰어</b>를 고르면 이 앱에서 바로 열립니다.';
     } else if (IS_IOS) {
       h = '<b class="t">아이폰</b>아이폰은 다른 앱의 파일을 바로 넘겨받지 못합니다. [다른 위치]로 파일 앱에서 골라 주세요.';
     } else {
       h = '<b class="t">카카오톡에서 한 번에 열기 (앱으로 설치)</b>' +
-        '설치해 두면 카카오톡 대화의 파일을 길게 눌러 <b>공유</b> › <b>스타웍스 CAD</b>로 바로 열 수 있습니다. 폴더를 찾아 들어갈 필요가 없습니다.<br />' +
+        '설치해 두면 카카오톡 대화의 파일을 길게 눌러 <b>공유</b> › <b>스타웍스크래프트 뷰어</b>로 바로 열 수 있습니다. 폴더를 찾아 들어갈 필요가 없습니다.<br />' +
         (installEvt ? '<button class="btn btn-primary" data-act="install">앱으로 설치</button>'
           : (IN_KAKAO || IS_SAMSUNG ? '먼저 크롬에서 이 화면을 열어 주세요. ' + (CHROME_LINK ? '<br /><a class="btn btn-primary" href="' + CHROME_LINK + '">크롬으로 열기</a>' : '')
             : (IS_ANDROID
@@ -10720,7 +10720,7 @@ earcut.flatten = function (data) {
     el.innerHTML = h; el.hidden = false;
   }
   window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); installEvt = ev; renderInstall(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; toast('설치했습니다. 이제 카카오톡에서 파일 › 공유 › 스타웍스 CAD 로 바로 열 수 있습니다.', 6000); renderInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('설치했습니다. 이제 카카오톡에서 파일 › 공유 › 스타웍스크래프트 뷰어 로 바로 열 수 있습니다.', 6000); renderInstall(); });
   document.addEventListener('click', async (ev) => {
     const b = ev.target.closest && ev.target.closest('[data-act="install"]');
     if (!b || !installEvt) return;

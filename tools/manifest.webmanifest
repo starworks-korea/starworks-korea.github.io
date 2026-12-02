@@ -1,6 +1,6 @@
 {
-  "name": "스타웍스 CAD 뷰어",
-  "short_name": "스타웍스 CAD",
+  "name": "스타웍스크래프트 뷰어",
+  "short_name": "스타웍스크래프트 뷰어",
   "description": "DWG · DXF · SVG · AI · PDF · STEP · IGES · STL 도면·모델 보기",
   "lang": "ko",
   "start_url": "/tools/sw_viewer.html?app=1",

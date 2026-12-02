@@ -1,6 +1,6 @@
 {
-  "name": "STAR Works CAD Viewer",
-  "short_name": "STAR Works CAD",
+  "name": "Starworks Craft Viewer",
+  "short_name": "Starworks Craft Viewer",
   "description": "View DWG · DXF · SVG · AI · PDF · STEP · IGES · STL drawings and models",
   "lang": "en",
   "start_url": "/tools/sw_viewer.html?app=1&lang=en",

@@ -1,6 +1,6 @@
 {
-  "name": "스타웍스 오피스 뷰어",
-  "short_name": "스타웍스 OFFICE",
+  "name": "스타웍스크래프트 오피스",
+  "short_name": "스타웍스크래프트 오피스",
   "description": "한글(HWP/HWPX) · 워드 · PDF · 파워포인트 · 엑셀 · CSV 초경량 로컬 문서 뷰어",
   "lang": "ko",
   "start_url": "/tools/office/doc_viewer.html?app=1",
