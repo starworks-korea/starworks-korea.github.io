@@ -116,7 +116,7 @@
   window.fit = () => cmd('FitAll');
   window.style = s => cmd('SetDisplayMode', { shade: 'Shading', edges: 'ShadingWithEdges', wire: 'Wireframe' }[s] || s);
   Object.assign(ACT, {
-    std_new: () => cmd('NewDocument'), std_open: () => openFile('open'), std_save: () => saveFile('stp'),
+    std_new: () => cmd('NewDocument'), std_open: () => openFile('open'), std_save: () => saveFile('native'),
     std_undo: () => cmd('Undo'), std_redo: () => cmd('Redo'),
     view_fit_all: () => cmd('FitAll'), view_measure: () => cmd('MeasureSelected'),
     view_zebra: () => cmd('SetDisplayMode', 'ZebraStripes'), view_draft_analysis: () => cmd('SetDisplayMode', 'DraftAnalysis'),
@@ -129,13 +129,13 @@
   const pickFile = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
     i.onchange = () => { const f = i.files[0]; i.remove(); if (!f) return res(null); f.arrayBuffer().then(b => res({ name: f.name, u8: new Uint8Array(b) })); }; i.click(); });
   const download = (name, mime, data) => { const u8 = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
-  const CAD3D = '.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb';
+  const CAD3D = '.Part_SW,.Product_SW,.part_sw,.product_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb';
   const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); setTimeout(() => send({ t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
   const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
   window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
-  const saveAs = () => window.popMenu ? popMenu([{ label: 'STEP (.stp)', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], innerWidth / 2 - 80, 120) : saveFile('stp');
+  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks (.Part_SW / .Product_SW)', fn: () => saveFile('native') }, { label: 'STEP (.stp)', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], innerWidth / 2 - 80, 120) : saveFile('native');
   const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
     'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
     'Profile': 'sk_profile', 'Rectangle': 'sk_rectangle', 'Oriented Rectangle': 'Oriented Rectangle',
@@ -153,7 +153,7 @@
     'New...': () => cmd(S.wb === 'asm' ? 'NewProduct' : 'NewDocument'),
     'Close': () => { if (N && N.docs && N.docs.length) cmd('CloseDocument', N.active || 0); else say('닫을 문서가 없습니다'); },
     'Body': 'InsertBody', 'Body in a Set...': 'InsertBody', 'Insert in new body': 'InsertBody', 'Ordered Geometrical Set...': 'InsertGeoSet',
-    'Sketch': 'SketchCommand', 'Open...': () => openFile('open'), 'Save': () => saveFile('stp'), 'Save As...': saveAs,
+    'Sketch': 'SketchCommand', 'Open...': () => openFile('open'), 'Save': () => saveFile('native'), 'Save As...': saveAs,
     'Specifications ✓': () => { S.treeOn = !S.treeOn; tree(); }, 'Specifications': () => { S.treeOn = !S.treeOn; tree(); },
     'Expand All': () => { S.closed = {}; tree(); },
     'Collapse All': () => { const w = n => { if (n && n.c && n.c.length && n.id !== 'doc') S.closed[n.id] = true; (n && n.c || []).forEach(w); }; w(window.treeData()); tree(); },

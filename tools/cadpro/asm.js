@@ -232,8 +232,8 @@
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
       r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } const wasProd = prodPick; prodPick = false; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
         if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) return pickProd(n);
-        if (ctxMode && n.k === 'prod') { prodPick = true; drawTree(); return say(n.label + ' 선택 — 조립 전체 (두 번 누르면 조립으로 돌아갑니다)'); }   // 부품을 제자리에서 고치는 중에도 Product 줄이 선택 색으로 (대표 12/02)
-        if (wasProd) drawTree();
+        if (ctxMode && n.k === 'prod') { prodPick = true; cmd('ContextTintAll', { on: true }); drawTree(); return say(n.label + ' 선택 — 조립 전체 (두 번 누르면 조립으로 돌아갑니다)'); }   // 부품을 제자리에서 고치는 중에도 Product 줄이 선택 색으로 (대표 12/02)
+        if (wasProd) { cmd('ContextTintAll', { on: false }); drawTree(); }
         localSel = null;
         if (real) cmd('SelectFeature', n.id); else say(n.label + (n.k === 'part' || (ctxMode && n.k === 'inst') ? (n.act ? ' : 지금 고치는 부품' : ' : 두 번 누르면 이 부품을 그 자리에서 활성화합니다') : '')); };
       r.ondblclick = () => {
