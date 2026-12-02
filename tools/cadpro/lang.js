@@ -184,7 +184,7 @@
     'New Window': '새 창', 'Tile Horizontally': '가로 바둑판식 배열', 'Tile Vertically': '세로 바둑판식 배열',
     'Cascade': '계단식 배열', 'Workbench Help': '작업대 도움말', 'Contents, Index and Search': '목차, 색인 및 검색',
     'User Companion': '사용자 길잡이', "What's This?": '이것은 무엇입니까?', 'Starworks 교재 예제': 'Starworks 교재 예제',
-    'About Starworks Craft CAD': 'Starworks Craft CAD 정보',
+    'About Starworks Craft CAD': '스타웍스크래프트 CAD 정보', 'Starworks Craft CAD': '스타웍스크래프트 CAD',
     // 트리 오른쪽 단추 메뉴 (bridge.js)
     'Reframe On': '화면에 맞추기', 'Center graph': '트리 가운데로', 'Define In Work Object': '작업 오브젝트로 정의',
     'Open in New Window': '새 창에서 열기',
@@ -230,7 +230,7 @@
     'Capture (Image / Album / Video)': '캡처 (이미지 / 앨범 / 비디오)', 'Macros': '매크로', 'Batch Monitor (Utility)': '배치 모니터 (유틸리티)',
     'Show / Hide by Element Type': '요소 종류별 표시 / 숨기기', 'Parents and Children': '부모와 자식',
     'Delete Useless Elements': '쓸모없는 요소 삭제', 'Publication': '공개', 'Customize': '사용자 정의',
-    'Visualization Filters': '표시 필터', 'Standard Definition': '표준 정의', 'About Starworks Craft CAD': 'Starworks Craft CAD 정보',
+    'Visualization Filters': '표시 필터', 'Standard Definition': '표준 정의', 'About Starworks Craft CAD': '스타웍스크래프트 CAD 정보', 'Starworks Craft CAD': '스타웍스크래프트 CAD',
     // 탭
     'List of Types': '유형 목록', 'Select Template': '템플릿 선택', 'Open File': '파일 열기', 'Documents': '문서',
     'Print Settings': '인쇄 설정', 'Page Setup': '페이지 설정', 'Document Graph': '문서 그래프', 'Send To': '보내기',
@@ -623,6 +623,7 @@
           if (at >= 0) { lb.textContent = ''; lb.append(ch.slice(0, at).join('')); const u = document.createElement('u'); u.textContent = ch[at]; lb.append(u, ch.slice(at + 1).join('')); }
           else if (/^[0-9]$/.test(k) || !txt.includes(k)) lb.textContent = txt + ' (' + k + ')';
         }
+        L.brand(lb);
       });
     },
 
@@ -675,7 +676,17 @@
       if (tip) return one(tip[1]) + tip[2];
       const nm = /^(.+?)( — .+)$/.exec(text);                         // 엔진이 연 창 제목: 'Pad Definition — Pad.1' → 앞쪽만 바꾼다
       const r = nm && one(text) === text ? one(nm[1]) + nm[2] : one(text);
+      if (r === text && /Starworks Craft CAD/.test(text)) return L.mix(text.replace(/Starworks Craft CAD/g, '스타웍스크래프트 CAD'));   // 프로그램 이름 (대표님 12/02)
       return r === text ? L.mix(text) : r;
+    },
+    /** 영어 이름 'Starworks Craft CAD' 의 works 를 조금 투명하게 (대표님 12/02). 메뉴 줄처럼 매번 새로 그리는 곳에만 쓴다 */
+    brand(el) {
+      if (!el || L.ko) return;
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), hits = [];
+      while (w.nextNode()) if (/Starworks/.test(w.currentNode.nodeValue) && !(w.currentNode.parentNode.classList || { contains() {} }).contains('swworks')) hits.push(w.currentNode);
+      hits.forEach(t => { const parts = t.nodeValue.split('Starworks'), f = document.createDocumentFragment();
+        parts.forEach((x, i) => { if (i) { f.append('Star'); const sp = document.createElement('span'); sp.className = 'swworks'; sp.style.opacity = '.65'; sp.textContent = 'works'; f.append(sp); } if (x) f.append(x); });
+        t.parentNode.replaceChild(f, t); });
     },
 
     set(lang, opt) {
