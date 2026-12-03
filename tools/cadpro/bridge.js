@@ -756,7 +756,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=136';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=137';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);
@@ -764,9 +764,5 @@
   };
   // 창구: SWRobot.open('a0509'|'t6b602s'), SWRobot.close(), SWRobot.frame() = 떠 있는 iframe (두산 쪽은 frame().contentWindow.SIM.run({cmd}))
   window.SWRobot = { list: BOTS.map(b => b.id), open, close, frame: () => document.getElementById('swrobot-frame') };
-  const mi0 = window.menuItems;
-  if (typeof mi0 === 'function') window.menuItems = n => {
-    const items = mi0(n); if (n !== 'Tools' || !Array.isArray(items)) return items;
-    return items.concat([{ sep: true }], BOTS.map(b => ({ label: en() ? b.en : b.ko, en: b.en, fn: () => open(b.id) })));
-  };
+  // Tools 메뉴의 로봇 두 줄은 뺐다 (대표 12/03: 로봇은 Start > Robot 작업대, ext/robot/robot.js). SWRobot 창구는 남김
 })();

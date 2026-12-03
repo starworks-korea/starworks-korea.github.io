@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Communication Program">
+<title>Communication Program</title>
+<defs>
+<filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+<linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F2F7FF"/><stop offset="100%" stop-color="#C5DCFC"/></linearGradient>
+<linearGradient id="sLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#6B9CE8"/></linearGradient>
+<linearGradient id="sRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+<linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDBA74"/><stop offset="45%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/></linearGradient>
+<linearGradient id="actGrn" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#86EFAC"/><stop offset="100%" stop-color="#15803D"/></linearGradient>
+<linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FCA5A5"/><stop offset="100%" stop-color="#DC2626"/></linearGradient>
+<linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/></linearGradient>
+<linearGradient id="aLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FCD34D"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient>
+<linearGradient id="aRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#D97706"/><stop offset="100%" stop-color="#92400E"/></linearGradient>
+<linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/></linearGradient>
+<linearGradient id="gSurf" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#D1FAE5" stop-opacity="0.95"/><stop offset="50%" stop-color="#34D399" stop-opacity="0.92"/><stop offset="100%" stop-color="#0D9488" stop-opacity="0.96"/></linearGradient>
+</defs>
+<g filter="url(#sh)">
+<path d="M7 5 h20 l8 8 v29 a2 2 0 0 1 -2 2 H7 a2 2 0 0 1 -2 -2 V7 a2 2 0 0 1 2 -2 Z" fill="url(#paper)" stroke="#223047" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.4"/><path d="M27 5 v8 h8" fill="url(#vLeft)" stroke="#223047" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.2"/><path d="M10 19 h14 M10 24 h18 M13 29 h13 M13 34 h10 M10 39 h8" stroke="#3963AD" stroke-width="1.7" stroke-linecap="round"/><path d="M34 26 v5 M40 26 v5" stroke="#223047" stroke-width="2.2" stroke-linecap="round"/><path d="M30.5 31 h13 v4 a6.5 6.5 0 0 1 -13 0 Z" fill="url(#actGrn)" stroke="#14532D" stroke-width="1.2" stroke-linejoin="round"/><path d="M37 41.5 V46" stroke="#223047" stroke-width="2.2" stroke-linecap="round"/>
+</g>
+</svg>

@@ -38,7 +38,7 @@ button{font:inherit;color:inherit}
 .ib:hover{background:var(--hover);border-color:var(--sel-line)}
 .ib.on{background:var(--sel-bg);border-color:var(--sel-line)}
 /* 도구 묶음: 떼어 옮기기·가장자리에 붙이기 (44번 기획서). 세로 도크 = 두 줄, 가로 도크 = 한 줄 */
-#ltb{width:86px;flex:none;background:var(--chrome);border-right:1px solid var(--line);overflow-y:auto;padding:6px 4px;scrollbar-width:thin}
+#ltb{width:126px;flex:none;background:var(--chrome);border-right:1px solid var(--line);overflow-y:auto;padding:6px 4px;scrollbar-width:thin}
 #ltb:empty,#ttb:empty,#rtb:empty,#btb:empty{display:none}
 #ttb{padding-block:3px;overflow-x:auto;scrollbar-width:thin}
 .tg{display:flex;gap:2px;flex:none}
@@ -58,7 +58,9 @@ button{font:inherit;color:inherit}
 .tg.float .cap{display:none}
 .ib.soon img{opacity:.36;filter:grayscale(.75)}
 .dockhint{position:fixed;z-index:29;background:rgba(37,99,235,.18);border:2px dashed var(--sel-line);pointer-events:none}
-@media (max-width:720px){#ltb{width:46px}}
+@media (max-width:600px){#ltb{width:46px}}
+@media (pointer:coarse) and (min-width:601px){#ltb{width:86px}}
+@media (pointer:coarse) and (max-width:720px){#ltb{width:46px}}
 .ib.hasfly{position:relative}.flyt{position:absolute;right:0;bottom:0;width:13px;height:13px;cursor:pointer}
 .flyt::after{content:"";position:absolute;right:2px;bottom:2px;border:3px solid transparent;border-right-color:var(--ink-2);border-bottom-color:var(--ink-2)}
 .flyt:hover::after{border-right-color:var(--orange);border-bottom-color:var(--orange)}
@@ -90,7 +92,7 @@ button{font:inherit;color:inherit}
 .row.hid{opacity:.5}
 .row.sel{background:var(--orange);color:#fff;text-shadow:none}
 .tw{cursor:pointer;width:12px;text-align:center;flex:none;font-size:10px}
-#rtb{width:86px;flex:none;background:var(--chrome);border-left:1px solid var(--line);overflow-y:auto;padding:6px 4px;padding-right:max(4px,env(safe-area-inset-right,0px));
+#rtb{width:126px;flex:none;background:var(--chrome);border-left:1px solid var(--line);overflow-y:auto;padding:6px 4px;padding-right:max(4px,env(safe-area-inset-right,0px));
   display:flex;flex-wrap:wrap;align-content:flex-start;gap:2px;scrollbar-width:thin}
 #rtb hr,#btb hr{border:0;background:var(--line);margin:3px 0;flex:none}
 #rtb hr{width:100%;height:1px}
@@ -120,10 +122,12 @@ option:disabled,.tabs button.dis,.bt button.dis,.lst div.dis{color:#94a3b8}
 @media (max-width:720px){
   .menu{max-height:70vh;overflow-y:auto}
   .menu .menu{position:static;box-shadow:none;border:0;border-left:3px solid var(--sel-line);margin-left:14px;min-width:0}
-  #rtb{width:46px}
   #power{display:none}
   #wblabel{display:none}
 }
+@media (max-width:600px){#rtb{width:46px}}
+@media (pointer:coarse) and (min-width:601px){#rtb{width:86px}}
+@media (pointer:coarse) and (max-width:720px){#rtb{width:46px}}
 /* 대화상자 */
 .dlg{position:fixed;z-index:40;background:var(--chrome);border:2px solid var(--navy);box-shadow:4px 6px 18px rgba(15,23,42,.45);
   width:min(400px,calc(100vw - 16px));max-height:calc(100% - 24px);display:flex;flex-direction:column}
@@ -179,11 +183,11 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
 .pr{display:grid;grid-template-columns:22px 1fr;gap:4px 8px;align-items:start;padding:6px 0;border-bottom:1px solid var(--chrome-2)}
 .pr b{font-weight:500}.pr small{color:var(--ink-2);display:block}
 .yes{color:var(--ok);font-weight:700}.no{color:var(--cancel);font-weight:700}
+  <div id="devnote" role="note" style="flex:none;background:#FACC15;color:#1E3252;font-weight:700;font-size:13px;line-height:1.35;padding:5px 12px;text-align:center;border-bottom:1px solid #1E3252">⚠ 아직 완성되지 않은 버전입니다. 기능 보완을 위해 계속 개발 중인 내용입니다. <span lang="en" style="font-weight:500;white-space:normal">· This version is not finished yet. It is still under development to fill in missing features.</span> <a href="../../ko/tools.html?review=1#cadpro" target="_blank" rel="noopener" style="display:inline-block;margin-left:8px;padding:1px 10px;border-radius:10px;background:#1E3252;color:#FFFFFF;text-decoration:none;white-space:nowrap">💬 리뷰 남기기 · Review</a></div>
 #tip{position:fixed;z-index:60;background:#fffbe8;border:1px solid var(--field-line);padding:2px 7px;font-size:12px;pointer-events:none;white-space:nowrap}
 </style>
 
 <div id="app">
-  <div id="devnote" role="note" style="flex:none;background:#FACC15;color:#1E3252;font-weight:700;font-size:13px;line-height:1.35;padding:5px 12px;text-align:center;border-bottom:1px solid #1E3252">⚠ 아직 완성되지 않은 버전입니다. 기능 보완을 위해 계속 개발 중인 내용입니다. <span lang="en" style="font-weight:500;white-space:normal">· This version is not finished yet. It is still under development to fill in missing features.</span> <a href="../../ko/tools.html?review=1#cadpro" target="_blank" rel="noopener" style="display:inline-block;margin-left:8px;padding:1px 10px;border-radius:10px;background:#1E3252;color:#FFFFFF;text-decoration:none;white-space:nowrap">💬 리뷰 남기기 · Review</a></div>
   <div class="bar" id="menubar" role="menubar"></div>
   <div class="bar" id="tabbar"><div class="doctab"><img id="docicon" alt=""><span id="docname">Part1.CATPart</span></div><div class="spacer"></div><div class="wbs" id="wbs"></div></div>
   <div class="bar dockh" id="ttb" role="toolbar" aria-label="위쪽 도구 막대"></div>
@@ -193,7 +197,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V136</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V137</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -755,20 +759,21 @@ bars();refresh();probe().then(()=>startGpu());
 {const t=$('#tree');trApply();trDrag(t,false);
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();trZoom(e.deltaY)},{passive:false});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=136').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=137').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=136","fetch"],[m+".js?v=136","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
-<script src="engine.js?v=136"></script>
-<script src="bridge.js?v=136"></script>
-<script src="lang.js?v=136"></script>
-<script src="keys.js?v=136"></script>
-<script src="sketch.js?v=136"></script>
-<script src="part.js?v=136"></script>
-<script src="gsd.js?v=136"></script>
-<script src="asm.js?v=136"></script>
-<script src="draft.js?v=136"></script>
-<script src="aicmd.js?v=136"></script>
+<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=137","fetch"],[m+".js?v=137","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
+<script src="engine.js?v=137"></script>
+<script src="bridge.js?v=137"></script>
+<script src="lang.js?v=137"></script>
+<script src="keys.js?v=137"></script>
+<script src="sketch.js?v=137"></script>
+<script src="part.js?v=137"></script>
+<script src="gsd.js?v=137"></script>
+<script src="asm.js?v=137"></script>
+<script src="draft.js?v=137"></script>
+<script src="aicmd.js?v=137"></script>
+<script src="ext/robot/robot.js?v=137"></script>
 
 </body></html>
