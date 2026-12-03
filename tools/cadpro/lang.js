@@ -28,6 +28,7 @@
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
     'Fill Color': '채우기 색', 'Line Weight': '선 굵기', 'Reset Properties': '속성 초기화', 'Auto (No Color)': '자동 (색 없음)', 'More Colors': '다른 색',
     'Red': '빨강', 'Orange': '주황', 'Yellow': '노랑', 'Green': '초록', 'Cyan': '청록', 'Blue': '파랑', 'Purple': '보라', 'Brown': '갈색', 'White': '흰색', 'Gray': '회색', 'Black': '검정',
+    '7: Long Dashed': '7: 긴 파선', '8: Long Dot-Dashed': '8: 긴 일점쇄선', 'Long Dashed': '긴 파선', 'Long Dot-Dashed': '긴 일점쇄선',
     '1: Solid': '1: 실선', '2: Dotted': '2: 점선', '3: Dashed': '3: 파선', '4: Dot-Dashed': '4: 일점쇄선', '5: Phantom': '5: 이점쇄선', '6: Small Dotted': '6: 잔점선',
     'Dotted': '점선', 'Dashed': '파선', 'Dot-Dashed': '일점쇄선', 'Phantom': '이점쇄선', 'Small Dotted': '잔점선',
     // Start

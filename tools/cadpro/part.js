@@ -92,6 +92,7 @@
   // ───── 창마다: init(처음 값, 수정 데이터) · dec(칸 묶기, 그릴 때마다) · ok(값 → [명령, 인자] 또는 오류 글) ─────
   //  solid: true = 지금 고른(또는 마지막) 솔리드에 적용하는 명령
   const OPS = ['Assemble', 'Add', 'Remove', 'Intersect'];
+  const faces6 = L => (L || []).map(f => (Array.isArray(f) ? f : f.six ? f.six : { feature: f.feature, face: f.face }));   // six = 배경(다른 파트) 면: 지금 파트 좌표의 [점 3, 법선 3]   // Union Trim 의 면: 찍은 것은 {feature, face}, 저장된 것은 [점 3, 법선 3]
   const AXES = [['x', 'X Axis'], ['y', 'Y Axis'], ['z', 'Z Axis']];
   const holeAt = () => !!(P && P.holeAt && (P.holeBlock || !(P.solid && !P.sketchPads)));
   const skAll = () => ((P && P.sketches) || []);
@@ -1252,7 +1253,8 @@
         const has = id => tools.some(b => b.id === id);
         if (ed && ed.v) {
           preset = null;
-          return { op: ed.v.op || 'Add', tool: ed.v.tool || 0, target: ed.v.target || 0, bodies, tools, pair: true, exts: [] };
+          const ut = ed.v.op === 'UnionTrim';
+          return { op: ut ? 'Union Trim' : ed.v.op || 'Add', tool: ed.v.tool || 0, target: ed.v.target || 0, bodies, tools, pair: true, exts: [], remove: ut ? ed.v.remove || [] : [], keep: ut ? ed.v.keep || [] : [] };
         }
         const pre = preset; preset = null;
         // 조립의 다른 파트 바디 (대표 12/03): 엔진이 준 목록(P.boolSources)을 Sub 목록에 함께 싣는다. 열쇠 = x:인스턴스:바디(all = 파트 전체)
@@ -1271,13 +1273,13 @@
         return m;
       },
       dec(d, m) {
-        const fs = group(d, 'Operation'), again = () => DEF.pd_boolean.dec(d, m);
+        const fs = group(d, 'Operation') || d.querySelector('.db fieldset'), again = () => DEF.pd_boolean.dec(d, m);   // 첫 번째에 legend 를 지우므로 두 번째부터는 fieldset 을 바로 찾는다
         const mark = (label, key, text) => { const r = (fs && fs.querySelector(`[data-px="${key}"]`)) || row(d, label); if (r) { const lb = r.querySelector('label'); r.dataset.px = key; if (tx(lb) !== text) { delete lb.dataset.en; lb.textContent = text; } } return r && r.querySelector('input, select'); };
         d.querySelector('.dt span').textContent = m.editTitle || (m.pair ? 'Boolean Operation' : m.op);
         const lg = fs && fs.querySelector('legend'); if (lg) lg.remove();
         const opRow = row(d, 'Operation Type'); if (opRow) opRow.remove();
         if (m.pair && fs) {
-          const o = addRow(fs, 'op', el('div', 'f', '<label>Operation:</label><select>' + OPS.map(k => `<option>${k}</option>`).join('') + '</select>'), null);
+          const o = addRow(fs, 'op', el('div', 'f', '<label>Operation:</label><select>' + OPS.concat(['Union Trim']).map(k => `<option>${k}</option>`).join('') + '</select>'), null);
           if (o !== fs.firstElementChild) fs.prepend(o);
           const os = on(o.querySelector('select')); os.value = m.op; os.onchange = () => { m.op = os.value; again(); };
         }
@@ -1288,6 +1290,20 @@
         if (t) t.title = m.exts.length ? '이 파트의 바디, 또는 조립의 다른 파트 바디(조립 위치 그대로 당겨 옵니다)' : '이 파트의 바디 (조립 안에서 편집 중이면 다른 파트의 바디도 나옵니다)';
         if (g) toSelect(g, list(m.bodies.filter(b => b.id !== m.tool)), m.target, v => { m.target = +v; again(); });
         if (fs) { const a = addText(fs, 'after', 'After:'); on(a); a.value = (m.bodies.find(b => b.id === m.target) || { after: '' }).after; a.title = '불리언 결과가 놓이는 자리 (대상 바디의 마지막 형상 다음)'; }
+        // Union Trim (기획서 110): 지울 조각의 면 / 남길 조각의 면. 칸을 누른 뒤 3D 에서 면을 찍는다 (다시 찍으면 빠짐, 오른쪽 단추 = 비우기)
+        if (fs) fs.querySelectorAll('[data-px^="ut_"]').forEach(r => { if (m.op !== 'Union Trim') r.remove(); });
+        if (m.op === 'Union Trim' && fs) {
+          m.remove = m.remove || []; m.keep = m.keep || []; m.act = m.act || 'remove';
+          const nm = f => (Array.isArray(f) ? `면 (${f.slice(0, 3).map(v => Math.round(v * 10) / 10).join(', ')})` : f.name || `Face.${f.face}`);
+          [['remove', 'Faces to remove:', '지울 조각의 면'], ['keep', 'Faces to keep:', '남길 조각의 면']].forEach(([k, label, tip]) => {
+            const c = addText(fs, 'ut_' + k, label); on(c); c.readOnly = true;
+            c.value = m[k].length ? m[k].map(nm).join(', ') : m.act === k ? '3D 에서 면을 찍으세요' : 'No selection';
+            c.style.outline = m.act === k ? '2px solid #f97316' : '';
+            c.title = tip + ' — 이 칸을 누른 뒤 3D 에서 면을 찍습니다. 같은 면을 다시 찍으면 빠지고, 오른쪽 단추는 비우기. 둘 다 비우면 Add 와 같습니다' + (typeof m.tool === 'string' ? '. 당겨 올 다른 파트의 면도 찍을 수 있습니다' : '');
+            c.onclick = () => { m.act = k; again(); };
+            c.oncontextmenu = e => { e.preventDefault(); m[k] = []; again(); };
+          });
+        }
         if (m.pair && fs) {
           const w = addRow(fs, 'swap', el('div', 'f', '<label></label><button type="button">⇄ Main ↔ Sub 바꾸기</button>'), fs.querySelector('[data-px="target"]')).querySelector('button');
           const can = typeof m.tool !== 'string' && m.tools.some(b => b.id === m.target);
@@ -1295,15 +1311,29 @@
           w.onclick = () => { const x = m.tool; m.tool = m.target; m.target = x; again(); };
         }
       },
+      pick(d, m, p) {
+        if (m.op !== 'Union Trim' || !p || p.kind !== 'face') return;
+        const k = m.act || 'remove', L = (m[k] = m[k] || []);
+        // 조립의 다른 파트(배경) 면: link.rs 가 context:true 와 지금 파트 좌표의 점·법선(pa·pn)을 준다 (feature 는 없음)
+        const bg = p.context && Array.isArray(p.pa) && Array.isArray(p.pn) && p.pa.length === 3 && p.pn.length === 3;
+        if (!bg && (p.feature == null || p.face == null)) return;
+        const key = bg ? `c:${p.instance}:${p.face}` : `f:${p.feature}:${p.face}`, i = L.findIndex(f => !Array.isArray(f) && f.key === key);
+        if (i >= 0) L.splice(i, 1); else L.push(bg ? { key, six: p.pa.concat(p.pn), name: p.name || '다른 파트의 면' } : { key, feature: p.feature, face: p.face, name: p.name });
+        DEF.pd_boolean.dec(d, m);
+        return `Union Trim : ${k === 'remove' ? '지울' : '남길'} 조각의 면 ${L.length}개`;
+      },
       ok: m => {
         if (typeof m.tool === 'string') {
           const c = window.PartDesign.extCmd || 'ApplyBooleanFromPart', x = m.exts.find(e => e.key === m.tool);
           if (!x) return '당겨 올 다른 파트의 바디를 고르세요';
-          return [c, { op: m.op === 'Union Trim' ? 'Add' : m.op, target: m.target, part: x.part, instance: x.instance, body: x.body, snap: null }];
+          // 다른 파트 바디의 Union Trim (엔진 e431772): 면은 지금 파트 화면에서 찍은 것 → part.rs 가 점·법선으로 바꿔 ApplyUnionTrimFromPart 로
+          if (m.op === 'Union Trim') return ['PartUnionTrimFrom', { target: m.target, instance: x.instance, body: x.body, remove: faces6(m.remove), keep: faces6(m.keep), snap: null }];
+          return [c, { op: m.op, target: m.target, part: x.part, instance: x.instance, body: x.body, snap: null }];
         }
         if (!m.tools.length) return '바디가 하나뿐입니다 — Insert > Body 로 바디를 더 만들고 그 안에 Pad 를 만드세요';
         if (!m.tool || m.tool === m.target) return '대상 바디와 다른 바디를 고르세요';
-        return ['ApplyBoolean', { op: m.op === 'Union Trim' ? 'Add' : m.op, target: m.target, tool: m.tool, snap: null }];
+        if (m.op === 'Union Trim') return ['PartUnionTrim', { op: 'UnionTrim', target: m.target, tool: m.tool, remove: faces6(m.remove), keep: faces6(m.keep), snap: null }];
+        return ['ApplyBoolean', { op: m.op, target: m.target, tool: m.tool, snap: null }];
       },
     },
     pd_close_surface: {
@@ -2460,8 +2490,10 @@
     const orig = (() => { if (!ed) return null; try { const r = def.ok(JSON.parse(JSON.stringify(m))); return Array.isArray(r) ? r : null; } catch (_) { return null; } })();
     const send1 = r => {
       if (r[0] === 'PartDraftEx') return SW.send(Object.assign({ t: 'part', op: 'draft', mode: 'apply' }, r[1]));   // Draft: part.rs 가 직접 넣기·고치기 (edit = 고칠 피처)
+      if (r[0] === 'PartUnionTrimFrom') return SW.send(Object.assign({ t: 'part', op: 'unionTrimFrom' }, r[1]));
+      if (r[0] === 'PartUnionTrim' && !ed) return SW.send(Object.assign({ t: 'part' }, r[1], { op: 'unionTrim' }));   // Union Trim 넣기: 면을 함께 보내려고 part.rs 로 바로
       if (ed) {
-        if (r[0] === 'ApplyBoolean') cmd('UpdateBoolean', Object.assign({ id: ed.id }, r[1]));
+        if (r[0] === 'ApplyBoolean' || r[0] === 'PartUnionTrim') cmd('UpdateBoolean', Object.assign({ id: ed.id }, r[1]));
         else if (r[0] === 'CommitAxisSystem' || r[0] === 'EnterPositionedSketch') cmd(r[0], r[1]);
         else cmd('UpdatePartOp', { id: ed.id, cmd: r[0], arg: r[1] });
       } else cmd(r[0], r[1]);
@@ -2692,20 +2724,30 @@
       <div class="f"><label>Transparency:</label><input type="range" data-k="tr" min="0" max="255" step="1" style="flex:1"><span data-k="trv" style="min-width:74px;text-align:right"></span></div>
       <div class="f"><label></label><span data-k="now" style="color:#64748b"></span></div></fieldset>
       <fieldset><legend>Edges · Lines</legend>
-      <div class="f"><label>Linetype:</label><select disabled><option>1: Solid</option></select></div>
-      <div class="f"><label>Thickness:</label><select disabled><option>1: 0.13 mm</option></select></div>
-      <div class="f"><label></label><span style="color:#94a3b8">선 종류·굵기는 준비 중입니다</span></div></fieldset>
+      <div class="f"><label>Linetype:</label><select data-k="lt"></select></div>
+      <div class="f"><label>Thickness:</label><select data-k="lw"></select></div>
+      <div class="f"><label></label><span data-k="lnow" style="color:#64748b"></span></div></fieldset>
       <fieldset><legend>Reset Properties</legend>
       <label class="ck"><input type="checkbox" data-k="kids" checked> Apply to children (아래 단계에 준 색도 지움)</label>
       <div class="f"><label></label><button type="button" data-k="reset">Reset Properties</button></div></fieldset>`;
     ['OK', 'Apply', 'Close'].forEach(b => bt.append(el('button', '', (b === 'OK' ? '<i style="background:var(--ok)"></i>' : b === 'Close' ? '<i style="background:var(--cancel)"></i>' : '') + b)));
     d.append(tabs, body, bt);
     const q = k => d.querySelector(`[data-k="${k}"]`), col = q('color'), tr = q('tr'), trv = q('trv');
-    const m = { color: null, tr: null };           // null = 손대지 않음
+    const m = { color: null, tr: null, lt: null, lw: null };           // null = 손대지 않음
+    const lt = q('lt'), lw = q('lw'), face = g.kind === 'face', lineOk = !!(P && P.graphicLine) && !face;
+    // 선 종류 이름은 영어가 원문(아래 공용 막대 gpMenu 와 같은 이름). 한국어는 lang.js 짝이 입힌다
+    const LT_EN = ['Solid', 'Dotted', 'Dashed', 'Dot-Dashed', 'Phantom', 'Small Dotted', 'Long Dashed', 'Long Dot-Dashed'];
+    lt.innerHTML = (g.types || ['Solid']).map((n, i) => `<option value="${i + 1}">${i + 1}: ${esc(LT_EN[i] || n)}</option>`).join('');
+    lw.innerHTML = (g.weights || [0.13]).map((w, i) => `<option value="${i + 1}">${i + 1}: ${(+w).toFixed(2)} mm</option>`).join('');
+    lt.disabled = lw.disabled = !lineOk;
+    lt.onchange = () => { m.lt = +lt.value; }; lw.onchange = () => { m.lw = +lw.value; };
     const pct = () => { const t = +tr.value; trv.textContent = `${t} (${Math.round(t / 2.55)} %)`; };
     propsFill = x => {
       if (m.color == null) col.value = hex(x.color || x.shownColor || [0.62, 0.68, 0.76]);
       if (m.tr == null) { tr.value = Math.round((1 - (x.opacity != null ? x.opacity : x.shownOpacity != null ? x.shownOpacity : 1)) * 255); pct(); }
+      if (m.lt == null) lt.value = String(x.type || x.shownType || 1);
+      if (m.lw == null) lw.value = String(x.weight || x.shownWeight || 1);
+      q('lnow').textContent = face ? '면에는 선 값을 줄 수 없습니다 (파트·바디·피처에 주세요)' : !lineOk ? '선 종류·굵기는 준비 중입니다' : (x.type || x.weight ? `지금: ${x.type ? '종류 ' + x.type : ''}${x.type && x.weight ? ', ' : ''}${x.weight ? '굵기 ' + x.weight : ''}` : '지금: 직접 준 값 없음');
       q('now').textContent = x.inherited ? '지금: 직접 준 값 없음 (위 단계를 따름)' : `지금: ${x.color ? '색 ' + hex(x.color) : '색은 위 단계'}${x.opacity != null ? ', 투명도 ' + Math.round((1 - x.opacity) * 255) : ''}`;
     };
     propsFill(g);
@@ -2716,12 +2758,14 @@
       const a = { target };
       if (m.color != null) a.color = [1, 3, 5].map(k => parseInt(m.color.slice(k, k + 2), 16) / 255);
       if (m.tr != null) a.opacity = 1 - m.tr / 255;
-      m.color = m.tr = null;
-      if (a.color || a.opacity != null) graphicSend('graphic', a);
+      if (m.lt != null) a.type = m.lt;
+      if (m.lw != null) a.weight = m.lw;
+      m.color = m.tr = m.lt = m.lw = null;
+      if (a.color || a.opacity != null || a.type || a.weight) graphicSend('graphic', a);
     };
     const close = () => { d.remove(); propsDlg = propsFill = null; sendPart({ op: 'graphicClose' }); };
     q('auto').onclick = () => { m.color = null; graphicSend('graphic', { target, color: null }); };
-    q('reset').onclick = () => { m.color = m.tr = null; graphicSend('graphicReset', { target, children: q('kids').checked }); };
+    q('reset').onclick = () => { m.color = m.tr = m.lt = m.lw = null; graphicSend('graphicReset', { target, children: q('kids').checked }); };
     bt.querySelectorAll('button').forEach(b => { const t = tx(b); b.onclick = () => { if (t !== 'Close') apply(); if (t !== 'Apply') close(); }; });
     d.querySelector('.dt button').onclick = close;
     if (window.SWLang && SWLang.brand) try { SWLang.brand(d); } catch (_) {}

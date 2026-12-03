@@ -736,3 +736,37 @@
   };
   setTimeout(wait, 300);
 })();
+
+// 로봇 확장 (기획서 108, 대표 12/03): Tools 메뉴에서 로봇 시뮬레이터를 CAD 위 꽉 찬 겹 창(iframe)으로 연다. 닫으면 CAD 로 돌아온다
+(() => {
+  const en = () => !!(window.SWLang && SWLang.lang === 'en');
+  const BOTS = [
+    { id: 'a0509', src: 'ext/robot/a0509.html', en: 'Robot: Doosan A0509 Simulator', ko: '로봇: 두산 A0509 시뮬레이터' },
+    { id: 't6b602s', src: 'ext/robot/t6b602s.html', en: 'Robot: Epson T6-B602S Simulator', ko: '로봇: 엡손 T6-B602S 시뮬레이터' },
+  ];
+  const close = () => { const o = document.getElementById('swrobot'); if (o) o.remove(); };
+  const open = id => {
+    const b = BOTS.find(x => x.id === id); if (!b) return null;
+    close();
+    const o = document.createElement('div'); o.id = 'swrobot';
+    o.style.cssText = 'position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:#fff';
+    const h = document.createElement('div');
+    h.style.cssText = 'flex:none;display:flex;align-items:center;gap:10px;padding:5px 10px;background:#1E3252;color:#fff;font:600 13px Ubuntu,sans-serif';
+    const t = document.createElement('span'); t.textContent = en() ? b.en : b.ko; t.dataset.en = b.en; t.style.flex = '1';
+    const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
+    x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
+    x.onclick = close;
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=133';
+    f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
+    f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
+    h.append(t, x); o.append(h, f); document.body.append(o);
+    return f;
+  };
+  // 창구: SWRobot.open('a0509'|'t6b602s'), SWRobot.close(), SWRobot.frame() = 떠 있는 iframe (두산 쪽은 frame().contentWindow.SIM.run({cmd}))
+  window.SWRobot = { list: BOTS.map(b => b.id), open, close, frame: () => document.getElementById('swrobot-frame') };
+  const mi0 = window.menuItems;
+  if (typeof mi0 === 'function') window.menuItems = n => {
+    const items = mi0(n); if (n !== 'Tools' || !Array.isArray(items)) return items;
+    return items.concat([{ sep: true }], BOTS.map(b => ({ label: en() ? b.en : b.ko, en: b.en, fn: () => open(b.id) })));
+  };
+})();
