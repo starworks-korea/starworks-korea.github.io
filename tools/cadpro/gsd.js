@@ -120,6 +120,7 @@
       sel('center', 'Center point', isPoint, { empty: 'Default (평면 위치 그대로)', nopre: true, on: [2, 3, 4, 5, 6, 7, 8, 9] })] }],
       // Offset from plane 에서 점을 찍으면: 그 점을 지나고 그 점이 가운데인 평행 평면(Parallel through point)으로 바꾼다
       autopv: true,
+      wantsPoint: v => (v.type || 0) === 0,                 // Offset 에서도 3D 점 찍기를 받는다 (→ Parallel through point)
       pick: (it, v, c) => { if ((v.type || 0) !== 0 || !isPoint(it)) return false; c.setType(1); c.put('pt', it); c.autoPv(); say('Plane: ' + it.name + ' 을 지나는 평행 평면으로 바꿨습니다 (그 점이 평면 가운데)'); return true; },
       info: v => (v.type === 9 ? 'Ax + By + Cz = D' : v.type === 10 ? '점을 3개 이상 고르세요' : ''),
       note: '고른 점 · 선 · 곡선 · 서피스를 고치면 평면도 따라옵니다',
@@ -937,10 +938,13 @@
     // 고른 것 넣기: 지금 칸이 받으면 거기, 아니면 받을 수 있는 다른 칸(빈 칸 먼저)
     // 곡선(선)만 받는 칸이 기다리는 중인가 — 그러면 3D 에서 서피스 · 솔리드의 모서리 한 변을 찍어 넣을 수 있다
     c.wantsPoint = () => {
+      if (sp.wantsPoint && sp.wantsPoint(v)) return true;
       if (c.act && shown(c.act) && c.act.accept({ t: 'point' })) return true;
       if (c.addPt && shown(c.ptsF) && c.ptsF.accept({ t: 'point' })) return true;
       return sels.some(s => shown(s) && !v[s.k] && s.accept({ t: 'point' }));
     };
+    // 평면 칸(서피스 칸이 아닌 것)이 기다리면 3D 의 평평한 면을 찍어 그 면에 평면을 만들어 넣는다
+    c.wantsPlane = () => { const ok = s => shown(s) && s.accept({ t: 'plane' }) && !s.accept({ t: 'surf', m: true }); return (c.act && ok(c.act)) || sels.some(s => ok(s) && !v[s.k]); };
     c.wantsEdge = () => { const f = c.addPt && shown(c.ptsF) ? c.ptsF : c.act || sels.find(shown); return !!f && (f.accept({ t: 'curve' }) || f.accept({ t: 'line' })) && !f.accept({ t: 'surf', m: true }); };
     c.setType = t => { v.type = t; if (inp.type) inp.type.value = t; vis(); };
     c.setv = (k, x) => { v[k] = x; const n = inp[k]; if (n && n.type === 'checkbox') n.checked = !!x; else if (n && !Array.isArray(n)) n.value = x; vis(); };
@@ -1024,6 +1028,8 @@
     // 화면(3D)에서 Ctrl 로 함께 고른 것: 공용 선택 목록에 새로 들어온 것을 차례로 넣는다
     multi().forEach(m => { if (CUR && !CUR.seen.has(m.id)) { CUR.seen.add(m.id); if (m.id === CUR.last) return; CUR.last = m.id; CUR.pick(m); } });   // 방금 하나 고르기로 넣은 것이 함께 고르기 목록에도 실려 오면 두 번 넣지 않는다
     const it = G.sel;
+    // 면에서 평면을 만드는 중: 찍힌 면의 형상 · 가운데 점은 칸에 넣지 않고, 새 평면이 오면 넣는다
+    if (CUR.faceWait && Date.now() - CUR.faceWait.at < 5000 && it && it.id !== CUR.last) { if (it.t !== 'plane' || !CUR.faceWait.sent) { CUR.last = it.id; return; } CUR.faceWait = null; }
     if (!it || it.id === CUR.last) { if (!it && selId == null) CUR.last = null; return; }
     CUR.last = it.id; CUR.seen.add(it.id); CUR.pick(it);
   };
@@ -1047,6 +1053,16 @@
   if (HAS_ONPICK) SW.onPick(p => {
     if (!p || !CUR || !CUR.el.isConnected) return;
     if (p.kind === 'edge' && p.a && p.b && CUR.wantsEdge()) { extract(p.feature, p.a, p.b); return; }
+    if (p.kind === 'face' && p.feature != null && p.face != null && CUR.wantsPlane && CUR.wantsPlane()) {
+      const w = CUR.faceWait = { feature: p.feature, face: p.face, at: Date.now() }; CUR.last = null;
+      say(CUR.title + ' : 찍은 면에 평면을 만들어 넣습니다');
+      if (Array.isArray(p.a) && SW.cmd) SW.cmd('EnsurePointAt', { pos: p.a, support: p.feature });   // 찍은 자리를 평면 가운데로
+      else { w.sent = true; cmd('GsdPlaneFace', { feature: w.feature, face: w.face }); }
+      return;
+    }
+    if (p.kind === 'point' && CUR.faceWait && !CUR.faceWait.sent && Date.now() - CUR.faceWait.at < 4000) {
+      const w = CUR.faceWait; w.sent = true; CUR.last = null; cmd('GsdPlaneFace', { feature: w.feature, face: w.face, center: p.feature }); return;
+    }
     if ((p.kind === 'vertex' || p.kind === 'sketch_point') && Array.isArray(p.a) && CUR.wantsPoint && CUR.wantsPoint()) {
       CUR.last = null;
       if (SW.cmd) SW.cmd('EnsurePointAt', { pos: p.a, support: p.feature || 0 });

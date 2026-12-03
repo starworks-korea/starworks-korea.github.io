@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Remove Lump">
+  <title>Remove Lump</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.0" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#EFF6FF"/><stop offset="100%" stop-color="#93C5FD"/></linearGradient>
+    <linearGradient id="sLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#6B9CE8"/></linearGradient>
+    <linearGradient id="sRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/></linearGradient>
+    <linearGradient id="aLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDE68A"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient>
+    <linearGradient id="aRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/></linearGradient>
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDBA74"/><stop offset="50%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/></linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <g><polygon points="19,8 31,14.72 19,21.44 7,14.72" fill="url(#sTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polygon points="7,14.72 19,21.44 19,34.400000000000006 7,27.68" fill="url(#sLeft)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polygon points="19,21.44 31,14.72 31,27.68 19,34.400000000000006" fill="url(#sRight)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/></g>
+    <g opacity="0.85"><polygon points="38,26 43,28.8 38,31.6 33,28.8" fill="url(#aTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="2.6,1.8"/><polygon points="33,28.8 38,31.6 38,37.0 33,34.2" fill="url(#aLeft)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="2.6,1.8"/><polygon points="38,31.6 43,28.8 43,34.2 38,37.0" fill="url(#aRight)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="2.6,1.8"/></g>
+    <path d="M33.5,26 L42.5,37 M42.5,26 L33.5,37" stroke="#DC2626" stroke-width="2.4" stroke-linecap="round"/>
+  </g></svg>

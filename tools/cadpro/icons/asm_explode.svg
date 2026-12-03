@@ -23,5 +23,4 @@
   </defs>
   <g filter="url(#sh)">
     <polygon points="5,27.48 13,23 21,27.48 21,36.12 13,40.6 5,36.12" fill="url(#sTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="5,27.48 13,31.96 21,27.48" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="13" y1="31.96" x2="13" y2="40.6" stroke="#1E3A8A" stroke-width="1.2"/><polygon points="27,11.48 35,7 43,11.48 43,20.119999999999997 35,24.6 27,20.119999999999997" fill="url(#aTop)" stroke="#1E3A8A" stroke-width="1.4" stroke-linejoin="round"/><polyline points="27,11.48 35,15.96 43,11.48" fill="none" stroke="#1E3A8A" stroke-width="1.2"/><line x1="35" y1="15.96" x2="35" y2="24.6" stroke="#1E3A8A" stroke-width="1.2"/><path d="M19,26 L28,17 M23,17 H28 V22" fill="none" stroke="#EA580C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
-</svg>
+  </g></svg>

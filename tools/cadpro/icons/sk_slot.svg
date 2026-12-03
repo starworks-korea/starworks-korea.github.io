@@ -11,5 +11,4 @@
   <rect x="7" y="15" width="34" height="18" rx="9" ry="9" fill="none" stroke="#223047" stroke-width="2.8"/>
   <line x1="16" y1="24" x2="32" y2="24" stroke="#F97316" stroke-width="1.6" stroke-dasharray="3,2"/>
   <circle cx="16" cy="24" r="3.0" fill="url(#actOrg)" stroke="#C2410C" stroke-width="1.2"/>
-  <circle cx="32" cy="24" r="3.0" fill="url(#actOrg)" stroke="#C2410C" stroke-width="1.2"/>
-</svg>
+  <circle cx="32" cy="24" r="3.0" fill="url(#actOrg)" stroke="#C2410C" stroke-width="1.2"/></svg>

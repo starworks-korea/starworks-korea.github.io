@@ -193,7 +193,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V105</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V121</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -207,7 +207,7 @@ const say=t=>{$('#msg').textContent=window.SWLang&&SWLang.msgEn?SWLang.msgEn(t):
 /* ───── 작업대·도구 막대 정의 ───── */
 const WB={
  pd:{name:'Part Design',icon:'wb_part_design',ins:'Part Design',mode:'3d',doc:'Part1.CATPart',
-   tb:'pd_sketch | pd_pad pd_pocket pd_shaft pd_groove pd_hole pd_rib pd_stiffener pd_slot pd_multi_sections_solid | pd_edge_fillet pd_chamfer pd_draft_angle pd_shell pd_thickness pd_remove_face | pd_split pd_thick_surface pd_close_surface | pd_mirror pd_rect_pattern | gsd_point gsd_line gsd_plane | gsd_spline'},
+   tb:'pd_sketch | pd_pad pd_pocket pd_shaft pd_groove pd_hole pd_rib pd_stiffener pd_slot pd_multi_sections_solid | pd_edge_fillet pd_chamfer pd_draft_angle pd_shell pd_thickness pd_remove_face | pd_split pd_thick_surface pd_close_surface | pd_mirror pd_rect_pattern | gsd_point gsd_line gsd_plane | gsd_spline | pd_bool_assemble pd_bool_add pd_union_trim pd_remove_lump'},
  sk:{name:'Sketcher',icon:'wb_sketcher',ins:'Sketcher',mode:'2d',doc:'Part1.CATPart',
    tb:'sk_exit | sk_select | sk_profile sk_rectangle sk_slot sk_circle sk_ellipse sk_spline sk_tan_arc sk_line sk_axis sk_point | sk_corner sk_chamfer sk_quick_trim sk_symmetry sk_offset | sk_constraint sk_con_dialog sk_auto_con | sk_construction sk_grid_snap sk_project3d'},
  gsd:{name:'Generative Shape Design',icon:'wb_gsd',ins:'GSD',mode:'3d',doc:'Part1.CATPart',
@@ -219,13 +219,14 @@ const WB={
  bg:{name:'Sheet Background',icon:'wb_sheet_background',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
    tb:'drw_sheet_background'}
 };
-const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso view_front view_top view_right | view_shade view_shade_edges view_wireframe | view_zebra view_draft_analysis | view_measure';
+const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso view_front view_top view_right | view_shade view_shade_edges view_wireframe | view_zebra view_draft_analysis | view_measure | gp_color gp_opacity gp_weight gp_type';
 const LABEL={gsd_corner:'Corner',gsd_connect:'Connect Curve',asm_angle:'Angle Constraint',asm_snap:'Snap',asm_quick:'Quick Constraint',asm_fix_together:'Fix Together',drw_lt_phantom:'Phantom (Two-dot Chain) Line',drw_dim_stacked:'Stacked Dimensions',drw_dim_cumulated:'Cumulated Dimensions',drw_clipping_view:'Clipping View',drw_broken_view:'Broken View',drw_breakout_view:'Breakout View',drw_auxiliary_view:'Auxiliary View',drw_view_scale:'View Scale',drw_translate:'Translate',drw_rotate:'Rotate',drw_scale:'Scale',drw_offset:'Offset',drw_dim_chained:'Chained Dimensions',drw_gdt:'Geometrical Tolerance',drw_datum_feature:'Datum Feature',drw_text:'Text',drw_text_leader:'Text with Leader',drw_balloon:'Balloon',drw_roughness:'Roughness Symbol',drw_table:'Table',drw_arrow:'Arrow',drw_area_fill:'Area Fill',drw_lt_solid:'Thick Solid Line',drw_lt_thin:'Thin Solid Line',drw_lt_hidden:'Hidden (Dashed) Line',drw_lt_center:'Center (Chain) Line',drw_lt_ref:'Reference Line (not printed)',drw_line_color:'Line Color',drw_line_width:'Line Thickness',drw_arc:'Arc',drw_trim:'Trim',
  pd_multi_sections_solid:'Multi-Sections Solid',pd_rect_pattern:'Rectangular Pattern',pd_circ_pattern:'Circular Pattern',pd_draft_angle:'Draft Angle',
  gsd_circle_3d:'Circle',gsd_multi_sections:'Multi-Sections Surface',sk_arc3:'Three Point Arc',sk_tan_arc:'Tangent Arc',sk_centered_rect:'Centered Rectangle',sk_spline:'Spline',sk_ellipse:'Ellipse',sk_slot:'Elongated Hole',sk_offset:'Offset',pd_remove_face:'Remove Face',
  sk_con_dialog:'Constraints Defined in Dialog Box',sk_auto_con:'Auto Constraint',sk_construction:'Construction/Standard Element',sk_grid_snap:'Grid / Snap to Point',sk_exit:'Exit workbench',drw_hidden_toggle:'Hidden / Visible Line',drw_dim_aligned:'Aligned Dimension',drw_center_line:'Center Line',drw_dim_angle:'Angle Dimension',drw_pdf_font:'PDF Korean Font',sk_project3d:'Project 3D Elements',sk_intersect3d:'Intersect 3D Elements',sk_silhouette:'Project 3D Silhouette Edges',gsd_helix:'Helix',gsd_spiral:'Spiral',gsd_sphere:'Sphere',gsd_cylinder:'Cylinder',
  asm_component:'Existing Component',drw_sheet_background:'Sheet Background',view_fit_all:'Fit All In',view_iso:'Isometric View',view_shade:'Shading',view_shade_edges:'Shading with Edges',
- view_draft_analysis:'Draft Analysis',view_measure:'Measure Between',std_new:'New',std_open:'Open',std_save:'Save',std_undo:'Undo',std_redo:'Redo'};
+ view_draft_analysis:'Draft Analysis',view_measure:'Measure Between',
+ pd_bool_assemble:'Assemble',pd_bool_add:'Add',pd_bool_remove:'Remove',pd_bool_intersect:'Intersect',pd_union_trim:'Union Trim',pd_remove_lump:'Remove Lump',gp_color:'Fill Color',gp_opacity:'Transparency',gp_weight:'Line Weight',gp_type:'Line Type',std_new:'New',std_open:'Open',std_save:'Save',std_undo:'Undo',std_redo:'Redo'};
 const label=n=>LABEL[n]||n.replace(/^[a-z]+_/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const DLG={pd_draft_angle:'pd_draft',gsd_split:'gsd_split_trim',gsd_trim:'gsd_split_trim',asm_coincidence:'asm_constraint',asm_contact:'asm_constraint',asm_offset:'asm_constraint',asm_fix:'asm_constraint',
  drw_front_view:'drw_views',drw_projection_view:'drw_views',drw_section_view:'drw_views',drw_detail_view:'drw_views',std_new:'file_new',std_open:'file_open',std_save:'file_save_as',view_measure:'analyze_measure'};
@@ -238,8 +239,25 @@ const ACT={
  view_fit_all:()=>{fit();say('Fit All In')}, view_iso:()=>cam(.62,.52,'Isometric View'), view_front:()=>cam(0,0,'Front View'), view_top:()=>cam(0,Math.PI/2,'Top View'), view_right:()=>cam(-Math.PI/2,0,'Right View'),
  'Back View':()=>cam(Math.PI,0,'Back View'), 'Left View':()=>cam(Math.PI/2,0,'Left View'), 'Bottom View':()=>cam(0,-Math.PI/2,'Bottom View'),
  view_shade:()=>style('shade'), view_shade_edges:()=>style('edges'), view_wireframe:()=>style('wire'),
+ /* Boolean Operations 묶음 (기획서 61번 4.3 C4): 파트 웹 창구 PartDesign.boolean 을 부른다 */
+ pd_bool_assemble:()=>pdBool('Assemble'), pd_bool_add:()=>pdBool('Add'), pd_bool_remove:()=>pdBool('Remove'), pd_bool_intersect:()=>pdBool('Intersect'), pd_union_trim:()=>pdBool('Union Trim'),
+ /* Graphic Properties 묶음 (C3): 먼저 고른 것에 바로 적용. 칸을 누르면 값 목록이 뜬다 */
+ gp_color:()=>gpMenu('gp_color'), gp_opacity:()=>gpMenu('gp_opacity'), gp_weight:()=>gpMenu('gp_weight'), gp_type:()=>gpMenu('gp_type'),
  std_undo:()=>{const f=S.undo.pop();if(f){f();say('Undo')}else say('되돌릴 작업이 없습니다');refresh()}
 };
+function pdBool(op){if(window.PartDesign&&PartDesign.boolean)return PartDesign.boolean(op);say(op+' : Part Design 에서 쓰는 명령입니다')}
+const GPCOL=[['Red',[1,0,0]],['Orange',[1,.5,0]],['Yellow',[1,.9,0]],['Green',[0,.65,.2]],['Cyan',[0,.75,.85]],['Blue',[.1,.3,.9]],['Purple',[.55,.2,.8]],['Brown',[.5,.3,.15]],['White',[1,1,1]],['Gray',[.6,.6,.6]],['Black',[.05,.05,.05]]];
+function gpMenu(n){
+  const g=window.swGraphic;if(!g||!g.ok())return say(label(n)+' : 아직 준비 중인 기능입니다');
+  const b=document.querySelector('.ib[data-n="'+n+'"]'),r=b?b.getBoundingClientRect():{left:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
+  const ap=a=>()=>g.apply(a);let items;
+  if(n==='gp_color')items=[{label:'Auto (No Color)',fn:ap({color:null})},{sep:true}].concat(GPCOL.map(c=>({label:c[0],fn:ap({color:c[1]})}))).concat([{sep:true},{label:'More Colors...',fn:()=>{const i=document.createElement('input');i.type='color';i.style.display='none';document.body.append(i);
+    i.onchange=()=>{const v=i.value;i.remove();g.apply({color:[1,3,5].map(k=>parseInt(v.slice(k,k+2),16)/255)})};i.click()}},{label:'Properties...',fn:()=>g.props()},{label:'Reset Properties',fn:()=>g.reset()}]);
+  else if(n==='gp_opacity')items=[0,25,50,75,100].map(t=>({label:t+' %',info:t===0?'불투명':t===100?'완전 투명':'',fn:ap({opacity:1-t/100})}));
+  else if(n==='gp_weight')items=[1,2,3,4,5,6].map(w=>({label:w+': '+[.13,.35,.7,1,1.4,2][w-1].toFixed(2)+' mm',fn:ap({weight:w})}));
+  else items=['Solid','Dotted','Dashed','Dot-Dashed','Phantom','Small Dotted'].map((t,i)=>({label:(i+1)+': '+t,fn:ap({type:i+1})}));
+  closeMenus();popMenu(items,r.left,r.bottom);const m=document.querySelector('.menu.root');if(m&&r.top>innerHeight-120)m.style.top=Math.max(4,r.top-m.offsetHeight-2)+'px';
+}
 function runIcon(n){
   if(window.swIconReady&&!window.swIconReady(n)){const nm=window.SWLang?SWLang.d(label(n)):label(n);return say(nm+' : 아직 준비 중인 기능입니다')}
   if(ACT[n])return ACT[n]();
@@ -325,10 +343,10 @@ function trDrag(t,veil){let st=null;
   t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end)}
 function resetLayout(){TB={};tbSave();TR={x:0,y:0,s:1};trApply();if(S.treeMode)treeMode(false);bars();say('도구 막대와 트리를 기본 자리·기본 크기로 되돌렸습니다')}
 function tbReset(){TB={};tbSave();bars();say('도구 막대를 기본 자리로 되돌렸습니다')}
-const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Surface-Based Features','Transformation Features','Reference Elements','Wireframe'],
+const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Surface-Based Features','Transformation Features','Reference Elements','Wireframe','Boolean Operations'],
  sk:['Workbench','Select','Profile','Operation','Constraint','Sketch tools'],gsd:['Sketcher','Wireframe','Surfaces','Operations'],
  asm:['Product Structure Tools','Move','Constraints'],drw:['Views','Geometry Creation','Geometry Modification','Dimensioning','Annotations','Dress-up','Graphic Properties','Drawing'],bg:['Drawing'],
- std:['Standard','Undo/Redo','View','View Mode','Analysis','Measure']};
+ std:['Standard','Undo/Redo','View','View Mode','Analysis','Measure','Graphic Properties']};
 const DOCK={r:'#rtb',l:'#ltb',t:'#ttb',b:'#btb'};
 function layoutBars(){
   Object.values(DOCK).forEach(q=>$(q).innerHTML='');document.querySelectorAll('#layer>.tg.float').forEach(x=>x.remove());
@@ -379,6 +397,7 @@ const FLY={
  pd_close_surface:['pd_close_surface','Sew Surface'],
  pd_mirror:['pd_mirror','Translation@pd_translate_rotate','Rotation@pd_translate_rotate','Symmetry','Axis To Axis','Scaling','Affinity'],
  pd_rect_pattern:['pd_rect_pattern','pd_circ_pattern','User Pattern'],
+ pd_bool_add:['pd_bool_add','pd_bool_remove','pd_bool_intersect'],
  sk_rectangle:['sk_rectangle','Oriented Rectangle','Parallelogram','Elongated Hole','Cylindrical Elongated Hole','Keyhole Profile','Hexagon','sk_centered_rect','Centered Parallelogram'],
  sk_circle:['sk_circle','Three Point Circle','Circle Using Coordinates','Tri-Tangent Circle','sk_arc3','Three Point Arc Starting With Limits','Arc'],
  sk_ellipse:['sk_ellipse','Parabola by Focus','Hyperbola by Focus','Conic'],
@@ -501,7 +520,8 @@ function ctx(n,x,y){
 function ctxView(x,y){
   closeMenus();
   const hs=window.SW&&SW.hideSelection?()=>SW.hideSelection():undefined;
-  popMenu([{label:'Reframe On (Fit All)',key:'R',fn:()=>ACT.view_fit_all()},{label:'Hide/Show',key:'H',fn:hs,dialog:hs?undefined:'tools_show_hide'},{label:'Named Views...',dialog:'view_named_views'},
+  const gp=window.swGraphic&&swGraphic.ok()?swGraphic:null,gt=gp&&gp.target();
+  popMenu([{label:'Reframe On (Fit All)',key:'R',fn:()=>ACT.view_fit_all()},{label:'Hide/Show',key:'H',fn:hs,dialog:hs?undefined:'tools_show_hide'},{label:'Properties',shortcut:'Alt+Enter',dis:!gt,fn:gt?()=>gp.props():undefined},{label:'Reset Properties',dis:!gt,fn:gt?()=>gp.reset():undefined},{label:'Named Views...',dialog:'view_named_views'},
    {label:'Render Style',children:[{label:'Shading',fn:()=>style('shade')},{label:'Shading with Edges',fn:()=>style('edges')},{label:'Wireframe',fn:()=>style('wire')},{label:'Customize View...',dialog:'view_customize_view'}]}],x,y);
 }
 
@@ -735,18 +755,20 @@ bars();refresh();probe().then(()=>startGpu());
 {const t=$('#tree');trApply();trDrag(t,false);
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();trZoom(e.deltaY)},{passive:false});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=105').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=121').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script src="engine.js?v=105"></script>
-<script src="bridge.js?v=105"></script>
-<script src="lang.js?v=105"></script>
-<script src="keys.js?v=105"></script>
-<script src="sketch.js?v=105"></script>
-<script src="part.js?v=105"></script>
-<script src="gsd.js?v=105"></script>
-<script src="asm.js?v=105"></script>
-<script src="draft.js?v=105"></script>
+<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=121","fetch"],[m+".js?v=121","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
+<script src="engine.js?v=121"></script>
+<script src="bridge.js?v=121"></script>
+<script src="lang.js?v=121"></script>
+<script src="keys.js?v=121"></script>
+<script src="sketch.js?v=121"></script>
+<script src="part.js?v=121"></script>
+<script src="gsd.js?v=121"></script>
+<script src="asm.js?v=121"></script>
+<script src="draft.js?v=121"></script>
+<script src="aicmd.js?v=121"></script>
 
 </body></html>

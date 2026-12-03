@@ -152,10 +152,16 @@
   // 오른쪽 단추 메뉴: CATIA V5 의 뼈대와 순서(36번 자료)를 따른다 (대표 11/30). 아직 없는 것은 회색으로 자리만 둔다
   //   Center graph · Reframe On · Hide/Show · Properties · Open Sub-Tree · Selection Sets… | Cut · Copy · Paste · Paste Special… · Delete | "X object ▸" · (종류별)
   const off = (label, shortcut) => ({ label, dis: true, shortcut });
+  // 그래픽 속성(Properties·Reset Properties): 조립 트리의 줄 id 를 그대로 파트 웹 창구에 넘김 (part.rs 가 c:N·pN:part·pN:PartBody·pN:번호 꼴을 받음)
+  const gOk = n => !!(window.PartDesign && PartDesign.properties) && n && n.k !== 'con' && n.id !== 'more' && n.id !== 'g:Constraints';
+  // Product 줄 = 그 아래 부품 전부 (묶음 줄은 빼고 부품 인스턴스만)
+  const gOne = n => { if (n.k !== 'prod') return [{ id: n.id, k: n.k }]; const out = []; const w = q => { if (q.k === 'inst') out.push({ id: q.id, k: q.k }); else (q.c || []).forEach(w); }; if (A.tree) w(A.tree); return out; };
+  const gArr = a => (a.length > 1 ? a : a.length === 1 ? a[0] : null);
+  const gT = n => { const M = SW.selection ? SW.selection() : []; return gArr(M.length > 1 && M.some(m => m.id === n.id) ? M.map(m => ({ id: m.id, k: m.k })) : gOne(n)); };
   const skel = (n, e, o) => {                       // o = { hide: fn, del: fn, work: fn, object: [줄들], more: [줄들] }
     const row = e.currentTarget;
     return [{ label: 'Center graph', fn: () => row && row.scrollIntoView && row.scrollIntoView({ block: 'center' }) }, { label: 'Reframe On', key: 'R', fn: () => cmd('FitAll') },
-      o.hide ? { label: 'Hide/Show', key: 'H', fn: o.hide } : off('Hide/Show'), off('Properties', 'Alt+Enter'), off('Open Sub-Tree'), off('Selection Sets...'),
+      o.hide ? { label: 'Hide/Show', key: 'H', fn: o.hide } : off('Hide/Show'), gOk(n) ? { label: 'Properties', shortcut: 'Alt+Enter', fn: () => PartDesign.properties(gT(n)) } : off('Properties', 'Alt+Enter'), ...(gOk(n) && PartDesign.graphicReset ? [{ label: 'Reset Properties', fn: () => PartDesign.graphicReset(gT(n)) }] : []), off('Open Sub-Tree'), off('Selection Sets...'),
       ...(o.work ? [{ label: 'Define In Work Object', key: 'W', fn: o.work }] : []), { sep: true },
       off('Cut', 'Ctrl+X'), off('Copy', 'Ctrl+C'), off('Paste', 'Ctrl+V'), off('Paste Special...'), o.del ? { label: 'Delete', key: 'D', shortcut: 'Del', fn: o.del } : off('Delete', 'Del'), { sep: true },
       { label: n.label + ' object', children: o.object && o.object.length ? o.object : [off('Definition...')] }, ...(o.more || [])];
@@ -230,7 +236,7 @@
         `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; drawTree(); };
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
-      r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
+      r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
         if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) return pickProd(n);
         if (ctxMode && n.k === 'prod') { prodPick = true; asm('pickProduct'); drawTree(); return say(n.label + ' 선택 — 조립 전체 (두 번 누르면 조립으로 돌아갑니다)'); }   // 부품을 제자리에서 고치는 중에도 Product 줄이 선택 색으로 (대표 12/02)
         if (wasProd) { cmd('ContextTintAll', { on: false }); drawTree(); }
@@ -249,7 +255,7 @@
       };
       r.oncontextmenu = e => { e.preventDefault(); closeMenus(); rowMenu(n, e); fixIcons($('#layer')); };
       if (common && SW.rowHook) {                  // 공용 줄: 여러 개 고르기와 바디 둘 Boolean 메뉴는 공용 것을 그대로 붙임
-        r.onclick = () => { lastRow = null; if (real) cmd('SelectFeature', n.id); else { say('선택됨: ' + n.label); drawTree(); } };
+        r.onclick = () => { gRow = n; lastRow = null; if (ctxPick != null) { ctxPick = null; asm('pickInst', { inst: 0 }); } if (real) cmd('SelectFeature', n.id); else { say('선택됨: ' + n.label); drawTree(); } };
         // 다른 부품 줄을 먼저 그냥 누르고 이 줄을 Ctrl+누름 → 먼저 고른 줄부터 목록에 (공용 목록은 그 줄을 모름)
         r.addEventListener('click', e => { if ((e.altKey || e.ctrlKey || e.metaKey) && lastRow && SW.select && !SW.selection().length) SW.select({ id: lastRow.id, label: lastRow.label, k: lastRow.k }, true); }, true);
         SW.rowHook(r, n);
@@ -701,6 +707,8 @@
     say(n.label + ' 선택 — 부품 ' + ids.filter(i => !(A.comps || []).some(c => +c[0] === i && c[3])).length + '개');
   }
   let prodPick = false, ctxPick = null;
+  let gRow = null;                                   // 조립 트리에서 마지막에 누른 줄 (Properties 대상). 3D 에서 무엇을 찍으면 비움
+  if (SW.onPick) SW.onPick(() => { gRow = null; });
   const inSelSet = n => { const ids = A.selIds || (localSel && localSel.ids) || []; if (ids.length < 2 && !(n.k === 'prod' && localSel && localSel.root && ids.length)) return false;
     if (n.k === 'prod') return compIds().length > 0 && compIds().every(i => ids.includes(i));
     return (n.k === 'inst' || n.k === 'grp') && ids.includes(n.comp); };
@@ -789,5 +797,82 @@
     if (own.length) SW.send({ t: 'hide', ids: own });
     if (SW.clearSelection && SW.selection().length) SW.clearSelection();
   }, true);
+
+  // ── Manipulation 방향 표시 (대표 12-03): 축 = 양쪽 화살표, 평면 = 반투명 판 + 두 축 화살표, 회전 = 축선 + 둥근 화살표 ──
+  // 엔진(asm.rs gizmo)이 준 자리·축·크기를 카메라 행렬(vp, 화면비 1)로 화면에 비춰 3D 위 투명 캔버스에 그림. 클릭은 가로채지 않음
+  (() => {
+    const AX = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], COLS = ['#e0362c', '#1f9d3a', '#2563d9'], HALO = 'rgba(255,255,255,0.92)';
+    const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const ai = a => a[0] ? 0 : a[1] ? 1 : 2;
+    let cv = null, key = '';
+    const view = () => document.querySelector('#view') || (document.querySelector('#gl') || {}).parentElement;
+    const canvas = v => {
+      if (!cv || !cv.isConnected) { cv = document.createElement('canvas'); cv.id = 'asmgz'; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2'; const t = v.querySelector('#tree'); t ? v.insertBefore(cv, t) : v.appendChild(cv); }
+      return cv;
+    };
+    const proj = (vp, q, w, h) => {
+      const cx = vp[0] * q[0] + vp[4] * q[1] + vp[8] * q[2] + vp[12], cy = vp[1] * q[0] + vp[5] * q[1] + vp[9] * q[2] + vp[13], cw = vp[3] * q[0] + vp[7] * q[1] + vp[11] * q[2] + vp[15];
+      return cw > 1e-6 ? [(cx / cw / (w / h) + 1) * 0.5 * w, (1 - cy / cw) * 0.5 * h] : null;
+    };
+    const line = (g, pts, col, wd, dash) => { if (pts.length < 2) return; g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash(dash || []);
+      [[wd + 4, HALO], [wd, col]].forEach(([lw, c]) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.lineWidth = lw; g.strokeStyle = c; g.stroke(); }); g.setLineDash([]); };
+    const head = (g, tip, d, s, col) => { const nx = -d[1], ny = d[0], bx = tip[0] - d[0] * s, by = tip[1] - d[1] * s;
+      g.beginPath(); g.moveTo(tip[0], tip[1]); g.lineTo(bx + nx * s * 0.45, by + ny * s * 0.45); g.lineTo(bx - nx * s * 0.45, by - ny * s * 0.45); g.closePath(); g.lineWidth = 3; g.strokeStyle = HALO; g.stroke(); g.fillStyle = col; g.fill(); };
+    // 가운데 c 에서 축 a 쪽으로 화면 길이 L 의 화살표 (화면을 똑바로 향하면 동그라미)
+    const arrow = (g, P, c, a, col, L) => {
+      const p0 = P(c), p1 = P(add(c, a)); if (!p0 || !p1) return;
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy);
+      const u = [dx / l, dy / l], tip = [p0[0] + u[0] * L, p0[1] + u[1] * L];
+      if (l < 8) { g.beginPath(); g.arc(p0[0], p0[1], 10, 0, Math.PI * 2); g.lineWidth = 5; g.strokeStyle = HALO; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = col; g.stroke(); return; }
+      line(g, [p0, [tip[0] - u[0] * 14, tip[1] - u[1] * 14]], col, 4); head(g, tip, u, 20, col);
+    };
+    const draw = () => {
+      const st = window.SW && SW.state && SW.state(), z = st && st.ext && st.ext.asm && st.ext.asm.gizmo, v = view(); if (!v) return;
+      const r = v.getBoundingClientRect(), w = r.width, h = r.height, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ok = z && Array.isArray(z.vp) && z.vp.length === 16 && Array.isArray(z.at);
+      const k = ok ? JSON.stringify([z, w, h]) : ''; if (k === key) return; key = k;
+      if (!ok && !cv) return;
+      const c = canvas(v); if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+      const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!ok) return;
+      const P = q => proj(z.vp, q, w, h), C = z.at, i = ai(z.axis), R = z.r || 20, L = z.drag ? 120 : 100;
+      // 화살표 길이는 화면 픽셀(확대·축소와 관계없이). 방향은 부품 크기만큼 비춰서 얻고, 화면을 똑바로 향하면 동그라미
+      const dir = j => mul(AX[j], Math.max(R, 1));
+      if (z.kind === 'along') { arrow(g, P, C, dir(i), COLS[i], L); arrow(g, P, C, mul(dir(i), -1), COLS[i], L); }
+      else if (z.kind === 'plane') {
+        const [a, b] = [0, 1, 2].filter(j => j !== i), s = Math.max(R * 0.9, 10);
+        const q = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([x, y]) => P(add(C, add(mul(AX[a], x * s), mul(AX[b], y * s)))));
+        if (q.every(Boolean)) { g.beginPath(); q.forEach((p, n) => n ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fillStyle = 'rgba(70,150,255,0.18)'; g.fill(); g.setLineDash([8, 5]); g.lineWidth = 2; g.strokeStyle = 'rgba(37,99,217,0.85)'; g.stroke(); g.setLineDash([]); }
+        [a, b].forEach(j => { arrow(g, P, C, dir(j), COLS[j], L * 0.8); arrow(g, P, C, mul(dir(j), -1), COLS[j], L * 0.8); });
+      } else if (z.kind === 'rot') {
+        const ax = AX[i], ref = AX[(i + 1) % 3], u = ref, vv = cross(ax, u), rr = R * 0.75;
+        const a0 = P(add(C, mul(ax, -R * 1.1))), a1 = P(add(C, mul(ax, R * 1.1))); if (a0 && a1) line(g, [a0, a1], COLS[i], 2, [10, 6]);
+        const pts = []; for (let n = 0; n <= 60; n++) { const t = (20 + n / 60 * 280) * Math.PI / 180, p = P(add(C, add(mul(u, rr * Math.cos(t)), mul(vv, rr * Math.sin(t))))); if (p) pts.push(p); }
+        line(g, pts, COLS[i], 4);
+        const tipA = pts[pts.length - 1], bA = pts[pts.length - 4], tipB = pts[0], bB = pts[3];
+        [[tipA, bA], [tipB, bB]].forEach(([t, b]) => { if (!t || !b) return; const d = [t[0] - b[0], t[1] - b[1]], l = Math.hypot(...d); if (l > 0.5) head(g, t, [d[0] / l, d[1] / l], 18, COLS[i]); });
+      }
+    };
+    (function loop() { try { draw(); } catch (_) { } requestAnimationFrame(loop); })();
+  })();
+  // 공용 swGraphic(Alt+Enter·Graphic Properties 막대)도 조립 트리에서 고른 줄을 대상으로 (3D 에서 면을 찍은 것이 있으면 그것이 먼저)
+  (() => {
+    const G = window.swGraphic; if (!G || G.asmWrapped) return; const t0 = G.target;
+    const target = () => { const t = t0();
+      if (t && !Array.isArray(t) && t.feature != null) return t;
+      if (!hasTree()) return t;
+      const M = (SW.selection ? SW.selection() : []).map(m => nodeOf(m.id) || m).filter(m => gOk(m));
+      if (M.length > 1) return M.map(m => ({ id: m.id, k: m.k }));
+      if (M.length === 1) return { id: M[0].id, k: M[0].k };
+      if (gRow && gOk(gRow)) { const r = nodeOf(gRow.id) || gRow; return gArr(gOne(r)); }
+      if (ctxPick != null) { const c = nodeOf(ctxPick); if (c && gOk(c)) return { id: c.id, k: c.k }; }
+      // 엔진의 "전체 고름" 번호(u64 최대값)는 JS 숫자로 깨지므로 대상으로 쓰지 않음
+      return t && !Array.isArray(t) && typeof t.id === 'number' && !Number.isSafeInteger(t.id) ? null : t; };
+    G.target = target; G.asmWrapped = true;
+    G.props = () => { if (G.ok()) PartDesign.properties(target()); };
+    G.reset = () => { if (window.PartDesign && PartDesign.graphicReset) PartDesign.graphicReset(target()); };
+    G.apply = a => { if (window.PartDesign && PartDesign.graphic) PartDesign.graphic(Object.assign({ target: target() }, a)); };
+  })();
   pull(); window.bars();
 })();

@@ -1,0 +1,277 @@
+/* 52번 기획서: AI·사람 공통 글 명령 창 (스타웍스크래프트 CAD)
+   - 상태줄 명령 칸(#power)에 "pad length=20" 처럼 쓰면 창 없이 실행하고 OK/ERR 글을 기록 칸에 돌려준다
+   - window.SW.run(글) → Promise<{ok,msg,created,lines}>, SW.commands(), SW.tree(), SW.macro
+   - 크롬 옆 AI(Claude in Chrome·Gemini)는 명령 칸에 글을 쳐 넣고 기록 칸(#swcmdlog)의 글을 읽는다
+   - WebMCP(document.modelContext)가 있는 브라우저면 같은 명령을 도구로 등록한다(없으면 아무것도 안 함)
+   규칙(46번): eval·동적 import 없음. 계산은 엔진(Rust) 명령 그대로, 여기서는 글 → 명령 번역과 결과 모으기만 */
+(function () {
+  'use strict';
+  if (!window.SW || !SW.cmd) return;
+  const $ = s => document.querySelector(s);
+  const KO = () => !!(window.SWLang && SWLang.ko);
+  const T = (ko, en) => (KO() ? ko : en);
+
+  // ---------------------------------------------------------------- 엔진 상태 기다리기
+  let nState = 0; const waiters = [];
+  SW.onState(() => { nState++; waiters.slice().forEach(f => f()); });
+  // 명령을 보낸 뒤: 상태가 한 번 이상 오고, 그 뒤 quiet ms 동안 조용하면 끝
+  const settle = (quiet, max) => new Promise(ok => {
+    const start = nState, t0 = performance.now(); let last = performance.now(), timer = null;
+    const done = () => { const i = waiters.indexOf(on); if (i >= 0) waiters.splice(i, 1); clearInterval(timer); ok(); };
+    const on = () => { last = performance.now(); };
+    waiters.push(on);
+    timer = setInterval(() => { const now = performance.now(); if ((nState > start && now - last >= quiet) || (nState === start && now - t0 > 500) || now - t0 > max) done(); }, 20);
+  });
+  const st = () => SW.state() || {};
+  const msgNow = () => String(st().msg || ($('#msg') && $('#msg').textContent) || '');
+  const flat = () => { const o = []; const k = n => { if (!n) return; o.push(n); (n.c || []).forEach(k); }; k(st().tree); return o; };
+  const names = () => new Set(flat().map(n => n.label));
+  const find = nm => { const s = String(nm).toLowerCase(); return flat().find(n => String(n.label).toLowerCase() === s) || null; };
+  const BAD = /(없습니다|못|않|오류|실패|먼저|아직|아닙니다|안 됩니다|not |no |error|fail|cannot)/i;
+
+  // ---------------------------------------------------------------- 글 해석
+  // "pad Sketch.1 length=20 reverse" → {verb:'pad', pos:['Sketch.1'], kv:{length:'20', reverse:true}}
+  const parse = line => {
+    const toks = line.trim().match(/"[^"]*"|\S+/g) || [];
+    const verb = (toks.shift() || '').toLowerCase(), pos = [], kv = {};
+    toks.forEach(t => { t = t.replace(/^"|"$/g, ''); const m = /^([A-Za-z_가-힣]+)=(.*)$/.exec(t); if (m) kv[m[1].toLowerCase()] = m[2]; else pos.push(t); });
+    return { verb, pos, kv };
+  };
+  const num = (v, what) => { const x = Number(String(v).replace(/mm$|°$|deg$/i, '')); if (!isFinite(x)) throw new Error(T(`${what}: 숫자가 아닙니다 (${v})`, `${what}: not a number (${v})`)); return x; };
+  const pt = (v, what) => { const m = /^(-?[\d.]+),(-?[\d.]+)$/.exec(String(v || '')); if (!m) throw new Error(T(`${what}: 좌표는 x,y 꼴로 쓰세요 (예 0,0)`, `${what}: write a point as x,y (e.g. 0,0)`)); return [+m[1], +m[2]]; };
+  const flag = (o, k) => o.kv[k] === undefined ? o.pos.some(p => p.toLowerCase() === k) : !/^(0|false|no|off)$/i.test(o.kv[k]);
+  const firstNum = (o, keys, what) => { for (const k of keys) if (o.kv[k] !== undefined) return num(o.kv[k], what); const p = o.pos.find(p => /^-?[\d.]+(mm)?$/.test(p)); if (p !== undefined) return num(p, what); return null; };
+  const need = (v, what) => { if (v === null || v === undefined) throw new Error(T(`${what} 값을 넣어 주세요`, `${what} is required`)); return v; };
+  const featId = (nm, kinds) => { const n = find(nm); if (!n || typeof n.id !== 'number') throw new Error(T(`트리에 "${nm}" 이(가) 없습니다 — tree 로 이름을 확인하세요`, `"${nm}" is not in the tree — use "tree" to list names`)); if (kinds && !kinds.test(n.label)) throw new Error(T(`"${nm}" 은(는) 여기에 쓸 수 없습니다`, `"${nm}" cannot be used here`)); return n.id; };
+
+  // 스케치 찍기: 이 명령 창으로 찍은 점은 기억해 두고, 같은 점이면 그 점에 붙인다(닫힌 윤곽). 새 점은 격자에 끌리지 않게(shift)
+  let skPts = [];
+  const sk = (op, o) => SW.send(Object.assign({ t: 'sk', op }, o || {}));
+  const skClick = p => { const same = skPts.some(q => Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6);
+    if (!same) skPts.push(p); sk('click', { x: p[0], y: p[1], tol: 1e-3, ctrl: false, shift: !same }); };
+  const inSketch = () => st().wb === 'sk';
+  const needSketch = v => { if (!inSketch()) throw new Error(T(`${v}: 먼저 sketch xy (또는 yz·zx) 로 스케치에 들어가세요`, `${v}: enter a sketch first (sketch xy | yz | zx)`)); };
+  const noDoc = () => !(st().docs && st().docs.length);
+
+  // ---------------------------------------------------------------- 명령 표
+  // run(o) 은 엔진에 보낼 일을 하고, 기다릴 시간(ms)을 돌려줄 수 있다. 글만 돌려주는 명령은 {text}
+  const C = [];
+  const def = (name, ko, args, desc, run, more) => C.push(Object.assign({ name, ko, args, desc, run }, more || {}));
+  const VIEWS = { iso: 'Iso', front: 'Front', back: 'Back', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right', 정면: 'Front', 윗면: 'Top', 등각: 'Iso' };
+
+  def('help', '도움말', '[명령]', ['명령 목록·쓰는 법', 'List commands / usage'], o => ({ text: help(o.pos[0]) }), { read: true });
+  def('tree', '트리', '', ['트리 이름 목록', 'List tree names'], () => ({ text: treeText() }), { read: true });
+  def('sel', '선택', '', ['지금 고른 것', 'Current selection'], () => { const s = SW.selection(); const n = st().sel != null ? flat().find(x => x.id === st().sel) : null; return { text: s.length ? s.map(x => x.label).join(', ') : n ? n.label : T('(고른 것 없음)', '(nothing selected)') }; }, { read: true });
+  def('measure', '측정', '', ['고른 바디의 체적·면적·무게중심', 'Volume/area/CoG of selection'], async () => { SW.cmd('MeasureSelected'); await settle(120, 1500); const m = (st().ext || {}).measure; const r3 = v => Array.isArray(v) ? v.map(x => +(+x).toFixed(3)) : v; return { text: m ? T(`체적 ${(+m.vol).toFixed(3)} mm³, 면적 ${(+m.area).toFixed(3)} mm², 무게중심 ${r3(m.cog)}, 크기 ${r3(m.size)}`, `volume ${(+m.vol).toFixed(3)} mm³, area ${(+m.area).toFixed(3)} mm², CoG ${r3(m.cog)}, size ${r3(m.size)}`) + (m.items ? ' [' + m.items.map(i => i.name).join(', ') + ']' : '') : T('측정값이 없습니다 — 먼저 select 로 바디를 고르세요', 'No measurement — select a body first') }; }, { read: true });
+  def('state', '상태', '', ['작업대·문서·메시지(JSON)', 'Workbench/docs/message (JSON)'], () => { const s = st(); return { text: JSON.stringify({ wb: s.wb, docs: s.docs, active: s.active, sel: s.sel, msg: s.msg, dlg: s.dlg ? s.dlg.kind : null }) }; }, { read: true });
+
+  def('new', '새', 'part | product', ['새 문서', 'New document'], o => { const k = (o.pos[0] || 'part').toLowerCase(); SW.cmd(/product|프로덕트|어셈블리/.test(k) ? 'NewProduct' : 'NewDocument'); });
+  def('undo', '되돌리기', '', ['한 단계 되돌리기', 'Undo'], () => SW.cmd('Undo'));
+  def('redo', '다시', '', ['다시 하기', 'Redo'], () => SW.cmd('Redo'));
+  def('fit', '맞춤', '', ['모두 화면에 맞추기', 'Fit all'], () => SW.cmd('FitAll'));
+  def('view', '보기', 'iso|front|back|top|bottom|left|right', ['보는 방향', 'View direction'], o => { const v = VIEWS[(o.pos[0] || 'iso').toLowerCase()]; if (!v) throw new Error(T('보기: iso·front·back·top·bottom·left·right 중 하나', 'view: iso|front|back|top|bottom|left|right')); SW.cmd('SetViewPreset', v); });
+  def('shade', '음영', '', ['음영', 'Shading'], () => SW.cmd('SetDisplayMode', 'Shading'));
+  def('edges', '모서리', '', ['음영+모서리', 'Shading with edges'], () => SW.cmd('SetDisplayMode', 'ShadingWithEdges'));
+  def('wire', '선', '', ['와이어프레임', 'Wireframe'], () => SW.cmd('SetDisplayMode', 'Wireframe'));
+  def('workbench', '작업대', 'part|gsd|assembly|drafting', ['작업대 바꾸기', 'Switch workbench'], o => { const k = (o.pos[0] || '').toLowerCase(); const m = { part: 'pd', partdesign: 'pd', gsd: 'gsd', assembly: 'asm', asm: 'asm', drafting: 'drw', drawing: 'drw' }[k]; if (!m) throw new Error('workbench: part | gsd | assembly | drafting'); window.setWB(m); });
+
+  def('select', '고르기', '<이름>', ['트리에서 고르기', 'Select a tree item'], o => SW.cmd('SelectFeature', featId(need(o.pos[0], T('이름', 'name')))));
+  def('hide', '숨기기', '<이름>', ['감추기/보이기 바꾸기', 'Toggle visibility'], o => SW.cmd('ToggleFeatureVisibility', featId(need(o.pos[0], T('이름', 'name')))));
+  def('show', '보이기', 'all', ['모두 보이기', 'Show all'], () => SW.cmd('SetAllVisible'));
+  def('delete', '지우기', '<이름>', ['트리 항목 지우기', 'Delete a feature'], o => SW.cmd('DeleteFeature', featId(need(o.pos[0], T('이름', 'name')))));
+  def('edit', '수정', '<이름>', ['피처 수정 창 열기', 'Open the feature edit dialog'], o => SW.cmd('EditFeature', featId(need(o.pos[0], T('이름', 'name')))));
+
+  def('sketch', '스케치', 'xy|yz|zx', ['기준 평면에 스케치 들어가기', 'Enter a sketch on a reference plane'], async o => {
+    const p = (o.pos[0] || 'xy').toUpperCase(); const named = !/^(XY|YZ|ZX)$/.test(p) ? find(o.pos.join(' ')) : null;
+    if (!/^(XY|YZ|ZX)$/.test(p) && !(named && typeof named.id === 'number')) throw new Error(T('sketch: xy·yz·zx 또는 트리의 평면 이름(Plane.1)', 'sketch: xy | yz | zx | a plane name in the tree (Plane.1)'));
+    if (noDoc()) { SW.cmd('NewDocument'); await settle(120, 2000); }
+    if (inSketch()) { SW.cmd('ExitSketcher'); await settle(120, 2000); }
+    skPts = [];
+    if (named) { SW.cmd('SelectFeature', named.id); await settle(120, 1500); SW.cmd('SketchCommand'); } else SW.cmd('EnterSketcher', p);
+  });
+  def('line', '선', 'x,y x,y [x,y …]', ['스케치 선(점을 이어 그림)', 'Sketch line(s) through points'], o => {
+    needSketch('line'); const ps = o.pos.map((v, i) => pt(v, T(`${i + 1}번째 점`, `point ${i + 1}`))); if (ps.length < 2) throw new Error(T('line: 점이 두 개 이상 필요합니다', 'line: needs 2+ points'));
+    for (let i = 0; i + 1 < ps.length; i++) { sk('tool', { name: 'Line', sticky: false }); skClick(ps[i]); skClick(ps[i + 1]); }
+    sk('tool', { name: 'Select' });
+  }, { done: o => T(`선 ${o.pos.length - 1}개`, `${o.pos.length - 1} line(s)`) });
+  def('rect', '사각형', 'x,y x,y', ['스케치 사각형(대각 두 점)', 'Sketch rectangle (two corners)'], o => {
+    needSketch('rect'); const a = pt(o.pos[0], T('첫 점', 'corner 1')), b = pt(o.pos[1], T('둘째 점', 'corner 2'));
+    sk('tool', { name: 'Rectangle', sticky: false }); skClick(a); skClick(b); skPts.push([a[0], b[1]], [b[0], a[1]]); sk('tool', { name: 'Select' });
+  }, { done: o => T(`사각형 ${o.pos[0]} ~ ${o.pos[1]}`, `rectangle ${o.pos[0]} - ${o.pos[1]}`) });
+  def('circle', '원', 'x,y r=반지름', ['스케치 원', 'Sketch circle'], o => {
+    needSketch('circle'); const c = pt(o.pos[0], T('중심', 'center')); const r = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['r', 'radius', '반지름'], 'r'), 'r');
+    if (o.kv.d !== undefined) throw new Error(T('circle: 지름 대신 r=반지름 으로 쓰세요', 'circle: use r=radius'));
+    sk('tool', { name: 'Circle', sticky: false }); skClick(c); sk('click', { x: c[0] + r, y: c[1], tol: 1e-3, ctrl: false, shift: true }); sk('tool', { name: 'Select' });
+  }, { done: o => T(`원 중심 ${o.pos[0]}`, `circle at ${o.pos[0]}`) });
+  def('exit', '나가기', '', ['스케치에서 나가기', 'Exit sketch'], () => { if (!inSketch()) throw new Error(T('스케치 안이 아닙니다', 'Not in a sketch')); SW.cmd('ExitSketcher'); });
+
+  def('pad', '패드', 'length=mm [reverse] [mirrored]', ['마지막 스케치를 돌출', 'Extrude the last sketch'], async o => {
+    if (inSketch()) { SW.cmd('ExitSketcher'); await settle(120, 2000); }
+    const L = need(firstNum(o, ['length', 'l', '길이'], 'length'), 'length'); if (!(L > 0)) throw new Error(T('pad: 길이는 0보다 커야 합니다', 'pad: length must be > 0'));
+    SW.cmd('CommitPad', { length: L, mirrored: flag(o, 'mirrored'), reverse: flag(o, 'reverse') });
+  });
+  def('pocket', '포켓', '[Sketch.N] depth=mm [through] [reverse]', ['스케치로 파내기', 'Cut with a sketch'], async o => {
+    if (inSketch()) { SW.cmd('ExitSketcher'); await settle(120, 2000); }
+    const skn = o.pos.find(p => /^sketch/i.test(p)); const through = flag(o, 'through');
+    const d = through ? 0 : need(firstNum(o, ['depth', 'd', '깊이'], 'depth'), 'depth');
+    SW.cmd('ApplyPocket', { sketch: skn ? featId(skn, /^Sketch/i) : null, depth: d, reverse: flag(o, 'reverse'), mirrored: flag(o, 'mirrored'), through });
+  });
+  def('hole', '구멍', 'd=지름 depth=mm [x=..] [y=..] [four]', ['바디 윗면에 구멍', 'Hole on the active body'], o => {
+    SW.cmd('ApplyHoleToActive', { diameter: need(firstNum(o, ['d', 'diameter', '지름'], 'd'), 'd'), depth: need(firstNum({ kv: o.kv, pos: [] }, ['depth', '깊이'], 'depth'), 'depth'), x: o.kv.x !== undefined ? num(o.kv.x, 'x') : 0, y: o.kv.y !== undefined ? num(o.kv.y, 'y') : 0, four_corners: flag(o, 'four') });
+  });
+  def('fillet', '필렛', 'r=mm', ['바디 모서리 둥글리기', 'Fillet the active body edges'], o => SW.cmd('ApplyFilletToActive', { radius: need(firstNum(o, ['r', 'radius', '반지름'], 'r'), 'r') }));
+  def('chamfer', '챔퍼', 'size=mm', ['바디 모서리 모따기', 'Chamfer the active body edges'], o => SW.cmd('ApplyChamferToActive', { size: need(firstNum(o, ['size', 's', '크기'], 'size'), 'size') }));
+  def('shell', '쉘', 't=mm', ['바디 속 비우기', 'Shell the active body'], o => SW.cmd('ApplyShellToActive', { thickness: need(firstNum(o, ['t', 'thickness', '두께'], 't'), 't') }));
+
+  const gsd = (c, a) => { SW.send({ t: 'gsd', c, a }); SW.cmd(c, a); };
+  const xyz = (v, what) => { const m = /^(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)$/.exec(String(v || '')); if (!m) throw new Error(T(`${what}: x,y,z 꼴로 쓰세요 (예 10,20,30)`, `${what}: write x,y,z (e.g. 10,20,30)`)); return [+m[1], +m[2], +m[3]]; };
+  def('point', '점', 'x,y,z', ['3D 점(GSD)', '3D point (GSD)'], o => { const p = xyz(o.pos[0], 'point'); gsd('GsdPoint', { type: 0, x: p[0], y: p[1], z: p[2] }); });
+  def('line3d', '선3d', 'Point.A Point.B', ['두 점을 잇는 3D 선(GSD)', '3D line through two points (GSD)'], o => gsd('GsdLine', { type: 0, i1: featId(need(o.pos[0], T('첫 점', 'point 1'))), i2: featId(need(o.pos[1], T('둘째 점', 'point 2'))), start: 0, end: 0 }));
+  def('plane', '평면', 'xy|yz|zx|Plane.N offset=mm', ['띄운 평면(GSD)', 'Offset plane (GSD)'], o => { const r = need(o.pos[0], T('기준 평면', 'reference plane')); const off = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['offset', '거리'], 'offset'), 'offset');
+    gsd('GsdPlane', { type: 0, ref: /^(xy|yz|zx)$/i.test(r) ? r.toLowerCase() : featId(r), offset: Math.abs(off), reverse: off < 0 }); });
+
+  def('cmd', '명령', '<엔진명령> [JSON]', ['엔진 명령 직접(고급)', 'Raw engine command (advanced)'], o => { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); SW.cmd(need(o.pos[0], 'name'), raw ? JSON.parse(raw) : null); }, { raw: true });
+  def('ipc', 'ipc', '<JSON>', ['매크로가 기록한 한 줄(고급)', 'One recorded macro line (advanced)'], o => { const v = JSON.parse(o.raw.replace(/^\S+\s*/, '')); SW.send(v); }, { raw: true });
+  def('wait', '기다림', 'ms', ['잠시 기다리기', 'Wait'], o => new Promise(ok => setTimeout(ok, Math.min(10000, num(o.pos[0] || 300, 'ms')))));
+  def('macro', '매크로', 'start|stop|save|open|play|show', ['명령 기록·저장·재실행', 'Record / save / replay commands'], o => macroCmd(o), { read: true });
+
+  const byName = {}; C.forEach(c => { byName[c.name] = c; byName[c.ko] = c; });
+  Object.assign(byName, { 패드: byName.pad, 포켓: byName.pocket, 사각: byName.rect, rectangle: byName.rect, ls: byName.tree, '?': byName.help, del: byName.delete, 지움: byName.delete });
+
+  const help = w => {
+    if (w && byName[w.toLowerCase()]) { const c = byName[w.toLowerCase()]; return `${c.name} (${c.ko}) ${c.args} — ${T(c.desc[0], c.desc[1])}`; }
+    return T('명령 (한 줄에 ; 로 여러 개):', 'Commands (separate with ;):') + '\n' + C.map(c => `  ${c.name} ${c.args}  — ${T(c.desc[0], c.desc[1])}`).join('\n') +
+      T('\n예) sketch xy; rect 0,0 100,50; pad length=20; fillet r=3', '\ne.g. sketch xy; rect 0,0 100,50; pad length=20; fillet r=3');
+  };
+  const treeText = () => { const o = []; const k = (n, d) => { if (!n || /^ch:/.test(String(n.id))) return; o.push('  '.repeat(d) + n.label + (n.hid ? T(' (숨김)', ' (hidden)') : '')); (n.c || []).forEach(c => k(c, d + 1)); }; k(st().tree, 0); return o.join('\n'); };
+
+  // ---------------------------------------------------------------- 실행
+  let busy = Promise.resolve();
+  // 브라우저판: 엔진(WASM)이 다 켜지기 전에 온 명령은 기다렸다가 실행한다 (켜지기 전엔 상태가 없어 OK 만 뜨고 실제로는 안 되던 문제)
+  const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+  const engineWait = async () => {
+    if (!window.SWWEB) return null;                       // PC 설치판은 바로 실행
+    const t0 = performance.now(), ko = !SWWEB.ready && !SWWEB.dead;
+    if (ko) log({ line: T('(엔진 켜는 중)', '(engine starting)'), ok: true, msg: T('엔진이 켜질 때까지 기다렸다가 실행합니다', 'Waiting for the engine to start') });
+    while (!SWWEB.ready && !SWWEB.dead && performance.now() - t0 < 90000) await sleep(200);
+    if (SWWEB.dead) return T('엔진이 꺼졌습니다 — 페이지를 새로 고쳐 주세요', 'engine stopped — reload the page');
+    if (!SWWEB.ready) return T('엔진이 아직 켜지는 중입니다 — 잠시 뒤 다시 입력하세요', 'engine is still starting — try again shortly');
+    const t1 = performance.now(); while (nState === 0 && performance.now() - t1 < 5000) await sleep(100);   // 첫 상태(트리·작업대)가 올 때까지
+    return null;
+  };
+  const runOne = async line => {
+    const o = parse(line); o.raw = line.trim();
+    if (!o.verb) return null;
+    const c0 = byName[o.verb];
+    if (!(c0 && c0.read) || o.verb === 'measure') { const w = await engineWait(); if (w) return { ok: false, msg: `${o.verb}: ${w}`, line }; }
+    if (/^c:/.test(o.verb)) { SW.cmd('PowerCommand', line.trim()); await settle(150, 2000); return { ok: true, msg: msgNow(), line }; }   // 옛 c:pad 지름길 그대로
+    const c = byName[o.verb];
+    if (!c) return { ok: false, msg: T(`"${o.verb}" 은(는) 모르는 명령입니다 — help 로 목록을 보세요`, `Unknown command "${o.verb}" — type help`), line };
+    const before = names(), m0 = msgNow(), n0 = nState;
+    let r;
+    try { r = await c.run(o); } catch (e) { const m = String(e.message || e); return { ok: false, msg: m.startsWith(o.verb + ':') ? m : `${o.verb}: ${m}`, line }; }
+    if (r && r.text !== undefined) return { ok: true, msg: r.text, line, read: true };
+    await settle(150, 3000);
+    const created = [...names()].filter(n => !before.has(n) && !/^(연속선|Chain)/.test(n));
+    const msg = msgNow(), changed = msg !== m0 || nState > n0;
+    const ok = !(changed && BAD.test(msg) && !created.length);
+    return { ok, msg: msg && msg !== m0 ? msg : (c.done ? c.done(o) : T('했습니다', 'done')), created, line };
+  };
+  // 여러 줄(; 또는 줄바꿈). ERR 가 나면 거기서 멈춘다
+  const run = text => (busy = busy.then(async () => {
+    const lines = String(text || '').split(/[;\n]/).map(s => s.trim()).filter(s => s && !/^#/.test(s));
+    const out = []; let ok = true;
+    for (const l of lines) { const r = await runOne(l); if (!r) continue; out.push(r); log(r); rec(l, r); if (!r.ok) { ok = false; break; } }
+    const last = out[out.length - 1] || { msg: '' };
+    return { ok, msg: last.msg, created: out.flatMap(r => r.created || []), lines: out };
+  }).catch(e => ({ ok: false, msg: String(e && e.message || e), lines: [] })));
+
+  // ---------------------------------------------------------------- 기록 칸 (상태줄 명령 칸 위로 펼침)
+  const css = document.createElement('style');
+  css.textContent = '#swcmdlog{position:fixed;right:16px;bottom:26px;width:min(560px,calc(100vw - 32px));max-height:40vh;overflow:auto;z-index:60;background:var(--field,#fff);color:var(--ink,#0f172a);' +
+    'border:1px solid var(--line,#b9c4d6);box-shadow:0 4px 14px rgba(15,23,42,.18);font:12px/1.45 var(--mono,monospace);padding:4px 8px 6px;white-space:pre-wrap;user-select:text;-webkit-user-select:text}' +
+    '#swcmdlog[hidden]{display:none}#swcmdlog .ok{color:var(--ok,#16a34a)}#swcmdlog .er{color:var(--cancel,#dc2626)}#swcmdlog .in{color:var(--ink-2,#475569)}' +
+    '#swcmdlog .hd{display:flex;justify-content:space-between;font:11px var(--ui,sans-serif);color:var(--ink-2,#475569);border-bottom:1px solid var(--line,#b9c4d6);margin-bottom:3px;position:sticky;top:-4px;background:inherit}' +
+    '#swcmdlog .hd button{border:0;background:none;cursor:pointer;padding:0 4px}';
+  document.head.append(css);
+  const box = document.createElement('div'); box.id = 'swcmdlog'; box.hidden = true; box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'polite');
+  box.setAttribute('aria-label', 'Command output'); document.body.append(box);
+  const head = () => `<div class="hd"><span>${T('명령 결과 (help = 명령 목록)', 'Command output (help = list)')}</span><button title="${T('닫기', 'Close')}" data-x>×</button></div>`;
+  box.innerHTML = head();
+  box.addEventListener('click', e => { if (e.target.closest('[data-x]')) box.hidden = true; });
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const log = r => {
+    box.hidden = false;
+    const d = document.createElement('div');
+    d.innerHTML = `<span class="in">&gt; ${esc(r.line)}</span>\n<span class="${r.ok ? 'ok' : 'er'}">${r.ok ? 'OK ' : 'ERR '}${esc(r.msg)}${r.created && r.created.length ? '  [+ ' + esc(r.created.join(', ')) + ']' : ''}</span>`;
+    box.append(d); while (box.children.length > 41) box.children[1].remove();
+    box.scrollTop = box.scrollHeight;
+  };
+  addEventListener('sw-lang', () => { const h = box.querySelector('.hd'); if (h) h.outerHTML = head(); });
+
+  // ---------------------------------------------------------------- 명령 칸 연결 (옛 c: 지름길도 여기서 그대로 보냄)
+  const inp = $('#power');
+  const hist = []; let hi = 0;
+  if (inp) {
+    inp.placeholder = T('명령 (help)', 'command (help)');
+    addEventListener('sw-lang', () => { inp.placeholder = T('명령 (help)', 'command (help)'); });
+    inp.title = 'Starworks Craft CAD command line — e.g. sketch xy; rect 0,0 100,50; pad length=20';
+    inp.onkeydown = e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const v = inp.value.trim(); if (!v) return; e.preventDefault(); hist.push(v); hi = hist.length; inp.value = ''; runRec(v); }
+      else if (e.key === 'ArrowUp') { if (hi > 0) inp.value = hist[--hi]; e.preventDefault(); }
+      else if (e.key === 'ArrowDown') { inp.value = hi < hist.length - 1 ? hist[++hi] : (hi = hist.length, ''); e.preventDefault(); }
+      else if (e.key === 'Escape') { box.hidden = true; inp.blur(); e.preventDefault(); }
+    };
+    inp.addEventListener('focus', () => { if (box.children.length > 1) box.hidden = false; });
+  }
+
+  // ---------------------------------------------------------------- 매크로: 명령 창 줄 + 화면에서 한 엔진 명령(ipc)을 기록
+  const M = { on: false, lines: [] };
+  const KEEP = /^(cmd|sk|part|gsd|asm|draft)$/;
+  const ipc0 = window.ipc && window.ipc.postMessage;
+  let fromRun = 0;
+  if (ipc0) window.ipc.postMessage = s => { if (M.on && !fromRun) { try { const v = JSON.parse(s); if (KEEP.test(v.t) && !(v.t === 'cmd' && v.c === 'PowerCommand')) M.lines.push('ipc ' + s); } catch (e) {} } return ipc0.call(window.ipc, s); };
+  const rec = (l, r) => { if (M.on && r.ok && !r.read && !/^macro\b/i.test(l)) M.lines.push(l); };
+  // 명령 창으로 실행한 것은 글 줄로만 남기고, 그 사이 나간 ipc 는 겹쳐 적지 않는다
+  const run0 = run;
+  const runRec = text => { fromRun++; return run0(text).finally(() => { fromRun--; }); };
+  async function macroCmd(o) {
+    const k = (o.pos[0] || 'show').toLowerCase();
+    if (k === 'start') { M.on = true; M.lines = []; return { text: T('매크로 기록 시작 — 명령 창과 화면 조작을 적습니다. macro stop 으로 끝', 'Recording — macro stop to end') }; }
+    if (k === 'stop') { M.on = false; return { text: T(`기록 끝: ${M.lines.length} 줄 (macro save 로 저장)`, `Stopped: ${M.lines.length} lines (macro save)`) }; }
+    if (k === 'show') return { text: M.lines.join('\n') || T('(기록 없음)', '(empty)') };
+    if (k === 'save') { const body = '# Starworks Craft CAD macro\n' + M.lines.join('\n') + '\n'; SW.download((o.pos[1] || 'macro') + '.swm', 'text/plain', new TextEncoder().encode(body)); return { text: T('저장했습니다 (.swm)', 'Saved (.swm)') }; }
+    if (k === 'open' || k === 'play') {
+      let text = M.lines.join('\n');
+      if (k === 'open') { const f = await SW.pickFile('.swm,.txt'); if (!f) return { text: T('취소했습니다', 'Cancelled') }; text = new TextDecoder().decode(f.u8); M.lines = text.split('\n').filter(l => l.trim() && !/^#/.test(l)); }
+      const was = M.on; M.on = false;
+      const lines = text.split('\n').map(s => s.trim()).filter(s => s && !/^#/.test(s));
+      let i = 0; for (; i < lines.length; i++) { const r = await runOne(lines[i]); if (r && !r.ok) { M.on = was; return { text: T(`${i + 1}째 줄에서 멈춤: ${r.msg}`, `Stopped at line ${i + 1}: ${r.msg}`) }; } }
+      M.on = was; return { text: T(`매크로 ${i} 줄 실행 끝`, `Macro done: ${i} lines`) };
+    }
+    throw new Error('macro: start | stop | show | save [이름] | open | play');
+  }
+
+  // ---------------------------------------------------------------- JS 창구 (홈페이지판·AI 확장용)
+  const commands = () => C.map(c => ({ name: c.name, ko: c.ko, args: c.args, desc: T(c.desc[0], c.desc[1]), read: !!c.read }));
+  Object.assign(window.SW, {
+    run: runRec, commands,
+    tree: () => flat().map(n => ({ id: n.id, name: n.label, kind: n.k, hidden: !!n.hid })),
+    macro: { start: () => runRec('macro start'), stop: () => runRec('macro stop'), lines: () => M.lines.slice(), play: t => runRec(String(t || '')) },
+  });
+
+  // ---------------------------------------------------------------- WebMCP (크롬 새 표준 후보). 있을 때만 도구 하나를 등록
+  try {
+    const mc = document.modelContext || navigator.modelContext;
+    if (mc && typeof mc.registerTool === 'function' && window.top === window) {
+      mc.registerTool({
+        name: 'starworks_cad_command',
+        description: 'Run Starworks Craft CAD text commands (separate with ;). Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3',
+        inputSchema: { type: 'object', properties: { commands: { type: 'string', description: 'One or more commands separated by ; or newlines' } }, required: ['commands'] },
+        execute: async a => { const r = await runRec(a && a.commands); return { content: [{ type: 'text', text: r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg }] }; },
+      });
+      SW.webmcp = true;
+    }
+  } catch (e) { console.warn('WebMCP 등록 안 됨', e); }
+})();

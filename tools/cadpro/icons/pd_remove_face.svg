@@ -19,5 +19,4 @@
   <polygon points="7,15 24,23 24,41 7,33" fill="url(#sLeft)" stroke="#1E3A8A" stroke-width="1.6" stroke-linejoin="round"/>
   <polygon points="24,23 41,15 41,33 24,41" fill="url(#sRight)" stroke="#1E3A8A" stroke-width="1.6" stroke-linejoin="round"/>
   <ellipse cx="24" cy="15" rx="6.2" ry="3.4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.8" stroke-dasharray="2.5,1.5"/>
-  <path d="M19,10 L29,20 M29,10 L19,20" stroke="#DC2626" stroke-width="2.4" stroke-linecap="round"/>
-</svg>
+  <path d="M19,10 L29,20 M29,10 L19,20" stroke="#DC2626" stroke-width="2.4" stroke-linecap="round"/></svg>

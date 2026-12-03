@@ -36,14 +36,19 @@
   window.SWWEB = { ready: false, backend: '' };
   window.ipc = { postMessage: s => { q.push(s); } };   // 엔진이 켜지기 전에 온 것은 모아 둔다
   window.startEngine = async () => {
+    // 51번 1단계: WebGPU 가 있는 기기는 작은 WebGPU 전용 엔진(cadpro), 없거나 WebGL2 로 다시 켤 때는 WebGL 겸용 엔진(cadpro_gl) 한 벌만 읽는다
+    // navigator.gpu 가 있어도 어댑터가 없는 기기(막힌 GPU·일부 리눅스·Firefox)가 있어, 어댑터를 먼저 물어보고 없으면 처음부터 WebGL 판을 읽는다(새로 고침 없이)
+    let gpuOk = false; if (!glOnly() && navigator.gpu) { try { gpuOk = !!(await navigator.gpu.requestAdapter()); } catch (e) { gpuOk = false; } }
+    const mod = gpuOk ? 'cadpro' : 'cadpro_gl', t0 = performance.now();
+    window.SWWEB.mod = mod;
     try {
       // 아티팩트에서 이미 검증된 방식: script 로 읽고 전역 wasm_bindgen 을 쓴다
-      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'cadpro.js?v=105'; sc.onload = ok; sc.onerror = () => no(new Error('cadpro.js 를 불러오지 못했습니다')); document.head.append(sc); });
-      const m = wasm_bindgen; await m({ module_or_path: 'cadpro_bg.wasm?v=105' });
+      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = mod + '.js?v=121'; sc.onload = ok; sc.onerror = () => no(new Error('cadpro.js 를 불러오지 못했습니다')); document.head.append(sc); });
+      const m = wasm_bindgen; await m({ module_or_path: mod + '_bg.wasm?v=121' });
       const old = gl(), c = document.createElement('canvas'); c.id = 'gl'; old.replaceWith(c);
       const r = document.querySelector('#view').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = Math.max(2, Math.round(r.width * d)); c.height = Math.max(2, Math.round(r.height * d));
       app = await m.App.create(c, glOnly());
-      window.SWWEB.ready = true; window.SWWEB.backend = app.backend();
+      window.SWWEB.ready = true; window.SWWEB.backend = app.backend(); window.SWWEB.ms = performance.now() - t0;
       requestAnimationFrame(loop);
     } catch (e) { console.error(e); fail(String(e && e.message || e)); }
   };

@@ -129,7 +129,7 @@
   const pickFile = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
     i.onchange = () => { const f = i.files[0]; i.remove(); if (!f) return res(null); f.arrayBuffer().then(b => res({ name: f.name, u8: new Uint8Array(b) })); }; i.click(); });
   const download = (name, mime, data) => { const u8 = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
-  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb';
+  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.catpart,.catproduct';
   const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
@@ -268,8 +268,20 @@
       }
       tree();
     }
+    LASTPICK = p && p.kind ? p : null;
     picks.slice().forEach(fn => { try { fn(p); } catch (e) { console.warn(e); } });
   };   // 3D 에서 방금 찍은 것
+  // 그래픽 속성(기획서 61번 4.3): 트리·3D 오른쪽 단추 Properties / Reset Properties, Alt+Enter, Graphic Properties 막대가 파트 웹 창구(PartDesign.properties·graphic·graphicReset)를 부른다
+  let LASTPICK = null;
+  const gpOk = () => !!(window.PartDesign && PartDesign.properties);
+  const gpProps = t => { if (gpOk()) PartDesign.properties(t == null ? null : t); };
+  // 지금 고른 것: 3D 에서 방금 찍은 면이면 {feature, face}, 아니면 트리에서 고른 줄 {id, k}(여럿이면 배열), 없으면 null
+  const gpTarget = () => { if (LASTPICK && LASTPICK.kind === 'face' && LASTPICK.feature != null) return { feature: LASTPICK.feature, face: LASTPICK.face != null ? LASTPICK.face : LASTPICK.name };
+    if (MULTI.length > 1) return MULTI.map(m => ({ id: m.id, k: m.k })); if (MULTI.length === 1) return { id: MULTI[0].id, k: MULTI[0].k }; if (ONE) return { id: ONE.id, k: ONE.k };
+    const sid = N && N.sel; return sid != null ? { id: sid, k: 'feat' } : null; };
+  window.swGraphic = { ok: gpOk, target: gpTarget, props: () => gpProps(gpTarget()), reset: () => { if (window.PartDesign && PartDesign.graphicReset) PartDesign.graphicReset(gpTarget()); },
+    apply: a => { if (window.PartDesign && PartDesign.graphic) PartDesign.graphic(Object.assign({ target: gpTarget() }, a)); } };
+  document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'Enter' && gpOk() && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); e.stopPropagation(); window.swGraphic.props(); } }, true);
   window.SW = {
     hideSelection: hideSel,
     onPick: fn => { picks.push(fn); return () => { const i = picks.indexOf(fn); if (i >= 0) picks.splice(i, 1); }; },   // 3D 클릭마다 {kind:'face'|'edge'|'line'|'sketch_line'|'point'|'plane', feature, name, face, sketch, a:[x,y,z], b:[x,y,z]}. 돌려주는 함수를 부르면 구독 해제
@@ -312,7 +324,7 @@
         if (/^chs:/.test(String(n.id))) { S.closed[n.id] = open; tree(); return; }   // 연속선 묶음 줄: 누르면 접기·펼치기
         const chm = /^ch:(\d+):(\d+)$/.exec(String(n.id));
         if (chm) { e.preventDefault(); cmd('SelectEdgeChain', { f: +chm[1], i: +chm[2], add: !!(e.shiftKey) }); return; }   // 연속선 줄: 그 연속선 전체를 3D 에서 고름
-        MULTI.length = 0; ONE = real ? null : { id: n.id, label: n.label, k: n.k };
+        LASTPICK = null; MULTI.length = 0; ONE = real ? null : { id: n.id, label: n.label, k: n.k };
         if (real) cmd('SelectFeature', n.id); else { cmd('SelectFeatures', { ids: /^g:/.test(String(n.id)) ? (n.c || []).filter(c => typeof c.id === 'number').map(c => c.id) : [] }); say('선택됨: ' + n.label); tree(); }   // 묶음 줄: 안의 것을 모두 3D 에서 물들인다. 그 밖의 줄: 이전 강조를 푼다
       };
       r.ondblclick = () => { if (real) cmd('EditFeature', n.id); };
@@ -325,7 +337,7 @@
         popMenu([{ label: 'Center graph', fn: () => r.scrollIntoView({ block: 'center' }) },
           { label: 'Reframe On', key: 'R', fn: () => cmd('FitAll') },
           { label: 'Hide/Show', key: 'H', fn: hideIt },
-          { label: 'Properties', shortcut: 'Alt+Enter', dis: true }, { label: 'Open Sub-Tree', dis: true }, { label: 'Selection Sets...', dis: true },
+          { label: 'Properties', shortcut: 'Alt+Enter', dis: !gpOk(), fn: () => gpProps({ id: n.id, k: n.k }) }, { label: 'Open Sub-Tree', dis: true }, { label: 'Selection Sets...', dis: true },
           { label: 'Define In Work Object', key: 'W', fn: () => cmd('DefineInWorkObject', n.id) },
           { sep: true }, { label: 'Cut', shortcut: 'Ctrl+X', dis: true }, { label: 'Copy', shortcut: 'Ctrl+C', dis: true }, { label: 'Paste', shortcut: 'Ctrl+V', dis: true }, { label: 'Paste Special...', dis: true },
           { label: 'Delete', key: 'D', shortcut: 'Del', fn: () => cmd('DeleteFeature', n.id) },
@@ -334,7 +346,7 @@
             const gIt = gItems && gItems.find(i => i.id === n.id && i.def && i.t !== 'sketch');
             if (gIt && window.GSD && GSD.open) return GSD.open(gIt.def.k, gIt);
             cmd('EditFeature', n.id);
-          } }, { label: 'Deactivate', dis: true }, { label: 'Parent/Children...', dis: true }]
+          } }, { label: 'Deactivate', dis: true }, { label: 'Parent/Children...', dis: true }, { label: 'Reset Properties', dis: !gpOk(), fn: () => PartDesign.graphicReset({ id: n.id, k: n.k }) }]
             .concat(n.k === 'body' && !n.used ? [{ sep: true }].concat(['Assemble', 'Add', 'Remove', 'Intersect'].map(op => ({ label: op + '...', fn: () => (window.PartDesign && PartDesign.boolean ? PartDesign.boolean(op, n.id) : cmd('ApplyBoolean', { op, target: 0, tool: n.id, snap: null })) }))) : []) },], e.clientX, e.clientY);
       };
       li.append(r);
@@ -397,6 +409,7 @@
   document.addEventListener('dragstart', e => { if (e.target.tagName === 'IMG') e.preventDefault(); });
   window.nativeState = s => {
     N = s;
+    if (s.sel == null) LASTPICK = null;   // 3D 빈 곳을 눌러 선택이 풀리면 마지막에 찍은 면도 비운다 (swGraphic.target)
     const mock2d = S.wb === 'bg';          // 화면에서만 도는 작업대는 엔진 상태로 덮지 않음
     if (!mock2d && s.wb && s.wb !== S.wb) { S.wb = s.wb; S.sel = null; }
     S.style = s.style;

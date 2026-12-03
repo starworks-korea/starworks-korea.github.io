@@ -25,6 +25,11 @@
   // ── 메뉴 항목. 열쇠는 영어 이름에서 끝의 "..." 와 " ✓" 를 뺀 것.
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
+    // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
+    'Fill Color': '채우기 색', 'Line Weight': '선 굵기', 'Reset Properties': '속성 초기화', 'Auto (No Color)': '자동 (색 없음)', 'More Colors': '다른 색',
+    'Red': '빨강', 'Orange': '주황', 'Yellow': '노랑', 'Green': '초록', 'Cyan': '청록', 'Blue': '파랑', 'Purple': '보라', 'Brown': '갈색', 'White': '흰색', 'Gray': '회색', 'Black': '검정',
+    '1: Solid': '1: 실선', '2: Dotted': '2: 점선', '3: Dashed': '3: 파선', '4: Dot-Dashed': '4: 일점쇄선', '5: Phantom': '5: 이점쇄선', '6: Small Dotted': '6: 잔점선',
+    'Dotted': '점선', 'Dashed': '파선', 'Dot-Dashed': '일점쇄선', 'Phantom': '이점쇄선', 'Small Dotted': '잔점선',
     // Start
     'Infrastructure': '기본 구조', 'Mechanical Design': '기계 디자인', 'Shape': '형상',
     'Analysis & Simulation': '분석 및 시뮬레이션', 'AEC Plant': 'AEC 플랜트', 'Machining': '가공',
@@ -194,6 +199,10 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    // Properties 창 Graphic 탭 (파트 웹 12/03)
+    'Edges · Lines': '모서리 · 선', 'Auto': '자동', 'Apply to children': '하위 요소에도 적용',
+    'Apply to children (아래 단계에 준 색도 지움)': '하위 요소에도 적용 (아래 단계에 준 색도 지움)',
+    'Fill (파트 색)': '채우기 (파트 색)', 'Fill (바디 색)': '채우기 (바디 색)', 'Fill (피처 색)': '채우기 (피처 색)', 'Fill (면 색)': '채우기 (면 색)', 'Fill (대상 색)': '채우기 (대상 색)',
     // GSD 창 칸 이름 (GSD 웹 12/02 gsd_한영_짝.json) · 선택 칸 기본값
     "No selection": "선택 없음", "No selection (Dimension mode)": "선택 없음 (치수 모드)", "All cells": "모든 면 · 조각",
     "All solutions": "모든 해 (만나는 가닥 모두)", "Angles": "각도 지정 (부분 구)", "Auto (circle / cylinder axis, slot major axis)": "자동 (원·원통 중심축 / 장공 장축)",
@@ -616,6 +625,7 @@
       labels.forEach(l => {
         const want = typeof l === 'object' && l ? l.key : null, name = typeof l === 'object' && l ? l.en : l;
         let pick = want && !used.includes(String(want).toUpperCase()) ? String(want).toUpperCase() : null;
+        if (!pick && /^\d/.test(String(name || '')) && !used.includes(String(name)[0])) pick = String(name)[0];   // '2: Dotted'·'25 %' 처럼 숫자로 시작하면 그 숫자
         if (!pick) pick = [...String(name || '').replace(/\.\.\.$/, '').replace(/ ✓$/, '')].filter(c => /[A-Za-z]/.test(c)).map(c => c.toUpperCase()).find(c => !used.includes(c));
         if (!pick) pick = '123456789'.split('').find(c => !used.includes(c)) || '';
         used.push(pick); out.push(pick);

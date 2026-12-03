@@ -1252,14 +1252,22 @@
         const has = id => tools.some(b => b.id === id);
         if (ed && ed.v) {
           preset = null;
-          return { op: ed.v.op || 'Add', tool: ed.v.tool || 0, target: ed.v.target || 0, bodies, tools, pair: true, ext: null };
+          return { op: ed.v.op || 'Add', tool: ed.v.tool || 0, target: ed.v.target || 0, bodies, tools, pair: true, exts: [] };
         }
         const pre = preset; preset = null;
-        const ext = (pre && pre.ext) || null;
-        const tool = ext ? 'ext' : pre && has(pre.tool) ? pre.tool : P && has(P.selBody) ? P.selBody : P && has(P.inWorkBody) ? P.inWorkBody : tools.length ? tools[tools.length - 1].id : 0;
+        // 조립의 다른 파트 바디 (대표 12/03): 엔진이 준 목록(P.boolSources)을 Sub 목록에 함께 싣는다. 열쇠 = x:인스턴스:바디(all = 파트 전체)
+        const xkey = e => `x:${e.instance}:${e.body == null ? 'all' : e.body}`, exts = [];
+        ((P && P.boolSources) || []).forEach(s => {
+          exts.push({ instance: s.instance, body: null, part: s.name, name: s.name + ' (파트 전체)' });
+          (s.bodies || []).forEach(b => exts.push({ instance: s.instance, body: b.id, part: s.name, name: s.name + ' / ' + b.name }));
+        });
+        let ext = (pre && pre.ext) || null;
+        if (ext) { const k = xkey(ext), e = exts.find(x => xkey(x) === k); if (e) ext = e; else exts.unshift(ext = Object.assign({}, ext, { name: (ext.name || 'Body') + ' (다른 파트)' })); }
+        exts.forEach(e => { e.key = xkey(e); });
+        const tool = ext ? ext.key : pre && has(pre.tool) ? pre.tool : P && has(P.selBody) ? P.selBody : P && has(P.inWorkBody) ? P.inWorkBody : tools.length ? tools[tools.length - 1].id : exts.length ? exts[0].key : 0;
         const pair = !!pre && (pre.target != null || !!ext) && pre.target !== tool && bodies.some(b => b.id === (pre.target == null ? (P && P.inWorkBody) || 0 : pre.target));
-        const m = { op: (pre && pre.op) || (pre ? 'Add' : menuOp()), tool, target: pair ? (pre.target == null ? (P && P.inWorkBody) || 0 : pre.target) : (bodies.find(b => b.id !== tool) || { id: 0 }).id, bodies, tools, pair, ext };
-        if (!tools.length && !ext) say('Boolean : 바디가 하나뿐입니다 — Insert > Body 로 바디를 더 만들고 그 안에 Pad 를 만드세요');
+        const m = { op: (pre && pre.op) || (pre ? 'Add' : menuOp()), tool, target: pair ? (pre.target == null ? (P && P.inWorkBody) || 0 : pre.target) : (bodies.find(b => b.id !== tool) || { id: 0 }).id, bodies, tools, pair, exts };
+        if (!tools.length && !exts.length) say('Boolean : 바디가 하나뿐입니다 — Insert > Body 로 바디를 더 만들고 그 안에 Pad 를 만드세요');
         return m;
       },
       dec(d, m) {
@@ -1275,22 +1283,23 @@
         }
         d.querySelectorAll('.bt button').forEach(b => { if (tx(b) === 'Preview') b.remove(); });
         const t = mark('Operand Body', 'tool', m.pair ? 'Sub (들어갈 바디):' : m.op + ':'), g = mark('To / After (Target)', 'target', m.pair ? 'Main (대상 바디):' : m.op === 'Remove' ? 'From:' : 'To:'), list = a => (a.length ? a.map(b => [b.id, b.name]) : [[0, 'No selection']]);
-        const extOpt = m.ext ? [['ext', (m.ext.name || 'Body') + ' (다른 파트)']] : [];
-        if (t) toSelect(t, extOpt.concat(m.tools.filter(b => b.id !== m.target).map(b => [b.id, b.name])).concat(m.ext || m.tools.length ? [] : [[0, 'No selection']]), m.tool, v => { m.tool = v === 'ext' ? v : +v; again(); });
+        const extOpt = m.exts.map(e => [e.key, e.name]);
+        if (t) toSelect(t, m.tools.filter(b => b.id !== m.target).map(b => [b.id, b.name]).concat(extOpt).concat(extOpt.length || m.tools.length ? [] : [[0, 'No selection']]), m.tool, v => { m.tool = /^x:/.test(v) ? v : +v; again(); });
+        if (t) t.title = m.exts.length ? '이 파트의 바디, 또는 조립의 다른 파트 바디(조립 위치 그대로 당겨 옵니다)' : '이 파트의 바디 (조립 안에서 편집 중이면 다른 파트의 바디도 나옵니다)';
         if (g) toSelect(g, list(m.bodies.filter(b => b.id !== m.tool)), m.target, v => { m.target = +v; again(); });
         if (fs) { const a = addText(fs, 'after', 'After:'); on(a); a.value = (m.bodies.find(b => b.id === m.target) || { after: '' }).after; a.title = '불리언 결과가 놓이는 자리 (대상 바디의 마지막 형상 다음)'; }
         if (m.pair && fs) {
           const w = addRow(fs, 'swap', el('div', 'f', '<label></label><button type="button">⇄ Main ↔ Sub 바꾸기</button>'), fs.querySelector('[data-px="target"]')).querySelector('button');
-          const can = m.tool !== 'ext' && m.tools.some(b => b.id === m.target);
-          w.disabled = !can; w.title = can ? '메인(대상)과 서브(들어갈 바디)를 서로 바꿉니다' : m.tool === 'ext' ? '다른 파트의 바디는 서브(들어갈 바디)로만 씁니다' : 'PartBody 는 다른 바디에 들어갈 수 없습니다';
+          const can = typeof m.tool !== 'string' && m.tools.some(b => b.id === m.target);
+          w.disabled = !can; w.title = can ? '메인(대상)과 서브(들어갈 바디)를 서로 바꿉니다' : typeof m.tool === 'string' ? '다른 파트의 바디는 서브(들어갈 바디)로만 씁니다' : 'PartBody 는 다른 바디에 들어갈 수 없습니다';
           w.onclick = () => { const x = m.tool; m.tool = m.target; m.target = x; again(); };
         }
       },
       ok: m => {
-        if (m.tool === 'ext') {
-          const c = window.PartDesign.extCmd;
-          if (!c) return '다른 파트의 바디를 당겨 오는 Boolean 은 엔진에 아직 없습니다';
-          return [c, { op: m.op, target: m.target, part: m.ext.part, instance: m.ext.instance, body: m.ext.body, snap: null }];
+        if (typeof m.tool === 'string') {
+          const c = window.PartDesign.extCmd || 'ApplyBooleanFromPart', x = m.exts.find(e => e.key === m.tool);
+          if (!x) return '당겨 올 다른 파트의 바디를 고르세요';
+          return [c, { op: m.op === 'Union Trim' ? 'Add' : m.op, target: m.target, part: x.part, instance: x.instance, body: x.body, snap: null }];
         }
         if (!m.tools.length) return '바디가 하나뿐입니다 — Insert > Body 로 바디를 더 만들고 그 안에 Pad 를 만드세요';
         if (!m.tool || m.tool === m.target) return '대상 바디와 다른 바디를 고르세요';
@@ -2643,7 +2652,7 @@
   setTimeout(ensureCustomDialogs, 300);
 
   // ───── 엔진 → 화면: bridge.js 의 nativeState 뒤에 Part Design 상태를 받는다 ─────
-  const take = p => { P = p || null; if (P && P.draftEx && typeof CAT !== 'undefined' && CAT && CAT.dialogs && CAT.dialogs.pd_draft && CAT.dialogs.pd_draft.status !== 'done') ensureCustomDialogs(); syncAsk(); syncEdit(); if (live) live(); };
+  const take = p => { P = p || null; if (P && P.draftEx && typeof CAT !== 'undefined' && CAT && CAT.dialogs && CAT.dialogs.pd_draft && CAT.dialogs.pd_draft.status !== 'done') ensureCustomDialogs(); syncAsk(); syncEdit(); syncProps(); if (live) live(); };
   // ───── 트리 줄 두 번 누르기 → 그 피처의 Definition 창 (CATIA: 트리에서 피처를 두 번 누르면 고치는 창) ─────
   // gsd.js 는 PartBody 의 솔리드 피처(Hole·Multi-sections Solid 등)도 서피스 항목으로 받아 dblclick 을 막는다.
   // GSD 정의 창이 없는 줄이면 여기서(window 캡처, gsd.js 보다 먼저) 엔진의 EditFeature 로 보낸다
@@ -2660,7 +2669,69 @@
     cmd('EditFeature', id);
   }, true);
 
-  window.PartDesign = { state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null };
+  // 색·투명도 (대표 12/03, 기획서 61): 공용 화면이 부르는 창구. 엔진이 받기 전(P.graphicEx 없음)에는 안내만 한다
+  //   PartDesign.properties(target)  — 트리·3D 오른쪽 단추 Properties (Graphic 탭)
+  //   PartDesign.graphic({color:[r,g,b]|null, opacity:0..1|null, weight, type})  — 위쪽 Graphic Properties 막대가 고른 대상에 바로 적용
+  //   PartDesign.graphicReset(target)  — Reset Properties
+  const graphicWait = what => say(what + ' : 색·투명도는 엔진에 준비 중입니다');
+  const graphicSend = (op, a) => (P && P.graphicEx ? sendPart(Object.assign({ op }, a || {})) : graphicWait(op === 'graphicReset' ? 'Reset Properties' : 'Graphic Properties'));
+  const openProps = target => (P && P.graphicEx ? graphicSend('graphicOpen', { target: target == null ? null : target }) : graphicWait('Properties'));
+  // Properties 창 (Graphic 탭). part.rs 가 상태의 graphic = {seq, target, name, kind, count, color, opacity, shownColor, shownOpacity, inherited} 로 대상의 지금 값을 알려 준다.
+  // seq 가 바뀌면 새로 열고, 같으면 열린 창의 "지금 값" 줄만 고친다. 투명도 칸은 CATIA 처럼 0(불투명)~255(완전 투명) — 엔진에는 opacity = 1 − t/255
+  let propsSeq = 0, propsDlg = null, propsFill = null;
+  const hex = c => '#' + c.map(x => ('0' + Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16)).slice(-2)).join('');
+  const KIND = { part: '파트', body: '바디', feature: '피처', face: '면' };
+  const buildProps = g => {
+    if (typeof window.win !== 'function') return;
+    const d = window.win('Properties', false); propsDlg = d;
+    const many = g.count > 1 ? ` 외 ${g.count - 1}개` : '';
+    d.querySelector('.dt span').textContent = `Properties — ${g.name}${many}`;
+    const tabs = el('div', 'tabs', '<button class="on">Graphic</button>'), body = el('div', 'db'), bt = el('div', 'bt');
+    body.innerHTML = `<fieldset><legend>Fill (${KIND[g.kind] || '대상'} 색)</legend>
+      <div class="f"><label>Color:</label><input type="color" data-k="color" style="width:56px;height:24px;padding:0"> <button type="button" data-k="auto" title="이 대상에 준 색을 지우고 위 단계 색을 따릅니다">Auto</button></div>
+      <div class="f"><label>Transparency:</label><input type="range" data-k="tr" min="0" max="255" step="1" style="flex:1"><span data-k="trv" style="min-width:74px;text-align:right"></span></div>
+      <div class="f"><label></label><span data-k="now" style="color:#64748b"></span></div></fieldset>
+      <fieldset><legend>Edges · Lines</legend>
+      <div class="f"><label>Linetype:</label><select disabled><option>1: Solid</option></select></div>
+      <div class="f"><label>Thickness:</label><select disabled><option>1: 0.13 mm</option></select></div>
+      <div class="f"><label></label><span style="color:#94a3b8">선 종류·굵기는 준비 중입니다</span></div></fieldset>
+      <fieldset><legend>Reset Properties</legend>
+      <label class="ck"><input type="checkbox" data-k="kids" checked> Apply to children (아래 단계에 준 색도 지움)</label>
+      <div class="f"><label></label><button type="button" data-k="reset">Reset Properties</button></div></fieldset>`;
+    ['OK', 'Apply', 'Close'].forEach(b => bt.append(el('button', '', (b === 'OK' ? '<i style="background:var(--ok)"></i>' : b === 'Close' ? '<i style="background:var(--cancel)"></i>' : '') + b)));
+    d.append(tabs, body, bt);
+    const q = k => d.querySelector(`[data-k="${k}"]`), col = q('color'), tr = q('tr'), trv = q('trv');
+    const m = { color: null, tr: null };           // null = 손대지 않음
+    const pct = () => { const t = +tr.value; trv.textContent = `${t} (${Math.round(t / 2.55)} %)`; };
+    propsFill = x => {
+      if (m.color == null) col.value = hex(x.color || x.shownColor || [0.62, 0.68, 0.76]);
+      if (m.tr == null) { tr.value = Math.round((1 - (x.opacity != null ? x.opacity : x.shownOpacity != null ? x.shownOpacity : 1)) * 255); pct(); }
+      q('now').textContent = x.inherited ? '지금: 직접 준 값 없음 (위 단계를 따름)' : `지금: ${x.color ? '색 ' + hex(x.color) : '색은 위 단계'}${x.opacity != null ? ', 투명도 ' + Math.round((1 - x.opacity) * 255) : ''}`;
+    };
+    propsFill(g);
+    col.oninput = () => { m.color = col.value; };
+    tr.oninput = () => { m.tr = +tr.value; pct(); };
+    const target = g.target;
+    const apply = () => {
+      const a = { target };
+      if (m.color != null) a.color = [1, 3, 5].map(k => parseInt(m.color.slice(k, k + 2), 16) / 255);
+      if (m.tr != null) a.opacity = 1 - m.tr / 255;
+      m.color = m.tr = null;
+      if (a.color || a.opacity != null) graphicSend('graphic', a);
+    };
+    const close = () => { d.remove(); propsDlg = propsFill = null; sendPart({ op: 'graphicClose' }); };
+    q('auto').onclick = () => { m.color = null; graphicSend('graphic', { target, color: null }); };
+    q('reset').onclick = () => { m.color = m.tr = null; graphicSend('graphicReset', { target, children: q('kids').checked }); };
+    bt.querySelectorAll('button').forEach(b => { const t = tx(b); b.onclick = () => { if (t !== 'Close') apply(); if (t !== 'Apply') close(); }; });
+    d.querySelector('.dt button').onclick = close;
+    if (window.SWLang && SWLang.brand) try { SWLang.brand(d); } catch (_) {}
+  };
+  const syncProps = () => {
+    const g = P && P.graphic; if (!g) return;
+    if (g.seq !== propsSeq) { propsSeq = g.seq; buildProps(g); }
+    else if (propsDlg && propsDlg.isConnected && propsFill) propsFill(g);
+  };
+  window.PartDesign = { properties: openProps, graphic: a => graphicSend('graphic', a), graphicReset: target => graphicSend('graphicReset', { target: target == null ? null : target }), state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null };
   const from = s => take(s && ((s.ext && s.ext.part) || s.part));
   if (window.SW && window.SW.onState) {
     window.SW.onState(from); if (window.SW.state) from(window.SW.state());
