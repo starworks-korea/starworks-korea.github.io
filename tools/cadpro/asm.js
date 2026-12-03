@@ -35,9 +35,10 @@
     if (A.kind === 'none') { afterProd = [fn, performance.now()]; cmd('NewProduct'); return; }
     if (!isProd()) return say(name + ' : Product(조립) 문서에서 쓰는 명령입니다. 트리 맨 위 Product 를 두 번 누르면 조립으로 돌아갑니다'); fn(); };
   const RUN = {
-    asm_new_component: needProd('New Component', () => cmd('AsmNewGroup', false)),
-    asm_new_product: needProd('New Product', () => cmd('AsmNewGroup', true)),
-    asm_new_part: needProd('New Part', () => cmd('AsmNewPart')),
+    // 제자리 편집 중에도 됨: asm.rs 가 먼저 그 Product 로 돌아간 뒤 넣는다 (대표 12/03)
+    asm_new_component: () => inCtx() ? cmd('AsmNewGroup', false) : needProd('New Component', () => cmd('AsmNewGroup', false))(),
+    asm_new_product: () => inCtx() ? cmd('AsmNewGroup', true) : needProd('New Product', () => cmd('AsmNewGroup', true))(),
+    asm_new_part: () => inCtx() ? asm('newIn', { enter: false }) : needProd('New Part', () => cmd('AsmNewPart'))(),
     // 브라우저판: 파일을 바이트로 읽어 넣는 길(공용 File > Open 창구 + 엔진의 바이트 읽기)이 생길 때까지 안내만 한다. PC 설치판은 파일 창이 뜬다
     asm_component: needProd('Existing Component', () => window.SWWEB ? (typeof SW.openFile === 'function') ? SW.openFile('component') : say('Existing Component : 브라우저에서 파일을 읽어 넣는 기능은 준비 중입니다. 지금은 New Part 로 만들거나, 열려 있는 Part 를 Insert > 열린 Part 문서에서 넣기로 넣을 수 있습니다') : cmd('AsmExistingComponent')),
     asm_multi_inst: needProd('Define Multi Instantiation', () => { if (!(A.sel && !A.sel.group)) return say('Define Multi Instantiation : 먼저 여러 개로 만들 부품을 트리나 화면에서 고르세요'); cmd('AsmOpenMultiInst'); }),
@@ -656,11 +657,13 @@
   document.head.append(st);
 
   // 도구막대: 하위 아이콘 묶음(세모)은 그대로 두고, New Part 와 Update All 을 바로 누를 수 있게 앞뒤에 더한다
-  WB.asm.tb = 'asm_new_part asm_component | asm_manipulation | asm_coincidence asm_contact asm_offset asm_fix | asm_update';
+  WB.asm.tb = 'asm_new_part asm_new_product asm_new_component asm_component | asm_manipulation | asm_coincidence asm_contact asm_offset asm_fix | asm_update';
   if (typeof TBNAME !== 'undefined' && TBNAME.asm && TBNAME.asm.length === 3) TBNAME.asm.push('Update');
   Object.assign(LABEL, TIPS);
   const prevFixTogether = ACT['Fix Together'];
   SW.icons(Object.assign({}, RUN, {                     // 아이콘 + 하위 묶음의 글자 항목
+    // 표준 막대 New: Product 를 보거나 그 안의 부품을 고치는 중이면 따로 떨어진 문서가 아니라 그 Product 안에 새 부품 (대표 12/03)
+    std_new: () => (inCtx() || isProd()) ? asm('newIn', { enter: true }) : cmd('NewDocument'),
     'New Component': RUN.asm_new_component, 'New Product': RUN.asm_new_product, 'New Part': RUN.asm_new_part,
     'Existing Component With Positioning': RUN.asm_pos_comp, 'Replace Component': RUN.asm_replace,
     'Graph Tree Reordering': RUN.asm_reorder, 'Reuse Pattern': RUN.asm_reuse_pat, 'Smart Move': RUN.asm_smart_move, 'Explode': RUN.asm_explode,
@@ -669,7 +672,8 @@
     'Fix Together': () => ((typeof S !== 'undefined' && S.wb === 'sk' && ACT.sk_fix_together) ? ACT.sk_fix_together() : prevFixTogether && S.wb !== 'asm' ? prevFixTogether() : RUN.asm_fix_together()),
     'Quick Constraint': RUN.asm_quick, 'Snap': RUN.asm_snap,
   }));
-  SW.menus({ 'Existing Component...': RUN.asm_component, 'Existing Component With Positioning...': RUN.asm_pos_comp,
+  SW.menus({ 'New...': () => isProd() ? cmd('NewProduct') : inCtx() ? asm('newIn', { enter: true }) : cmd(S.wb === 'asm' ? 'NewProduct' : 'NewDocument'),   // File > New: Product 에서는 하위 Product, 부품을 고치는 중이면 같은 Product 안 새 부품
+    'Existing Component...': RUN.asm_component, 'Existing Component With Positioning...': RUN.asm_pos_comp,
     'Replace Component...': RUN.asm_replace, 'Graph tree reordering...': RUN.asm_reorder, 'Reuse Pattern...': RUN.asm_reuse_pat,
     'Smart Move...': RUN.asm_smart_move, 'Explode...': RUN.asm_explode,
     'Define Multi-Instantiation...': RUN.asm_multi_inst, 'Coincidence...': RUN.asm_coincidence, 'Contact...': RUN.asm_contact,
@@ -684,10 +688,12 @@
     if (on) document.querySelectorAll('.ib').forEach(b => b.classList.toggle('asmon', b.getAttribute('aria-label') === TIPS[on]));
   };
   const menu0 = window.menuItems;
-  // Start > Part Design: Product 에서 처음 누르면 Product 안의 파트(제자리 활성화), 그 파트를 고치는 중에 한 번 더 누르면 Product 와 상관없는 새 파트(새 탭) — 대표 11/30
-  const startPart = i => !i || i.sep ? i : i.wb === 'pd' ? Object.assign({}, i, { fn: () => { cmd('NewDocument'); say('Product 와 상관없는 새 Part 를 만들었습니다 (조립으로 돌아가려면 위의 Product 탭)'); } })
+  // Start > Part Design: Product 에서 누르면 Product 안의 파트(고른 부품, 없으면 새 부품), 그 파트를 고치는 중에 한 번 더 누르면 같은 Product 안에 새 파트를 만들어 그 파트를 고침
+  // (12/03 부터 처음 화면이 제자리 편집이라 따로 떨어진 문서를 만들면 조립으로 못 돌아왔음 — asm.rs newIn 이 Product 안 새 부품으로 만듦)
+  const startPart = i => !i || i.sep ? i : i.wb === 'pd' ? Object.assign({}, i, { fn: () => asm('newIn', { enter: true }) })
     : i.children ? Object.assign({}, i, { children: i.children.map(startPart) }) : i;
   window.menuItems = n => { pull(); const it = menu0(n); if (n === 'Start' && inCtx() && Array.isArray(it)) return it.map(startPart);
+    if (n === 'Insert' && S.wb !== 'asm' && inCtx() && Array.isArray(it)) { const has = l => it.some(i => i && i.label === l); return [...newItems().filter(i => !has(i.label)), { sep: true }, ...it]; }   // 제자리 편집 중에도 새 부품·하위 조립을 넣을 수 있게 (대표 12/03)
     return n === 'Insert' && S.wb === 'asm' && Array.isArray(it) ? asmInsert(it) : it; };
   const pop0 = window.popMenu;
   window.popMenu = function () { const r = pop0.apply(this, arguments); fixIcons($('#layer')); return r; };
@@ -738,7 +744,8 @@
   SW.cmd = function (c, a) { const r = cmd0.apply(this, arguments); if ((c === 'SetAllVisible' || c === 'AsmSetAllVisible') && a === true && (inCtx() || isProd())) asm('showAll'); return r; };
   const setWB0 = window.setWB;
   window.setWB = (k, m) => { pull(); if (inCtx() && k === 'asm') return cmd('AsmBack');   // 제자리 편집 중 Assembly Design = 그 Product 로 돌아감(새 Product 를 만들지 않음)
-    if (isProd() && (k === 'pd' || k === 'gsd' || k === 'sk')) return asm('enterPart', { wb: k === 'gsd' ? 'Gsd' : 'PartDesign' }); setWB0(k, m); };
+    if (isProd() && (k === 'pd' || k === 'gsd' || k === 'sk')) return asm('enterPart', { wb: k === 'gsd' ? 'Gsd' : 'PartDesign', new: k === 'pd' && (!(A.sel && !A.sel.group) || !!(gRow && gRow.k === 'prod')) });   // Part Design: 고른 부품이 있으면 그 부품, 없으면 새 부품 (대표 11/30·12/03)
+    setWB0(k, m); };
 
   // 엔진 → 화면
   // 면을 찍는 명령의 안내는 공용 알림 창으로 (46번 추가 규칙)
