@@ -199,10 +199,11 @@
       : { del: () => cmd('AsmDeleteConstraint', n.con), object: [n.val != null ? { label: 'Definition...', key: 'E', fn: () => editCon(n) } : off('Definition...'), off('Deactivate'), { label: 'Update', shortcut: 'Ctrl+U', fn: RUN.asm_update }] });
     if (n.k === 'inst' || n.k === 'grp' || n.k === 'part') {
       const id = n.comp;
+      const mv = id != null ? [{ sep: true }, { label: '트리에서 위로', shortcut: '↑', fn: () => asm('moveRow', { inst: id, dir: -1 }) }, { label: '트리에서 아래로', shortcut: '↓', fn: () => asm('moveRow', { inst: id, dir: 1 }) }] : [];   // 대표 12/03
       if (inCtx()) {                               // 부품을 고치는 중: 다른 부품은 옮겨 가거나, 그 바디를 당겨 와 Boolean
         const part = n.k !== 'grp';
         return show({ hide: part && !n.act ? () => asm('hideComp', { inst: id }) : null, object: part ? [n.act ? off('Edit') : { label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }] : [off('Edit')],
-          more: part && !n.act ? [boolFrom(id, null, n.label), ...tailMenu()] : tailMenu() });
+          more: (part && !n.act ? [boolFrom(id, null, n.label), ...tailMenu()] : tailMenu()).concat(mv) });
       }
       cmd('SelectFeature', id);
       const part = n.k !== 'grp';
@@ -211,7 +212,7 @@
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
         more: [compMenu(), ...tailMenu(), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
-          ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : [])] });
+          ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []), ...mv] });
     }
     if (typeof n.id === 'number') {                // 지금 고치는 부품의 피처 (공용 트리와 같은 뼈대)
       cmd('SelectFeature', n.id);
@@ -786,6 +787,18 @@
     if (e.ctrlKey && (e.key === 'u' || e.key === 'U')) { e.preventDefault(); cmd('AsmUpdate'); }
     else if (e.key === 'Delete' && A.sel) { e.preventDefault(); cmd('DeleteSelected'); }
   });
+  // 트리에서 부품·묶음 줄을 누른 뒤 ↑ ↓ = 트리 안 순서를 한 칸 옮김, Home·End 가 아니라 Shift+↑ ↓ = 맨 위·맨 아래 (대표 12/03)
+  // 마지막에 누른 것이 트리의 부품 줄일 때만(gRow — 3D 에서 무엇을 찍으면 비워짐). 창이 떠 있거나 글자를 치는 중이면 하지 않음
+  addEventListener('keydown', e => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.ctrlKey || e.altKey || e.metaKey || !hasTree() || DLG || A.cmd) return;
+    if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+    if (document.querySelector('.dlg, .menu.open, .pop')) { const v = [...document.querySelectorAll('.dlg, .pop')].some(x => x.offsetParent); if (v) return; }
+    const n = treeLast ? gRow : null; if (!n || !(n.k === 'inst' || n.k === 'grp' || n.k === 'part') || n.comp == null) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    asm('moveRow', { inst: n.comp, dir: e.key === 'ArrowUp' ? -1 : 1, end: e.shiftKey });
+  }, true);
+  let treeLast = false;                              // 마지막으로 누른 곳이 트리인가 (3D·도구막대를 누른 뒤에는 화살표로 순서를 바꾸지 않음)
+  addEventListener('pointerdown', e => { treeLast = !!(e.target && e.target.closest && e.target.closest('#tree')); }, true);
   // Space(가리기): 제자리 편집 중 다른 부품 줄·다른 부품 안의 줄을 고른 상태면 오른쪽 메뉴 Hide/Show 와 같은 길로 보낸다
   // (공용 Space 는 지금 문서의 피처만 알아서, 고른 것이 아니라 활성 파트의 선택 피처가 가려졌음)
   addEventListener('keydown', e => {
