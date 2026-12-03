@@ -27,7 +27,7 @@
   /* ───── 엔진과 주고받기 ───── */
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
-  const CHANGES = { vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1 };
+  const CHANGES = { sheet_del: 1, sheet_ren: 1, vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1 };
   // 뷰 이름 한영 전환: 엔진이 붙인 한글 이름을 영어 화면에서는 CATIA 이름으로 보여 줌(도면 안의 글은 그대로)
   const VN_EN = [['보조 투상도', 'Auxiliary view'], ['우측면도', 'Right view'], ['좌측면도', 'Left view'], ['정면도', 'Front view'], ['배면도', 'Rear view'], ['평면도', 'Top view'], ['저면도', 'Bottom view'], ['등각도', 'Isometric view'], ['단면도', 'Section view'], ['상세도', 'Detail view'], ['부분도', 'Clipping view'], ['투영도', 'Projection view']];
   const vnm = n => { if (!n || !window.SWLang || SWLang.ko) return n; for (const [k, e] of VN_EN) if (n === k || n.startsWith(k + ' ')) return e + n.slice(k.length); return n; };
@@ -466,7 +466,7 @@
       { label: 'Modify (자르기·모서리·띄우기·빗금)', children: modMenu() },
       { label: 'Annotations (글·풍선·데이텀·표)', children: noteMenu() },
       { label: 'Line Type (지금부터 그릴 선)', children: ltMenu() },
-      { label: 'New Sheet (새 시트)...', fn: newSheetDlg },
+      { label: 'New Sheet (새 시트)...', fn: () => newSheetDlg() },
       { label: 'Frame and Title Block...', icon: 'drw_sheet_background', fn: frameDlg },
       { label: bgm ? 'Working Views 로 돌아가기' : 'Sheet Background', fn: () => ACT.drw_sheet_background() },
       { sep: true },
@@ -895,6 +895,16 @@
   }
   /* New Sheet = 지금 도면에 Sheet.2, Sheet.3 … 더함 (CATIA 와 같음). New Drawing = 새 도면 문서 */
   function newDrawingDlg() { newSheetDlg(true); }
+  /* 트리의 시트 줄 오른쪽 단추 (CATIA: 시트 탭의 메뉴) */
+  function sheetMenu(j, pages, x, y) {
+    const nm = pages[j] || 'Sheet.' + (j + 1), d0 = doc(), cur = (d0 && d0.page || 0) === j;
+    popMenu([{ label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() },
+      { label: 'Activate Sheet (이 시트 열기)', dis: cur, fn: () => { V.fit = true; send({ c: 'sheet_go', i: j }); } },
+      { sep: true },
+      { label: 'Frame and Title Block (용지·틀·표제란)...', dis: !cur, fn: frameDlg },
+      { label: 'Rename Sheet (시트 이름)...', fn: () => { const d = dlg('Rename Sheet', F.set('Sheet', F.text('sr-n', 'Name (이름)', nm)), [['OK', d => { const v = d.val('sr-n').trim(); if (!v) return false; send({ c: 'sheet_ren', i: j, name: v }); }], ['Cancel']]); requestAnimationFrame(() => { const i = d.querySelector('#sr-n'); if (i) { i.focus(); i.select(); } }); } },
+      { label: 'Delete Sheet (시트 지우기)', dis: pages.length < 2, fn: () => { dlg('Delete Sheet', `<p style="margin:0">${esc(nm)} 시트와 그 안의 뷰·치수를 지웁니다. 되돌릴 수 없습니다.</p>`, [['OK', () => { V.fit = true; send({ c: 'sheet_del', i: j }); }], ['Cancel']]); } }], x, y);
+  }
   function newSheetDlg(newDoc) {
     if (!live()) return tell('견본 도면입니다. 새 시트 만들기는 엔진이 연결되면 동작합니다');
     const cur = doc(), addSheet = newDoc !== true && cur && !cur.none;
@@ -1540,12 +1550,16 @@
       d.layers.forEach((l, i) => { if (!l.n) return; const li = row('k-feat' + (l.on ? '' : ' hid') + (selLayer === i ? ' sel' : ''), GLYPH.feat, l.name + '  (' + l.n + ')' + (l.on ? '' : '  · 숨김')); li.r.title = '누르면 고름, 오른쪽 단추 = 보이기·숨기기·속성, Space = 숨기기/보이기'; li.r.onclick = () => { selLayer = i; sel = null; tree(); need(); tell('레이어 ' + l.name + ' 고름 · 도형 ' + l.n + '개 (오른쪽 단추 = 속성, Space = ' + (l.on ? '숨기기' : '보이기') + ')'); }; li.r.ondblclick = () => layerProps(i); li.r.oncontextmenu = e => { e.preventDefault(); selLayer = i; sel = null; tree(); layerMenu(i, e.clientX, e.clientY); }; u2.append(li); }); sh.append(u2); }
     const pages = d.pages || ['Sheet.1'], pg = d.page || 0;
     sh.r.querySelector('.nm').textContent = sheetName.replace(/^Sheet\.1/, pages[pg] || 'Sheet.1');
+    sh.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(pg, pages, e.clientX, e.clientY); };
+    root.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(pg, pages, e.clientX, e.clientY); };
     pages.forEach((nm, j) => {
       if (j === pg) { u1.append(sh); return; }
-      const li = row('k-body', GLYPH.body, nm); li.r.title = '누르면 이 시트로 바꿈';
+      const li = row('k-body', GLYPH.body, nm); li.r.title = '누르면 이 시트로 바꿈 (오른쪽 단추 = 새 시트·이름·지우기)';
       li.r.onclick = () => { V.fit = true; send({ c: 'sheet_go', i: j }); };
+      li.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(j, pages, e.clientX, e.clientY); };
       u1.append(li);
     });
+    if (live()) { const add = row('k-body', '＋', 'New Sheet (새 시트 추가)...'); add.r.title = '지금 도면에 Sheet.' + (pages.length + 1) + ' 을 더합니다 (용지 크기·표제란 양식 고르기)'; add.r.style.opacity = '.75'; add.r.onclick = () => newSheetDlg(); u1.append(add); }
     root.append(u1); ul.append(root); box.append(ul);
   };
 
@@ -1679,7 +1693,7 @@
       return out;
     }
     if (n !== 'Insert' || !isDraft()) return items;
-    return patchDrwMenu(items).concat([{ sep: true }, { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
+    return [{ label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() }, { sep: true }].concat(patchDrwMenu(items)).concat([{ sep: true }, { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
   };
   const wb0 = window.setWB;
   window.setWB = (k, m) => { const was = isDraft(); wb0(k, m); tool = null; pos.hidden = !isDraft(); if (isDraft()) { if (!was) V.fit = true; need(); } };
