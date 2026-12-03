@@ -183,6 +183,8 @@
     if (own.length === 1 && !many && typeof n.id === 'number' && n.k !== 'body' && n.k !== 'gset') cmd('ToggleFeatureVisibility', n.id); else if (own.length) SW.send({ t: 'hide', ids: own });
     far.forEach(f => asm('hideIn', f));
   };
+  // 링크 달린 바디 사본(Paste Special > As Result With Link): 줄 번호가 링크의 피처나 바디와 같으면 그 링크 (part.rs bodyLinks)
+  const linkOf = id => ((N && N.ext && N.ext.part && N.ext.part.bodyLinks) || []).find(l => l.feature === id || l.body === id) || null;
   const rowMenu = (n, e) => {
     const x = e.clientX, y = e.clientY, show = o => popMenu(skel(n, e, o), x, y);
     // 조립(Product)에서 부품 둘을 고른 상태 → 부품끼리 Boolean (엔진: ApplyBoolean 의 target·tool 이 부품 번호)
@@ -199,7 +201,7 @@
       : { del: () => cmd('AsmDeleteConstraint', n.con), object: [n.val != null ? { label: 'Definition...', key: 'E', fn: () => editCon(n) } : off('Definition...'), off('Deactivate'), { label: 'Update', shortcut: 'Ctrl+U', fn: RUN.asm_update }] });
     if (n.k === 'inst' || n.k === 'grp' || n.k === 'part') {
       const id = n.comp;
-      const mv = id != null ? [{ sep: true }, { label: '트리에서 위로', shortcut: '↑', fn: () => asm('moveRow', { inst: id, dir: -1 }) }, { label: '트리에서 아래로', shortcut: '↓', fn: () => asm('moveRow', { inst: id, dir: 1 }) }] : [];   // 대표 12/03
+      const mv = id != null ? [{ sep: true }, { label: 'Move Up in Tree', shortcut: '↑', fn: () => asm('moveRow', { inst: id, dir: -1 }) }, { label: 'Move Down in Tree', shortcut: '↓', fn: () => asm('moveRow', { inst: id, dir: 1 }) }] : [];   // 대표 12/03
       if (inCtx()) {                               // 부품을 고치는 중: 다른 부품은 옮겨 가거나, 그 바디를 당겨 와 Boolean
         const part = n.k !== 'grp';
         return show({ hide: part && !n.act ? () => asm('hideComp', { inst: id }) : null, object: part ? [n.act ? off('Edit') : { label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }] : [off('Edit')],
@@ -218,7 +220,10 @@
       cmd('SelectFeature', n.id);
       return show({ hide: hideRow(n), work: () => cmd('DefineInWorkObject', n.id), del: () => cmd('DeleteFeature', n.id),
         object: [{ label: n.k === 'sketch' ? 'Edit' : 'Definition...', key: 'E', fn: () => cmd('EditFeature', n.id) }]
-          .concat(n.k === 'body' && !n.used ? [{ sep: true }].concat(BOOL.map(op => ({ label: op + '...', fn: () => (window.PartDesign && PartDesign.boolean ? PartDesign.boolean(op, n.id) : cmd('ApplyBoolean', { op, target: 0, tool: n.id, snap: null })) }))) : []) });
+          .concat(n.k === 'body' && !n.used ? [{ sep: true }].concat(BOOL.map(op => ({ label: op + '...', fn: () => (window.PartDesign && PartDesign.boolean ? PartDesign.boolean(op, n.id) : cmd('ApplyBoolean', { op, target: 0, tool: n.id, snap: null })) }))) : []),
+        // 바디 순서 옮기기(공용 트리의 같은 줄, part.js moveBody 와 같은 명령). PartDesign.moveBody 는 "마지막에 누른 바디 줄"을 쓰는데
+        // 메뉴 줄을 누르는 순간 그것이 비워지므로, 이 줄의 바디 번호를 직접 실어 보낸다
+        more: (n.k === 'body' && window.PartDesign && PartDesign.moveBody ? [{ sep: true }, { label: 'Move Up in Tree', shortcut: '↑', fn: () => SW.send({ t: 'part', op: 'moveBody', body: n.id, dir: -1, end: false }) }, { label: 'Move Down in Tree', shortcut: '↓', fn: () => SW.send({ t: 'part', op: 'moveBody', body: n.id, dir: 1, end: false }) }] : []).concat(linkOf(n.id) && window.PartDesign && PartDesign.isolateLink ? [{ sep: true }, { label: 'Isolate', fn: () => PartDesign.isolateLink(linkOf(n.id).feature) }] : []) });   // Isolate: 링크 달린 붙이기(Solid.N)의 링크를 끊음 (공용 트리와 같은 줄, V144)
     }
     const o = inCtx() && n.k === 'body' && pid(n.id);   // 다른 부품의 바디 줄
     if (o) return show({ hide: fid(n.id) ? hideRow(n) : null, object: [{ label: 'Edit', key: 'E', fn: () => actPart(o[0]) }], more: [boolFrom(o[0], o[1], n.label)] });

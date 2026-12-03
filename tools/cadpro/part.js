@@ -1289,6 +1289,9 @@
         if (t) toSelect(t, m.tools.filter(b => b.id !== m.target).map(b => [b.id, b.name]).concat(extOpt).concat(extOpt.length || m.tools.length ? [] : [[0, 'No selection']]), m.tool, v => { m.tool = /^x:/.test(v) ? v : +v; again(); });
         if (t) t.title = m.exts.length ? '이 파트의 바디, 또는 조립의 다른 파트 바디(조립 위치 그대로 당겨 옵니다)' : '이 파트의 바디 (조립 안에서 편집 중이면 다른 파트의 바디도 나옵니다)';
         if (g) toSelect(g, list(m.bodies.filter(b => b.id !== m.tool)), m.target, v => { m.target = +v; again(); });
+        // 활성 칸 (기획서 60 A1): 칸을 누르면 그 칸이 활성(주황 테두리). 트리·3D 에서 바디(또는 그 형상)를 누르면 활성 칸에 들어간다
+        m.field = m.field || 'tool';
+        [['tool', t], ['target', g]].forEach(([k, c]) => { const now = fs && fs.querySelector(`[data-px="${k}"] select`); const x = now || c; if (!x) return; x.style.outline = m.field === k ? '2px solid #f97316' : ''; x.onfocus = x.onmousedown = () => { if (m.field !== k) { m.field = k; [['tool'], ['target']].forEach(([j]) => { const y = fs.querySelector(`[data-px="${j}"] select`); if (y) y.style.outline = j === k ? '2px solid #f97316' : ''; }); } }; });
         if (fs) { const a = addText(fs, 'after', 'After:'); on(a); a.value = (m.bodies.find(b => b.id === m.target) || { after: '' }).after; a.title = '불리언 결과가 놓이는 자리 (대상 바디의 마지막 형상 다음)'; }
         // Union Trim (기획서 110): 지울 조각의 면 / 남길 조각의 면. 칸을 누른 뒤 3D 에서 면을 찍는다 (다시 찍으면 빠짐, 오른쪽 단추 = 비우기)
         if (fs) fs.querySelectorAll('[data-px^="ut_"]').forEach(r => { if (m.op !== 'Union Trim') r.remove(); });
@@ -1310,6 +1313,20 @@
           w.disabled = !can; w.title = can ? '메인(대상)과 서브(들어갈 바디)를 서로 바꿉니다' : typeof m.tool === 'string' ? '다른 파트의 바디는 서브(들어갈 바디)로만 씁니다' : 'PartBody 는 다른 바디에 들어갈 수 없습니다';
           w.onclick = () => { const x = m.tool; m.tool = m.target; m.target = x; again(); };
         }
+      },
+      sel(m, was) {
+        if (!P || P.selId == null || P.selId === was.selId || P.selBody == null) return;
+        if (m.op === 'Union Trim' && P.selFaceName !== was.selFace) return;          // Union Trim 의 면 찍기와 겹치지 않게
+        const b = P.selBody, nm = id => (m.bodies.find(x => x.id === id) || { name: 'Body' }).name, isTool = m.tools.some(x => x.id === b);
+        if (!m.bodies.some(x => x.id === b)) return `${nm(b)} 은(는) 이미 다른 불리언에 들어가 있습니다`;
+        if (m.field === 'target' || !isTool) {
+          if (b === m.target) return;
+          if (b === m.tool) { const o = m.tools.find(x => x.id !== b && x.id !== m.target); if (!o && !isTool) return; if (isTool && m.tools.some(x => x.id === m.target)) m.tool = m.target; else if (o) m.tool = o.id; else return `${nm(b)} 은(는) 지금 들어갈 바디입니다 — 다른 바디를 고르세요`; }
+          m.target = b; return `대상 바디 = ${nm(b)}` + (m.field !== 'target' ? ' (PartBody 는 대상으로만 씁니다)' : '');
+        }
+        if (b === m.tool) return;
+        if (b === m.target) m.target = (m.bodies.find(x => x.id !== b) || { id: 0 }).id;
+        m.tool = b; m.field = 'target'; return `들어갈 바디 = ${nm(b)} — 이제 대상 바디를 누르거나 OK`;
       },
       pick(d, m, p) {
         if (m.op !== 'Union Trim' || !p || p.kind !== 'face') return;
@@ -2688,6 +2705,115 @@
   // ───── 트리 줄 두 번 누르기 → 그 피처의 Definition 창 (CATIA: 트리에서 피처를 두 번 누르면 고치는 창) ─────
   // gsd.js 는 PartBody 의 솔리드 피처(Hole·Multi-sections Solid 등)도 서피스 항목으로 받아 dblclick 을 막는다.
   // GSD 정의 창이 없는 줄이면 여기서(window 캡처, gsd.js 보다 먼저) 엔진의 EditFeature 로 보낸다
+  // ───── 트리의 바디 줄 (기획서 60): 두 번 누르기 = Define In Work Object, ↑ ↓ = 순서 옮기기, Ctrl+C·Ctrl+V = 복사·붙이기 ─────
+  // 줄에는 번호가 없으므로 이름으로 찾는다. 조립 트리에서는 지금 고치는 파트(.act) 아래의 줄만 내 파트의 바디, 그 밖은 다른 파트의 바디
+  const rowName = r => { const n = r && r.querySelector('.nm'); if (!n) return ''; const c = n.cloneNode(true); c.querySelectorAll('small').forEach(x => x.remove()); return (n.dataset.en || c.textContent || '').trim(); };
+  const bodyRow = row => {
+    if (!row) return null;
+    const st = window.SW && SW.state && SW.state(); if (!st || !P) return null;
+    const ctx = !!document.querySelector('#tree .row.act');
+    let mine = !ctx, inst = null;
+    for (let li = row.closest('li'); li; li = li.parentElement && li.parentElement.closest('li')) {
+      const r = li.querySelector(':scope > .row'); if (!r) continue;
+      if (r.classList.contains('act')) mine = true;
+      if (r !== row && inst == null && r.classList.contains('k-inst')) inst = rowName(r);
+    }
+    const name = rowName(row), isBody = row.classList.contains('k-body');
+    if (mine && isBody) {
+      let hit = null; (function w(n) { if (!n || hit) return; if (n.k === 'body' && n.label === name) hit = n; (n.c || []).forEach(w); })(st.tree);
+      if (!hit) return null;
+      return { mine: true, id: typeof hit.id === 'number' ? hit.id : 0, name, kids: (hit.c || []).filter(c => typeof c.id === 'number').map(c => c.id) };
+    }
+    if (mine || !ctx) return null;
+    // 다른 파트: 인스턴스 줄(= 파트 전체) 또는 그 아래의 바디 줄. 엔진이 준 목록(P.boolSources)에서 이름으로 찾는다
+    const srcs = P.boolSources || [], self = row.classList.contains('k-inst') || row.classList.contains('k-part');
+    const iname = self && row.classList.contains('k-inst') ? name : inst; if (!iname) return null;
+    const s = srcs.find(x => iname === x.name || iname.indexOf('(' + x.name + ')') >= 0 || iname.indexOf(x.name) >= 0); if (!s) return null;
+    if (self) return { mine: false, instance: s.instance, body: null, name: s.name };
+    if (!isBody) return null;
+    const b = (s.bodies || []).find(x => x.name === name); if (!b) return null;
+    return { mine: false, instance: s.instance, body: b.id, name: s.name + ' / ' + b.name };
+  };
+  let lastBody = null, clip = null;                 // 마지막으로 누른 트리 줄이 바디면 그것, 복사해 둔 바디
+  // 두 번 누르기는 직접 잰다: 조립 트리는 첫 누름에 줄을 다시 그려, 브라우저의 dblclick 이 오지 않는 줄(PartBody)이 있다
+  let downAt = 0, downName = '';
+  window.addEventListener('pointerdown', e => {
+    const row = e.target && e.target.closest && e.target.closest('#tree .row');
+    lastBody = row && !e.target.closest('.tw') ? bodyRow(row) : null;
+    const b = lastBody, now = Date.now(), twice = !!b && b.mine && e.button === 0 && !e.ctrlKey && !e.altKey && !e.metaKey && downName === b.name && now - downAt < 450;
+    downAt = twice ? 0 : now; downName = b && b.mine ? b.name : '';
+    if (twice) { cmd('DefineInWorkObject', b.id); if (b.id) cmd('SelectFeature', b.id); }
+    // 조립 트리에서 지금 고치는 파트의 PartBody 줄·파트 줄: 번호 없는 줄이라 트리가 선택 색을 안 준다 → 여기서 줄과 3D 를 물들인다 (대표 12/03)
+    const ctx = !!document.querySelector('#tree .row.act'), hold = e.target && e.target.closest && e.target.closest('.dlg, .tg, .menu, #layer, .pop');
+    if (row && ctx && e.button === 0 && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.closest('.tw')) {
+      const partRow = row.classList.contains('act') && (row.classList.contains('k-part') || row.classList.contains('k-inst'));
+      const was = soft;
+      soft = b && b.mine && b.id === 0 ? { cls: 'k-body', name: b.name } : partRow ? { cls: row.classList.contains('k-part') ? 'k-part' : 'k-inst', name: rowName(row) } : null;
+      if (soft) { const st = SW.state(), ids = []; if (partRow) (function w(n) { if (!n) return; if (n.k === 'body') (n.c || []).forEach(c => { if (typeof c.id === 'number') ids.push(c.id); }); (n.c || []).forEach(w); })(st && st.tree); else ids.push(...b.kids); setTimeout(() => { cmd('SelectFeatures', { ids }); softMark(); }, 0); }
+      else if (was) softMark();
+    } else if (!hold && soft) { soft = null; softMark(); }
+  }, true);
+  let soft = null;
+  const softMark = () => {
+    const box = document.querySelector('#tree'); if (!box) return;
+    box.querySelectorAll('.row.pd-soft').forEach(r => { r.classList.remove('pd-soft'); if (!soft) r.classList.remove('sel'); });
+    if (!soft) return;
+    const r = [...box.querySelectorAll('.row.' + soft.cls)].find(x => rowName(x) === soft.name && (x.classList.contains('act') || (bodyRow(x) || {}).mine));
+    if (r) r.classList.add('sel', 'pd-soft');
+  };
+  { const box = document.querySelector('#tree'); if (box) new MutationObserver(() => { if (soft) softMark(); }).observe(box, { childList: true }); }
+  window.addEventListener('dblclick', e => {
+    const row = e.target && e.target.closest && e.target.closest('#tree .row');
+    if (!row || e.target.closest('.tw') || !row.classList.contains('k-body')) return;
+    const b = bodyRow(row); if (!b || !b.mine) return;
+    e.stopPropagation(); e.preventDefault();          // 일은 위의 pointerdown 이 이미 했다 — 트리의 EditFeature 로 넘어가지 않게만
+  }, true);
+  const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable);
+  const dlgOpen = () => [...document.querySelectorAll('.dlg, .pop')].some(x => x.offsetParent);
+  const copyBody = b => {
+    b = b || lastBody;
+    if (!b) { say('Copy : 트리에서 바디 줄을 먼저 누르세요 (다른 파트의 바디·파트 줄도 됩니다)'); return false; }
+    clip = b; say(`Copy : ${b.name} — 붙일 파트를 활성화하고 Paste(Ctrl+V) 또는 Paste Special 을 하세요`); return true;
+  };
+  const pasteBody = () => {
+    if (!clip) return say('Paste : 복사해 둔 바디가 없습니다 — 트리에서 바디 줄을 누르고 Copy(Ctrl+C)');
+    if (!(P && P.bodyEx)) return say('Paste : 바디 붙이기는 엔진 준비 중입니다');
+    pasteAs(P.linkEx ? 'link' : 'result');             // 그냥 붙이기 = 원본을 따라가는 사본 (대표 12/03). 다른 방식은 Paste Special
+  };
+  const pasteAs = mode => sendPart(Object.assign({ op: 'pasteBody', mode }, clip.mine ? { body: clip.id } : { instance: clip.instance, body: clip.body == null ? 0 : clip.body }));
+  // Paste Special 창 (CATIA 와 같은 세 가지). 엔진이 링크를 받기 전(P.linkEx 없음)에는 As Result 만
+  const pasteSpecial = () => {
+    if (!clip) return say('Paste Special : 복사해 둔 바디가 없습니다 — 트리에서 바디 줄을 누르고 Copy(Ctrl+C)');
+    if (typeof window.win !== 'function') return pasteBody();
+    const d = window.win('Paste Special', false), link = !!(P && P.linkEx), body = el('div', 'db'), bt = el('div', 'bt');
+    const soon = link ? '' : ' <small style="color:#b45309">(엔진 준비 중)</small>', off = link ? '' : 'disabled';
+    const TIP = { spec: 'As Specified : 스케치·Pad 등 피처째 복사합니다. 붙인 뒤 따로 고칠 수 있습니다' + (clip.mine ? '' : ' (다른 파트 것은 그 파트의 좌표로 옵니다)'), link: 'As Result With Link : 결과 형상만 붙이고, 원본이 바뀌면 따라 바뀝니다 (원본 파트가 열려 있어야 함)', result: 'As Result : 결과 형상만 붙입니다. 원본이 바뀌어도 따라 바뀌지 않습니다' };
+    body.innerHTML = `<fieldset><legend>${esc(clip.name)}</legend>
+      <label class="ck"><input type="radio" name="ps" value="spec" ${off}> As Specified In Part Document${soon}</label>
+      <label class="ck"><input type="radio" name="ps" value="link" ${off} ${link ? 'checked' : ''}> As Result With Link${soon}</label>
+      <label class="ck"><input type="radio" name="ps" value="result" ${link ? '' : 'checked'}> As Result</label>
+      <div class="f"><label></label><span data-k="tip" style="color:#64748b"></span></div></fieldset>`;
+    bt.innerHTML = '<button class="ok">OK</button><button>Cancel</button>';
+    d.append(body, bt);
+    const tip = () => { body.querySelector('[data-k="tip"]').textContent = TIP[(body.querySelector('input:checked') || {}).value] || ''; };
+    body.querySelectorAll('input').forEach(r => { r.onchange = tip; }); tip();
+    const close = () => d.remove();
+    bt.querySelectorAll('button').forEach(b => { const t = tx(b); b.onclick = () => { const v = (body.querySelector('input:checked') || {}).value || 'result'; close(); if (t === 'OK') pasteAs(v); }; });
+    d.querySelector('.dt button').onclick = close;
+    if (window.SWLang && SWLang.brand) try { SWLang.brand(d); } catch (_) {}
+  };
+  window.addEventListener('keydown', e => {
+    if (typing(e) || dlgOpen()) return;
+    const k = e.key, mod = e.ctrlKey || e.metaKey;
+    if ((k === 'ArrowUp' || k === 'ArrowDown') && !mod && !e.altKey && lastBody && lastBody.mine) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!(P && P.bodyEx)) return say('바디 순서 옮기기는 엔진 준비 중입니다');
+      return sendPart({ op: 'moveBody', body: lastBody.id, dir: k === 'ArrowUp' ? -1 : 1, end: e.shiftKey });
+    }
+    if (!mod || e.altKey || e.shiftKey) return;
+    if (k === 'c' || k === 'C') { if (lastBody) { e.preventDefault(); e.stopImmediatePropagation(); copyBody(lastBody); } else clip = null; }   // 다른 것을 복사하면 바디 복사는 잊는다
+    else if ((k === 'v' || k === 'V') && clip && window.SW && SW.state && (SW.state() || {}).wb === 'pd') { e.preventDefault(); e.stopImmediatePropagation(); pasteBody(); }
+  }, true);
   window.addEventListener('dblclick', e => {
     const row = e.target && e.target.closest && e.target.closest('#tree .row');
     if (!row || e.target.closest('.tw')) return;
@@ -2775,7 +2901,8 @@
     if (g.seq !== propsSeq) { propsSeq = g.seq; buildProps(g); }
     else if (propsDlg && propsDlg.isConnected && propsFill) propsFill(g);
   };
-  window.PartDesign = { properties: openProps, graphic: a => graphicSend('graphic', a), graphicReset: target => graphicSend('graphicReset', { target: target == null ? null : target }), state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null };
+  window.PartDesign = { properties: openProps, graphic: a => graphicSend('graphic', a), graphicReset: target => graphicSend('graphicReset', { target: target == null ? null : target }), state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null,
+    copy: () => copyBody(), paste: pasteBody, pasteSpecial, isolateLink: feature => sendPart(feature == null ? { op: 'isolateLink' } : { op: 'isolateLink', feature }), clip: () => clip, moveBody: (dir, end) => (lastBody && lastBody.mine ? sendPart({ op: 'moveBody', body: lastBody.id, dir, end: !!end }) : say('트리에서 바디 줄을 먼저 누르세요')) };
   const from = s => take(s && ((s.ext && s.ext.part) || s.part));
   if (window.SW && window.SW.onState) {
     window.SW.onState(from); if (window.SW.state) from(window.SW.state());

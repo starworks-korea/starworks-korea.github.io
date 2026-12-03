@@ -25,9 +25,13 @@
   // ── 메뉴 항목. 열쇠는 영어 이름에서 끝의 "..." 와 " ✓" 를 뺀 것.
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
+    'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
+    'Starworks Craft CAD (.Part_SW / .Product_SW)': '스타웍스크래프트 CAD (.Part_SW / .Product_SW)',
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
+    'Isolate': '링크 끊기',
     'Fill Color': '채우기 색', 'Line Weight': '선 굵기', 'Reset Properties': '속성 초기화', 'Auto (No Color)': '자동 (색 없음)', 'More Colors': '다른 색',
     'Red': '빨강', 'Orange': '주황', 'Yellow': '노랑', 'Green': '초록', 'Cyan': '청록', 'Blue': '파랑', 'Purple': '보라', 'Brown': '갈색', 'White': '흰색', 'Gray': '회색', 'Black': '검정',
+    'Move Up in Tree': '트리에서 위로', 'Move Down in Tree': '트리에서 아래로',
     '7: Long Dashed': '7: 긴 파선', '8: Long Dot-Dashed': '8: 긴 일점쇄선', 'Long Dashed': '긴 파선', 'Long Dot-Dashed': '긴 일점쇄선',
     '1: Solid': '1: 실선', '2: Dotted': '2: 점선', '3: Dashed': '3: 파선', '4: Dot-Dashed': '4: 일점쇄선', '5: Phantom': '5: 이점쇄선', '6: Small Dotted': '6: 잔점선',
     'Dotted': '점선', 'Dashed': '파선', 'Dot-Dashed': '일점쇄선', 'Phantom': '이점쇄선', 'Small Dotted': '잔점선',
@@ -200,6 +204,11 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    // Paste Special 창 (파트 웹 V144)
+    'As Specified In Part Document': '파트 문서에 지정된 대로', 'As Specified in Part Document': '파트 문서에 지정된 대로', 'As Specified': '지정된 대로',
+    'As Result With Link': '링크된 결과로', 'As Result': '결과로',
+    'As Specified in Part Document (히스토리 유지)': '파트 문서에 지정된 대로 (히스토리 유지)', 'As Result (링크 끊고 형상만 복사)': '결과로 (링크 끊고 형상만 복사)',
+    'As Result With Link (원본 변경 시 자동 추종)': '링크된 결과로 (원본 변경 시 자동 추종)',
     // Properties 창 Graphic 탭 (파트 웹 12/03)
     'Edges · Lines': '모서리 · 선', 'Auto': '자동', 'Apply to children': '하위 요소에도 적용',
     'Apply to children (아래 단계에 준 색도 지움)': '하위 요소에도 적용 (아래 단계에 준 색도 지움)',
@@ -224,7 +233,7 @@
     'OK': '확인', 'Cancel': '취소', 'Preview': '미리보기', 'Close': '닫기', 'Apply': '적용', 'Reset': '재설정', 'Open': '열기',
     'Save': '저장', 'Propagate directory': '디렉토리 전파', 'Page Setup...': '페이지 설정...', 'Find...': '찾기...',
     'Search and Select': '검색하여 선택', 'Select': '선택', 'Create Set': '세트 만들기', 'Delete': '삭제',
-    'Synchronize': '동기화', 'Isolate': '분리', 'Replace': '바꾸기', '|< First': '|< 처음', '< Prev': '< 이전',
+    'Synchronize': '동기화', 'Isolate': '링크 끊기', 'Replace': '바꾸기', '|< First': '|< 처음', '< Prev': '< 이전',
     'Next >': '다음 >', 'Last >|': '마지막 >|', 'Update': '갱신', 'Exit': '끝내기', 'Run': '실행', 'Add': '추가',
     'Modify': '수정', 'Positioning Sketch': '스케치 위치 지정', 'More >>': '더 보기 >>', 'Add Point After': '뒤에 점 추가',
     'Remove Point': '점 제거', 'Other side': '반대쪽', 'Play ▶': '재생 ▶', 'Pause ||': '일시 정지 ||',
@@ -613,8 +622,10 @@
       if (pre) { const x = L.t(pre[2]); if (x !== pre[2]) return pre[1] + x; }
       const sw = /^(.+?)( (?:끄기|켜기))$/.exec(base);                 // 'Grid 끄기'
       if (sw) { const x = L.t(sw[1]); if (x !== sw[1]) return x + sw[2] + dots + chk; }
-      const bi = /^([A-Za-z][^()가-힣]*?) \(([^()]*[가-힣][^()]*)\)$/.exec(base);   // 'Point (점)' 처럼 한글 풀이가 붙은 메뉴 항목 → 한글만
+      const bi = /^([A-Za-z][^()가-힣]*?) \(([^()A-Za-z0-9]*[가-힣][^()A-Za-z0-9]*)\)$/.exec(base);   // 'Point (점)' 처럼 한글 풀이가 붙은 메뉴 항목 → 한글만
       if (bi) return bi[2] + dots + chk;
+      const par = /^(.+?)( \(.+\))$/.exec(base);                    // 'Boolean (Part2 에)' 처럼 괄호 안에 이름이 든 항목 → 앞 낱말만 바꾼다
+      if (par && Object.prototype.hasOwnProperty.call(KO, par[1])) return KO[par[1]] + par[2] + dots + chk;
       return label;
     },
 
@@ -784,7 +795,13 @@
     if (typeof window.bars === 'function') window.bars(); else relabel();
     paintAll();
   }
-  const trItems = items => (items || []).map(it => (it && !it.sep && typeof it.label === 'string') ? Object.assign({}, it, { en: it.en || it.label, label: L.t(it.label) }) : it);
+  // 다른 파일이 한글 섞어 적은 고정 메뉴 글 → 영어 원문 (영어 화면에서도 영어로 나오게). 한국어 짝은 KO 에 있다
+  const SRC_EN = {
+    'STEP (.stp) — CATIA 등 다른 CAD용': 'STEP (.stp) — for CATIA and other CAD',
+    'CATIA 매크로 (.catvbs) — 시험': 'CATIA Macro (.catvbs) — Test',
+  };
+  const srcEn = l => (Object.prototype.hasOwnProperty.call(SRC_EN, l) ? SRC_EN[l] : l);
+  const trItems = items => (items || []).map(it => { if (!(it && !it.sep && typeof it.label === 'string')) return it; const en = it.en || srcEn(it.label); return Object.assign({}, it, { en, label: L.t(en) }); });
 
   function install() {
     if (typeof window.bars === 'function' && !window.bars._lang) {
