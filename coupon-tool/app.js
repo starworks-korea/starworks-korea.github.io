@@ -2311,8 +2311,8 @@ Object.assign(I18N, {
   tabFab: ['시편 가공', 'Fabrication'], fbGo: ['시편 가공 탭에서 재단 배치·도면 저장', 'Layout and drawings on the Fabrication tab'],
   fbLay: ['재단 배치', 'Cutting layout'], fbDraw: ['도면 저장', 'Save drawings'], fbDrawNote: ['치수 1:1, 단위 mm. DXF는 R12 형식이며 판은 PANEL 층, 외형선은 녹색 층(OUTLINE)입니다. 재단용은 판과 시편 외곽, 도면용은 시편별 치수를 담습니다. PDF는 휴대폰에서도 볼 수 있고, 재단용 PDF는 판마다 한 쪽씩 모든 판을 담습니다. DXF·SVG는 고른 판 1장입니다.', 'Scale 1:1 in mm. DXF is R12 with the panel on the PANEL layer and outlines on the green OUTLINE layer. Cutting files hold the panel and outlines; drawing files hold dimensions per specimen. PDF opens on a phone, and the cutting PDF holds every panel, one per page. DXF and SVG hold the selected panel.'], fbCutPdf: ['재단용 PDF', 'Cutting PDF'], fbDrPdf: ['도면용 PDF', 'Drawing PDF'],
   fbCutSvg: ['재단용 SVG', 'Cutting SVG'], fbCutDxf: ['재단용 DXF', 'Cutting DXF'], fbDrSvg: ['도면용 SVG', 'Drawing SVG'], fbDrDxf: ['도면용 DXF', 'Drawing DXF'],
-  fbCam: ['루타 가공·시뮬레이션', 'Router machining and simulation'], fbCamNote: ['전에 만든 RichAuto 시편 CAM·시뮬레이터입니다. 위 재단 배치가 DXF 입력으로 들어가고, 가공 조건(회전수·이송·절입·목표 공구 부하), NC 코드, 2D·3D 시뮬레이션은 CAM 화면에서 다룹니다. 두께와 소재 분류는 자동으로 맞춥니다. CAM은 다른 DXF·SVG 파일도 엽니다.', 'This is the RichAuto coupon CAM and simulator made earlier. The layout above goes in as its DXF input; cutting conditions (speed, feed, depth, target tool load), NC code and the 2D/3D simulation are handled in the CAM. Thickness and material class are set automatically. The CAM also opens other DXF and SVG files.'],
-  fbSend: ['재단 배치를 CAM에 넣기', 'Load layout into the CAM'], fbPop: ['CAM을 새 창으로', 'Open CAM in a new window'], fbPopOk: ['새 창을 열었습니다. 새 창에서는 재단용 DXF를 저장해 DXF·SVG 파일 열기로 여세요.', 'New window opened. There, save the cutting DXF and open it with the DXF or SVG file input.'], fbPopNo: ['이 환경에서는 새 창이 열리지 않습니다.', 'A new window cannot be opened here.'], fbSent: ['CAM에 넣었습니다:', 'Loaded into the CAM:'], fbNoMat: ['CAM에 이 재질의 가공 조건이 없습니다. CAM에서 소재를 직접 고르세요.', 'The CAM has no cutting data for this material. Choose the material in the CAM.'], fbSentNoWin: ['재단 배치를 저장했습니다. CAM 창이 열리지 않으면 재단용 DXF를 저장해 CAM에서 여세요.', 'Layout stored. If the CAM window did not open, save the cutting DXF and open it in the CAM.'], fbSendFail: ['CAM에 넣지 못했습니다. 재단용 DXF를 저장해 CAM의 DXF·SVG 파일 열기로 넣어 주세요.', 'Could not load into the CAM. Save the cutting DXF and use the CAM\'s DXF or SVG file input.'],
+  fbCam: ['루타 가공·시뮬레이션', 'Router machining and simulation'], fbCamNote: ['아래 단추를 누르면 스타웍스크래프트 CAM(조각기) 화면으로 넘어갑니다. 위 재단 배치와 두께·소재 분류가 그대로 들어가고, 가공 조건(회전수·이송·절입·목표 공구 부하), NC 저장, 2D·3D 시뮬레이션은 CAM 화면에서 합니다.', 'The button below takes you to the Starworks Craft CAM (router). The layout above, thickness and material class go with you; cutting conditions (speed, feed, depth, target tool load), NC save and the 2D/3D simulation are done in the CAM.'],
+  fbSend: ['CAM으로 넘어가기 (NC·시뮬레이션)', 'Go to the CAM (NC · simulation)'], fbPop: ['CAM을 새 창으로', 'Open CAM in a new window'], fbPopOk: ['새 창을 열었습니다. 새 창에서는 재단용 DXF를 저장해 DXF·SVG 파일 열기로 여세요.', 'New window opened. There, save the cutting DXF and open it with the DXF or SVG file input.'], fbPopNo: ['이 환경에서는 새 창이 열리지 않습니다.', 'A new window cannot be opened here.'], fbSent: ['CAM을 새 창으로 열고 재단 배치를 넣었습니다:', 'CAM opened in a new window with the layout:'], fbNoMat: ['CAM에 이 재질의 가공 조건이 없습니다. CAM에서 소재를 직접 고르세요.', 'The CAM has no cutting data for this material. Choose the material in the CAM.'], fbSentNoWin: ['재단 배치를 저장했습니다. CAM 창이 열리지 않으면 재단용 DXF를 저장해 CAM에서 여세요.', 'Layout stored. If the CAM window did not open, save the cutting DXF and open it in the CAM.'], fbSendFail: ['CAM에 넣지 못했습니다. 재단용 DXF를 저장해 CAM의 DXF·SVG 파일 열기로 넣어 주세요.', 'Could not load into the CAM. Save the cutting DXF and use the CAM\'s DXF or SVG file input.'],
   fbMach: ['장비', 'Machines'], fbM1: ['미스터조각기 MR-LM6090 · RichAuto A11', 'MR-LM6090 router · RichAuto A11'], fbM2: ['마하 보드 (Mach3) 조각기', 'Mach3 board router'], fbM3: ['두산 MCT (Fanuc)', 'Doosan machining centre (Fanuc)'],
   fbSim: ['NC + 시뮬레이션', 'NC + simulation'], fbFmt: ['NC 형식', 'NC format'], fbMachNote: ['NC 출력과 시뮬레이션은 아래 시편 CAM에서 합니다. 지금은 미스터조각기(RichAuto)만 지원하고, 다른 장비는 이름만 표시합니다.', 'NC output and simulation run in the coupon CAM below. Only the MR-LM6090 (RichAuto) is supported for now; other machines are listed by name only.'],
   shParallel: ['평행부', 'Reduced section'], shCnt: ['겹 수', 'Ply count'], r_cs: ['압축강도', 'Compressive strength']
@@ -2753,41 +2753,34 @@ var Sheet = (function () {
   function pno() { return R && R.lay.N > 1 ? '_P' + (R.lay.idx + 1) : ''; }
   function ptag() { return R && R.lay.N > 1 ? ' P' + (R.lay.idx + 1) + '/' + R.lay.N : ''; }
   // ---------- 시편 CAM (대표가 만든 RichAuto 시편 CAM을 그대로 끼워 씀) ----------
-  var camFrame = null, camReady = false;
+  // 12/04 대표: 주문 창 안에 끼운 CAM 화면이 작고 헷갈림 → 끼우지 않고, 단추를 누르면 재단 배치를 들고 CAM 으로 바로 넘어감
+  var camInit = false;
   function ensureCam() {
-    if (camFrame) return;
-    var url = window.SITE && window.SITE.cam;
+    if (camInit) return; camInit = true;
     $('camVer').textContent = 'RichAuto CAM ' + CAM_VER;
-    camFrame = document.createElement('iframe'); camFrame.className = 'cam-frame'; camFrame.title = 'RichAuto CAM';
-    camFrame.addEventListener('load', function () { camReady = true; camLang(api.st.lang); sendCam(true); });
-    if (url) camFrame.src = url; else camFrame.srcdoc = CAM_HTML;
-    $('camWrap').appendChild(camFrame);
+    var pop = $('camPop'), wrap = $('camWrap'); if (pop) pop.hidden = true; if (wrap) wrap.hidden = true;
     $('camSend').addEventListener('click', function () { sendCam(false); });
-    $('camPop').addEventListener('click', function () {
-      try { var w = window.open(window.SITE && window.SITE.cam ? window.SITE.cam : URL.createObjectURL(new Blob([CAM_HTML], { type: 'text/html' })), '_blank'); $('fabMsg').textContent = T(w ? 'fbPopOk' : 'fbPopNo'); } catch (e) { $('fabMsg').textContent = T('fbPopNo'); }
-    });
   }
-  var sent = null, noLay = false;
-  function sentMsg() { if (sent) $('fabMsg').textContent = (sent.key ? '' : T('fbNoMat') + ' ') + T('fbSent') + ' ' + sent.n + ' ' + T('shPcs') + ', ' + sent.L + ' × ' + sent.W + ' × ' + f(sent.h, 2) + ' mm' + (sent.N > 1 ? ' (' + T('spPanelNo').replace('{i}', sent.p + 1) + ' / ' + sent.N + ')' : ''); }
-  function camLang(l) {
-    if (!camFrame || !camReady) return;
-    if (noLay) $('fabMsg').textContent = T('spRoundNote'); else sentMsg();
-    try { var w = camFrame.contentWindow, m = l === 'ko' ? 'ko' : 'en', s = w.document.getElementById('langSel'); if (s) s.value = m; if (w.camLang) w.camLang(m); } catch (e) { /* 다른 출처 */ }
-  }
+  var noLay = false;
+  function camLang(l) { if (noLay) $('fabMsg').textContent = T('spRoundNote'); }
   function sendCam(auto) {
     var msg = $('fabMsg');
-    if (R && R.rows.length && !R.lay.rects.length) { sent = null; noLay = true; msg.textContent = T('spRoundNote'); return; }
+    if (R && R.rows.length && !R.lay.rects.length) { noLay = true; msg.textContent = T('spRoundNote'); return; }
     noLay = false;
-    if (!camReady || !R || !R.rows.length) { if (!auto) msg.textContent = T('fbSendFail'); return; }
+    if (auto) { msg.textContent = ''; return; }
+    if (!R || !R.rows.length) { msg.textContent = T('fbSendFail'); return; }
+    var url = (window.SITE && window.SITE.cam) || '';
+    if (!url) { msg.textContent = T('fbSendFail'); return; }
     try {
-      var w = camFrame.contentWindow, d = w.document, fire = function (e, t) { e.dispatchEvent(new w.Event(t, { bubbles: true })); }; // eslint-disable-line
-      var mk = api.st.mat, key = R.lam ? (R.L.plies.some(function (p) { return p.m.indexOf('cf') === 0; }) ? 'cfrp' : 'gfrp') : R.kind === 'plastic' ? (mk === 'PL_PP' ? 'pp' : 'pc') : (mk === 'AL6061' ? 'al' : ''), ms = d.getElementById('mat');
-      if (ms && key && ms.value !== key) { ms.value = key; if (ms.value === key) fire(ms, 'change'); }
-      var te = d.getElementById('T'); if (te) { te.value = +R.h.toFixed(2); fire(te, 'input'); fire(te, 'change'); }
-      var dxf = Spec.toDxf(Spec.cutDoc(R.lay, true)), inp = d.getElementById('svgfile'), dt = new w.DataTransfer();   // DXF(R12)로 넣음: 판 = PANEL 층, 시편 = OUTLINE 층, 이름표(TEXT 층)는 CAM이 가공에서 뺌
-      dt.items.add(new w.File([dxf], 'coupon-cut_' + Math.ceil(R.lay.L) + 'x' + Math.ceil(R.lay.W) + '_T' + (+R.h.toFixed(2)) + pno() + '.dxf', { type: 'application/dxf' }));
-      inp.files = dt.files; fire(inp, 'change');
-      sent = { key: key, n: R.lay.rects.length, L: Math.ceil(R.lay.L), W: Math.ceil(R.lay.W), h: R.h, p: R.lay.idx, N: R.lay.N }; sentMsg();
+      var mk = api.st.mat, key = R.lam ? (R.L.plies.some(function (p) { return p.m.indexOf('cf') === 0; }) ? 'cfrp' : 'gfrp') : R.kind === 'plastic' ? (mk === 'PL_PP' ? 'pp' : 'pc') : (mk === 'AL6061' ? 'al' : '');
+      var dxf = Spec.toDxf(Spec.cutDoc(R.lay, true));   // DXF(R12): 판 = PANEL 층, 시편 = OUTLINE 층, 이름표(TEXT 층)는 CAM이 가공에서 뺌
+      var pack = { t: Date.now(), mat: key, T: +R.h.toFixed(2), dxf: dxf, name: 'coupon-cut_' + Math.ceil(R.lay.L) + 'x' + Math.ceil(R.lay.W) + '_T' + (+R.h.toFixed(2)) + pno() + '.dxf' };
+      localStorage.setItem('swCamIn', JSON.stringify(pack));
+      try { localStorage.setItem('camLang', api.st.lang === 'ko' ? 'ko' : 'en'); } catch (e2) { /* 없어도 됨 */ }
+      url += (url.indexOf('?') < 0 ? '?' : '&') + 'in=' + pack.t;
+      var w = null; try { w = window.open(url, '_blank'); } catch (e3) { w = null; }
+      if (w) msg.textContent = (key ? '' : T('fbNoMat') + ' ') + T('fbSent') + ' ' + R.lay.rects.length + ' ' + T('shPcs') + ', ' + Math.ceil(R.lay.L) + ' × ' + Math.ceil(R.lay.W) + ' × ' + f(R.h, 2) + ' mm' + (R.lay.N > 1 ? ' (' + T('spPanelNo').replace('{i}', R.lay.idx + 1) + ' / ' + R.lay.N + ')' : '');
+      else { try { window.top.location.href = new URL(url, location.href).href; } catch (e4) { location.href = url; } }   // 새 창이 막히면 이 창에서 넘어감
     } catch (e) { msg.textContent = T('fbSendFail'); }
   }
   function drawCurve() {
