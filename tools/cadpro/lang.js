@@ -180,7 +180,7 @@
     'Geometry Creation': '지오메트리 작성', 'Geometry Modification': '지오메트리 수정',
     // Analyze
     'Degrees of freedom': '자유도', 'Dependences': '종속 관계', 'Mechanical Structure': '기계 구조',
-    'Compute Clash': '간섭 계산', 'Measure Item': '항목 측정', 'Measure Between': '사이 측정', 'Measure Inertia': '관성 측정',
+    'Compute Clash': '간섭 계산', 'Measure Item': '항목 측정', 'Measure Between': '사이 측정', 'Measure Inertia': '부피·질량 측정',
     'Clash': '간섭', 'Sectioning': '단면 보기', 'Distance and Band Analysis': '거리 및 밴드 분석',
     // Tools
     'Formula': '수식', 'Image': '이미지', 'Capture': '캡처', 'Album': '앨범', 'Video': '비디오', 'Macro': '매크로',
@@ -207,6 +207,27 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    // 3D 측정 창 measure.js (측정 스레드 12/05)
+    'Normal vector': '법선',
+    'Selection 1 mode': '선택 1 방식',
+    'Selection 2 mode': '선택 2 방식',
+    'Components (ΔX, ΔY, ΔZ)': '성분 (ΔX, ΔY, ΔZ)',
+    'Distance (extended)': '늘인 선·면 사이 거리',
+    'Center / axis distance': '중심·축 사이 거리',
+    'Arc angle': '호 각도',
+    'Area': '넓이',
+    'Coordinates (X, Y, Z)': '좌표 (X, Y, Z)',
+    'Density': '밀도',
+    'Mass': '질량',
+    'Center of gravity': '무게중심',
+    'Bounding box': '외곽 크기',
+    'Inertia (Ixx, Iyy, Izz)': '관성 (Ixx, Iyy, Izz)',
+    'Any geometry': '찍은 요소 그대로',
+    'Center / axis (circle, arc, cylinder)': '중심·축 (원, 호, 원통)',
+    'Picking point': '찍은 자리의 점',
+    'Pick a point, edge or face in 3D, then a second one. A third pick starts a new measure. Click a selection box to pick only that one again.': '3D 에서 점·모서리·면을 찍고, 이어서 둘째를 찍으세요. 세 번째로 찍으면 새 측정이 시작됩니다. 선택 칸을 누르면 그 칸만 다시 고릅니다.',
+    'Pick a point, edge or face in 3D. An edge gives its length (a circle or arc also its diameter and radius), a face gives its area.': '3D 에서 점·모서리·면을 찍으세요. 모서리는 길이(원·호는 지름과 반지름도), 면은 넓이가 나옵니다.',
+    'Click a body or a part in 3D to measure only that one. The density can be edited and is remembered for each material.': '3D 에서 바디나 부품을 누르면 그것만 잽니다. 밀도는 고칠 수 있고 재질마다 기억합니다.',
     // Paste Special 창 (파트 웹 V144)
     'As Specified In Part Document': '파트 문서에 지정된 대로', 'As Specified in Part Document': '파트 문서에 지정된 대로', 'As Specified': '지정된 대로',
     'As Result With Link': '링크된 결과로', 'As Result': '결과로',
@@ -447,7 +468,7 @@
     'Existing Component With Positioning': '배치와 함께 부품 삽입', 'Replace Component': '부품 교체',
     'Graph Tree Reordering': '트리 순서 변경', 'Graph tree reordering': '트리 순서 변경',
     'Reuse Pattern': '패턴 재사용', 'Smart Move': '스마트 무브', 'Explode': '분해(Explode)',
-    'Measure Between': '두 요소 간 거리 측정', 'Measure Inertia': '관성 및 질량 특성 측정', 'Compute Clash': '간섭 검사',
+    'Measure Between': '두 요소 간 거리 측정', 'Measure Inertia': '부피·질량 측정', 'Compute Clash': '간섭 검사',
     'Generate Dimensions': '자동 치수 생성', 'Generate Dimensions Step by Step': '단계별 자동 치수 생성',
     'Generate Balloons': '풍선 자동 생성', 'Bill of Material': '부품표(BOM)',
     'Welding Symbol': '용접 기호', 'Coordinate Dimensions': '좌표 치수', 'Thread Dimensions': '나사 치수', 'Chamfer Dimensions': '모따기 치수',

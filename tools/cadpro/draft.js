@@ -10,6 +10,7 @@
   const SWp = window.SW || null;
   const live = () => !!SWp;
   const isDraft = () => !!WB[S.wb] && WB[S.wb].mode === 'draft';
+  let SKON = false;   // 51판: 도면 위에서 스케치 화면(sketch.js)이 캔버스를 쥐고 있는 동안 참
   const SAMPLE = /*SAMPLE*/{"srcs":[{"i":0,"name":"Textbook_Unit2_Housing","kind":"part","empty":false}],"last":0,"name":"Textbook_Unit2_Housing_Drawing","n":236,"rev":1,"k":1.5,"counts":[170,4,35,7,20,0],"bbox":[0,0,630,445.5],"sheet":{"paper":"A3","landscape":true,"third":true,"rect":[0,0,630,445.5],"has":true,"title":{"author":"","company":"STARWORKS","date":"","material":"AL6061","no":"","title":"Textbook_Unit2_Housing"}},"layers":[{"name":"FRAME","on":true,"n":37},{"name":"OUTLINE","on":true,"n":144},{"name":"HIDDEN","on":true,"n":26},{"name":"CENTER","on":true,"n":8},{"name":"DIM","on":true,"n":21}],"b":[{"l":0,"c":"#ffffff","L":[0,0,630,0,630,0,630,445.5,630,445.5,0,445.5,0,445.5,0,0,15,15,615,15,615,15,615,430.5,615,430.5,15,430.5,15,430.5,15,15,315,0,315,15,315,430.5,315,445.5,0,222.75,15,222.75,615,222.75,630,222.75,360,15,360,75,360,75,615,75,360,27,615,27,360,39,615,39,360,51,615,51,360,63,615,63,390,27,390,75,487.5,15,487.5,75,517.5,15,517.5,75],"C":[],"A":[],"P":[],"T":[[363,66.375,4.2,0,"도명"],[393,66.375,5.25,0,"Textbook_Unit2_Housing"],[490.5,66.375,4.2,0,"도번"],[363,54.375,4.2,0,"재질"],[393,54.375,5.25,0,"AL6061"],[490.5,54.375,4.2,0,"척도"],[520.5,54.375,5.25,0,"1:1.5"],[363,42.375,4.2,0,"작성"],[393,42.375,5.25,0,""],[490.5,42.375,4.2,0,"날짜"],[363,30.375,4.2,0,"투상"],[393,30.375,5.25,0,"제3각법"],[490.5,30.375,4.2,0,"용지"],[520.5,30.375,5.25,0,"A3"],[363,18.375,5.25,0,"STARWORKS"],[490.5,18.375,4.2,0,"치수스타일 SW-K1_5"]],"D":[]},{"l":1,"c":"#00ff00","L":[122.647,145.744,282.647,145.744,282.647,145.744,282.647,185.744,122.647,185.744,282.647,185.744,122.647,145.744,122.647,185.744,139.647,185.744,139.647,185.824,129.647,185.824,139.647,185.824,265.647,185.824,275.647,185.824,134.647,185.844,139.647,185.824,129.647,185.824,134.647,185.844,129.647,185.744,129.647,185.824,275.647,185.744,275.647,185.824,270.647,185.844,275.647,185.824,265.647,185.824,270.647,185.844,265.647,185.744,265.647,185.824,127.647,330.844,277.647,330.844,282.647,235.844,282.647,325.844,127.647,230.844,277.647,230.844,122.647,235.844,122.647,325.844,122.647,325.844,122.743,326.819,122.743,326.819,123.028,327.757,138.594,245.844,266.701,245.844,137.647,246.79,137.647,314.897,267.647,246.79,267.647,314.897,138.594,315.844,266.701,315.844,327.647,145.744,327.647,185.744,327.647,145.744,427.647,145.744,427.647,145.744,427.647,185.744,327.647,185.744,427.647,185.744,334.647,185.824,344.647,185.824,410.647,185.824,420.647,185.824,410.647,185.824,415.647,185.844,415.647,185.844,420.647,185.824,420.647,185.744,420.647,185.824,410.647,185.744,410.647,185.824,334.647,185.824,339.647,185.844,339.647,185.844,344.647,185.824,344.647,185.744,344.647,185.824,334.647,185.744,334.647,185.824,507.353,270.473,507.353,303.132,327.647,294.968,327.647,327.627,347.458,327.241,437.944,274.999,347.472,328.021,395.622,355.821,439.482,274.999,487.542,302.746,396.952,355.821,487.528,303.526,396.287,335.792,396.287,343.52,364.467,317.421,396.287,335.792,396.287,335.792,470.533,292.926,391.287,358.72,391.457,357.972,391.457,357.972,391.957,357.276,391.957,357.276,392.751,356.678,399.822,356.678,400.617,357.276,400.617,357.276,401.116,357.972,401.116,357.972,401.287,358.72,401.287,358.652,401.287,358.72,401.116,359.467,401.287,358.72,400.617,360.163,401.116,359.467,399.822,360.761,400.617,360.163,391.957,360.163,392.751,360.761,391.457,359.467,391.957,360.163,391.287,358.72,391.457,359.467,391.287,358.652,391.287,358.72,395.613,343.571,396.287,343.52,396.287,343.52,396.96,343.571,487.453,303.198,487.624,302.451,487.624,302.451,488.123,301.754,488.123,301.754,488.918,301.157,495.989,301.157,496.783,301.754,496.783,301.754,497.283,302.451,497.283,302.451,497.453,303.198,497.453,303.13,497.453,303.198,497.283,303.945,497.453,303.198,496.783,304.641,497.283,303.945,495.989,305.239,496.783,304.641,488.123,304.641,488.918,305.239,487.624,303.945,488.123,304.641,487.453,303.198,487.624,303.945,487.453,302.695,487.453,303.198,337.547,327.693,337.717,326.946,337.717,326.946,338.217,326.249,338.217,326.249,339.011,325.651,346.082,325.651,346.877,326.249,346.877,326.249,347.376,326.946,347.376,326.946,347.547,327.693,347.547,327.19,347.547,327.693,347.376,328.44,347.547,327.693,346.877,329.136,347.376,328.44,346.082,329.734,346.877,329.136,338.217,329.136,339.011,329.734,337.717,328.44,338.217,329.136,337.547,327.693,337.717,328.44,337.547,327.625,337.547,327.693,433.713,272.171,433.884,271.424,433.884,271.424,434.383,270.728,434.383,270.728,435.178,270.13,442.249,270.13,443.043,270.728,443.043,270.728,443.543,271.424,443.543,271.424,443.713,272.171,443.713,272.103,443.713,272.171,443.543,272.918,443.713,272.171,443.043,273.614,443.543,272.918,442.249,274.212,443.043,273.614,434.383,273.614,435.178,274.212,433.884,272.918,434.383,273.614,433.713,272.171,433.884,272.918,433.713,272.103,433.713,272.171],"C":[134.647,318.844,5,270.647,318.844,5,134.647,242.844,5,270.647,242.844,5],"A":[127.647,325.844,5,90,157.5,277.647,325.844,5,0,90,277.647,235.844,5,270,0,127.647,235.844,5,180,270,329.8,295.082,2.159,183.043,232.67,743.482,888.123,725.231,235.095,244.908,438.713,238.987,8.147,250.059,289.941,256.326,627.161,436.998,295.07,304.925,505.2,270.587,2.159,307.328,356.954,505.2,303.247,2.159,307.329,356.956,256.326,659.821,436.998,295.07,304.925,438.713,271.646,8.147,250.059,289.941,743.482,920.783,725.231,235.095,244.908,329.8,327.742,2.159,183.044,232.671,505.2,303.018,2.159,3.045,52.671,91.517,-290.023,725.231,55.095,64.908,396.287,359.113,8.147,70.059,109.941,578.673,-29.06,436.997,115.07,124.925,329.8,327.513,2.158,127.327,176.955,396.137,363.059,7.225,242.048,271.188,396.437,363.059,7.225,268.812,297.952,396.437,354.38,7.225,62.048,91.188,396.137,354.38,7.225,88.812,117.952,492.303,307.537,7.225,242.048,271.188,492.603,307.537,7.225,268.813,297.952,492.603,298.859,7.225,62.048,91.187,492.303,298.859,7.225,88.812,117.952,342.397,332.032,7.225,242.048,271.187,342.696,332.032,7.225,268.812,297.952,342.696,323.353,7.225,62.048,91.188,342.397,323.353,7.225,88.813,117.952,438.563,276.51,7.225,242.048,271.188,438.863,276.51,7.225,268.812,297.952,438.863,267.832,7.225,62.048,91.188,438.563,267.832,7.225,88.812,117.952],"P":[],"T":[],"D":[]},{"l":2,"c":"#ffff00","L":[137.647,160.744,137.647,185.744,267.647,160.744,267.647,185.744,137.647,160.744,267.647,160.744,139.647,170.744,139.647,185.744,129.647,170.744,139.647,170.744,265.647,170.744,275.647,170.744,129.647,170.744,129.647,185.744,275.647,170.744,275.647,185.744,265.647,170.744,265.647,185.744,137.647,245.844,138.594,245.844,266.701,245.844,267.647,245.844,137.647,245.844,137.647,246.79,137.647,314.897,137.647,315.844,267.647,245.844,267.647,246.79,267.647,314.897,267.647,315.844,137.647,315.844,138.594,315.844,266.701,315.844,267.647,315.844,342.647,160.744,342.647,185.744,412.647,160.744,412.647,185.744,342.647,160.744,412.647,160.744,334.647,170.744,344.647,170.744,410.647,170.744,420.647,170.744,420.647,170.744,420.647,185.744,410.647,170.744,410.647,185.744,344.647,170.744,344.647,185.744,334.647,170.744,334.647,185.744],"C":[],"A":[],"P":[],"T":[],"D":[]},{"l":3,"c":"#ff0000","L":[125.147,318.844,144.147,318.844,134.647,309.344,134.647,328.344,261.147,318.844,280.147,318.844,270.647,309.344,270.647,328.344,125.147,242.844,144.147,242.844,134.647,233.344,134.647,252.344,261.147,242.844,280.147,242.844,270.647,233.344,270.647,252.344],"C":[],"A":[],"P":[],"T":[],"D":[]},{"l":4,"c":"#00ffff","L":[138.183,322.379,161.448,345.645,122.647,144.544,122.647,125.494,282.647,144.544,282.647,125.494,122.647,127.744,282.647,127.744,121.447,145.744,102.397,145.744,121.447,185.844,102.397,185.844,104.647,145.744,104.647,185.844,121.447,230.844,102.397,230.844,121.447,330.844,102.397,330.844,104.647,230.844,104.647,330.844],"C":[],"A":[],"P":[[1,138.183,322.379,141.276,326.71,142.514,325.473],[1,122.647,127.744,127.897,128.619,127.897,126.869],[1,282.647,127.744,277.397,126.869,277.397,128.619],[1,104.647,145.744,103.772,150.994,105.522,150.994],[1,104.647,185.844,105.522,180.594,103.772,180.594],[1,104.647,230.844,103.772,236.094,105.522,236.094],[1,104.647,330.844,105.522,325.594,103.772,325.594]],"T":[[141.895,327.788,5.25,45,"4×Ø10"],[196.583,128.944,5.25,0,"160"],[103.447,157.709,5.25,90,"40.1"],[103.447,274.78,5.25,90,"100"]],"D":[]}]};
   const SEL = '#ff7a1a', UIFONT = '"Ubuntu","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
 
@@ -68,6 +69,15 @@
     if (!r) return;
     if (r.re === 'pick' || r.re === 'box' || r.re === 'vaxes' || r.re === 'vprev' || r.re === 'bom') { const f = waiting[r.id]; delete waiting[r.id]; if (f) f(r); }
     else if (r.re === 'sheets') { GH = (r.list || []).map(s => { if (s.L) { const p = new Path2D(), L = s.L; for (let i = 0; i + 3 < L.length; i += 4) { p.moveTo(L[i], L[i + 1]); p.lineTo(L[i + 2], L[i + 3]); } s.p = p; } return s; }); if (GHfit) { GHfit = false; V.fit = true; } need(); }
+    else if (r.re === 'sk') {   // 도면 위 스케치 세션의 지금 모습 (null = 끝남)
+      const on = !!r.sk;
+      if (on && !window.SWSketchHost) { send({ c: 'sk_end' }); return; }   // 화면이 다시 열렸는데 엔진에 세션이 남아 있음 → 도면에 넣고 끝
+      if (on !== SKON) skBars(on);
+      SKON = on;
+      if (on) { if (typeof window.nativeSketch === 'function') window.nativeSketch(r.sk, true); }
+      else { delete window.SWSketchHost; if (typeof window.nativeSketch === 'function') window.nativeSketch(null); tool = null; sel = null; V.fit = false; tree(); }
+      need();
+    }
     else if (r.re === 'pdfinfo') { const n = document.querySelector('#dp-info'); if (n) n.textContent = pagesText(r); }
     else if (r.re === 'file') { download(r.name, r.mime, r.b64); if (r.msg) tell(r.msg); }
     else if (r.re === 'font') {
@@ -537,7 +547,7 @@
     if (tool.k === 'text') { const h = tool.h * V.s / .72; g.fillStyle = SEL; g.font = Math.max(8, h) + 'px ' + UIFONT; g.fillText(tool.s, sx(cur[0]), sy(cur[1])); }
     g.setLineDash([]);
   }
-  window.drawDraft = drawDraft;
+  window.drawDraft = () => (SKON && window.SWSketchHost && typeof window.draw2d === 'function' ? window.draw2d() : drawDraft());
   const fmt = v => String(Math.round(v * 10) / 10);
 
   /* ───── 마우스·손가락 ─────
@@ -550,7 +560,7 @@
   const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const zoomAt = (m, f) => { const x = wx(m[0]), y = wy(m[1]); V.s = Math.max(1e-6, Math.min(1e6, V.s * f)); V.tx = m[0] - x * V.s; V.ty = m[1] + y * V.s; };
   cv.onpointerdown = e => {
-    if (!isDraft()) return old.dn && old.dn(e);
+    if (!isDraft() || SKON) return old.dn && old.dn(e);
     if (!tool && PREF.allSheets && GH && e.button === 0 && !e.shiftKey) { const m0 = at(e), s0 = ghostAt([wx(m0[0]), wy(m0[1])]); if (s0) { GHfit = true; V.fit = true; send({ c: 'sheet_go', i: s0.i }); chkSrc(); return; } }
     if (e.button === 1) e.preventDefault();
     if (e.button === 2) return;
@@ -576,7 +586,7 @@
     if (pts.size === 2) { box = null; const a = [...pts.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); }
   };
   cv.onpointermove = e => {
-    if (!isDraft()) return old.mv && old.mv(e);
+    if (!isDraft() || SKON) return old.mv && old.mv(e);
     const m = at(e); cur = [wx(m[0]), wy(m[1])]; if (tool && tool.k === 'cutl') tool.free = !!e.ctrlKey;
     pos.textContent = 'X ' + cur[0].toFixed(2) + '  Y ' + cur[1].toFixed(2) + ' mm';
     const p = pts.get(e.pointerId);
@@ -591,7 +601,7 @@
     if (tool) need();
   };
   cv.onpointerup = cv.onpointercancel = e => {
-    if (!isDraft()) return old.up && old.up(e);
+    if (!isDraft() || SKON) return old.up && old.up(e);
     const had = pts.delete(e.pointerId); pinch = 0;
     const dg = drag; drag = null;
     const bx = box; box = null;
@@ -603,9 +613,9 @@
     if (dg) need();
     if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); }
   };
-  cv.onwheel = e => { if (!isDraft()) return old.wh && old.wh(e); e.preventDefault(); zoomAt(at(e), e.deltaY < 0 ? 1.15 : 1 / 1.15); need(); };
+  cv.onwheel = e => { if (!isDraft() || SKON) return old.wh && old.wh(e); e.preventDefault(); zoomAt(at(e), e.deltaY < 0 ? 1.15 : 1 / 1.15); need(); };
   cv.ondblclick = e => {
-    if (!isDraft()) return old.dc && old.dc(e);
+    if (!isDraft() || SKON) return old.dc && old.dc(e);
     const m = at(e), p = [wx(m[0]), wy(m[1])];
     if (S.wb === 'bg') return titleCell(p);
     if (tool || !live()) return;
@@ -617,7 +627,7 @@
     });
   };
   cv.oncontextmenu = e => {
-    if (!isDraft()) return old.cm && old.cm(e);
+    if (!isDraft() || SKON) return old.cm && old.cm(e);
     e.preventDefault(); closeMenus();
     if (tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) return mdimNext();
     if (tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) return polyDone();
@@ -636,6 +646,7 @@
       { label: 'Front View (3D 면을 골라 정면도 하나)', icon: 'drw_front_view', fn: frontView },
       { label: 'Projection View (정렬된 이웃 뷰)', fn: projView },
       { label: 'View Creation Wizard (정면·평면·측면·등각 한 번에)...', fn: viewsDlg },
+      { label: 'Sketch (스케치 도구로 그리기 — 구속·치수·편집)', fn: () => sketchOn(null) },
       { label: 'Dimensions', icon: 'drw_dimension', children: dimMenu() },
       { label: 'Section View (단면도: 뷰 위에 절단선 긋기)', icon: 'drw_section_view', fn: sectionTool },
       { label: 'Isometric Section View (등각 단면도: 단면도와 같은 자리에서 잘라 등각으로)', fn: () => isoSection() },
@@ -658,7 +669,7 @@
     ].concat(sel && sel.view != null ? [{ sep: true }].concat(alignItem(sel.view), [{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }])
       : sel ? [{ sep: true }, { label: 'Hidden / Visible Line (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel },
         { label: 'Line Type (고른 선의 종류 바꾸기)', children: ltMenu() }, { label: 'Line Thickness (선 굵기)', children: widthMenu() }, { label: 'Line Color (선 색)...', fn: colorDlg },
-        { label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Translate — 두 점 바로 찍기', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg },
+        { label: 'Edit in Sketch (스케치 도구로 고치기 — 구속·치수)', fn: () => ACT.drw_sketch() }, { label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Translate — 두 점 바로 찍기', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg },
         { label: 'Copy (복사 → 스케치에 붙여넣기)', key: 'Ctrl+C', fn: copySel }].concat(sel.rec ? [{ label: sel.rec.c === 'note' ? 'Properties (값 고치기)...' : 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : (sel.more && sel.more.length ? [{ label: 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : []), dimQuick(), [{ label: 'Delete', key: 'D', fn: delSel }]) : []), e.clientX, e.clientY);
   };
   $('#view').addEventListener('dragover', e => { if (isDraft()) e.preventDefault(); });
@@ -1121,7 +1132,31 @@
     const d = dlg(T[0] + ' 고치기', F.set(T[0], F.text('ne-s', T[1], rec.s || '')), [['OK', d => { const s2 = d.val('ne-s').trim(); if (!s2) { tell('글을 적어 주세요'); return false; } sel = null; send({ c: 'redim', i, set: { s: s2 } }); }], ['Cancel']]);
     requestAnimationFrame(() => { const x = d.querySelector('#ne-s'); if (x) { x.focus(); x.select(); } });
   }
-  const recEdit = (i, rec) => rec.c === 'note' ? noteEdit(i, rec) : rec.c === 'bom' ? bomDlg({ i, rec }) : rec.c === 'stitle' ? sheetTitleDlg() : dimPropsDlg(i, rec);
+  /* 51판: 스케치 기능 공유 — 스케치 엔진(sketch.rs)과 스케치 화면(sketch.js)을 도면 위에서 그대로 씀.
+     o = {i: 다시 고칠 스케치 묶음의 도형} · {i, ids: 가져올 그린 선} · 없음(새로 그림). 끝내면 도면 선 + 스케치 기록 */
+  // 스케치 중에는 도면 작업대의 도구 막대를 스케치 것으로 바꿔 보임 (끝나면 되돌림). 3D 가 필요한 단추는 뺌
+  let skTb0 = null;
+  function skBars(on) {
+    try {
+      const w = WB[S.wb]; if (!w || w.mode !== 'draft' || !WB.sk || typeof window.bars !== 'function') return;
+      if (on && skTb0 == null) { skTb0 = w.tb; w.tb = String(WB.sk.tb || '').replace(/\bsk_project3d\b/g, '').replace(/\s+/g, ' ').trim(); window.bars(); }
+      else if (!on && skTb0 != null) { w.tb = skTb0; skTb0 = null; window.bars(); }
+    } catch (_) { /* 도구 막대를 못 바꿔도 스케치는 됨 */ }
+  }
+  function sketchOn(o) {
+    if (!live()) return tell('Sketch : 엔진이 있어야 합니다');
+    if (typeof window.nativeSketch !== 'function' || typeof window.draw2d !== 'function') return tell('Sketch : 이 판의 스케치 화면에는 도면 연결이 아직 없습니다 (연결 판이 올라오면 쓸 수 있습니다)');
+    tool = null; sel = null; closeMenus();
+    window.SWSketchHost = {
+      label: 'Drawing', from: 'draft', no3d: true, view: { s: V.s, ox: V.tx, oy: V.ty },
+      send: (a, b) => { const m = typeof a === 'string' ? Object.assign({ op: a }, b || {}) : Object.assign({}, a); delete m.t; send({ c: 'sk', op: m }); },
+      bg: (ctx, v) => { if (v && v.s > 0) { V.s = v.s; V.tx = v.ox; V.ty = v.oy; } V.fit = false; drawDraft(); },   // 스케치 뒤에 도면을 깔고, 보기는 스케치 것을 따라감
+      onExit: cancel => send({ c: 'sk_end', cancel: !!cancel }),
+    };
+    send(Object.assign({ c: 'sk_begin' }, o || {}));
+  }
+  window.drwSketch = sketchOn;
+  const recEdit = (i, rec) => rec.c === 'sketch' ? sketchOn({ i }) : rec.c === 'note' ? noteEdit(i, rec) : rec.c === 'bom' ? bomDlg({ i, rec }) : rec.c === 'stitle' ? sheetTitleDlg() : dimPropsDlg(i, rec);
   function weldDlg() {
     if (!ready('용접 기호 :')) return;
     const d = dlg('용접 기호 정의 (Welding Symbol)',
@@ -2168,7 +2203,7 @@
   ACT.drw_clipping_view = clipTool; ACT.drw_broken_view = brokenTool; ACT.drw_breakout_view = breakoutDlg; ACT.drw_auxiliary_view = auxTool;
   ACT.drw_view_scale = viewScaleDlg;
   ACT.drw_point = () => geoTool('point'); ACT.drw_line = () => geoTool('line'); ACT.drw_profile = () => geoTool('profile'); ACT.drw_rectangle = () => geoTool('rect'); ACT.drw_circle = () => geoTool('circle'); ACT.drw_arc = () => geoTool('arc');
-  ACT.drw_translate = moveDlg; ACT.drw_pattern = patternDlg; ACT.drw_rotate = rotDlg; ACT.drw_scale = scaleDlg;
+  ACT.drw_sketch = () => { const it = selItem && selItem(); return sketchOn(it ? Object.assign({ i: it.i }, idsOf(it)) : null); }; ACT.drw_translate = moveDlg; ACT.drw_pattern = patternDlg; ACT.drw_rotate = rotDlg; ACT.drw_scale = scaleDlg;
   ACT.drw_symmetry = symTool; ACT.drw_trim = trimTool; ACT.drw_corner = cornerDlg; ACT.drw_chamfer = chamferDlg; ACT.drw_offset = offsetDlg;
   ACT.drw_dim_chained = () => mdimTool('chained'); ACT.drw_dim_stacked = () => mdimTool('stacked'); ACT.drw_dim_cumulated = () => mdimTool('cumulated'); ACT.drw_gdt = gdtDlg; ACT.drw_datum_feature = datumDlg;
   ACT.drw_text = textDlg; ACT.drw_text_leader = leaderDlg; ACT.drw_balloon = balloonDlg; ACT.drw_roughness = roughDlg; ACT.drw_table = tableDlg;
@@ -2298,7 +2333,7 @@
   const wb0 = window.setWB;
   window.setWB = (k, m) => { const was = isDraft(); wb0(k, m); tool = null; pos.hidden = !isDraft(); if (isDraft()) { if (!was) { V.fit = true; chkSrc(); } need(); } };
   addEventListener('keydown', e => {
-    if (!isDraft() || e.target.matches('input,select,textarea')) return;
+    if (!isDraft() || SKON || e.target.matches('input,select,textarea')) return;
     const mine = () => { e.preventDefault(); e.stopImmediatePropagation(); };   // 이 키는 드래프팅이 처리함 (46번: 자기 키는 preventDefault)
     if ((e.ctrlKey || e.metaKey) && (e.key === 'u' || e.key === 'U')) { mine(); updateNow(); }
     else if (e.key === 'Enter' && tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) { mine(); mdimNext(); }

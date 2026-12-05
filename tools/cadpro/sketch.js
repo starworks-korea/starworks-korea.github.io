@@ -4,8 +4,13 @@
   'use strict';
   if (!window.ipc) return;
   const send = o => window.ipc.postMessage(JSON.stringify(o));
-  const sk = (op, o) => send(Object.assign({ t: 'sk', op }, o || {}));
-  const cmd = (c, a) => send({ t: 'cmd', c, a: a === undefined ? null : a });
+  // 호스트(드래프팅 등 다른 작업대가 스케치 화면을 빌려 쓸 때): window.SWSketchHost = { send(op객체), bg(ctx, 보기), onExit(), cmd(이름, 값)?, label?, no3d? }
+  //   호스트가 있으면 스케치 명령은 호스트의 send 로 가고(엔진의 본래 스케치 세션은 건드리지 않음), 상태는 호스트가 window.nativeSketch(상태, true) 로 넣는다. 없으면 전과 같다
+  const HOST = () => window.SWSketchHost || null;
+  const sk = (op, o) => { const h = HOST(), m = Object.assign({ op }, o || {}); if (h) return h.send(m); send(Object.assign({ t: 'sk' }, m)); };
+  const cmd = (c, a) => { const h = HOST();
+    if (h) { if (c === 'ExitSketcher') return h.onExit && h.onExit(); if (h.cmd) return h.cmd(c, a === undefined ? null : a); return say(c + ': 여기서는 쓸 수 없는 명령입니다'); }
+    send({ t: 'cmd', c, a: a === undefined ? null : a }); };
   const BGA = { usual: .38, low: .72, none: 1 };
   let SK = null;                                  // 엔진이 보낸 스케치
   const V = { s: 3, ox: 0, oy: 0, fit: false };   // 보기: 1 mm = s 픽셀, 원점 자리
@@ -21,7 +26,7 @@
   let cur = null;                                 // 마우스 자리(mm)
   let dimBox = [];                                // 화면에 그린 치수 글자 자리 [{ci,x,y,w,h}]
   let symBox = [];
-  const on = () => S.wb === 'sk' && SK;
+  const on = () => (HOST() || S.wb === 'sk') && SK;
   const X_ = x => V.ox + x * V.s, Y = y => V.oy - y * V.s;
   const mm = (px, py) => [(px - V.ox) / V.s, -(py - V.oy) / V.s];
   const evmm = e => { const r = cv.getBoundingClientRect(); return mm(e.clientX - r.left, e.clientY - r.top); };
@@ -56,7 +61,7 @@
     complement: 'Complement: 반대쪽 보각 호로 뒤집을 호(Arc)를 누르세요',
     spline: 'Spline: 스플라인이 지나갈 점들을 차례로 찍으세요 (더블클릭·Enter = 끝내기, 첫 점 클릭·우클릭 = 닫기/메뉴)' };
   const XICON = { project: 'sk_project3d', intersect: 'sk_intersect3d', silhouette: 'sk_silhouette', mirror: 'sk_symmetry', symmetry: 'sk_symmetry', chamfer: 'sk_chamfer', axis: 'sk_axis', offset: 'sk_offset', close_arc: 'sk_quick_trim', complement: 'sk_quick_trim', spline: 'sk_spline' };
-  const inSk = name => { if (on()) return true; say(name + ': 스케치 안에서 쓰는 명령입니다 — 먼저 Sketch 아이콘을 누르고 평면을 고르세요'); return false; };
+  const inSk = name => { if (on()) { if (HOST() && HOST().no3d && /3D|Silhouette/.test(name)) { say(name + ': 3D 형상이 필요한 명령이라 여기서는 쓸 수 없습니다'); return false; } return true; } say(name + ': 스케치 안에서 쓰는 명령입니다 — 먼저 Sketch 아이콘을 누르고 평면을 고르세요'); return false; };
   const anyGeoSel = () => SK.geos.some(o => o.sel);
   const setX = k => { X = k ? { k } : null; mark(); if (k) say(XTIP[k]); draw(); };
   const startX = (k, name) => {
@@ -276,14 +281,18 @@
   let parc = false;                               // Profile: 끝점에서 끄는 중(접선 호)
   let drawPrev = null;                            // 끌어서 그리는 중 [첫 점, 지금]
   let boxSel = null;                              // 사각 고르기 [x0,y0,x1,y1] mm
+  window.skDraw = () => { if (on()) window.draw2d(); };   // 호스트(도면 등)가 자기 그리기 함수 안에서 부르는 스케치 그리기
   const draw2dOld = window.draw2d;
   window.draw2d = () => {
     if (!on()) return draw2dOld();
-    if (!V.fit) { V.s = Math.min(W, H) / 260; V.ox = W / 2; V.oy = H / 2; V.fit = true; }
+    const host = HOST();
+    if (!V.fit) { const hv = host && host.view;      // 호스트가 자기 보기를 주면 그대로 이어받는다 (화면이 튀지 않게)
+      if (hv && hv.s > 0) { V.s = hv.s; V.ox = hv.ox; V.oy = hv.oy; } else { V.s = Math.min(W, H) / 260; V.ox = W / 2; V.oy = H / 2; } V.fit = true; }
     dimBox = []; symBox = [];
     // 스케치 뒤 3D 배경(공통 디자인, 기획서 50): 엔진에 지금 보기를 알리고, 3D 가 깔려 있으면 바탕을 비치게 칠한다
     //   Visu 3D: Usual = 비침(.38) · Low Light = 흐리게(.72) · No 3D Background = 가림
-    if (window.SWWEB && window.ipc) { const k = [V.s, V.ox, V.oy, W, H].join(); if (k !== V.sent) { V.sent = k; window.ipc.postMessage(JSON.stringify({ t: 'skview', s: V.s, ox: V.ox, oy: V.oy, w: W, h: H })); } g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(41,70,130,' + BGA[V.bg || 'usual'] + ')'; g.fillRect(0, 0, W, H); }
+    if (host) { g.fillStyle = '#294682'; g.fillRect(0, 0, W, H); if (host.bg) { g.save(); try { host.bg(g, { s: V.s, ox: V.ox, oy: V.oy, w: W, h: H, X: X_, Y }); } catch (e) { console.error(e); } g.restore(); } }
+    else if (window.SWWEB && window.ipc) { const k = [V.s, V.ox, V.oy, W, H].join(); if (k !== V.sent) { V.sent = k; window.ipc.postMessage(JSON.stringify({ t: 'skview', s: V.s, ox: V.ox, oy: V.oy, w: W, h: H })); } g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(41,70,130,' + BGA[V.bg || 'usual'] + ')'; g.fillRect(0, 0, W, H); }
     else { g.fillStyle = '#294682'; g.fillRect(0, 0, W, H); }
     syncStep();
     if (SK.grid) {
@@ -336,7 +345,7 @@
     const t = SK.empty ? '빈 스케치 — 오른쪽 도구로 그리세요' : SK.iso ? '● ISO-CONSTRAINED (완전 구속: 녹색)' : `○ 자유도 ${SK.dof} (흰색 = 덜 구속)`;
     g.font = '12px Ubuntu, "Malgun Gothic", sans-serif'; const w = g.measureText(t).width + 16;
     g.fillStyle = 'rgba(15,23,42,.75)'; g.fillRect(12, H - 34, w, 24); g.fillStyle = SK.iso ? COL.iso : '#ffffff'; g.fillText(t, 20, H - 17);
-    const tl = `${SK.tilt ? 'Face (기울어진 면)' : SK.plane + ' plane'} · ${SK.tool}${SK.sticky ? ' (계속)' : ''}${SK.snap ? ' · Snap ' + fmtStep(snapStep()) + ' mm' : ''}${SK.construction ? ' · Construction' : ''}`;
+    const tl = `${host && host.label ? host.label : SK.tilt ? 'Face (기울어진 면)' : SK.plane + ' plane'} · ${SK.tool}${SK.sticky ? ' (계속)' : ''}${SK.snap ? ' · Snap ' + fmtStep(snapStep()) + ' mm' : ''}${SK.construction ? ' · Construction' : ''}`;
     g.fillStyle = 'rgba(15,23,42,.75)'; const w2 = g.measureText(tl).width + 16; g.fillRect(W - w2 - 12, H - 34, w2, 24); g.fillStyle = '#cfe0fb'; g.fillText(tl, W - w2 - 4, H - 17);
   };
 
@@ -587,7 +596,8 @@
 
   // ---- 엔진 → 화면
   let wasOn = false, hint = '';
-  window.nativeSketch = s => {
+  window.nativeSketch = (s, fromHost) => {
+    if (HOST() && !fromHost) return;               // 호스트가 빌려 쓰는 동안 엔진의 본래 스케치 상태(대개 null)는 받지 않는다
     if (s) lastSk = s;
     SK = s;
     if (fitNext && s) { fitNext = false; V.fit = false; }
