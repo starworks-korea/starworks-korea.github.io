@@ -18,7 +18,10 @@
   // 2) 브라우저용 wgpu 모듈은 받지 않는다. 3D 는 캔버스에 그리지 않는다
   window.startGpu = () => { GPU.on = false; GPU.why = WEB ? '브라우저판: Rust 엔진(WASM)이 직접 그립니다' : 'PC 설치판: 네이티브 wgpu 뷰가 그립니다'; envText();
     if (WEB) window.startEngine().then(() => { viewRect(); tell3d(); send({ t: 'ready' }); }); };
-  const is3d = () => WB[S.wb].mode === '3d';
+  // 로봇 작업대가 Product 화면에 겹쳐 보일 때(#view.rbov, ext/robot)는 3D 로 친다: 엔진 그림·회전·고르기가 그대로 돈다
+  const rbOv = () => { const v = document.getElementById('view'); return !!(v && v.classList.contains('rbov')); };
+  window.swIs3d = () => { const m = WB[S.wb] && WB[S.wb].mode; return m === '3d' || (m === 'robot' && rbOv()); };
+  const is3d = () => window.swIs3d();
   // 나침반(오른쪽 위)과 XYZ 축(오른쪽 아래), 그리고 선택·사전 강조된 3D 모서리 덧그리기
   let CAM = [0.785, 0.615], EDGES = { sel: [], hov: [], selPts: [], hovPt: null };
   const axes = (cx, cy, len, ring) => {
@@ -81,6 +84,7 @@
   window.nativeCam = (y, p) => { CAM = [y, p]; draw(); };
   window.nativeEdges = e => { EDGES = e || { sel: [], hov: [], selPts: [], hovPt: null }; draw(); };
   const tell3d = () => send({ t: 'mode', is3d: is3d() });
+  { const v = document.getElementById('view'); if (v && window.MutationObserver) { let was = rbOv(); new MutationObserver(() => { const now = rbOv(); if (now !== was) { was = now; tell3d(); draw(); } }).observe(v, { attributes: true, attributeFilter: ['class'] }); } }
 
   // 3) 뷰 자리와 크기 (CSS 픽셀 + 배율)
   const viewRect = () => { const r = $('#view').getBoundingClientRect(); send({ t: 'view', x: r.left, y: r.top, w: r.width, h: r.height, dpr: devicePixelRatio || 1 }); };
@@ -844,7 +848,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=148';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=149';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);
