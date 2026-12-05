@@ -139,7 +139,11 @@
   let lastMsg = '';
   const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
   window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
-  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks Craft CAD (.Part_SW / .Product_SW)', fn: () => saveFile('native') }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], innerWidth / 2 - 80, 120) : saveFile('native');
+  // Product 를 한 파일로 저장할 때는 어셈블리의 저장 길로 넘긴다 — 분해 장면(scenes)이 같이 실리고, 장면을 켠 채여도 조립 자리로 저장된다
+  const saveNative = () => { const ctx = N && N.ext && N.ext.asm && N.ext.asm.ctx, name = ctx ? null : (N && N.docs && N.docs[N.active]);
+    if (N && S.wb === 'asm' && name && !(N.docOwner && N.docOwner[N.active] != null)) { say('저장하는 중…'); return send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true }); }
+    saveFile('native'); };
+  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks Craft CAD (.Part_SW / .Product_SW)', fn: saveNative }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], innerWidth / 2 - 80, 120) : saveFile('native');
   const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
     'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
     'Profile': 'sk_profile', 'Rectangle': 'sk_rectangle', 'Oriented Rectangle': 'Oriented Rectangle',
@@ -859,7 +863,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=154';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=155';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);

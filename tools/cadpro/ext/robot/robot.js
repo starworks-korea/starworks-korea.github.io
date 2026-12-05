@@ -113,7 +113,7 @@ async function restoreCell() { const c = SAVED.cell; if (!c || !Array.isArray(c.
   PROG.steps.length = 0; (c.steps || []).forEach(s => { const items = {}; (s.items || []).forEach((v, i) => { if (made[i]) items[made[i].uid] = v; }); PROG.steps.push({ sync: s.sync === 'end' ? 'end' : 'start', items }); });
   activate(made[c.cur] || ROBOTS[0], true); apply(); drawPath(); refreshTree(); rebuildWins(); if (c.empty) setEmpty(true); }
 const trajOf = id => trajs.find(t => t.id === id);
-function newTraj(kind, params) { const t = { id: ++trajSeq, name: (kind === 'pattern' ? 'Pattern.' : 'Trajectory.') + (trajs.filter(x => x.kind === kind).length + 1), kind, params: params || null }; trajs.push(t); curTraj = t.id; return t; }
+function newTraj(kind, params) { const t = { id: ++trajSeq, name: (kind === 'pattern' ? 'Operation.' : 'Trajectory.') + (trajs.filter(x => x.kind === kind).length + 1), kind, params: params || null }; trajs.push(t); curTraj = t.id; return t; }
 function curManual() { const t = trajs[trajs.length - 1]; return t && t.kind === 'manual' ? t : newTraj('manual'); }
 function trajRange(id) { let a = -1, b = -1; pts.forEach((p, i) => { if (p.g === id) { if (a < 0) a = i; b = i; } }); return [a, b]; }
 function pruneTrajs() { for (let k = trajs.length - 1; k >= 0; k--) if (!pts.some(p => p.g === trajs[k].id)) { if (curTraj === trajs[k].id) curTraj = 0; trajs.splice(k, 1); } }
@@ -439,6 +439,19 @@ function placeAt(a, mode, p, idx) { let n = null; p = p || {};
 function flipBase() { if (st.mount !== 'face' || !st.nrm) { tell(T('면을 찍어 놓은 로봇만 뒤집을 수 있습니다', 'Only a robot placed on a face can be flipped')); return; } const o = +st.off || 0; st.base = st.base.map((v, i) => +(v - 2 * o * st.nrm[i]).toFixed(3)); st.nrm = st.nrm.map(x => -x); if (st.quat) { const q = new THREE.Quaternion(st.quat[0], st.quat[1], st.quat[2], st.quat[3]).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI)); st.quat = [q.x, q.y, q.z, q.w]; } apply(); drawPath(); stash(); refreshTree(); save(); }
 function setOff(v) { v = +v || 0; const d = v - (+st.off || 0); st.off = v; if (st.mount === 'face' && st.nrm) st.base = st.base.map((b, i) => +(b + d * st.nrm[i]).toFixed(3)); apply(); drawPath(); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && pickOff) { disarm(); tell(T('찍기를 그만둡니다', 'Picking cancelled')); } });
+/** 도면(Drafting)·엔진에 넘길 로봇 형상: 지금 자세 그대로, 조립 좌표(mm), 로봇마다 STL 한 벌.
+ *  기준 평면·좌표축·도달 범위·충돌 캡슐·궤적 선은 빼고 링크와 플랜지에 붙인 툴만 담는다 */
+function robotsSTL(only) { if (!scene || !R || EMPTY || !cellHere()) return []; stash(); scene.updateMatrixWorld(true); const out = [], v = new THREE.Vector3();
+  ROBOTS.filter(r => r.R && (!only || r.uid === only)).forEach(r => { const cur = r === CUR, g = cur ? robG : r.robG, skip = [cur ? reachG : r.reachG, cur ? capG : r.capG, cur ? tcpAx : r.tcpAx]; if (!g) return; const tri = [];
+    g.traverse(m => { if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return; for (let o = m; o && o !== g; o = o.parent) if (o.name === 'rbbase' || skip.includes(o) || o.userData.nopick) return;
+      const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld); tri.push(v.x, v.y, v.z); } });
+    const nt = Math.floor(tri.length / 9), u8 = new Uint8Array(84 + nt * 50), dv = new DataView(u8.buffer); dv.setUint32(80, nt, true);
+    for (let i = 0; i < nt; i++) { const a = tri.slice(i * 9, i * 9 + 9), ux = a[3] - a[0], uy = a[4] - a[1], uz = a[5] - a[2], wx = a[6] - a[0], wy = a[7] - a[1], wz = a[8] - a[2]; let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      const b = 84 + i * 50; dv.setFloat32(b, nx, true); dv.setFloat32(b + 4, ny, true); dv.setFloat32(b + 8, nz, true); for (let k = 0; k < 9; k++) dv.setFloat32(b + 12 + k * 4, a[k], true); }
+    out.push({ uid: r.uid, name: r.name, model: r.R.id, tris: nt, stl: u8 }); }); return out; }
+const u8b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
+/** 엔진에 보냄: {t:'robot', op:'pose_mesh', doc, cell, items:[{name, model, tris, b64}]}. 엔진이 받으면 도면 투영·조립 메쉬에 넣는다 */
+function sendPoseMesh() { const it = robotsSTL(); if (!window.SW || !SW.send) return 0; SW.send({ t: 'robot', op: 'pose_mesh', doc: CELLDOC || null, cell: 'RobotCell.1', items: it.map(x => ({ name: x.name, model: x.model, tris: x.tris, b64: u8b64(x.stl) })) }); return it.length; }
 /** 3D 에서 왼쪽 클릭으로 로봇 고르기 (겹쳐 보일 때). 엔진의 선택은 그대로 둔다 */
 function pickRobot(x, y) { if (!rd || !cam || !R || EMPTY) return null; const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), cam); scene.updateMatrixWorld(true); let best = null;
   ROBOTS.forEach(r => { const g = r === CUR ? robG : r.robG; if (!g) return; rc.intersectObject(g, true).forEach(h => { if (!h.object.isMesh || h.object.userData.nopick || !h.object.visible) return; let o = h.object, vis = true; while (o && o !== g) { if (!o.visible) vis = false; if (o.name === 'rbbase' || o === (r === CUR ? reachG : r.reachG) || o === (r === CUR ? capG : r.capG)) vis = false; o = o.parent; } if (vis && (!best || h.distance < best.d)) best = { r, d: h.distance }; }); });
@@ -505,7 +518,7 @@ function analyze() { const is = []; let prev = st.q.slice();
 /* ───── 표면 패턴 (평면 줄 깔기·윤곽) ───── */
 const KINDS = { 'raster-zig': ['지그재그 줄 깔기', 'Raster zigzag'], 'raster-one': ['한 방향 줄 깔기', 'Raster one-way'], contour: ['윤곽 따라가기', 'Contour'], curve: ['선 따라가기', 'Follow curve'] };
 const kindLabel = k => (KINDS[k] ? T(KINDS[k][0], KINDS[k][1]) : k);
-const PAT0 = { ref: 0, origin: [400, -100, 200], rot: 0, L: 200, W: 100, pitch: 10, vel: 100, leadin: 20, leadout: 20, lift: 50, kind: 'raster-zig' };
+const PAT0 = { ref: 0, origin: [400, -100, 200], rot: 0, L: 200, W: 100, pitch: 10, vel: 100, vin: 0, vout: 0, vrap: 0, leadin: 20, leadout: 20, lift: 50, kind: 'raster-zig' };
 function objPoseM(o) { return M4().makeRotationFromEuler(new THREE.Euler(o.pose[3] * D, o.pose[4] * D, o.pose[5] * D, 'ZYX')).setPosition(o.pose[0], o.pose[1], o.pose[2]); }
 /** 패턴 값 → 점 목록 {type,q,v,c(절삭 1)}. 못 가는 점이 있으면 {error} */
 function genPattern(P) {
@@ -515,24 +528,24 @@ function genPattern(P) {
   const L = Math.max(1, +P.L), W = Math.max(0, +P.W), pitch = Math.max(0.5, +P.pitch), li = Math.max(0, +P.leadin), lo = Math.max(0, +P.leadout), lift = Math.max(0, +P.lift), rapid = R.motion.lv;
   const raw = [];                                   // [x, y, z, 절삭?] 패턴 틀 좌표
   const pass = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n, s0 = [a[0] - ux * li, a[1] - uy * li], e0 = [b[0] + ux * lo, b[1] + uy * lo];
-    if (lift > 0) raw.push([s0[0], s0[1], lift, 0]); raw.push([s0[0], s0[1], 0, lift > 0 ? 1 : 0], [e0[0], e0[1], 0, 1]); if (lift > 0) raw.push([e0[0], e0[1], lift, 0]); };
+    if (lift > 0) raw.push([s0[0], s0[1], lift, 0]); raw.push([s0[0], s0[1], 0, lift > 0 ? 2 : 0]); if (li > 0) raw.push([a[0], a[1], 0, 2]); raw.push([b[0], b[1], 0, 1]); if (lo > 0) raw.push([e0[0], e0[1], 0, 3]); if (lift > 0) raw.push([e0[0], e0[1], lift, 0]); };
   if (P.kind === 'curve') { const c = (P.poly || []).filter(p => Array.isArray(p) && p.length >= 3); if (c.length < 2) return { error: T('선의 점이 없습니다. Part·GSD 에서 선을 고른 뒤 "고른 선을 궤적으로" 를 누르십시오.', 'No curve points. Select a line in Part or GSD, then use "Selected curve to trajectory".') }; if (c.length > 4000) return { error: T('점이 4000 개를 넘습니다.', 'More than 4000 points.') };
     const d3 = (a, b) => { const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], n = Math.hypot(v[0], v[1], v[2]) || 1; return v.map(x => x / n); }, u0 = d3(c[0], c[1]), u1 = d3(c[c.length - 2], c[c.length - 1]), s0 = c[0].map((v, i) => v - u0[i] * li), e0 = c[c.length - 1].map((v, i) => v + u1[i] * lo);
-    if (lift > 0) raw.push([s0[0], s0[1], s0[2] + lift, 0]); raw.push([s0[0], s0[1], s0[2], lift > 0 ? 1 : 0]); if (li > 0) raw.push([c[0][0], c[0][1], c[0][2], 1]); c.slice(1).forEach(p => raw.push([p[0], p[1], p[2], 1])); if (lo > 0) raw.push([e0[0], e0[1], e0[2], 1]); if (lift > 0) raw.push([e0[0], e0[1], e0[2] + lift, 0]); }
+    if (lift > 0) raw.push([s0[0], s0[1], s0[2] + lift, 0]); raw.push([s0[0], s0[1], s0[2], lift > 0 ? 2 : 0]); if (li > 0) raw.push([c[0][0], c[0][1], c[0][2], 2]); c.slice(1).forEach(p => raw.push([p[0], p[1], p[2], 1])); if (lo > 0) raw.push([e0[0], e0[1], e0[2], 3]); if (lift > 0) raw.push([e0[0], e0[1], e0[2] + lift, 0]); }
   else if (P.kind === 'contour') { const c = [[0, 0], [L, 0], [L, W], [0, W]], s0 = [-li, 0], e0 = [lo, 0];
-    if (lift > 0) raw.push([s0[0], 0, lift, 0]); raw.push([s0[0], 0, 0, lift > 0 ? 1 : 0]); c.slice(1).forEach(p => raw.push([p[0], p[1], 0, 1])); raw.push([0, 0, 0, 1], [e0[0], 0, 0, 1]); if (lift > 0) raw.push([e0[0], 0, lift, 0]); }
+    if (lift > 0) raw.push([s0[0], 0, lift, 0]); raw.push([s0[0], 0, 0, lift > 0 ? 2 : 0]); if (li > 0) raw.push([0, 0, 0, 2]); c.slice(1).forEach(p => raw.push([p[0], p[1], 0, 1])); raw.push([0, 0, 0, 1]); if (lo > 0) raw.push([e0[0], 0, 0, 3]); if (lift > 0) raw.push([e0[0], 0, lift, 0]); }
   else { const n = W > 0 ? Math.floor(W / pitch + 1e-6) + 1 : 1; if (n > 400) return { error: T('줄 수가 400 을 넘습니다. 줄 간격을 키우십시오.', 'More than 400 rows. Increase the pitch.') };
     for (let i = 0; i < n; i++) { const y = i * pitch, back = P.kind === 'raster-zig' && i % 2 === 1; pass(back ? [L, y] : [0, y], back ? [0, y] : [L, y]); } }
   const out = []; let seed = st.q.slice();
   for (let i = 0; i < raw.length; i++) { const r = raw[i], m = M4().copy(toBase).multiply(M4().makeTranslation(r[0], r[1], r[2]));
     let pose; if (sc) { const e = m.elements; if (e[10] < 0.999) return { error: T('스카라는 패턴 면이 수평이어야 합니다.', 'For a SCARA the pattern plane must be horizontal.') }; pose = [e[12], e[13], e[14], Math.atan2(e[1], e[0]) / D]; } else pose = posxOf(m.multiply(flip));
     const q = ik(pose, seed); if (!q) return { error: T('갈 수 없는 점이 있습니다 (', 'Unreachable point (') + (i + 1) + '/' + raw.length + T('번째, 틀 좌표 ', ', frame ') + r.slice(0, 3).map(f1).join(', ') + '). ' + T('원점·크기·TCP 를 확인하십시오.', 'Check the origin, size and TCP.') };
-    seed = q; out.push({ type: i ? 'L' : 'J', q, v: i === 0 ? R.motion.jv : r[3] ? Math.max(1, +P.vel) : rapid, c: r[3] ? 1 : 0 }); }
+    seed = q; out.push({ type: i ? 'L' : 'J', q, v: i === 0 ? R.motion.jv : r[3] === 1 ? Math.max(1, +P.vel) : r[3] === 2 ? Math.max(1, +P.vin || +P.vel) : r[3] === 3 ? Math.max(1, +P.vout || +P.vel) : Math.max(1, +P.vrap || rapid), c: r[3] ? 1 : 0, s: r[3] }); }
   let cut = 0; for (let i = 1; i < raw.length; i++) if (raw[i][3]) cut += Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1], raw[i][2] - raw[i - 1][2]);
   return { pts: out, cut }; }
 const patPrm = P => Object.assign({}, PAT0, P, { origin: (P.origin || PAT0.origin).slice(0, 3) });
 function addPattern(P) { P = patPrm(P); const r = genPattern(P); if (r.error) return { ok: false, error: r.error };
-  const t = { id: ++trajSeq, name: 'Pattern.' + (trajs.filter(x => x.kind === 'pattern').length + 1), kind: 'pattern', prm: P }; trajs.push(t); curTraj = t.id; r.pts.forEach(p => pts.push(Object.assign({ g: t.id }, p)));
+  const t = { id: ++trajSeq, name: 'Operation.' + (trajs.filter(x => x.kind === 'pattern').length + 1), kind: 'pattern', prm: P }; trajs.push(t); curTraj = t.id; r.pts.forEach(p => pts.push(Object.assign({ g: t.id }, p)));
   drawPath(); refreshTree(); rebuildWins(); save(); return { ok: true, id: t.id, name: t.name, count: r.pts.length, cut: r.cut }; }
 function updatePattern(id, P) { const t = trajOf(id); if (!t || t.kind !== 'pattern') return { ok: false, error: T('그 패턴이 없습니다.', 'No such pattern.') }; P = patPrm(Object.assign({}, t.prm, P || {})); const r = genPattern(P); if (r.error) return { ok: false, error: r.error };
   const [a, b] = trajRange(id); const np = r.pts.map(p => Object.assign({ g: id }, p)); if (a < 0) pts.push(...np); else pts.splice(a, b - a + 1, ...np); t.prm = P; curTraj = id;
@@ -658,10 +671,10 @@ defWin('clear', ['간섭과 여유', 'Clearance'], body => {
     if (st.mount === 'floor') h += '<tr><td>' + T('바닥', 'Floor') + '</td><td class="n" ' + col(k.floor) + '>' + f1(k.floor) + ' mm</td><td>' + T('관절 중심·TCP 가운데 가장 낮은 곳', 'lowest joint centre or TCP') + '</td></tr>'; t.innerHTML = h; };
   up(check(st.q)); return watch(up);
 });
-defWin('pattern', ['표면 패턴', 'Surface Pattern'], body => {
+defWin('pattern', ['작업 (Operation)', 'Operation'], body => {
   const P = patPrm(WINS.pattern.prm || {}); WINS.pattern.prm = P; const ed = WINS.pattern.editId && trajOf(WINS.pattern.editId) ? WINS.pattern.editId : 0; WINS.pattern.editId = ed;
   const m = msgEl(), g0 = row('g g2'), w0 = document.createElement('div'), w1 = document.createElement('div');
-  w0.innerHTML = '<label>' + T('패턴', 'Pattern') + '</label>'; const sk = document.createElement('select'); Object.keys(KINDS).filter(k => k !== 'curve' || (P.poly && P.poly.length > 1)).forEach(k => { const e = document.createElement('option'); e.value = k; e.textContent = kindLabel(k); sk.append(e); }); sk.value = P.kind; sk.onchange = () => { P.kind = sk.value; }; w0.append(sk);
+  w0.innerHTML = '<label>' + T('작업 종류', 'Operation type') + '</label>'; const sk = document.createElement('select'); Object.keys(KINDS).filter(k => k !== 'curve' || (P.poly && P.poly.length > 1)).forEach(k => { const e = document.createElement('option'); e.value = k; e.textContent = kindLabel(k); sk.append(e); }); sk.value = P.kind; sk.onchange = () => { P.kind = sk.value; }; w0.append(sk);
   w1.innerHTML = '<label>' + T('기준 틀', 'Reference') + '</label>'; const sr = document.createElement('select');
   const fillRef = () => { sr.innerHTML = '<option value="0">' + T('셀 좌표', 'Cell coordinates') + '</option>' + objs.filter(o => o.attach === 'world').map(o => '<option value="' + o.id + '">' + esc(o.name) + T(' 기준', ' frame') + '</option>').join(''); sr.value = String(objs.some(o => o.id === P.ref && o.attach === 'world') ? P.ref : 0); P.ref = +sr.value; };
   fillRef(); sr.onfocus = fillRef; sr.onchange = () => { P.ref = +sr.value; }; w1.append(sr); g0.append(w0, w1); body.append(g0);
@@ -669,7 +682,8 @@ defWin('pattern', ['표면 패턴', 'Surface Pattern'], body => {
   body.append(row('note', T('원점 (기준 틀 안, mm) 과 Z 회전(°)', 'Origin (in the reference frame, mm) and Z rotation (°)')));
   const go = fields(['X', 'Y', 'Z', 'RZ'], [P.origin[0], P.origin[1], P.origin[2], P.rot], 4, v => { P.origin = v.slice(0, 3); P.rot = v[3]; }); body.append(go);
   body.append(fields([T('길이 X', 'Length X'), T('폭 Y', 'Width Y'), T('줄 간격', 'Pitch')], [P.L, P.W, P.pitch], 3, v => { P.L = Math.max(1, v[0]); P.W = Math.max(0, v[1]); P.pitch = Math.max(0.5, v[2]); }));
-  body.append(fields([T('절삭 속도 mm/s', 'Cut speed mm/s'), T('진입 연장', 'Lead-in'), T('이탈 연장', 'Lead-out'), T('들어올림', 'Lift')], [P.vel, P.leadin, P.leadout, P.lift], 4, v => { P.vel = Math.max(1, v[0]); P.leadin = Math.max(0, v[1]); P.leadout = Math.max(0, v[2]); P.lift = Math.max(0, v[3]); }));
+  body.append(row('note', T('진입·이탈·들어 올림 (mm). 선으로 그리지 않고 값으로 줍니다', 'Lead-in, lead-out and lift (mm): rules, not drawn lines'))); body.append(fields([T('진입 연장', 'Lead-in'), T('이탈 연장', 'Lead-out'), T('들어올림', 'Lift')], [P.leadin, P.leadout, P.lift], 3, v => { P.leadin = Math.max(0, v[0]); P.leadout = Math.max(0, v[1]); P.lift = Math.max(0, v[2]); }));
+  body.append(row('note', T('속도 mm/s (구간 종류별. 0 이면 진입·이탈은 가공 속도, 이동은 로봇 기본 속도)', 'Feeds mm/s per move type (0 = lead moves use the cut feed, travel uses the robot default)'))); body.append(fields([T('가공', 'Cut'), T('진입', 'Lead-in'), T('이탈', 'Lead-out'), T('이동', 'Travel')], [P.vel, P.vin || 0, P.vout || 0, P.vrap || 0], 4, v => { P.vel = Math.max(1, v[0]); P.vin = Math.max(0, v[1]); P.vout = Math.max(0, v[2]); P.vrap = Math.max(0, v[3]); }));
   const bs = row('bs'), say1 = r => (r.ok ? setMsg(m, r.count + T('점 · 절삭 길이 약 ', ' points · cutting length about ') + f1(r.cut) + ' mm') : setMsg(m, r.error, true));
   bs.append(btn(T('미리보기', 'Preview'), () => say1(previewPattern(P))));
   if (ed) bs.append(btn(T('이 패턴 갱신', 'Update this pattern'), () => { const r = updatePattern(ed, P); if (!r.ok) setMsg(m, r.error, true); }, 'pri'));
@@ -690,7 +704,7 @@ defWin('teach', ['티칭 포인트', 'Teaching Points'], body => {
     else if (b.dataset.del != null) { pts.splice(+b.dataset.del, 1); pruneTrajs(); draw(); }
     else if (b.dataset.edit != null) { const tr = trajOf(+b.dataset.edit); if (!tr) return; curTraj = tr.id; WINS.pattern.prm = patPrm(tr.prm); WINS.pattern.editId = tr.id; if (WINS.pattern.el) closeWin('pattern', true); openWin('pattern'); draw(); }
     else if (b.dataset.delt != null) { delTraj(+b.dataset.delt); draw(); } };
-  tb.oninput = e => { const t = e.target; if (t.dataset.v != null) pts[+t.dataset.v].v = num(t.value, 1); else if (t.dataset.tv != null) { const tr = trajOf(+t.dataset.tv); if (!tr) return; tr.prm.vel = Math.max(1, num(t.value, 1)); pts.forEach(p => { if (p.g === tr.id && p.c) p.v = tr.prm.vel; }); } };
+  tb.oninput = e => { const t = e.target; if (t.dataset.v != null) pts[+t.dataset.v].v = num(t.value, 1); else if (t.dataset.tv != null) { const tr = trajOf(+t.dataset.tv); if (!tr) return; tr.prm.vel = Math.max(1, num(t.value, 1)); pts.forEach(p => { if (p.g === tr.id && (p.s != null ? p.s === 1 : p.c)) p.v = tr.prm.vel; }); } };
   const add = type => { pts.push({ g: curManual().id, type, q: st.q.slice(), v: type === 'L' ? R.motion.lv : R.motion.jv }); draw(); setMsg(m, 'P' + pts.length + ' (' + (type === 'L' ? 'MoveL' : 'MoveJ') + ') ' + T('저장했습니다.', 'saved.')); };
   const b1 = row('bs'); b1.append(btn(T('MoveJ 저장', 'Save MoveJ'), () => add('J'), 'pri'), btn(T('MoveL 저장', 'Save MoveL'), () => add('L'), 'pri'), btn(T('순서대로 재생', 'Play'), async () => { if (!pts.length || playing) return; let bad = false; for (const p of pts) { if (stopFlag) break; const ok = await goTo(p.q.slice(), p.type, p.v); if (!ok) bad = true; } stopFlag = false; setMsg(m, bad ? T('재생 중 문제 구간이 있었습니다. 경로 검사를 눌러 확인하십시오.', 'There was a problem while playing. Press Check path.') : T('재생을 마쳤습니다.', 'Finished.'), bad); }),
     btn(T('정지', 'Stop'), () => { stopFlag = true; Link.stop(); setTimeout(() => { stopFlag = false; }, 300); }, 'stop'), btn(T('경로 검사', 'Check path'), () => { const is = analyze(); setMsg(m, is.length ? is.join(' / ') : T('경로에 이상이 없습니다(지금 자세에서 출발).', 'The path is clear (starting from the current pose).'), is.length > 0); }), btn(T('모두 지움', 'Clear'), () => { pts.length = 0; draw(); }));
@@ -850,7 +864,7 @@ function refreshTree() { const t = treeEl; if (!t || !R) return;
     return li('k3', (tr.kind === 'pattern' ? '▦ ' : '') + esc(tr.name) + ' <i>' + (tr.kind === 'pattern' ? kindLabel(tr.prm.kind) + ' · ' : '') + n + T('점', ' pts') + '</i>', 'traj', tr.id, kids, tr.kind === 'pattern'); };
   const mountT = { floor: T('바닥', 'floor'), wall: T('벽', 'wall'), ceiling: T('천장', 'ceiling'), face: T('면 위', 'on a face') }[st.mount] || st.mount;
   const robLi = r => (r === CUR ? li('k1', '● ' + esc(r.name) + ': ' + esc(R.title), 'robot', 0, PLN.map((p, i) => li('', '▱ ' + p, 'pl', i)).join('') + li('', T('관절 ', 'Joints ') + '(' + nJ() + ')', 'joints', 0) + li('', T('설치·TCP', 'Mount / TCP') + ' <i>' + mountT + ' · ' + st.base.map(v => (+v).toFixed(0)).join(', ') + '</i>', 'mount', 0) + li('', T('통신', 'Communication') + ' <i>' + esc((R.comm && R.comm.type) || '-') + '</i>', 'comm', 0)
-      + li('k2', T('툴', 'Tools') + ' (' + tools.length + ')', 'tools', null, tools.map(oLi).join('')) + li('k2', T('궤적', 'Trajectories') + ' (' + trajs.length + ')', 'trajs', null, trajs.map(tLi).join('')))
+      + li('k2', T('툴', 'Tools') + ' (' + tools.length + ')', 'tools', null, tools.map(oLi).join('')) + li('k2', 'Setup.1 <i>' + T('작업 ', 'operations ') + trajs.length + '</i>', 'trajs', null, trajs.map(tLi).join('')))
     : li('k1 off', '○ ' + esc(r.name) + ': ' + esc(r.R.title) + ' <i>' + T('궤적 ', 'trajectories ') + r.trajs.length + ' · ' + T('점 ', 'points ') + r.pts.length + '</i>', 'rob', r.uid));
   t.innerHTML = '<ul>' + li('k1', OV ? 'RobotCell.1' : 'RobotCell1', 'cell', null, (EMPTY ? li('off', '<i>' + T('로봇 없음 · 오른쪽 단추 > 로봇 추가', 'no robot · right-click > Add robot') + '</i>', 'cell', null) : ROBOTS.filter(r => r.R).map(robLi).join(''))
     + li('k2', T('환경·치구', 'Environment') + ' (' + env.length + ')', 'env', null, env.map(oLi).join(''))
@@ -971,6 +985,8 @@ async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { 
     case 'cell.delete': deleteCell(); return { ok: true };
     case 'cell.save': saveCellFile(!!c.all); return { ok: true };
     case 'prog.save': saveProgFile(); return { ok: true };
+    case 'mesh.export': { const it = robotsSTL(c.uid); if (c.download && window.SW && SW.download) it.forEach(x => SW.download(fileSafe(x.name) + '.stl', x.stl)); return { ok: it.length > 0, doc: CELLDOC || null, items: it.map(x => ({ uid: x.uid, name: x.name, model: x.model, tris: x.tris, b64: c.download || c.b64 === false ? undefined : u8b64(x.stl) })) }; }
+    case 'mesh.send': return { ok: true, sent: sendPoseMesh() };
     case 'cell.snapshot': return { ok: true, cell: cellSnap() };
     case 'cell.reset': resetCell(); save(); return { ok: true };
     case 'cell.list': return { ok: true, objects: objs.map(o => ({ id: o.id, name: o.name, attach: o.attach, pose: o.pose, scale: o.scale, size: o.size, triangles: o.tris })) };
@@ -980,6 +996,6 @@ async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { 
     case 'link.send': return { ok: Link.connected, reply: await Link.send(c.line) };
     case 'link.stop': stopFlag = true; Link.stop(); setTimeout(() => { stopFlag = false; }, 300); return { ok: true };
     default: return { ok: false, error: '모르는 명령', commands: ['robot.list', 'robot.load', 'robot.joints', 'move.goto', 'point.add', 'point.list', 'point.clear', 'pattern.preview', 'pattern.add', 'pattern.update', 'pattern.list', 'pattern.delete', 'curve.add', 'curve.request', 'robot.add', 'robot.activate', 'robot.remove', 'robot.model', 'robot.place', 'robot.align', 'robot.flip', 'cell.reset', 'cellprog.set', 'cellprog.check', 'cellprog.play', 'tree.select', 'tree.props', 'traj.play', 'traj.reverse', 'traj.delete', 'check.pose', 'collide.set', 'check.path', 'sim.play', 'export', 'tcp.set', 'mount.set', 'cell.list', 'cell.pose', 'window.open', 'window.close', 'link.send', 'link.stop'] }; } }
-window.SWRobotWB = { enter: () => setWB('rb'), run, state: () => ({ robot: R && R.id, q: st.q.slice(), tcp: st.tcp.slice(), mount: st.mount, base: st.base.slice(), normal: st.nrm, on: st.on, doc: CELLDOC, here: cellHere(), solo: SOLO, empty: EMPTY, robots: (EMPTY ? [] : ROBOTS).filter(r => r.R).map(r => ({ uid: r.uid, name: r.name, model: r.R.id, base: r === CUR ? st.base.slice() : r.st.base, active: r === CUR, points: r === CUR ? pts.length : r.pts.length })), steps: PROG.steps.length, overlay: OV, cad: (objs.find(o => o.cad) || {}).tris || 0, blocked: st.blocked, points: pts.length, trajectories: trajs.map(t => ({ id: t.id, name: t.name, kind: t.kind })), selection: SEL, objects: objs.length, windows: Object.keys(WINS).filter(k => WINS[k].el) }),
+window.SWRobotWB = { enter: () => setWB('rb'), run, meshes: uid => robotsSTL(uid), sendPoseMesh, state: () => ({ robot: R && R.id, q: st.q.slice(), tcp: st.tcp.slice(), mount: st.mount, base: st.base.slice(), normal: st.nrm, on: st.on, doc: CELLDOC, here: cellHere(), solo: SOLO, empty: EMPTY, robots: (EMPTY ? [] : ROBOTS).filter(r => r.R).map(r => ({ uid: r.uid, name: r.name, model: r.R.id, base: r === CUR ? st.base.slice() : r.st.base, active: r === CUR, points: r === CUR ? pts.length : r.pts.length })), steps: PROG.steps.length, overlay: OV, cad: (objs.find(o => o.cad) || {}).tris || 0, blocked: st.blocked, points: pts.length, trajectories: trajs.map(t => ({ id: t.id, name: t.name, kind: t.kind })), selection: SEL, objects: objs.length, windows: Object.keys(WINS).filter(k => WINS[k].el) }),
   windows: Object.keys(WINS), addObject: (name, parts, where) => addObject(name, parts, where || 'world'), ready: () => threeP, _t: { check, ik, poseOf, Link, Mock, flangeM, tcpPose, chain: q => chain(q), R: () => R, trajs, pts, genPattern } };
 })();

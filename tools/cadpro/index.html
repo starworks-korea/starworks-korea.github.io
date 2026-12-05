@@ -197,7 +197,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V154</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V155</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -219,7 +219,7 @@ const WB={
  asm:{name:'Assembly Design',icon:'wb_assembly',ins:'Assembly',mode:'3d',doc:'Product1.CATProduct',
    tb:'asm_component | asm_manipulation asm_snap | asm_coincidence asm_contact asm_offset asm_angle asm_fix asm_fix_together asm_quick'},
  drw:{name:'Drafting',icon:'wb_drafting',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
-   tb:'drw_front_view drw_section_view drw_detail_view drw_clipping_view drw_broken_view drw_auxiliary_view | drw_point drw_line drw_profile drw_rectangle drw_circle drw_arc | drw_translate drw_rotate drw_scale drw_symmetry drw_trim drw_corner drw_chamfer drw_offset | drw_dimension drw_dim_aligned drw_dim_angle drw_dim_chained drw_dim_stacked drw_dim_cumulated | drw_text drw_text_leader drw_balloon drw_datum_feature drw_gdt drw_roughness drw_table | drw_center_line drw_arrow drw_area_fill | drw_lt_solid drw_lt_thin drw_lt_hidden drw_lt_center drw_lt_phantom drw_lt_ref drw_line_color drw_line_width drw_hidden_toggle | drw_new_sheet drw_update drw_sheet_background drw_pdf_font',defs:'rrrtttbr',ord:{7:-1},caps:true},
+   tb:'drw_front_view drw_section_view drw_detail_view drw_clipping_view drw_broken_view drw_auxiliary_view | drw_point drw_line drw_profile drw_rectangle drw_circle drw_arc | drw_translate drw_rotate drw_scale drw_symmetry drw_trim drw_corner drw_chamfer drw_offset | drw_dimension drw_dim_aligned drw_dim_angle drw_dim_chained drw_dim_stacked drw_dim_cumulated | drw_text drw_text_leader drw_balloon drw_datum_feature drw_gdt drw_roughness drw_table drw_notes | drw_center_line drw_arrow drw_area_fill | drw_lt_solid drw_lt_thin drw_lt_hidden drw_lt_center drw_lt_phantom drw_lt_ref drw_line_color drw_line_width drw_hidden_toggle | drw_new_sheet drw_update drw_sheet_background drw_pdf_font',defs:'rrrtttbr',ord:{7:-1},caps:true},
  bg:{name:'Sheet Background',icon:'wb_sheet_background',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
    tb:'drw_sheet_background'}
 };
@@ -228,7 +228,7 @@ const LABEL={gsd_corner:'Corner',gsd_connect:'Connect Curve',asm_angle:'Angle Co
  pd_multi_sections_solid:'Multi-Sections Solid',pd_rect_pattern:'Rectangular Pattern',pd_circ_pattern:'Circular Pattern',pd_draft_angle:'Draft Angle',
  gsd_circle_3d:'Circle',gsd_multi_sections:'Multi-Sections Surface',sk_arc3:'Three Point Arc',sk_tan_arc:'Tangent Arc',sk_centered_rect:'Centered Rectangle',sk_spline:'Spline',sk_ellipse:'Ellipse',sk_slot:'Elongated Hole',sk_offset:'Offset',pd_remove_face:'Remove Face',
  sk_con_dialog:'Constraints Defined in Dialog Box',sk_auto_con:'Auto Constraint',sk_construction:'Construction/Standard Element',sk_grid_snap:'Grid / Snap to Point',sk_exit:'Exit workbench',drw_hidden_toggle:'Hidden / Visible Line',drw_dim_aligned:'Aligned Dimension',drw_center_line:'Center Line',drw_dim_angle:'Angle Dimension',drw_pdf_font:'PDF Korean Font',sk_project3d:'Project 3D Elements',sk_intersect3d:'Intersect 3D Elements',sk_silhouette:'Project 3D Silhouette Edges',gsd_helix:'Helix',gsd_spiral:'Spiral',gsd_sphere:'Sphere',gsd_cylinder:'Cylinder',
- asm_component:'Existing Component',drw_sheet_background:'Sheet Background',drw_new_sheet:'New Sheet',drw_update:'Update',drw_isometric_view:'Isometric View',drw_view_from_3d:'View From 3D',view_fit_all:'Fit All In',view_iso:'Isometric View',view_shade:'Shading',view_shade_edges:'Shading with Edges',
+ asm_component:'Existing Component',drw_sheet_background:'Sheet Background',drw_new_sheet:'New Sheet',drw_update:'Update',drw_notes:'Notes',drw_isometric_view:'Isometric View',drw_view_from_3d:'View From 3D',view_fit_all:'Fit All In',view_iso:'Isometric View',view_shade:'Shading',view_shade_edges:'Shading with Edges',
  view_draft_analysis:'Draft Analysis',view_measure:'Measure Between',
  pd_bool_assemble:'Assemble',pd_bool_add:'Add',pd_bool_remove:'Remove',pd_bool_intersect:'Intersect',pd_union_trim:'Union Trim',pd_remove_lump:'Remove Lump',gp_color:'Fill Color',gp_opacity:'Transparency',gp_weight:'Line Weight',gp_type:'Line Type',std_new:'New',std_open:'Open',std_save:'Save',std_undo:'Undo',std_redo:'Redo'};
 const label=n=>LABEL[n]||n.replace(/^[a-z]+_/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
@@ -326,7 +326,7 @@ function mkBtn(n){
 }
 /* 도구 묶음 자리. TB[묶음 id]={d:'r'|'l'|'t'|'b'|'f', x,y, v(떠 있을 때 세로), o(순서)} — 없으면 기본 자리(작업대 묶음=오른쪽, 표준 묶음=아래) */
 let TB={};try{TB=JSON.parse(localStorage.getItem('swcad.toolbars')||'{}')||{}}catch(e){}
-// V154(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
+// V155(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
 try{if(localStorage.getItem('swcad.tb151')!=='1'){localStorage.setItem('swcad.tb151','1');if(TB['drw:7']){delete TB['drw:7'];localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}}catch(e){}
 const tbSave=()=>{try{localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}catch(e){}};
 /* 트리 자리·글자 크기 (44번). TR={x,y,s} */
@@ -767,21 +767,21 @@ bars();refresh();probe().then(()=>startGpu());
 {const t=$('#tree');trApply();trDrag(t,false);
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();trZoom(e.deltaY)},{passive:false});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=154').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=155').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=154","fetch"],[m+".js?v=154","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
-<script src="engine.js?v=154"></script>
-<script src="bridge.js?v=154"></script>
-<script src="lang.js?v=154"></script>
-<script src="keys.js?v=154"></script>
-<script src="sketch.js?v=154"></script>
-<script src="part.js?v=154"></script>
-<script src="gsd.js?v=154"></script>
-<script src="asm.js?v=154"></script>
-<script src="draft.js?v=154"></script>
-<script src="aicmd.js?v=154"></script>
-<script src="ext/robot/robot.js?v=154"></script>
+<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=155","fetch"],[m+".js?v=155","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
+<script src="engine.js?v=155"></script>
+<script src="bridge.js?v=155"></script>
+<script src="lang.js?v=155"></script>
+<script src="keys.js?v=155"></script>
+<script src="sketch.js?v=155"></script>
+<script src="part.js?v=155"></script>
+<script src="gsd.js?v=155"></script>
+<script src="asm.js?v=155"></script>
+<script src="draft.js?v=155"></script>
+<script src="aicmd.js?v=155"></script>
+<script src="ext/robot/robot.js?v=155"></script>
 
 </body></html>

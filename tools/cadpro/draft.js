@@ -27,7 +27,7 @@
   /* ───── 엔진과 주고받기 ───── */
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
-  const CHANGES = { update: 1, sheet_del: 1, sheet_ren: 1, vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1 };
+  const CHANGES = { update: 1, sheet_del: 1, sheet_ren: 1, vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1, stitle: 1 };
   // 뷰 이름 한영 전환: 엔진이 붙인 한글 이름을 영어 화면에서는 CATIA 이름으로 보여 줌(도면 안의 글은 그대로)
   const VN_EN = [['보조 투상도', 'Auxiliary view'], ['우측면도', 'Right view'], ['좌측면도', 'Left view'], ['정면도', 'Front view'], ['배면도', 'Rear view'], ['평면도', 'Top view'], ['저면도', 'Bottom view'], ['등각도', 'Isometric view'], ['단면도', 'Section view'], ['상세도', 'Detail view'], ['부분도', 'Clipping view'], ['투영도', 'Projection view']];
   const vnm = n => { if (!n || !window.SWLang || SWLang.ko) return n; for (const [k, e] of VN_EN) if (n === k || n.startsWith(k + ' ')) return e + n.slice(k.length); return n; };
@@ -63,7 +63,7 @@
   }
   function onReply(r) {
     if (!r) return;
-    if (r.re === 'pick' || r.re === 'box' || r.re === 'vaxes' || r.re === 'vprev') { const f = waiting[r.id]; delete waiting[r.id]; if (f) f(r); }
+    if (r.re === 'pick' || r.re === 'box' || r.re === 'vaxes' || r.re === 'vprev' || r.re === 'bom') { const f = waiting[r.id]; delete waiting[r.id]; if (f) f(r); }
     else if (r.re === 'sheets') { GH = (r.list || []).map(s => { if (s.L) { const p = new Path2D(), L = s.L; for (let i = 0; i + 3 < L.length; i += 4) { p.moveTo(L[i], L[i + 1]); p.lineTo(L[i + 2], L[i + 3]); } s.p = p; } return s; }); if (GHfit) { GHfit = false; V.fit = true; } need(); }
     else if (r.re === 'pdfinfo') { const n = document.querySelector('#dp-info'); if (n) n.textContent = pagesText(r); }
     else if (r.re === 'file') { download(r.name, r.mime, r.b64); if (r.msg) tell(r.msg); }
@@ -974,7 +974,7 @@
     const d = dlg(T[0] + ' 고치기', F.set(T[0], F.text('ne-s', T[1], rec.s || '')), [['OK', d => { const s2 = d.val('ne-s').trim(); if (!s2) { tell('글을 적어 주세요'); return false; } sel = null; send({ c: 'redim', i, set: { s: s2 } }); }], ['Cancel']]);
     requestAnimationFrame(() => { const x = d.querySelector('#ne-s'); if (x) { x.focus(); x.select(); } });
   }
-  const recEdit = (i, rec) => rec.c === 'note' ? noteEdit(i, rec) : dimPropsDlg(i, rec);
+  const recEdit = (i, rec) => rec.c === 'note' ? noteEdit(i, rec) : rec.c === 'bom' ? bomDlg({ i, rec }) : rec.c === 'stitle' ? sheetTitleDlg() : dimPropsDlg(i, rec);
   function weldDlg() {
     if (!ready('용접 기호 :')) return;
     const d = dlg('용접 기호 정의 (Welding Symbol)',
@@ -1030,8 +1030,61 @@
     });
   }
   const genDimsRun = () => { if (ready('자동 치수 생성 :')) send({ c: 'gen_dims' }); };
-  const genBalloonsRun = () => { if (ready('풍선 자동 생성 :')) send({ c: 'gen_balloons' }); };
-  const bomRun = () => { if (ready('부품표(BOM) 생성 :')) send({ c: 'bom' }); };
+  /* 풍선 자동: 고른 뷰(없으면 첫 뷰)의 부품마다 풍선. 번호는 부품표와 같은 번호이고 원본이 바뀌면 Update 로 따라감 */
+  const genBalloonsRun = () => { if (!ready('풍선 자동 생성 :')) return; const o = { c: 'gen_balloons' }; if (sel && sel.view != null && sel.name) o.view = sel.name; send(o); };
+  const bomPeek = (o, f) => { const id = ++seq; waiting[id] = f; send(Object.assign({ c: 'bom_peek', id }, o || {})); };
+  const BCOLS = [['no', '번호'], ['name', '품명'], ['qty', '수량'], ['mat', '재질'], ['rem', '비고'], ['size', '외곽 규격']];
+  /* 부품표: 번호·품명·수량은 원본에서 자동, 재질·비고는 여기서 적음. 이미 놓인 표는 그 자리에서 다시 만듦 */
+  function bomDlg(ed) {
+    ed = ed && ed.rec ? ed : null;
+    if (!ready('부품표(BOM) :')) return;
+    bomPeek(null, r => {
+      const cols0 = (r.cols && r.cols.length ? r.cols : ['no', 'name', 'qty', 'mat', 'rem']);
+      let per = r.per, rows = r.rows || [];
+      const tbl = () => '<table style="border-collapse:collapse;width:100%;font-size:12px"><tr>' + ['번호', '품명', '수량', '재질', '비고'].map(h => '<th style="border:1px solid var(--line,#999);padding:2px 4px;text-align:left">' + h + '</th>').join('') + '</tr>' +
+        rows.map((x, k) => '<tr><td style="border:1px solid var(--line,#999);padding:2px 4px">' + esc(x.no) + '</td><td style="border:1px solid var(--line,#999);padding:2px 4px">' + esc(x.name) + '</td><td style="border:1px solid var(--line,#999);padding:2px 4px">' + x.qty + '</td>' +
+          '<td style="border:1px solid var(--line,#999);padding:0"><input class="bm-mat" data-k="' + k + '" type="text" value="' + esc(x.mat || '') + '" style="width:100%;box-sizing:border-box;border:0"></td>' +
+          '<td style="border:1px solid var(--line,#999);padding:0"><input class="bm-rem" data-k="' + k + '" type="text" value="' + esc(x.rem || '') + '" style="width:100%;box-sizing:border-box;border:0"></td></tr>').join('') + '</table>';
+      const d = dlg(r.has ? 'Bill of Material 고치기' : 'Bill of Material (부품표)',
+        F.set('Items (품목 — 번호·품명·수량은 원본 3D 에서 자동)', '<div id="bm-tbl" style="max-height:240px;overflow:auto">' + tbl() + '</div>' +
+          (r.product ? '' : '<p style="margin:4px 0 0;color:var(--ink-2)">원본이 파트 하나라 한 줄입니다. 조립(Product)을 원본으로 한 도면에서는 부품마다 줄이 생깁니다.</p>')) +
+        F.set('Numbering (번호 매기기)', F.radio('bm-per', '번호', ['품목마다 번호 (같은 부품은 한 번호, 수량으로 셈)', '놓인 부품마다 번호 (같은 부품은 "2~3" 처럼 묶어 한 줄)'], per === 'inst' ? 1 : 0)) +
+        F.set('Table (표)', '<div class="f"><label>Columns (칸)</label><div>' + BCOLS.map(c => F.chk('bm-c-' + c[0], c[1], cols0.includes(c[0]))).join(' ') + '</div></div>' +
+          F.chk('bm-up', '아래에서 위로 쌓기 (제목 줄이 맨 아래, 표제란 위에 놓는 표)', !!r.up) +
+          (r.has ? '' : F.chk('bm-bal', '풍선도 같이 넣기 (부품표와 같은 번호)', !!r.product) + (r.views && r.views.length ? F.sel('bm-view', '풍선을 달 뷰', r.views, (sel && sel.view != null && r.views.includes(sel.name)) ? sel.name : r.views[0]) : ''))) +
+        '<p style="margin:4px 0 0;color:var(--ink-2)">표는 표제란 위에 놓이고 끌어서 옮길 수 있습니다. 원본에 부품이 늘거나 줄면 Update(Ctrl+U) 때 표와 풍선 번호가 같이 바뀝니다.</p>',
+        [['OK', d => {
+          const mats = {}, rems = {};
+          d.querySelectorAll('.bm-mat').forEach(x => { const row = rows[+x.dataset.k]; if (row && x.value.trim()) mats[row.name] = x.value.trim(); });
+          d.querySelectorAll('.bm-rem').forEach(x => { const row = rows[+x.dataset.k]; if (row && x.value.trim()) rems[row.name] = x.value.trim(); });
+          const cols = BCOLS.map(c => c[0]).filter(c => d.on('bm-c-' + c)); if (!cols.length) { tell('칸을 하나 이상 고르세요'); return false; }
+          sel = null;
+          send({ c: 'bom', per: d.pick('bm-per') === 1 ? 'inst' : 'part', cols, up: d.on('bm-up'), mats, rems });
+          const bal = d.querySelector('#bm-bal'); if (bal && bal.checked) { const o = { c: 'gen_balloons', per: d.pick('bm-per') === 1 ? 'inst' : 'part' }, vw = d.querySelector('#bm-view'); if (vw) o.view = vw.value; send(o); }
+        }], ['Cancel']], true);
+      // 번호 매기기를 바꾸면 번호 칸을 다시 받아 보여 줌 (적어 둔 재질·비고는 지킴)
+      d.querySelectorAll('input[name="bm-per"]').forEach(x => x.onchange = () => {
+        const keepM = {}, keepR = {};
+        d.querySelectorAll('.bm-mat').forEach(q => { const row = rows[+q.dataset.k]; if (row) keepM[row.name] = q.value; });
+        d.querySelectorAll('.bm-rem').forEach(q => { const row = rows[+q.dataset.k]; if (row) keepR[row.name] = q.value; });
+        bomPeek({ per: d.pick('bm-per') === 1 ? 'inst' : 'part' }, r2 => { rows = (r2.rows || []).map(x => Object.assign(x, { mat: keepM[x.name] != null ? keepM[x.name] : x.mat, rem: keepR[x.name] != null ? keepR[x.name] : x.rem })); const t = d.querySelector('#bm-tbl'); if (t) t.innerHTML = tbl(); });
+      });
+    });
+  }
+  const bomRun = () => bomDlg();
+  /* 시트 제목: 시트 왼쪽 위의 "(풍선 번호) 부품 이름". 번호는 부품표의 그 부품 번호를 따라감 */
+  function sheetTitleDlg() {
+    if (!ready('시트 제목 :')) return;
+    bomPeek(null, r => {
+      const st = r.stitle || {}, rows = r.rows || [];
+      const d = dlg(r.stitle ? 'Sheet Title 고치기' : 'Sheet Title (시트 제목: 풍선 번호 + 부품 이름)',
+        F.set('Sheet Title', '<div class="f"><label for="st-name">Part (부품 이름)</label><input id="st-name" type="text" list="st-list" value="' + esc(st.name || r.tname || '') + '" placeholder="비우면 이 도면이 그리는 부품"><datalist id="st-list">' + rows.map(x => '<option value="' + esc(x.name) + '">' + esc(x.no) + '</option>').join('') + '</datalist></div>' +
+          F.chk('st-auto', '번호는 부품표의 번호를 따라감 (자동)', st.auto_no !== false) + F.text('st-no', 'Number (번호, 자동을 끄면 이 값)', st.no || '') + F.text('st-h', 'Height (글 높이, 용지 mm)', st.h || 5, 'number') +
+          '<p style="margin:4px 0 0;color:var(--ink-2)">시트 왼쪽 위에 놓이고 끌어서 옮길 수 있습니다. 조립의 부품을 범위로 정해 그린 시트는 그 부품 이름과 번호가 자동으로 들어갑니다.</p>'),
+        [['OK', d => { const auto = d.on('st-auto'), h = +d.val('st-h'); const o = { c: 'stitle', name: d.val('st-name').trim(), auto_no: auto, no: auto ? '' : d.val('st-no').trim() }; if (h > 0.5 && h < 100) o.h = h; sel = null; send(o); }], ['Cancel']]);
+      requestAnimationFrame(() => { const x = d.querySelector('#st-name'); if (x) x.focus(); });
+    });
+  }
   /* 기하 공차: 기호 · 공차 값 · 데이텀(최대 3개). 틀과 기호는 계산부(Rust)가 선으로 그림 */
   const GDT = [['Position (위치도)', 'position'], ['Flatness (평면도)', 'flatness'], ['Straightness (진직도)', 'straightness'], ['Circularity (진원도)', 'circularity'], ['Cylindricity (원통도)', 'cylindricity'],
     ['Parallelism (평행도)', 'parallelism'], ['Perpendicularity (직각도)', 'perpendicularity'], ['Angularity (경사도)', 'angularity'], ['Concentricity (동심도)', 'concentricity'], ['Symmetry (대칭도)', 'symmetry'],
@@ -1155,7 +1208,7 @@
       }], ['Cancel']]);
     requestAnimationFrame(() => { const t = d.querySelector('#db-t'); if (t && o0.cells) t.value = o0.cells.map(r => r.join(', ')).join('\n'); const x = d.querySelector(ed ? '#db-t' : '#db-r'); if (x) { x.focus(); if (x.select) x.select(); } });
   }
-  const noteMenu = () => [{ label: 'Notes (주기 블록: 번호 항목·문구 모음)...', fn: () => notesDlg() }, { label: 'Paste Notes / Table (복사한 주기·표 붙여넣기)', key: 'Ctrl+V', fn: () => { if (!notePaste()) tell('복사해 둔 주기·표가 없습니다'); } }, { label: 'Text (글)...', fn: textDlg }, { label: 'Text with Leader (지시선 글)...', fn: leaderDlg }, { label: 'Balloon (풍선)...', fn: balloonDlg },
+  const noteMenu = () => [{ label: 'Notes (주기 블록: 번호 항목·문구 모음)...', fn: () => notesDlg() }, { label: 'Paste Notes / Table (복사한 주기·표 붙여넣기)', key: 'Ctrl+V', fn: () => { if (!notePaste()) tell('복사해 둔 주기·표가 없습니다'); } }, { label: 'Text (글)...', fn: textDlg }, { label: 'Text with Leader (지시선 글)...', fn: leaderDlg }, { label: 'Balloon (풍선)...', fn: balloonDlg }, { label: 'Bill of Material (부품표: 재질·번호 묶음)...', fn: () => bomDlg() }, { label: 'Generate Balloons (풍선 자동: 부품표 번호)', fn: () => genBalloonsRun() }, { label: 'Sheet Title (시트 제목: 풍선 번호 + 부품 이름)...', fn: () => sheetTitleDlg() },
     { label: 'Datum Feature (데이텀)...', fn: datumDlg }, { label: 'Geometrical Tolerance (기하 공차)...', fn: gdtDlg }, { label: 'Roughness Symbol (표면 거칠기)...', fn: roughDlg }, { label: 'Table (표)...', fn: tableDlg },
     { sep: true }, { label: 'Center Line (중심선)', fn: clTool }, { label: 'Arrow (화살표)', fn: arrowTool }];
   /* ───── 계산부 고치기 도구: Trim · Corner · Offset · Symmetry · Area Fill · Detail View · 연속 치수 ───── */
@@ -1855,7 +1908,7 @@
   ACT['Aligned Section Cut'] = sectionDlg;
   ACT['Unfolded View'] = viewsDlg;
   const view3d = () => frontView('3d'), isoView = () => frontView('iso');
-  ACT.drw_notes = () => notesDlg(); ACT.drw_doc_props = docPropsDlg; ACT.drw_all_sheets = () => allSheetsToggle();
+  ACT.drw_notes = () => notesDlg(); ACT.drw_bom = () => bomDlg(); ACT.drw_gen_balloons = () => genBalloonsRun(); ACT.drw_sheet_title = () => sheetTitleDlg(); ACT.drw_doc_props = docPropsDlg; ACT.drw_all_sheets = () => allSheetsToggle();
   ACT.drw_view_from_3d = view3d; ACT.drw_isometric_view = isoView;   // 아이콘 단추 이름 (공통 화면이 아이콘을 넣으면 이 이름으로 부름)
   ACT['View From 3D'] = view3d;
   ACT['View from 3D'] = view3d;
