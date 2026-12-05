@@ -444,7 +444,13 @@
     }
     if (tool.k === 'cutl') {   // 단면 절단선: 수평·수직으로 맞춰 뷰를 가로지름
       g.lineWidth = 1;
-      if (tool.line) {
+      if (tool.prof) {   // 65판: 꺾인 절단선
+        const P = tool.prof; g.setLineDash([10, 3, 2, 3]);
+        for (let i = 0; i + 1 < P.length; i++) line(P[i], P[i + 1]);
+        if (P.length && !tool.pdone && cur) line(P[P.length - 1], secSnap(tool, cur));
+        g.setLineDash([]); P.forEach(dot);
+        if (tool.pdone && cur) { g.setLineDash([5, 4]); line(P[0], cur); g.setLineDash([]); }
+      } else if (tool.line) {
         const a = tool.line[0], b = tool.line[1], md = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ll = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const o = [-(b[1] - a[1]) / ll, (b[0] - a[0]) / ll], dd = (cur[0] - md[0]) * o[0] + (cur[1] - md[1]) * o[1], sgn = dd >= 0 ? 1 : -1, L = 12 / V.s;
         g.setLineDash([10, 3, 2, 3]); line(a, b); g.setLineDash([]);
@@ -607,7 +613,7 @@
     if (!tool && e.button === 0 && !e.shiftKey && pts.size === 1 && D) {   // 고른 뷰 안, 또는 아무 뷰의 테두리·이름을 잡고 끌면 그 뷰를 옮김 (CATIA 처럼)
       const m = at(e), p = [wx(m[0]), wy(m[1])];
       const v = sel && sel.view != null && viewAt(p) === sel.view ? sel.view : viewEdgeAt(p);
-      if (v >= 0) { const vw = doc().views[v]; if (!sel || sel.view !== v) selView(v); drag = { v, x: p[0], y: p[1], dx: 0, dy: 0, al: vw.free ? 0 : vw.kind }; pan = false; }
+      if (v >= 0) { const vw = doc().views[v]; if (!sel || sel.view !== v) selView(v); drag = { v, x: p[0], y: p[1], dx: 0, dy: 0, al: vw.al && !(e.ctrlKey || e.metaKey) ? vw.al : (vw.free ? 0 : vw.kind), free: !!(e.ctrlKey || e.metaKey) }; pan = false; }
     }
     box = null;
     if (!tool && !drag && !pan && e.button === 0 && pts.size === 1 && live() && D && S.wb !== 'bg') {
@@ -645,7 +651,7 @@
     if (bx) need();
     if (dg && dg.dim != null && had && moved >= 5 && e.type === 'pointerup' && D) { sel = null; send({ c: 'redim', i: dg.dim, d: [dg.dx, dg.dy], p: cur }); return need(); }
     if (dg && dg.dim != null) { need(); if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); } return; }
-    if (dg && had && moved >= 5 && e.type === 'pointerup' && D) { send({ c: 'vmove', v: dg.v, d: [dg.dx, dg.dy], n: D.n }); return need(); }
+    if (dg && had && moved >= 5 && e.type === 'pointerup' && D) { send({ c: 'vmove', v: dg.v, d: [dg.dx, dg.dy], n: D.n, free: !!dg.free }); return need(); }
     if (dg) need();
     if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); }
   };
@@ -858,6 +864,13 @@
     }
     if (tool.k === 'cutl') {
       const t = tool;
+      if (t.prof) {
+        if (t.pdone) { tool = null; closeFV(); tell('단면도를 만드는 중…'); send({ c: 'section', prof: t.prof, p, hatch: t.hatch !== false }); return need(); }
+        if (!t.prof.length) { if (viewAt(p) < 0) return tell('Section View : 자를 뷰 안이나 바로 옆을 찍으세요 (절단선의 첫 점)'); t.prof.push(p); return need(); }
+        const q = secSnap(t, p), a = t.prof[t.prof.length - 1];
+        if (Math.hypot(q[0] - a[0], q[1] - a[1]) * V.s < 6) return secProfEnd();
+        t.prof.push(q); tell('Section View : 점 ' + t.prof.length + '개. 계속 찍거나, 같은 점을 다시 찍기·Enter 로 끝냅니다'); return need();
+      }
       if (t.line) { tool = null; closeFV(); tell('단면도를 만드는 중…'); send({ c: 'section', line: t.line, p, hatch: t.hatch !== false }); return need(); }
       if (!t.p1) { const vi = viewAt(p); if (vi < 0) return tell('Section View : 자를 뷰 안을 찍으세요 (절단선이 지날 자리)'); t.v = vi; t.p1 = p; tell('Section View : 절단선의 방향을 찍으세요 (수평·수직·45° 로 맞춰짐, Ctrl = 자유 각도, 창에 각도를 적어도 됨)'); return need(); }
       t.line = cutLine(t, p, t.free).line;
@@ -1598,14 +1611,21 @@
     tell('Broken View : 끊을 뷰 위에서 잘라 낼 띠의 한쪽 끝을 찍으세요 (가로로 벌려 찍으면 세로 띠, 세로로 벌리면 가로 띠 · Esc = 그만)'); need();
   }
   /* Section View (대표님 12/05): 창 없이 뷰 위에 절단선을 바로 긋는다 — 한 점, 방향(수평·수직 맞춤), 둘 자리 */
+  // 65판: 꺾인 절단선 — 다음 점을 앞 점에서 수평·수직으로 맞춤 (Ctrl = 그대로)
+  const secSnap = (t, q) => { const a = t.prof[t.prof.length - 1]; if (!a || t.free) return q; return Math.abs(q[0] - a[0]) >= Math.abs(q[1] - a[1]) ? [q[0], a[1]] : [a[0], q[1]]; };
+  function secProfEnd() { const t = tool; if (!t || t.k !== 'cutl' || !t.prof) return; if (t.prof.length < 2) return tell('Section View : 절단선의 점을 두 개 이상 찍어 주세요'); t.pdone = true; tell('Section View : 단면도를 둘 자리를 찍으세요. 둔 쪽에서 본 단면이 되고, 절단선을 그은 뷰와 자리가 맞춰집니다'); need(); }
+  window.__drwSecEnd = secProfEnd;
   function sectionTool() {
     if (!ready('Section View :')) return;
     closeFV(); sel = null; tool = { k: 'cutl', hatch: true };
     const t = tool, pane = fvPane('<b>Section View</b><div style="margin:4px 0 6px">① 자를 뷰 위에서 절단선이 지날 자리를 찍고 ② 방향(수평·수직)을 찍은 뒤 ③ 단면도를 둘 자리를 찍으세요.</div>' +
       '<div>절단선 각도 <input id="sc-a" type="number" step="any" style="width:70px" placeholder="마우스"> ° <button data-a="0">0</button> <button data-a="45">45</button> <button data-a="90">90</button> <button data-a="135">135</button> <button data-a="">마우스</button></div>' +
       '<label style="display:block;margin-top:4px"><input id="sc-h" type="checkbox" checked> Hatching (빗금)</label>' +
+      '<label style="display:block;margin-top:4px"><input id="sc-p" type="checkbox"> 꺾인 절단선 (프로파일처럼 여러 점 찍기, 수평·수직)</label><div id="sc-pe" style="display:none;margin-top:4px"><button id="sc-e">절단선 끝 → 둘 자리 찍기</button> <span style="color:var(--ink-2)">(Enter·같은 점 다시 찍기도 됨)</span></div>' +
       '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="sc-d">값으로 넣기...</button><button id="sc-x">Cancel</button></div>');
     pane.querySelector('#sc-h').onchange = e => { t.hatch = e.target.checked; };
+    pane.querySelector('#sc-p').onchange = e => { t.prof = e.target.checked ? [] : null; t.p1 = null; t.line = null; t.pdone = false; pane.querySelector('#sc-pe').style.display = e.target.checked ? 'block' : 'none'; tell(e.target.checked ? 'Section View : 꺾인 절단선의 첫 점을 뷰 위에 찍으세요. 찍는 대로 수평·수직으로 이어지고, 같은 점을 다시 찍거나 Enter 로 끝냅니다' : 'Section View : 자를 뷰 위에서 절단선이 지날 자리를 찍으세요'); need(); };
+    pane.querySelector('#sc-e').onclick = () => secProfEnd();
     const ai = pane.querySelector('#sc-a'), setA = () => { const x = parseFloat(ai.value); t.ang = isFinite(x) ? x : null; if (t.line && t.p1) t.line = cutLine(t, cur || t.p1, false).line; need(); };
     ai.oninput = setA; ai.onkeydown = e => e.stopPropagation();
     pane.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { ai.value = b.dataset.a; setA(); });
@@ -2590,6 +2610,7 @@
     const mine = () => { e.preventDefault(); e.stopImmediatePropagation(); };   // 이 키는 드래프팅이 처리함 (46번: 자기 키는 preventDefault)
     if ((e.ctrlKey || e.metaKey) && (e.key === 'u' || e.key === 'U')) { mine(); updateNow(); }
     else if (e.key === 'Enter' && tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) { mine(); mdimNext(); }
+    else if (e.key === 'Enter' && tool && tool.k === 'cutl' && tool.prof && !tool.pdone) { mine(); secProfEnd(); }
     else if (e.key === 'Enter' && tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) { mine(); polyDone(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && !e.ctrlKey && !e.altKey) { mine(); sheetStep(e.key === 'PageDown' ? 1 : -1); }
     else if (e.key === 'Tab' && tool && tool.k === 'dim' && tool.step === 20) { mine(); ccNext(); }
