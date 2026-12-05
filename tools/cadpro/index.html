@@ -51,6 +51,12 @@ button{font:inherit;color:inherit}
 .tg.float{position:fixed;z-index:30;background:var(--chrome);border:1px solid var(--field-line);box-shadow:3px 4px 12px rgba(15,23,42,.3);padding:0 3px 3px;flex-wrap:wrap}
 .tg.float.v{width:82px}
 .tg.float .grip{width:100%;height:auto;background:var(--navy);color:#fff;font-size:11px;font-weight:500;padding:2px 5px;margin:0 -3px 3px;width:calc(100% + 6px);border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg{position:relative}.tg.float{position:fixed}
+.tgx{position:absolute;z-index:2;width:14px;height:14px;line-height:13px;text-align:center;font-size:14px;font-weight:700;color:var(--muted,#64748b);cursor:pointer;border-radius:2px;opacity:.55;user-select:none}
+.tgx:hover{opacity:1;background:#dc2626;color:#fff}
+#rtb .tgx,#ltb .tgx{right:0;top:-3px}#btb .tgx,#ttb .tgx{left:-3px;top:-2px}
+#rtb .grip,#ltb .grip{width:calc(100% - 14px)}#btb .grip,#ttb .grip{height:19px;margin-top:11px}#btb .tgx,#ttb .tgx{top:50%;margin-top:-17px}
+.tg.float .tgx{right:1px;top:2px;color:#fff;opacity:.9}
 .tg.drag{opacity:.85;pointer-events:none}
 .tg .cap{font-size:9.5px;line-height:1.15;color:var(--muted,#64748b);font-weight:600;letter-spacing:.1px;user-select:none;pointer-events:none}
 #rtb .tg .cap,#ltb .tg .cap{width:100%;text-align:center;padding:1px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -184,6 +190,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
 .pr b{font-weight:500}.pr small{color:var(--ink-2);display:block}
 .yes{color:var(--ok);font-weight:700}.no{color:var(--cancel);font-weight:700}
 #tip{position:fixed;z-index:60;background:#fffbe8;border:1px solid var(--field-line);padding:2px 7px;font-size:12px;pointer-events:none;white-space:nowrap}
+.ib.gpoff img{opacity:.3}
 </style>
 
 <div id="app">
@@ -197,7 +204,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V160</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V161</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -219,18 +226,16 @@ const WB={
  asm:{name:'Assembly Design',icon:'wb_assembly',ins:'Assembly',mode:'3d',doc:'Product1.CATProduct',
    tb:'asm_component | asm_manipulation asm_snap | asm_coincidence asm_contact asm_offset asm_angle asm_fix asm_fix_together asm_quick'},
  drw:{name:'Drafting',icon:'wb_drafting',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
-   tb:'drw_front_view drw_projection_view drw_isometric_view drw_view_from_3d drw_section_view drw_detail_view drw_broken_view drw_auxiliary_view | drw_point drw_line drw_profile drw_rectangle drw_circle drw_arc | drw_translate drw_rotate drw_scale drw_symmetry drw_trim drw_corner drw_chamfer drw_offset | drw_dimension drw_dim_aligned drw_dim_angle drw_dim_chained drw_dim_stacked drw_dim_cumulated | drw_text drw_text_leader drw_balloon drw_datum_feature drw_gdt drw_roughness drw_table drw_notes drw_sheet_title | drw_center_line drw_arrow drw_area_fill | drw_lt_solid drw_lt_thin drw_lt_hidden drw_lt_center drw_lt_phantom drw_lt_ref drw_line_color drw_line_width drw_hidden_toggle | drw_new_sheet drw_update drw_sheet_background drw_pdf_font',defs:'rrrtttbr',ord:{7:-1},caps:true},
- bg:{name:'Sheet Background',icon:'wb_sheet_background',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
-   tb:'drw_sheet_background'}
+   tb:'drw_front_view drw_projection_view drw_isometric_view drw_view_from_3d drw_section_view drw_detail_view drw_broken_view drw_auxiliary_view | drw_point drw_line drw_profile drw_rectangle drw_circle drw_arc | drw_translate drw_rotate drw_scale drw_symmetry drw_trim drw_corner drw_chamfer drw_offset | drw_dimension drw_dim_aligned drw_dim_angle drw_dim_chained drw_dim_stacked drw_dim_cumulated | drw_text drw_text_leader drw_balloon drw_datum_feature drw_gdt drw_roughness drw_table drw_notes drw_sheet_title | drw_center_line drw_arrow drw_area_fill | drw_hidden_toggle | drw_new_sheet drw_update drw_sheet_background drw_pdf_font',defs:'rrrtttbr',ord:{7:-1},caps:true},
 };
-const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso view_front view_top view_right | view_shade view_shade_edges view_wireframe | view_zebra view_draft_analysis | view_measure | gp_color gp_opacity gp_weight gp_type';
+const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso view_front view_top view_right | view_shade view_shade_edges view_wireframe | view_zebra view_draft_analysis | view_measure | gp_color gp_opacity gp_weight gp_type gp_text';
 const LABEL={gsd_corner:'Corner',gsd_connect:'Connect Curve',asm_angle:'Angle Constraint',asm_snap:'Snap',asm_quick:'Quick Constraint',asm_fix_together:'Fix Together',drw_lt_phantom:'Phantom (Two-dot Chain) Line',drw_dim_stacked:'Stacked Dimensions',drw_dim_cumulated:'Cumulated Dimensions',drw_clipping_view:'Clipping View',drw_broken_view:'Broken View',drw_breakout_view:'Breakout View',drw_auxiliary_view:'Auxiliary View',drw_view_scale:'View Scale',drw_translate:'Translate',drw_rotate:'Rotate',drw_scale:'Scale',drw_offset:'Offset',drw_dim_chained:'Chained Dimensions',drw_gdt:'Geometrical Tolerance',drw_datum_feature:'Datum Feature',drw_text:'Text',drw_text_leader:'Text with Leader',drw_balloon:'Balloon',drw_roughness:'Roughness Symbol',drw_table:'Table',drw_arrow:'Arrow',drw_area_fill:'Area Fill',drw_lt_solid:'Thick Solid Line',drw_lt_thin:'Thin Solid Line',drw_lt_hidden:'Hidden (Dashed) Line',drw_lt_center:'Center (Chain) Line',drw_lt_ref:'Reference Line (not printed)',drw_line_color:'Line Color',drw_line_width:'Line Thickness',drw_arc:'Arc',drw_trim:'Trim',
  pd_multi_sections_solid:'Multi-Sections Solid',pd_rect_pattern:'Rectangular Pattern',pd_circ_pattern:'Circular Pattern',pd_draft_angle:'Draft Angle',
  gsd_circle_3d:'Circle',gsd_multi_sections:'Multi-Sections Surface',sk_arc3:'Three Point Arc',sk_tan_arc:'Tangent Arc',sk_centered_rect:'Centered Rectangle',sk_spline:'Spline',sk_ellipse:'Ellipse',sk_slot:'Elongated Hole',sk_offset:'Offset',pd_remove_face:'Remove Face',
  sk_con_dialog:'Constraints Defined in Dialog Box',sk_auto_con:'Auto Constraint',sk_construction:'Construction/Standard Element',sk_grid_snap:'Grid / Snap to Point',sk_exit:'Exit workbench',drw_hidden_toggle:'Hidden / Visible Line',drw_dim_aligned:'Aligned Dimension',drw_center_line:'Center Line',drw_dim_angle:'Angle Dimension',drw_pdf_font:'PDF Korean Font',sk_project3d:'Project 3D Elements',sk_intersect3d:'Intersect 3D Elements',sk_silhouette:'Project 3D Silhouette Edges',gsd_helix:'Helix',gsd_spiral:'Spiral',gsd_sphere:'Sphere',gsd_cylinder:'Cylinder',
- asm_component:'Existing Component',drw_sheet_background:'Frame and Title Block',drw_new_sheet:'New Sheet',drw_update:'Update',drw_notes:'Notes',drw_sheet_title:'Sheet Title',drw_isometric_view:'Isometric View',drw_view_from_3d:'View From 3D',view_fit_all:'Fit All In',view_iso:'Isometric View',view_shade:'Shading',view_shade_edges:'Shading with Edges',
+ asm_component:'Existing Component',drw_sheet_background:'Title Block',drw_new_sheet:'New Sheet',drw_update:'Update',drw_notes:'Notes',drw_sheet_title:'Sheet Title',drw_isometric_view:'Isometric View',drw_view_from_3d:'View From 3D',view_fit_all:'Fit All In',view_iso:'Isometric View',view_shade:'Shading',view_shade_edges:'Shading with Edges',
  view_draft_analysis:'Draft Analysis',view_measure:'Measure Between',
- pd_bool_assemble:'Assemble',pd_bool_add:'Add',pd_bool_remove:'Remove',pd_bool_intersect:'Intersect',pd_union_trim:'Union Trim',pd_remove_lump:'Remove Lump',gp_color:'Fill Color',gp_opacity:'Transparency',gp_weight:'Line Weight',gp_type:'Line Type',std_new:'New',std_open:'Open',std_save:'Save',std_undo:'Undo',std_redo:'Redo'};
+ pd_bool_assemble:'Assemble',pd_bool_add:'Add',pd_bool_remove:'Remove',pd_bool_intersect:'Intersect',pd_union_trim:'Union Trim',pd_remove_lump:'Remove Lump',gp_color:'Color',gp_opacity:'Transparency',gp_weight:'Line Weight',gp_type:'Line Type',gp_text:'Text Height',std_new:'New',std_open:'Open',std_save:'Save',std_undo:'Undo',std_redo:'Redo'};
 const label=n=>LABEL[n]||n.replace(/^[a-z]+_/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const DLG={pd_draft_angle:'pd_draft',gsd_split:'gsd_split_trim',gsd_trim:'gsd_split_trim',asm_coincidence:'asm_constraint',asm_contact:'asm_constraint',asm_offset:'asm_constraint',asm_fix:'asm_constraint',
  drw_front_view:'drw_views',drw_projection_view:'drw_views',drw_section_view:'drw_views',drw_detail_view:'drw_views',std_new:'file_new',std_open:'file_open',std_save:'file_save_as',view_measure:'analyze_measure'};
@@ -246,12 +251,21 @@ const ACT={
  /* Boolean Operations 묶음 (기획서 61번 4.3 C4): 파트 웹 창구 PartDesign.boolean 을 부른다 */
  pd_bool_assemble:()=>pdBool('Assemble'), pd_bool_add:()=>pdBool('Add'), pd_bool_remove:()=>pdBool('Remove'), pd_bool_intersect:()=>pdBool('Intersect'), pd_union_trim:()=>pdBool('Union Trim'),
  /* Graphic Properties 묶음 (C3): 먼저 고른 것에 바로 적용. 칸을 누르면 값 목록이 뜬다 */
- gp_color:()=>gpMenu('gp_color'), gp_opacity:()=>gpMenu('gp_opacity'), gp_weight:()=>gpMenu('gp_weight'), gp_type:()=>gpMenu('gp_type'),
+ gp_color:()=>gpMenu('gp_color'), gp_opacity:()=>gpMenu('gp_opacity'), gp_weight:()=>gpMenu('gp_weight'), gp_type:()=>gpMenu('gp_type'), gp_text:()=>gpMenu('gp_text'),
  std_undo:()=>{const f=S.undo.pop();if(f){f();say('Undo')}else say('되돌릴 작업이 없습니다');refresh()}
 };
 function pdBool(op){if(window.PartDesign&&PartDesign.boolean)return PartDesign.boolean(op);say(op+' : Part Design 에서 쓰는 명령입니다')}
 const GPCOL=[['Red',[1,0,0]],['Orange',[1,.5,0]],['Yellow',[1,.9,0]],['Green',[0,.65,.2]],['Cyan',[0,.75,.85]],['Blue',[.1,.3,.9]],['Purple',[.55,.2,.8]],['Brown',[.5,.3,.15]],['White',[1,1,1]],['Gray',[.6,.6,.6]],['Black',[.05,.05,.05]]];
+/* V161 그래픽 속성 막대 하나로: 작업대가 swGraphic.provide(wb,{ok,count,caps,types,weights,texts,apply,textDlg})로 등록하면 그쪽으로, 없으면 3D(파트) 속성으로 */
+function gpProv(){const g=window.swGraphic;return g&&g.provider?g.provider(S.wb==='bg'?'drw':S.wb):null}
+function gpCaps(){const p=gpProv();if(p)return Object.assign({color:1,opacity:0,weight:1,type:1,text:0},p.caps?p.caps():{});
+  if(S.wb==='drw'||S.wb==='bg')return {color:1,opacity:0,weight:1,type:1,text:0};return {color:1,opacity:S.wb==='sk'?0:1,weight:1,type:1,text:0}}
+function gpDim(){const c=gpCaps();[['gp_color','color'],['gp_opacity','opacity'],['gp_weight','weight'],['gp_type','type'],['gp_text','text']].forEach(([n,k])=>document.querySelectorAll('.ib[data-n="'+n+'"]').forEach(b=>b.classList.toggle('gpoff',!c[k])))}
+const GPDRW=[['solid','Solid'],['thin','Thin'],['hidden','Dashed'],['center','Chain'],['phantom','Phantom'],['ref','Reference']];
 function gpMenu(n){
+  const kind={gp_color:'color',gp_opacity:'opacity',gp_weight:'weight',gp_type:'type',gp_text:'text'}[n],caps=gpCaps(),pv=gpProv();
+  if(!caps[kind])return say(label(n)+' : '+(kind==='text'?(S.wb==='drw'||S.wb==='bg'?'도면 글 높이 바꾸기는 준비 중입니다':'글 높이는 도면(Drafting)의 글·치수에 씁니다'):kind==='opacity'?'투명도는 3D 형상에 씁니다':'이 작업대에서는 쓰지 않습니다'));
+  if(pv||S.wb==='drw'||S.wb==='bg')return gpMenuWb(n,kind,pv);
   const g=window.swGraphic;if(!g||!g.ok())return say(label(n)+' : 아직 준비 중인 기능입니다');
   const b=document.querySelector('.ib[data-n="'+n+'"]'),r=b?b.getBoundingClientRect():{left:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
   const ap=a=>()=>g.apply(a);let items;
@@ -260,6 +274,22 @@ function gpMenu(n){
   else if(n==='gp_opacity')items=[0,25,50,75,100].map(t=>({label:t+' %',info:t===0?'불투명':t===100?'완전 투명':'',fn:ap({opacity:1-t/100})}));
   else if(n==='gp_weight')items=[1,2,3,4,5,6,7,8].map(w=>({label:w+': '+[.13,.35,.7,1,1.4,2,2.6,3][w-1].toFixed(2)+' mm',fn:ap({weight:w})}));
   else items=['Solid','Dotted','Dashed','Dot-Dashed','Phantom','Small Dotted','Long Dashed','Long Dot-Dashed'].map((t,i)=>({label:(i+1)+': '+t,fn:ap({type:i+1})}));
+  closeMenus();popMenu(items,r.left,r.bottom);const m=document.querySelector('.menu.root');if(m&&r.top>innerHeight-120)m.style.top=Math.max(4,r.top-m.offsetHeight-2)+'px';
+}
+function gpMenuWb(n,kind,pv){
+  const b=document.querySelector('.ib[data-n="'+n+'"]'),r=b?b.getBoundingClientRect():{left:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
+  if(pv&&pv.ok&&!pv.ok())return say(label(n)+' : 먼저 문서를 열어 주세요');
+  const cnt=pv&&pv.count?pv.count():null,ap=a=>()=>pv.apply(a);let items;
+  if(!pv){   // 드래프팅 창구가 등록되기 전: 옛 단추 명령으로
+    if(kind==='color')return ACT.drw_line_color&&ACT.drw_line_color();if(kind==='weight')return ACT.drw_line_width&&ACT.drw_line_width();
+    items=GPDRW.map(t=>({label:t[1],fn:()=>ACT['drw_lt_'+t[0]]&&ACT['drw_lt_'+t[0]]()}));}
+  else if(kind==='color')items=GPCOL.map(c=>({label:c[0],fn:ap({color:c[1]})})).concat([{sep:true},{label:'More Colors...',fn:()=>{const i=document.createElement('input');i.type='color';i.style.display='none';document.body.append(i);
+    i.onchange=()=>{const v=i.value;i.remove();pv.apply({color:[1,3,5].map(k=>parseInt(v.slice(k,k+2),16)/255)})};i.click()}}]);
+  else if(kind==='opacity')items=[0,25,50,75,100].map(t=>({label:t+' %',fn:ap({opacity:1-t/100})}));
+  else if(kind==='weight')items=(pv.weights||[['thick','Thick'],['thin','Thin']]).map(w=>({label:w[1],fn:ap({weight:w[0]})}));
+  else if(kind==='type')items=(pv.types||GPDRW).map(t=>({label:t[1],fn:ap({type:t[0]})}));
+  else items=(pv.texts||[2.5,3.5,5,7,10]).map(h=>({label:h+' mm',fn:ap({textHeight:h})})).concat(pv.textDlg?[{sep:true},{label:'Other Size...',fn:()=>pv.textDlg()}]:[]);
+  if(pv&&cnt!=null)items.unshift({label:cnt?cnt+' selected':'Nothing selected',dis:true,keepOn:true},{sep:true});
   closeMenus();popMenu(items,r.left,r.bottom);const m=document.querySelector('.menu.root');if(m&&r.top>innerHeight-120)m.style.top=Math.max(4,r.top-m.offsetHeight-2)+'px';
 }
 function runIcon(n){
@@ -291,6 +321,7 @@ function menuNames(){return ['Start','File','Edit','View','Insert','Tools',...(S
 function menuItems(n){
   if(n==='Start')return startMenu();
   if(n==='Insert')return (CAT.menus.InsertByWb||{})[WB[S.wb].ins]||[];
+  if(n==='View')return (CAT.menus.View||[]).map(x=>x&&x.label==='Toolbars'?{label:'Toolbars',children:tbMenu()}:x);
   return CAT.menus[n]||[];
 }
 function mn(l,k){const t=esc(l);if(!k)return t;const i=t.toLowerCase().indexOf(String(k).toLowerCase());return i<0?t:t.slice(0,i)+'<u>'+t[i]+'</u>'+t.slice(i+1)}
@@ -326,7 +357,7 @@ function mkBtn(n){
 }
 /* 도구 묶음 자리. TB[묶음 id]={d:'r'|'l'|'t'|'b'|'f', x,y, v(떠 있을 때 세로), o(순서)} — 없으면 기본 자리(작업대 묶음=오른쪽, 표준 묶음=아래) */
 let TB={};try{TB=JSON.parse(localStorage.getItem('swcad.toolbars')||'{}')||{}}catch(e){}
-// V160(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
+// V161(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
 try{if(localStorage.getItem('swcad.tb151')!=='1'){localStorage.setItem('swcad.tb151','1');if(TB['drw:7']){delete TB['drw:7'];localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}}catch(e){}
 const tbSave=()=>{try{localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}catch(e){}};
 /* 트리 자리·글자 크기 (44번). TR={x,y,s} */
@@ -348,10 +379,17 @@ function trDrag(t,veil){let st=null;
   const end=e=>{if(!st)return;const m=st.m;st=null;if(m<4){if(veil)treeMode(false)}else t._drag=performance.now()};
   t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end)}
 function resetLayout(){TB={};tbSave();TR={x:0,y:0,s:1};trApply();if(S.treeMode)treeMode(false);bars();say('도구 막대와 트리를 기본 자리·기본 크기로 되돌렸습니다')}
+/* V161 도구 막대 숨기기: 묶음마다 × , View > Toolbars 에서 체크로 다시 켬. 숨김은 TB[id].h 로 기억 */
+let TBGROUPS=[];
+function tbShow(id,on){const g=TBGROUPS.find(x=>x.id===id);if(!g)return;const p=TB[id]||{d:g.def,o:g.o};if(on)delete p.h;else p.h=1;TB[id]=p;tbSave();bars();
+  if(!on)say(g.name+' : 도구 막대를 숨겼습니다 — View > Toolbars 에서 다시 켭니다')}
+function tbMenu(){const it=g=>({label:g.name+((TB[g.id]||{}).h?'':' ✓'),fn:()=>tbShow(g.id,!!(TB[g.id]||{}).h)});
+  const a=TBGROUPS.filter(g=>!g.id.startsWith('std:')),b=TBGROUPS.filter(g=>g.id.startsWith('std:'));
+  return a.map(it).concat([{sep:true}],b.map(it),[{sep:true},{label:'Show All Toolbars',fn:()=>{TBGROUPS.forEach(g=>{if(TB[g.id])delete TB[g.id].h});tbSave();bars()}},{label:'Restore Positions',fn:tbReset}])}
 function tbReset(){TB={};tbSave();bars();say('도구 막대를 기본 자리로 되돌렸습니다')}
 const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Surface-Based Features','Transformation Features','Reference Elements','Wireframe','Boolean Operations'],
  sk:['Workbench','Select','Profile','Operation','Constraint','Sketch tools'],gsd:['Sketcher','Wireframe','Surfaces','Operations'],
- asm:['Product Structure Tools','Move','Constraints'],drw:['Views','Geometry Creation','Geometry Modification','Dimensioning','Annotations','Dress-up','Graphic Properties','Drawing'],bg:['Drawing'],
+ asm:['Product Structure Tools','Move','Constraints'],drw:['Views','Geometry Creation','Geometry Modification','Dimensioning','Annotations','Dress-up','Visualization','Drawing'],bg:['Drawing'],
  std:['Standard','Undo/Redo','View','View Mode','Analysis','Measure','Graphic Properties']};
 const DOCK={r:'#rtb',l:'#ltb',t:'#ttb',b:'#btb'};
 function layoutBars(){
@@ -359,14 +397,16 @@ function layoutBars(){
   const groups=[];
   WB[S.wb].tb.split(' | ').forEach((g,i)=>groups.push({id:S.wb+':'+i,name:(TBNAME[S.wb]||[])[i]||WB[S.wb].name,items:g.split(' '),def:(WB[S.wb].defs||'')[i]||'r',o:(WB[S.wb].ord||{})[i]??i}));
   BOTTOM.split(' | ').forEach((g,i)=>groups.push({id:'std:'+i,name:TBNAME.std[i]||'Standard',items:g.split(' '),def:'b',o:100+i}));
-  groups.map(g=>({g,p:TB[g.id]||{d:g.def,o:g.o}})).sort((a,b)=>(a.p.o??0)-(b.p.o??0)).forEach(({g,p})=>{
+  TBGROUPS=groups;
+  groups.map(g=>({g,p:TB[g.id]||{d:g.def,o:g.o}})).filter(x=>!x.p.h).sort((a,b)=>(a.p.o??0)-(b.p.o??0)).forEach(({g,p})=>{
     const box=el('div','tg');box.dataset.id=g.id;const grip=el('div','grip');grip.title=g.name+' — 끌어서 옮기기 (두 번 누르면 기본 자리)';
-    box.append(grip);if(WB[S.wb].caps&&!g.id.startsWith('std:')){const c=el('div','cap');c.textContent=g.name;box.append(c)}
+    box.append(grip);const cx=el('span','tgx');cx.textContent='×';cx.title='Hide this toolbar (View > Toolbars 에서 다시 켬)';cx.onpointerdown=e=>e.stopPropagation();cx.onclick=e=>{e.stopPropagation();tbShow(g.id,false)};box.append(cx);if(WB[S.wb].caps&&!g.id.startsWith('std:')){const c=el('div','cap');c.textContent=g.name;box.append(c)}
     const soon=(' '+(WB[S.wb].soon||'')+' ');g.items.forEach(n=>{const b=mkBtn(n),cur=b.dataset.n||n;if(soon.includes(' '+n+' ')||(window.swIconReady&&!window.swIconReady(cur))){b.classList.add('soon');b.dataset.soon='1';b.title=(b.getAttribute('aria-label')||cur)+' — 준비 중'}box.append(b)});
     if(p.d==='f'){box.classList.add('float');if(p.v)box.classList.add('v');grip.textContent=g.name;$('#layer').append(box);
       box.style.left=Math.max(0,Math.min(innerWidth-40,p.x||80))+'px';box.style.top=Math.max(0,Math.min(innerHeight-30,p.y||120))+'px'}
     else $(DOCK[p.d]||DOCK[g.def]).append(box);
     tbDrag(box,grip,g);});
+  gpDim();
 }
 function tbDrag(box,grip,g){
   let st=null,hint=null;
@@ -767,22 +807,22 @@ bars();refresh();probe().then(()=>startGpu());
 {const t=$('#tree');trApply();trDrag(t,false);
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();trZoom(e.deltaY)},{passive:false});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=160').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=161').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=160","fetch"],[m+".js?v=160","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
-<script src="engine.js?v=160"></script>
-<script src="bridge.js?v=160"></script>
-<script src="lang.js?v=160"></script>
-<script src="keys.js?v=160"></script>
-<script src="sketch.js?v=160"></script>
-<script src="part.js?v=160"></script>
-<script src="gsd.js?v=160"></script>
-<script src="asm.js?v=160"></script>
-<script src="draft.js?v=160"></script>
-<script src="aicmd.js?v=160"></script>
-<script src="ext/robot/robot.js?v=160"></script>
-<script src="measure.js?v=160"></script>
+<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=161","fetch"],[m+".js?v=161","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
+<script src="engine.js?v=161"></script>
+<script src="bridge.js?v=161"></script>
+<script src="lang.js?v=161"></script>
+<script src="keys.js?v=161"></script>
+<script src="sketch.js?v=161"></script>
+<script src="part.js?v=161"></script>
+<script src="gsd.js?v=161"></script>
+<script src="asm.js?v=161"></script>
+<script src="draft.js?v=161"></script>
+<script src="aicmd.js?v=161"></script>
+<script src="ext/robot/robot.js?v=161"></script>
+<script src="measure.js?v=161"></script>
 
 </body></html>
