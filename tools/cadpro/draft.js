@@ -2429,7 +2429,7 @@
   LTS.forEach(x => { ACT['drw_lt_' + x[0]] = () => setLT(x[0]); });
   ACT.drw_line_color = colorDlg;
   ACT.drw_line_width = widthDlg;
-  try { delete WB.bg; if (typeof LABEL === 'object' && LABEL) LABEL.drw_sheet_background = 'Title Block'; } catch (_) { /* 공용 표가 없으면 그대로 */ }   // 52판: 시트 배경 작업대는 없앰
+  try { delete WB.bg; if (typeof LABEL === 'object' && LABEL) LABEL.drw_sheet_background = 'Frame'; } catch (_) { /* 공용 표가 없으면 그대로 */ }   // 52판: 시트 배경 작업대는 없앰
   /* 53판: 아래 공용 Graphic Properties 막대(색·굵기·선 종류·글 높이)를 도면에서도 — 고른 것(끌어 고른 여러 개 포함) 전부에 한 번에 */
   if (window.swGraphic && swGraphic.provide) {
     const gsel = () => { const it = selItem(); return it ? { it, n: 1 + (it.more || []).length } : null; };

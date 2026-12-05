@@ -112,6 +112,43 @@
     ms.addEventListener('change', () => { try { if (ms.value !== '\u0001new') localStorage.setItem(KEY + '.last', ms.value); } catch (e) {} });
   }
 
+  // ── 트리에 소재 이름 붙이기 (대표 12/05 "트리에 소재가 들어갔으면 표기"): 줄 이름 뒤에 "· 알루미늄".
+  //    직접 넣은 것은 또렷하게, 위에서 물려받은 것은 흐리게 기울여서. 트리를 그리는 쪽(bridge.js·asm.js)은 안 건드리고 그려진 줄에 덧붙인다
+  let decoQ = 0;
+  const rowKind = r => { const m = /\bk-([a-z]+)/.exec(r.className); return m ? m[1] : ''; };
+  const rowLabel = r => { const n = r.querySelector('.nm'); if (!n) return ''; if (n.dataset.en) return n.dataset.en.trim(); let t = ''; n.childNodes.forEach(c => { if (c.nodeType === 3) t += c.nodeValue; }); return t.trim(); };
+  const badge = (r, own, e) => { if (!e) return; const b = document.createElement('span'); b.className = 'matb'; b.textContent = '· ' + label(e.name);
+    b.title = own ? `${label(e.name)} ${(+e.rho).toFixed(3)} g/cm³` : `${label(e.name)} ${(+e.rho).toFixed(3)} g/cm³ — ${T('from ' + FROM[e.from][0], FROM[e.from][1] + ' 에서 받음')}`;
+    b.style.cssText = 'margin-left:4px;font-size:11px;pointer-events:none;' + (own ? 'font-weight:600' : 'opacity:.75;font-style:italic'); r.append(b); };
+  function decorate() {
+    const box = document.querySelector('#tree'); if (!box) return;
+    try {
+      box.querySelectorAll('.matb').forEach(b => b.remove());
+      const M = mat(); if (!M) return;
+      const rows = [...box.querySelectorAll('.row')]; if (!rows.length) return;
+      const prodRow = M.rows.find(x => x.key === 'product'), docRow = M.rows.find(x => x.key === 'doc'), bodyRows = M.rows.filter(x => x.kind === 'body'), insts = M.insts || [];
+      const hasProd = rows.some(r => rowKind(r) === 'prod');
+      const instOf = r => { const li = r.closest('li'); let p = li && li.parentElement ? li.parentElement.closest('li') : null;
+        while (p) { const h = p.querySelector(':scope > .row'); if (h && rowKind(h) === 'inst') return h; p = p.parentElement ? p.parentElement.closest('li') : null; } return null; };
+      rows.forEach((r, i) => {
+        const k = rowKind(r), name = rowLabel(r);
+        if (k === 'prod' && prodRow) return badge(r, !!prodRow.own, prodRow.eff);
+        if (k === 'inst') { const act = r.classList.contains('act') && docRow; if (act) return badge(r, !!docRow.own, docRow.eff); const x = insts.find(q => q.name === name); if (x) badge(r, !!x.own, x.eff); return; }
+        if (k === 'part' && !hasProd && i === 0 && docRow) return badge(r, !!docRow.own, docRow.eff);
+        if (k === 'body') {
+          const h = hasProd ? instOf(r) : null;
+          if (h && !(h.classList.contains('act') && docRow)) { const x = insts.find(q => q.name === rowLabel(h)), b = x && (x.bodies || []).find(q => q.name === name); if (b) badge(r, !!b.own, b.eff); return; }
+          const b = bodyRows.find(q => q.name === name); if (b && M.kind === 'part') badge(r, !!b.own, b.eff);
+        }
+      });
+    } catch (e) { console.warn('material tree', e); }
+  }
+  const decoSoon = () => { if (decoQ) return; decoQ = requestAnimationFrame(() => { decoQ = 0; decorate(); }); };
+  const watchTree = () => { const box = document.querySelector('#tree'); if (!box) return; new MutationObserver(ms => { const mine = n => n.nodeType === 1 && n.classList.contains('matb'); if (ms.some(m => [...m.addedNodes, ...m.removedNodes].some(n => !mine(n)))) decoSoon(); }).observe(box, { childList: true, subtree: true }); decoSoon(); };
+  let matSig = ''; SW.onState(s => { const m = s && s.ext && s.ext.mat, g = m ? JSON.stringify([m.rows.map(r => [r.key, r.own, r.eff]), m.insts]) : ''; if (g !== matSig) { matSig = g; decoSoon(); } });
+  addEventListener('sw-lang', decoSoon);
+  watchTree();
+
   const autoColor = () => { if (!mat()) return status(T('Auto Colors: open a Part or Product document first', '색상 자동 배치: 먼저 Part 또는 Product 문서를 여세요')); SW.send({ t: 'material', op: 'autocolor' }); };
 
   SW.menus({ 'Apply Material...': () => openApply(), 'Apply Material': () => openApply(), 'Auto Colors': autoColor });
@@ -122,5 +159,5 @@
      SWMaterial.of(id)        피처·부품 번호 → {name, rho, from} 또는 null
      SWMaterial.label(name)   기본 소재 이름의 한국어 짝 */
   window.SWMaterial = { dialog: openApply, autoColor, state: mat, list, label, massText,
-    row: id => rowOfPick(mat(), id), of: id => { const r = rowOfPick(mat(), id); return r ? r.eff : null; } };
+    row: id => rowOfPick(mat(), id), decorateTree: decorate, of: id => { const r = rowOfPick(mat(), id); return r ? r.eff : null; } };
 })();

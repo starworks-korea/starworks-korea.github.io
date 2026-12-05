@@ -25,6 +25,8 @@
   // ── 메뉴 항목. 열쇠는 영어 이름에서 끝의 "..." 와 " ✓" 를 뺀 것.
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
+    // 도면 맞춤 묶음 (공통 12/05 V166)
+    'Align': '맞춤', 'Align Left': '왼쪽 맞춤', 'Align Center': '가로 가운데 맞춤', 'Align Right': '오른쪽 맞춤', 'Align Top': '위 맞춤', 'Align Middle': '세로 가운데 맞춤', 'Align Bottom': '아래 맞춤', 'Distribute Horizontally': '가로 간격 같게', 'Distribute Vertically': '세로 간격 같게', 'Frame': '프레임 (틀·표제란)',
     // 소재 적용·질량 측정 (측정 스레드 12/05, 대표님: "재질" 아니라 "소재")
     'Apply Material': '소재 적용',
     'Auto Colors': '색상 자동 배치',
@@ -226,6 +228,8 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    // 도면 맞춤 묶음 (공통 12/05 V166)
+    'Align': '맞춤', 'Align Left': '왼쪽 맞춤', 'Align Center': '가로 가운데 맞춤', 'Align Right': '오른쪽 맞춤', 'Align Top': '위 맞춤', 'Align Middle': '세로 가운데 맞춤', 'Align Bottom': '아래 맞춤', 'Distribute Horizontally': '가로 간격 같게', 'Distribute Vertically': '세로 간격 같게', 'Frame': '프레임 (틀·표제란)',
     'Cartesian': '직교 좌표', 'Cylindrical (R, θ, Z)': '원통 좌표 (R, θ, Z)', 'Cylindrical': '원통 좌표', 'Point coordinates': '점 좌표',
     'Pick a point, edge or face in 3D. An edge gives its length (a circle or arc also its diameter and radius), a face gives its area. Pick several faces or edges one after another to get the total. Pick one again to take it out.': '3D 에서 점·모서리·면을 찍으세요. 모서리는 길이(원·호는 지름과 반지름도), 면은 넓이가 나옵니다. 면이나 선을 이어서 찍으면 합계가 나옵니다. 다시 찍으면 빠집니다.',
     // 소재 적용·질량 측정 (측정 스레드 12/05, 대표님: "재질" 아니라 "소재")
