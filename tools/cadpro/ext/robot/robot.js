@@ -220,7 +220,9 @@ function docWatch() { if (!started || !R || !rd || !window.SW || !SW.state) retu
   lastDocs = docs; if (was !== CELLDOC) save(); showSync(); }
 function showSync() { if (S.wb !== 'rb' && !OV_WB.includes(S.wb)) document.querySelectorAll('.rbw').forEach(d => { d.hidden = true; });
   if (!OV || !view || !started) return; const show = OV_WB.includes(S.wb) && cellHere(); if (view.hidden === show) { view.hidden = !show; if (show) { resize(); camFromEngine(); cadSoon(300); } } const nd = $id('rbnode'); if (nd) nd.hidden = !show; }
-if (window.SW && SW.onState) SW.onState(() => setTimeout(() => { docWatch(); try { manipGizmo(); carrSync(); } catch (e) { } }, 0));
+if (window.SW && SW.onState) SW.onState(() => setTimeout(() => { docWatch(); try { manipGizmo(); carrSync(); cadWatch(); } catch (e) { } }, 0));
+/* 끌어 옮기기·명령이 끝난 바로 뒤에도 한 번 더 받는다 (엔진 파트의 앞뒤 가림을 맞추려고) */
+addEventListener('pointerup', () => { try { if (S.wb !== 'rb') cadLive(180); } catch (e) { } }, true); addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === ' ' || ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) try { if (S.wb !== 'rb') cadLive(300); } catch (x) { } }, true);
 /* 본체(bridge.js)는 엔진 상태가 올 때마다 작업대를 엔진 것(asm 등)으로 되돌린다. Robot 은 화면에서만 도는 작업대라, 들어올 때의 엔진 작업대가 그대로인 동안은 Robot 에 머문다 */
 let ENGWB = null, REALWB = null;
 function hookState() { if (hookState.done || typeof window.nativeState !== 'function') return; hookState.done = true; const o = window.nativeState;
@@ -407,22 +409,30 @@ function camFromEngine() { if (!cam || !ECAM) return; const c = ECAM, cp = Math.
   cam.position.set(t[0] + d * cp * cy, t[1] + d * cp * sy, t[2] + d * sp); cam.up.set(-sp * cy, -sp * sy, cp); cam.lookAt(t[0], t[1], t[2]);
   cam.fov = (c.fov || 0.6283) / D; cam.near = Math.max(d * 0.002, 0.05); cam.far = Math.max(d * 50, 5000); cam.updateProjectionMatrix(); draw3(); }
 function setOverlay(on) { OV = on; if (!view) return; view.classList.toggle('ov', on); const vw = $id('view'); if (vw) vw.classList.toggle('rbov', on); if (gridObj) gridObj.visible = !on; if (triadObj) triadObj.visible = !on;
-  if (on) { mountTree(); if (!treeObs && $id('tree')) { treeObs = new MutationObserver(() => { mountTree(); if (S.wb === 'rb') cadSoon(2500); }); treeObs.observe($id('tree'), { childList: true, subtree: true }); } cadSoon(300); refreshTree(); }
+  if (on) { mountTree(); if (!treeObs && $id('tree')) { treeObs = new MutationObserver(ms => { mountTree(); const rn = $id('rbnode'); if (ms.some(m => !(rn && (m.target === rn || rn.contains(m.target))) && !(m.addedNodes.length + m.removedNodes.length === 1 && (m.addedNodes[0] || m.removedNodes[0]) === rn))) cadSoon(S.wb === 'rb' ? 2500 : 600); }); treeObs.observe($id('tree'), { childList: true, subtree: true }); } cadSoon(300); refreshTree(); }
   else { const t = treeEl; if (t && t.parentNode !== view) view.prepend(t); const n = $id('rbnode'); if (n) n.remove(); } syncWB(); }
 /** Product 트리 맨 아래에 RobotCell 줄을 붙인다 (트리가 다시 그려질 때마다) */
 function mountTree() { if (!OV || !started) return; const box = $id('tree'), t = treeEl; if (!box || !t) return; const host = box.querySelector(':scope>ul>li>ul') || box.querySelector(':scope>ul'); if (!host) return;
   let n = $id('rbnode'); if (n && n.parentNode === host && host.lastElementChild === n && t.parentNode === n) return; if (!n) { n = document.createElement('li'); n.id = 'rbnode'; } n.append(t); host.append(n); }
+function cadSig(p) { let a = 0, b = 0; for (let i = 0; i < p.length; i++) { const v = p[i]; a += v * ((i % 7) + 1); b += v * ((i % 13) + 1); } return a.toFixed(2) + '/' + b.toFixed(2); }
+/** 엔진 쪽 파트가 옮겨지거나 바뀌면 깊이(가림) 메쉬를 곧 다시 받는다. 몰아서 한 번씩만 */
+let liveT = 0, liveSig = '', liveAgain = false;
+function cadLive(ms) { if (!OV || !R || SOLO) return; if (liveT) { liveAgain = true; return; } liveT = setTimeout(() => { liveT = 0; if (cadBusy) { cadLive(200); return; } syncCad(true); if (liveAgain) { liveAgain = false; cadLive(300); } }, ms || 220); }
+function cadWatch() { if (!OV || !R || !window.SW || !SW.state) return; let g = ''; try { const x = SW.state() || {}, e = x.ext || {}; g = JSON.stringify([x.doc, x.wb, x.tree, e.asm && [e.asm.comps, e.asm.instances, e.asm.rows, e.asm.constraints, e.asm.hidden, e.asm.ctx, e.asm.scene], e.part && e.part.features, x.hidden, x.rev]); } catch (e) { } const t = $id('tree'); if (t) { const c = t.cloneNode(true), rn = c.querySelector('#rbnode'); if (rn) rn.remove(); g += '|' + c.textContent.length + ':' + c.querySelectorAll('.hid,.hidden,[data-hid]').length; } if (g !== liveSig) { liveSig = g; cadLive(220); } }
 function cadSoon(ms) { clearTimeout(cadTimer); cadTimer = setTimeout(() => syncCad(true), ms); }
 /** Product 의 형상을 받아 환경(충돌·가림)으로 쓴다. 화면에는 엔진이 그리므로 여기서는 깊이만 쓴다 */
 let meshOp = null, meshWait = 0, meshQuiet = true;      // null = 아직 모름, true = 엔진이 robot mesh 를 내줌, false = 없음(STL 저장 길로)
 function useCad(u8, name, quiet) { const drop = () => { const o = objs.find(x => x.cad); if (o) { o.group.parent && o.group.parent.remove(o.group); objs.splice(objs.indexOf(o), 1); } };
-  try { const pos = u8 && u8.length ? parseSTL(u8) : new Float32Array(0), sig = pos.length + ':' + (pos.length ? pos[0] + pos[pos.length - 1] + pos[pos.length >> 1] : 0), cur = objs.find(x => x.cad);
+  try { const pos = u8 && u8.length ? parseSTL(u8) : new Float32Array(0), sig = pos.length + ':' + cadSig(pos), cur = objs.find(x => x.cad);
     if (cur && cur.sig === sig) { if (!quiet) tell(T('Product 형상이 그대로입니다', 'The Product geometry is unchanged')); return; } drop(); if (!pos.length) { apply(); return; }
     const o = addObject(String(name || 'Product').replace(/\.[^.]+$/, ''), [{ pos }], 'world'); o.cad = true; o.sig = sig; o.group.traverse(m => { if (m.material) m.material.colorWrite = false; }); refreshTree(); if (cellRedraw) cellRedraw(); apply(); if (!quiet) tell(T('Product 형상을 환경으로 읽었습니다: ', 'Product geometry read as the environment: ') + o.tris.toLocaleString() + T(' 삼각형', ' triangles')); }
   catch (e) { if (!quiet) tell(T('Product 형상을 읽지 못했습니다', 'Could not read the Product geometry')); } }
 const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
 /** 엔진이 내주는 조립 메쉬 (STL 바이트 base64). m = {name, b64} 또는 base64 글 */
-window.nativeRobotMesh = m => { clearTimeout(meshWait); meshOp = true; cadBusy = false; if (!OV || !R || (m && m.err) || !cellHere()) return; const b = typeof m === 'string' ? m : m && (m.b64 || m.stl); useCad(b ? b64u8(b) : null, m && m.name, meshQuiet); };
+window.nativeRobotMesh = m => { clearTimeout(meshWait); meshOp = true; cadBusy = false; if (!OV || !R || (m && m.err) || !cellHere()) return; let b = typeof m === 'string' ? m : m && (m.b64 || m.stl);
+  /* 조립 안에서 파트를 고치는 중(제자리 편집)에는 엔진이 파트 자기 좌표의 형상만 내준다. 조립 좌표라고 밝힌 것(frame 'asm')이 아니면 가림에 쓰지 않는다 — 엉뚱한 자리에 구멍이 뚫려 보이지 않게 */
+  let ctx = null; try { const e = (SW.state() || {}).ext || {}; ctx = e.asm && e.asm.ctx; } catch (e) { } if (ctx && !(m && m.frame === 'asm')) b = null;
+  useCad(b ? b64u8(b) : null, m && m.name, meshQuiet); };
 function syncCadStl(quiet) { const old = window.nativeFile; let done = false; const back = () => { if (window.nativeFile === hook) window.nativeFile = old; cadBusy = false; };
   const hook = f => { if (done) return old && old(f); if (!/\.stl$/i.test((f && f.name) || '')) return old && old(f); done = true; back(); useCad(b64u8(f.b64), f.name, quiet); };
   window.nativeFile = hook; try { SW.send({ t: 'save', ext: 'stl', quiet: true }); } catch (e) { back(); return; } setTimeout(() => { if (!done) { done = true; back(); } }, 6000); }

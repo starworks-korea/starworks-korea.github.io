@@ -624,7 +624,7 @@
       dec(d, m) {
         const dep = ctl(d, 'Depth'), sync = () => { if (dep) dep.disabled = m.type !== 'Dimension'; };
         bindSel(ctl(d, 'Type'), m, 'type', t => /^(Dimension|Up to next|Up to last)$/.test(t), sync);
-        bindNum(dep, m, 'depth', 1, 500, 1); sync();
+        bindNum(dep, m, 'depth', 0.1, 500, 1); if (dep) dep.min = 0; sync();
         // Profile: 수정 중이면 기존에 썼던 Sketch 를 유지하고(다른 닫힌 Sketch 로 바꿀 수도 있음), 새로 만들 때는 고른 Sketch 또는 최근 Sketch
         const sel = ctl(d, 'Selection'), pf = m.editing ? (m.editSketchId ? { id: m.editSketchId, name: m.editSketchName || `Sketch.${m.editSketchId}`, picked: true } : null) : (P && P.profile), fs = group(d, 'Profile');
         if (m.editing && m.editSketchId && skClosed().length > 1 && sel) {
@@ -645,7 +645,7 @@
         const skId = m.editing ? m.editSketchId : (P && P.profile && P.profile.id);
         const next = m.type === 'Up to next' && !!(skId && P && P.pocketNext);
         const through = m.type !== 'Dimension' && !next, depth = next ? 0 : through ? 500 : m.depth;
-        if (!next && bad(depth, 1, 500)) return 'Depth 는 1 ~ 500 mm';
+        if (!next && bad(depth, 0.1, 500)) return 'Depth 는 0.1 ~ 500 mm';
         if (skId) return ['ApplyPocket', { sketch: skId, depth, reverse: m.reverse, mirrored: m.mirrored && !next, through, keep_inside: m.keep_inside }];
         if (bad(m.wall, 2, 200)) return 'Wall Offset 은 2 ~ 200 mm';
         return ['ApplyPocketToActive', { wall: m.wall, depth }];

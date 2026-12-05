@@ -286,7 +286,7 @@
   // 공용 Graphic Properties 막대(window.swGraphic)를 스케치 안에서는 고른 스케치 요소로 돌린다. 스케치 밖에서는 본래대로
   function wrapGraphic() {
     const G = window.swGraphic; if (!G || G.skWrapped) return; G.skWrapped = true;
-    const n = () => SK ? SK.geos.filter(q => q.sel && !q.sys).length : 0;
+    const n = () => SK ? SK.geos.filter(q => q.sel && !q.sys).length + (SK.texts || []).filter(t => t.sel).length : 0;
     const apply = a => {
       if (a && a.opacity !== undefined && a.color === undefined && a.weight === undefined && a.type === undefined) return say('Graphic Properties: 스케치 선에는 투명도가 없습니다 — 색·굵기·선 종류를 쓰세요');
       const m = {}; if (a && 'color' in a) m.color = a.color; if (a && a.weight) m.weight = +a.weight; if (a && a.type) m.type = +a.type; if (a && a.reset) m.reset = true; sk('gfx', m); };
@@ -362,6 +362,20 @@
       g.setLineDash([]);
     });
     // 고른 스플라인은 지나가는 점을 잇는 옅은 점선을 보여 준다 (끌어서 고칠 점)
+    // 글자(Text): 윤곽선 + 옅은 속칠(속 구멍은 비움). 끌어 옮기는 중이면 그만큼 밀어서 보여 준다
+    (SK.texts || []).forEach(t => {
+      const gf = t.gfx || null, gc = gf && gf.c ? 'rgb(' + gf.c.map(x => Math.round(x * 255)).join(',') + ')' : null;
+      const c = t.sel ? COL.sel : gc || (t.con ? COL.con : '#e8f0ff'), mvd = P && P.mode === 'text' && P.ti === t.i && P.dm ? P.dm : [0, 0];
+      g.beginPath();
+      t.loops.forEach(l => { for (let i = 0; i < l.length; i += 2) { const x = X_(l[i] + mvd[0]), y = Y(l[i + 1] + mvd[1]); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); });
+      g.globalAlpha = t.con ? .08 : .22; g.fillStyle = c; g.fill('evenodd'); g.globalAlpha = 1;
+      if (t.stroke) {   // 한 줄 글씨: 굵기 테두리는 옅게만, 가운데 선을 선으로 그린다
+        g.strokeStyle = c; g.globalAlpha = .45; g.lineWidth = .7; g.stroke(); g.globalAlpha = 1;
+        g.beginPath(); (t.lines || []).forEach(l => { for (let i = 0; i < l.length; i += 2) { const x = X_(l[i] + mvd[0]), y = Y(l[i + 1] + mvd[1]); i ? g.lineTo(x, y) : g.moveTo(x, y); } });
+      }
+      g.strokeStyle = c; g.lineWidth = (gf && gf.w ? GFX_W[gf.w - 1] : 1.4) + (t.sel ? .6 : 0); g.setLineDash(gf && gf.t > 1 ? GFX_D[gf.t - 1] : t.con ? [6, 4] : []); g.stroke(); g.setLineDash([]);
+      if (t.sel) { const x = X_(t.at[0] + mvd[0]), y = Y(t.at[1] + mvd[1]); g.fillStyle = COL.sel; g.fillRect(x - 3, y - 3, 6, 6); }   // 기준점
+    });
     (SK.curves || []).forEach(c => { if (c.k !== 'spline' || c.cp.length < 2 || !SK.geos.some(o => o.sel && c.g.includes(o.i))) return;
       g.strokeStyle = 'rgba(255,208,138,.7)'; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); c.cp.forEach((q, i) => i ? g.lineTo(X_(q[0]), Y(q[1])) : g.moveTo(X_(q[0]), Y(q[1]))); if (c.closed) g.closePath(); g.stroke(); g.setLineDash([]); });
     const pp = new Set(SK.refs.filter(r => r[0] === 'P').map(r => r[1]));
@@ -420,6 +434,51 @@
   };
   const dn = cv.onpointerdown, mv = cv.onpointermove, up = cv.onpointerup, wh = cv.onwheel, cm = cv.oncontextmenu, cc = cv.onpointercancel;
   let P = null;                                   // 누르고 있는 동안의 상태
+  // ---- 글자(Text) 도구: 자리를 찍고 → 창에서 글·높이·각도 → 윤곽선으로 들어감. 고르고 끌면 옮기고, 두 번 누르면 고친다
+  let textPick = false;
+  const textAt = p => { const ts = SK && SK.texts || []; for (let k = ts.length - 1; k >= 0; k--) { const t = ts[k];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; t.loops.forEach(l => { for (let i = 0; i < l.length; i += 2) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); y0 = Math.min(y0, l[i + 1]); y1 = Math.max(y1, l[i + 1]); } });
+    const m = tol() * .5; if (p[0] >= x0 - m && p[0] <= x1 + m && p[1] >= y0 - m && p[1] <= y1 + m) return t; } return null; };
+  // 글꼴: 엔진에 한글 글꼴이 없으면(브라우저는 PC 글꼴을 못 읽음) 도면과 같이 쓰는 기억 자리(IndexedDB sw-draft/pdffont)에서 꺼내거나 파일을 받아 넘긴다
+  const fontDb = (mode, fn) => new Promise((ok, no) => { try { const o = indexedDB.open('sw-draft', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onerror = () => no(o.error);
+    o.onsuccess = () => { try { const tx = o.result.transaction('kv', mode), rq = fn(tx.objectStore('kv')); tx.oncomplete = () => { ok(rq && rq.result); o.result.close(); }; tx.onerror = () => no(tx.error); } catch (e) { no(e); } }; } catch (e) { no(e); } });
+  let fontName = '';
+  const fontSend = (name, data) => { fontName = name; send({ t: 'draft', c: 'font', name, quiet: true, b64: SW.b64(data) }); };
+  const fontRemembered = () => fontDb('readonly', st => st.get('pdffont')).then(v => { if (v && v.data) { fontSend(v.name, v.data); return v.name; } return ''; }).catch(() => '');
+  const fontPick = () => SW.pickFile('.ttf,.otf,.ttc').then(f => { if (!f) return ''; fontSend(f.name, f.u8); fontDb('readwrite', st => st.put({ name: f.name, data: f.u8 }, 'pdffont')).catch(() => { /* 이번에만 */ }); return f.name; });
+  function textDlg(t, at) {
+    if (!inSk('Text')) return;
+    const v = t || { s: '', h: 10, ang: 0, at: at || [0, 0] };
+    const row = (id, lab, val, unit) => `<div class="fr"><label>${lab}</label><input id="${id}" value="${val}" style="width:90px"><span style="margin-left:4px;color:#475569">${unit || ''}</span></div>`;
+    const d = skModal(t ? '글자 고치기 (Text)' : '글자 넣기 (Text)',
+      `<div class="fr"><label>글 (Text)</label></div><textarea id="tx-s" rows="2" style="width:100%;box-sizing:border-box;font:14px 'Malgun Gothic',sans-serif">${esc(v.s)}</textarea>` +
+      row('tx-h', '글자 높이 (Height)', v.h, 'mm') + row('tx-a', '각도 (Angle)', v.ang, '°') + row('tx-x', '기준점 H', +(+v.at[0]).toFixed(4), 'mm') + row('tx-y', '기준점 V', +(+v.at[1]).toFixed(4), 'mm') +
+      `<div class="fr" style="margin-top:6px"><label>글자 꼴 (Type)</label><select id="tx-k" style="flex:1"><option value="stroke">한 줄 글씨 (선 + 굵기)</option><option value="outline">글꼴 윤곽선 (글꼴 파일)</option></select></div>` +
+      `<div id="tx-wr">` + row('tx-w', '선 굵기 (Width)', v.w || Math.round(v.h * 10) / 100, 'mm') + `</div>` +
+      `<div class="fr" id="tx-fr" style="margin-top:6px"><label>글꼴 (Font)</label><span id="tx-f" style="flex:1;color:#334155"></span><button id="tx-fb" type="button">글꼴 파일 고르기...</button></div>` +
+      `<div id="tx-n" style="margin-top:6px;color:#475569;font-size:12px"></div>`,
+      [['OK', d => { const q = id => d.querySelector('#' + id).value, n = id => parseFloat(q(id));
+        const o = { s: q('tx-s'), h: n('tx-h'), ang: n('tx-a') || 0, x: n('tx-x') || 0, y: n('tx-y') || 0, font: fontName || (t && t.font) || '' };
+        if (!o.s.trim()) { say('Text: 글을 적어 주세요'); return false; }
+        if (!(o.h >= 0.2)) { say('Text: 글자 높이를 적어 주세요 (0.2 mm 이상)'); return false; }
+        o.kind = q('tx-k');
+        if (o.kind === 'stroke') { o.w = n('tx-w'); if (!(o.w >= 0.02 && o.w <= o.h)) { say('Text: 선 굵기는 0.02 mm ~ 글자 높이 사이로 적어 주세요'); return false; } }
+        else if (!hasFont) { say('Text: 먼저 글꼴 파일을 골라 주세요 (예: C:\\Windows\\Fonts\\malgun.ttf)'); return false; }
+        if (t) o.edit = t.i; sk('text', o); }], ['Cancel']]);
+    const kd = d.querySelector('#tx-k'); kd.value = t && !t.stroke ? 'outline' : 'stroke';
+    const kshow = () => { const st = kd.value === 'stroke'; d.querySelector('#tx-wr').style.display = st ? '' : 'none'; d.querySelector('#tx-fr').style.display = st ? 'none' : '';
+      d.querySelector('#tx-n').textContent = st ? '글자는 가운데 한 줄 선으로 들어갑니다. 나가서 Pad 는 선 굵기만큼 돋우고, Pocket 은 선 굵기만큼 새깁니다.' : '글자는 글꼴의 윤곽선으로 들어갑니다. 나가서 Pad = 양각, Pocket = 음각 글자.'; };
+    kd.onchange = kshow; kshow();
+    { const hI = d.querySelector('#tx-h'), wI = d.querySelector('#tx-w'); let wAuto = !t; wI.oninput = () => { wAuto = false; }; hI.addEventListener('input', () => { const h = parseFloat(hI.value); if (wAuto && h > 0) wI.value = Math.round(h * 10) / 100; }); }
+    let hasFont = !!(SK && SK.font);
+    const ft = d.querySelector('#tx-f'), show = () => { ft.textContent = hasFont ? (fontName || (t && t.font) || 'PC 한글 글꼴') : '없음 — 글꼴 파일을 한 번 골라 주세요'; ft.style.color = hasFont ? '#334155' : '#b91c1c'; };
+    show(); if (!hasFont) fontRemembered().then(n => { if (n) { hasFont = true; show(); } });
+    d.querySelector('#tx-fb').onclick = () => fontPick().then(n => { if (n) { hasFont = true; show(); } });
+    requestAnimationFrame(() => { const x = d.querySelector('#tx-s'); if (x) { x.focus(); x.select(); } });
+  }
+  ACT.sk_text = () => { if (!inSk('Text')) return; if (SK.tool !== 'Select') sk('tool', { name: 'Select' }); if (X) setX(null); textPick = true; say('Text: 글자를 놓을 자리(첫 글자 왼쪽 아래)를 누르세요 (Esc = 취소)'); };
+  if (window.SWKeys) SWKeys.on('Text', () => ACT.sk_text());
+  window.skText = { open: () => ACT.sk_text(), dialog: (t, at) => textDlg(t, at) };   // 검수·다른 작업대용
   let lastUp = [0, 0, 0];
   cv.onpointerdown = e => {
     if (!on()) return dn(e);
@@ -445,9 +504,11 @@
       else if (SK.tool !== 'Select') P.mode = DRAGDRAW.includes(SK.tool) && !SK.cmd.length ? 'draw' : 'none';
       else { const d = inBox(dimBox, P.px);
         if (d) P.mode = 'dim', P.ci = d.ci;
+        else if (!hitEl(P.m0) && textAt(P.m0)) { P.mode = 'text'; P.ti = textAt(P.m0).i; P.at0 = textAt(P.m0).at.slice(); }
         else if (hitEl(P.m0)) { P.mode = 'el'; sk('dragstart', { x: P.m0[0], y: P.m0[1], tol: tol(), ctrl: e.ctrlKey }); }
         else P.mode = 'box'; }
     }
+    if (P.mode === 'text') { let dm = [m[0] - P.m0[0], m[1] - P.m0[1]]; if (SK.snap && !e.shiftKey) { const st = snapStep(), r = v => Math.round(v / st) * st; dm = [r(P.at0[0] + dm[0]) - P.at0[0], r(P.at0[1] + dm[1]) - P.at0[1]]; } P.dm = dm; return draw(); }
     if (P.mode === 'dim') sk('dimpos', { ci: P.ci, x: m[0], y: m[1] });
     else if (P.mode === 'el') sk('drag', { x: m[0], y: m[1], tol: tol(), shift: e.shiftKey });
     else if (P.mode === 'box') { boxSel = [P.m0[0], P.m0[1], m[0], m[1]]; draw(); }
@@ -458,6 +519,7 @@
     if (!on()) return up(e);
     const p = P; P = null; if (!p) return;
     const m = evmm(e), px = evpx(e);
+    if (p.mode === 'text') { if (p.dm && (p.dm[0] || p.dm[1])) sk('textmove', { i: p.ti, x: p.at0[0] + p.dm[0], y: p.at0[1] + p.dm[1] }); return draw(); }
     if (p.mode === 'el') return sk('dragend');
     if (p.mode === 'dim') return sk('selcon', { ci: p.ci, set: true });   // 치수 글자를 끌어 옮겼어도 그 치수는 고른 채로 남는다
     if (p.mode === 'parc') { parc = false; return sk('click', { x: m[0], y: m[1], tol: tol(), ctrl: false, shift: e.shiftKey, arc: true }); }   // 끝점에서 끌었다 놓음 = 접선 호
@@ -470,11 +532,13 @@
     if (p.b !== 0 || p.moved >= CLICK) return;
     // 두 번 누르기: 치수 = 값 고치기, 그 밖 = 그리던 것 끝
     const t = performance.now(), dbl = t - lastUp[0] < 380 && Math.hypot(px[0] - lastUp[1], px[1] - lastUp[2]) < 6; lastUp = [dbl ? 0 : t, px[0], px[1]];
+    if (textPick) { textPick = false; return textDlg(null, cur && SK.snap && !e.shiftKey ? cur.slice() : m); }
     const d = inBox(dimBox, px), s = inBox(symBox, px);
     const dimOf = b => b && SK.cons.find(c => c.i === b.ci && c.t === 'dim');
     if (dbl) {
       const c = dimOf(d);
       if (c) { sk('cancel'); setX(null); return editDim(c); }
+      if (!X && SK.tool === 'Select' && textAt(m)) return textDlg(textAt(m));
       if (X && X.k === 'spline') {
         const pts = X.pts.slice(); X = null; mark(); hint = '';
         if (pts.length >= 2) return sk('shape', { kind: 'spline', pts, tol: tol() });
@@ -550,7 +614,7 @@
     const any = SK.geos.some(o => o.sel) || SK.cons.some(c => c.sel) || SK.pts.some(p => p.sel);
     popMenu([{ label: 'Fit All In', fn: () => { V.fit = false; draw(); } }, { label: 'Delete', key: 'D', dis: !any, fn: () => sk('delete') },
       { label: 'Copy', shortcut: 'Ctrl+C', dis: !SK.geos.some(o => o.sel), fn: () => skCopy() }, { label: 'Paste', shortcut: 'Ctrl+V', fn: () => skPaste() },
-      { label: 'DXF·SVG 파일에서 붙여 넣기...', fn: () => skPasteFile() }, { sep: true },
+      { label: 'DXF·SVG 파일에서 붙여 넣기...', fn: () => skPasteFile() }, { label: 'Text...', fn: () => ACT.sk_text() }, { sep: true },
       { label: 'Construction/Standard Element', dis: !SK.geos.some(o => o.sel), fn: () => sk('construction') },
       { label: 'Constraints Defined in Dialog Box...', dis: !any, fn: () => conDialog() },
       { label: 'Project 3D Elements', fn: () => ACT.sk_project3d() },
@@ -569,7 +633,7 @@
     if (e.key === 'Enter' && X && X.k === 'spline' && X.pts.length >= 2) {
       stop(); const pts = X.pts.slice(); X = null; mark(); hint = ''; return sk('shape', { kind: 'spline', pts, tol: tol() });
     }
-    if (e.key === 'Escape') { if (document.querySelector('.dlg,.menu')) return; stop(); if (X) { const k = X.k; setX(null); return sk(k === 'axis' ? 'escape' : 'cancel'); } return sk('escape'); }
+    if (e.key === 'Escape') { if (document.querySelector('.dlg,.menu')) return; stop(); if (textPick) { textPick = false; return say('Text: 취소했습니다'); } if (X) { const k = X.k; setX(null); return sk(k === 'axis' ? 'escape' : 'cancel'); } return sk('escape'); }
     if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) { stop(); return e.code === 'KeyC' ? skCopy() : skPaste(); }
     if (e.defaultPrevented) return;                 // 단축키 표(keys.js)가 이미 처리했다 — 두 번 되돌리지 않게
     if (e.key === 'Delete' || e.key === 'Backspace') { stop(); return sk('delete'); }
