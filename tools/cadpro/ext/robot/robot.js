@@ -440,7 +440,10 @@ let meshOp = null, meshWait = 0, meshQuiet = true;      // null = 아직 모름,
 function useCad(u8, name, quiet) { const drop = () => { const o = objs.find(x => x.cad); if (o) { o.group.parent && o.group.parent.remove(o.group); objs.splice(objs.indexOf(o), 1); } };
   try { const pos = u8 && u8.length ? parseSTL(u8) : new Float32Array(0), sig = pos.length + ':' + cadSig(pos), cur = objs.find(x => x.cad);
     if (cur && cur.sig === sig) { if (!quiet) tell(T('Product 형상이 그대로입니다', 'The Product geometry is unchanged')); return; } drop(); if (!pos.length) { apply(); return; }
-    const o = addObject(String(name || 'Product').replace(/\.[^.]+$/, ''), [{ pos }], 'world'); o.cad = true; o.sig = sig; o.group.traverse(m => { if (m.material) m.material.colorWrite = false; }); refreshTree(); if (cellRedraw) cellRedraw(); apply(); if (!quiet) tell(T('Product 형상을 환경으로 읽었습니다: ', 'Product geometry read as the environment: ') + o.tris.toLocaleString() + T(' 삼각형', ' triangles')); }
+    const o = addObject(String(name || 'Product').replace(/\.[^.]+$/, ''), [{ pos }], 'world'); o.cad = true; o.sig = sig; { const ms = []; o.group.traverse(m => { if (m.material) { m.material.colorWrite = false; if (m.isMesh) ms.push(m); } });
+      /* 로봇·기계 뒤(속)에 가려진 제품 자리는 겹친 그림을 옅게 해 엔진의 제품이 비쳐 보이게 한다 (대표님 12/06 "제품이 자꾸 가려서 안 보인다") */
+      const xm = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.4, depthWrite: false, depthFunc: THREE.GreaterDepth, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor });
+      ms.forEach(m => { const x = new THREE.Mesh(m.geometry, xm); x.userData.nopick = true; x.userData.xray = true; x.renderOrder = 8; m.add(x); }); } refreshTree(); if (cellRedraw) cellRedraw(); apply(); if (!quiet) tell(T('Product 형상을 환경으로 읽었습니다: ', 'Product geometry read as the environment: ') + o.tris.toLocaleString() + T(' 삼각형', ' triangles')); }
   catch (e) { if (!quiet) tell(T('Product 형상을 읽지 못했습니다', 'Could not read the Product geometry')); } }
 const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
 /** 엔진이 내주는 조립 메쉬 (STL 바이트 base64). m = {name, b64} 또는 base64 글 */
@@ -476,7 +479,7 @@ function alignPlane(i, a, n, name) { const M = mountM(), q = new THREE.Quaternio
 function showBaseUpd() { ROBOTS.forEach(r => { const g = r === CUR ? robG : r.robG, b = g && g.getObjectByName('rbbase'); if (b) b.visible = st.showBase !== false; }); draw3(); }
 /** 찍은 점에서 가장 가까운 삼각형의 법선 (Product 형상·환경 물체에서) */
 function faceNormal(a) { const p = new THREE.Vector3(a[0], a[1], a[2]), tri = new THREE.Triangle(), cp = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(); let best = 25, out = null;
-  objs.forEach(o => { if (o.attach !== 'world') return; o.group.updateMatrixWorld(true); o.group.traverse(m => { if (!m.isMesh) return; const pos = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : pos.count, M = m.matrixWorld;
+  objs.forEach(o => { if (o.attach !== 'world') return; o.group.updateMatrixWorld(true); o.group.traverse(m => { if (!m.isMesh || m.userData.xray) return; const pos = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : pos.count, M = m.matrixWorld;
     for (let i = 0; i < n; i += 3) { A.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(M); B.fromBufferAttribute(pos, ix ? ix.getX(i + 1) : i + 1).applyMatrix4(M); C.fromBufferAttribute(pos, ix ? ix.getX(i + 2) : i + 2).applyMatrix4(M);
       tri.set(A, B, C); tri.closestPointToPoint(p, cp); const d = cp.distanceToSquared(p); if (d < best) { const nv = new THREE.Vector3(); tri.getNormal(nv); if (nv.lengthSq() > 0.5) { best = d; out = [nv.x, nv.y, nv.z]; } } } }); });
   return out; }
