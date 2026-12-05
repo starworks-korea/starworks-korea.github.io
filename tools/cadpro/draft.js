@@ -1745,6 +1745,17 @@
   }
   const titleFields = t => F.text('dt-title', '도명 (Title)', t.title) + F.text('dt-no', '도번 (Drawing No.)', t.no) + F.text('dt-mat', '재질 (Material)', t.material) +
     F.text('dt-author', '작성 (Author)', t.author) + F.text('dt-date', '날짜 (Date)', t.date) + F.text('dt-co', '회사 (Company)', t.company);
+  /* 53판: "도면 틀과 표제란" 창에 표제란 칸을 모두 — 여러 줄(줄 바꿈), 칸마다 글 높이(정수 mm), 전체 글 높이 */
+  const TBF = [['title', '도명 (Title)', 'dt-title'], ['no', '도번 (Drawing No.)', 'dt-no'], ['material', '재질 (Material)', 'dt-mat'], ['coat', '표면처리'], ['post', '후처리'], ['qty', '수량'], ['maker', '제작업체'],
+    ['author', '작성 (Author)', 'dt-author'], ['date', '날짜 (Date)', 'dt-date'], ['check1', '검토'], ['approver', '승인'], ['company', '회사 (Company)', 'dt-co']];
+  const titleFieldsAll = (t, dp) => '<div class="f"><label for="tf-tbh">글 높이 — 전체 (mm 정수, 비우면 용지 기본. 표제란 크기도 같은 비율로)</label><input type="number" id="tf-tbh" min="1" max="30" step="1" value="' + esc(dp.tbh || '') + '" style="width:70px"></div>' +
+    TBF.map(f => { const id = f[2] || 'tf-' + f[0], v = f[2] ? t[f[0]] : dp[f[0]];
+      return '<div class="f" style="align-items:flex-start"><label for="' + id + '">' + esc(f[1]) + '</label><textarea id="' + id + '" rows="' + Math.max(1, String(v || '').split('\n').length) + '" style="flex:1;font:inherit;resize:vertical;min-height:22px">' + esc(v == null ? '' : v) + '</textarea>' +
+        '<input type="number" id="tfh-' + f[0] + '" min="1" max="30" step="1" title="이 칸의 글 높이 (mm 정수, 비우면 전체 값)" placeholder="높이" value="' + esc(dp['h_' + f[0]] || '') + '" style="width:54px;margin-left:4px"></div>'; }).join('') +
+    '<div class="f" style="align-items:flex-start"><label for="tf-history">수정 이력<br><span style="color:var(--ink-2)">한 줄에 하나:<br>기호 | 날짜 | 내용 | 작성 | 승인</span></label><textarea id="tf-history" rows="3" style="flex:1;font:inherit">' + esc(dp.history || '') + '</textarea></div>' +
+    '<p style="margin:2px 0 0;color:var(--ink-2)">칸 안에서 Enter 로 줄을 바꾸면 표제란에도 줄이 나뉩니다(그 줄의 칸이 위로 커짐). 오른쪽 작은 칸은 그 칸만의 글 높이입니다. 척도·투상법·용지는 위 Sheet 묶음에서 정합니다.</p>';
+  const readProps = d => { const o = { tbh: d.val('tf-tbh') ? String(Math.max(1, Math.round(+d.val('tf-tbh')))) : '', history: d.val('tf-history') };
+    TBF.forEach(f => { if (!f[2]) o[f[0]] = d.val('tf-' + f[0]); const h = d.val('tfh-' + f[0]); o['h_' + f[0]] = h && +h >= 1 ? String(Math.round(+h)) : ''; }); return o; };
   const readTitle = d => ({ title: d.val('dt-title'), no: d.val('dt-no'), material: d.val('dt-mat'), author: d.val('dt-author'), date: d.val('dt-date'), company: d.val('dt-co') });
   const today = () => { const n = new Date(), z = v => String(v).padStart(2, '0'); return n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate()); };
   const sheetFields = (sh, k) => paperField('dv-paper', sh.paper) + F.radio('dv-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], sh.landscape ? 0 : 1) +
@@ -1898,9 +1909,9 @@
     if (d0.sheet) { const f = SCALES.find(s => s[1] && Math.abs(s[1] - d0.k) < 1e-9); kName = f ? f[0] : (d0.k >= 1 ? '1:' + fmt(d0.k) : fmt(1 / d0.k) + ':1'); if (!f) extra = [kName, d0.k]; }
     if (extra) SCALES.splice(1, 0, extra);
     const fields = sheetFields(sh, kName), back = () => { if (extra) SCALES.splice(SCALES.indexOf(extra), 1); };
-    dlg('Frame and Title Block', F.set('Sheet', fields) + F.set('Title Block', titleFields(sh.title)) + tplField(),
-      [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = readTitle(d); if (extra && kv === extra[0]) o.k = extra[1]; keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company }); V.fit = true; send(Object.assign(o, tplOpts(d), { c: 'frame', title: t })); }],
-       ['Cancel'], ['Delete', () => { send({ c: 'frame', del: true }); }]], true);
+    dlg('Frame and Title Block', F.set('Sheet', fields) + F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField(),
+      [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = readTitle(d), dp = readProps(d); if (extra && kv === extra[0]) o.k = extra[1]; keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company }); V.fit = true; send(Object.assign(o, tplOpts(d), { c: 'frame', title: t })); send({ c: 'docprops', set: dp }); }],
+       ['Drawing Properties (그 밖의 속성)...', () => { setTimeout(docPropsDlg, 0); }], ['Cancel'], ['Delete', () => { send({ c: 'frame', del: true }); }]], true);
     back();
   }
   /* ───── Front View (CATIA 식): 3D 창에서 면·기준 평면을 고름 → 도면으로 돌아와 미리보기를 돌려 보며 자리를 찍음 ─────
@@ -2306,7 +2317,7 @@
   ACT['Aligned Section Cut'] = sectionDlg;
   ACT['Unfolded View'] = viewsDlg;
   const view3d = () => frontView('3d'), isoView = () => frontView('iso');
-  ACT.drw_notes = () => notesDlg(); ACT.drw_bom = () => bomDlg(); ACT.drw_gen_balloons = () => genBalloonsRun(); ACT.drw_sheet_title = () => sheetTitleDlg(); ACT.drw_doc_props = docPropsDlg; ACT.drw_all_sheets = () => allSheetsToggle();
+  ACT.drw_notes = () => notesDlg(); ACT.drw_bom = () => bomDlg(); ACT.drw_gen_balloons = () => genBalloonsRun(); ACT.drw_sheet_title = () => sheetTitleDlg(); ACT.drw_doc_props = docPropsDlg; ACT.drw_frame = frameDlg; ACT.drw_all_sheets = () => allSheetsToggle();
   ACT.drw_view_from_3d = view3d; ACT.drw_isometric_view = isoView;   // 아이콘 단추 이름 (공통 화면이 아이콘을 넣으면 이 이름으로 부름)
   ACT['View From 3D'] = view3d;
   ACT['View from 3D'] = view3d;

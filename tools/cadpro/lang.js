@@ -25,6 +25,9 @@
   // ── 메뉴 항목. 열쇠는 영어 이름에서 끝의 "..." 와 " ✓" 를 뺀 것.
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
+    // V161 그래픽 속성 막대·도구 막대 보이기 (공통 12/05)
+    'Text Height': '글 높이', 'Visualization': '표시', 'Show All Toolbars': '모든 도구 막대 보이기', 'Restore Positions': '기본 자리로', 'Other Size': '다른 크기', 'Nothing selected': '고른 것 없음',
+    'Hide this toolbar': '이 도구 막대 숨기기', 'Color': '색', 'Title Block': '표제란', 'Standard': '표준', 'View Mode': '뷰 모드', 'Measure': '측정',
     'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
     'Starworks Craft CAD (.Part_SW / .Product_SW)': '스타웍스크래프트 CAD (.Part_SW / .Product_SW)',
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
@@ -45,7 +48,7 @@
     'Ergonomics Design & Analysis': '인간공학 디자인 및 분석', 'Knowledgeware': '지식웨어',
     'Product Structure': '프로덕트 구조', 'Material Library': '재질 라이브러리', 'Catalog Editor': '카탈로그 편집기',
     'Real Time Rendering': '실시간 렌더링', 'Photo Studio': '포토 스튜디오',
-    'Assembly Design': '어셈블리 디자인', 'Drafting': '도면', 'Sheet Background': '시트 배경',
+    'Assembly Design': '어셈블리 디자인', 'Drafting': '도면', 
     'Product Functional Tolerancing & Annotation': '제품 기능 공차 및 주석', '2D Layout for 3D Design': '3D 설계용 2D 레이아웃',
     'Weld Design': '용접 디자인', 'Mold Tool Design': '금형 툴 디자인', 'Structure Design': '구조 디자인',
     'Core & Cavity Design': '코어 및 캐비티 디자인', 'Sheet Metal Design': '판금 디자인', 'Generative Sheetmetal Design': '제너레이티브 판금 디자인',
@@ -207,6 +210,7 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    'Hide this toolbar (View > Toolbars 에서 다시 켬)': '이 도구 막대 숨기기 (보기 > 도구 모음 에서 다시 켬)',
     // 3D 측정 창 measure.js (측정 스레드 12/05)
     'Normal vector': '법선',
     'Selection 1 mode': '선택 1 방식',
@@ -613,7 +617,7 @@
   Object.assign(KO, {
     'Tangent Arc': '접호', 'Grid / Snap to Point': '격자 / 점에 스냅', 'Zebra': '얼룩말 줄무늬', 'Draft Analysis': '구배 분석',
     'Section View': '단면 뷰', 'Front': '정면 뷰', 'Top': '평면 뷰', 'Right': '우측 뷰', 'Dimension': '치수', 'Select': '선택', 'Component': '컴포넌트', 'Wireframe': '와이어프레임',
-    'Centered Rect': '중심 직사각형', 'Sheet Background': '시트 배경', 'Part Design': 'Part Design',
+    'Centered Rect': '중심 직사각형', 'Part Design': 'Part Design',
     'Generative Shape Design': 'Generative Shape Design', 'Assembly Design': '어셈블리 디자인',
   });
   const KO_CI = {}; Object.keys(KO).forEach(k => { KO_CI[k.toLowerCase()] = KO[k]; });   // 대소문자만 다른 이름용
@@ -637,6 +641,7 @@
     t(label) {
       if (!L.ko || L.scope === 'titles' || typeof label !== 'string') return label;
       const m = /^(.*?)(\.\.\.)?( ✓)?$/.exec(label), base = m[1], dots = m[2] || '', chk = m[3] || '';
+      { const ns = /^(\d+) selected$/.exec(base); if (ns) return ns[1] + '개 고름' + dots + chk; }   // '3 selected'
       if (Object.prototype.hasOwnProperty.call(KO, base)) return KO[base] + dots + chk;
       const o = /^(.+) object$/.exec(base);
       if (o) return o[1] + ' 오브젝트' + dots + chk;
@@ -731,6 +736,7 @@
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
       const one = t => {
         if (has(DK, t)) return DK[t];
+        { const ns = /^(\d+) selected$/.exec(t); if (ns) return ns[1] + '개 고름'; }
         const m = /^(.*?)(\.\.\.)?$/.exec(t), b = m[1], dots = m[2] || '';
         if (has(KO, b)) return KO[b] + dots;
         if (has(KO_CI, b.toLowerCase())) return KO_CI[b.toLowerCase()] + dots;
@@ -815,6 +821,7 @@
     if (narrow) { if (mb.firstElementChild !== sw) mb.prepend(sw); }
     else if (last && sw.previousElementSibling !== last) last.after(sw);   // Help 바로 옆 (PC 와 같은 자리)
     // 도구 묶음 손잡이: 풍선말 '이름 — 끌어서 옮기기…' 와 떼어 놓았을 때의 제목. 영어 원문은 data-en 에 둔다(index.html 이 달아 주면 그것을 쓴다)
+    document.querySelectorAll('.tg > .tgx').forEach(x => { if (!x.dataset.en) x.dataset.en = x.title; x.title = L.ko ? L.d(x.dataset.en) : x.dataset.en; });   // 도구 묶음 닫기 × 풍선말
     document.querySelectorAll('.tg > .grip').forEach(gp => {
       const cut = gp.title.indexOf(' — '), en = gp.dataset.en || (cut > 0 ? gp.title.slice(0, cut) : gp.textContent.trim()); if (!en) return;
       gp.dataset.en = en; const tr = L.d(en) !== en ? L.d(en) : L.t(en), rest = cut > 0 ? gp.title.slice(cut) : '';

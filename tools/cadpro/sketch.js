@@ -281,6 +281,31 @@
   let parc = false;                               // Profile: 끝점에서 끄는 중(접선 호)
   let drawPrev = null;                            // 끌어서 그리는 중 [첫 점, 지금]
   let boxSel = null;                              // 사각 고르기 [x0,y0,x1,y1] mm
+  // 그래픽 속성: 굵기 번호 1~8 → 화면 픽셀, 선 종류 번호 1~8 → 점선 무늬 (공용 막대 gpMenu 의 차례와 같음)
+  const GFX_W = [1, 1.6, 2.4, 3, 3.8, 4.8, 6, 7], GFX_D = [null, [2, 3], [8, 4], [10, 3, 2, 3], [12, 3, 2, 3, 2, 3], [1, 2], [16, 5], [18, 4, 2, 4]];
+  // 공용 Graphic Properties 막대(window.swGraphic)를 스케치 안에서는 고른 스케치 요소로 돌린다. 스케치 밖에서는 본래대로
+  function wrapGraphic() {
+    const G = window.swGraphic; if (!G || G.skWrapped) return; G.skWrapped = true;
+    const n = () => SK ? SK.geos.filter(q => q.sel && !q.sys).length : 0;
+    const apply = a => {
+      if (a && a.opacity !== undefined && a.color === undefined && a.weight === undefined && a.type === undefined) return say('Graphic Properties: 스케치 선에는 투명도가 없습니다 — 색·굵기·선 종류를 쓰세요');
+      const m = {}; if (a && 'color' in a) m.color = a.color; if (a && a.weight) m.weight = +a.weight; if (a && a.type) m.type = +a.type; if (a && a.reset) m.reset = true; sk('gfx', m); };
+    // 공통 창구(V161~): 작업대마다 등록한 것을 공용 막대가 찾아 부른다
+    if (typeof G.provide === 'function') {
+      G.provide('sk', { ok: () => !!on(), count: n, caps: () => ({ color: 1, opacity: 0, weight: 1, type: 1, text: 0 }),
+        types: ['Solid', 'Dotted', 'Dashed', 'Dot-Dashed', 'Phantom', 'Small Dotted', 'Long Dashed', 'Long Dot-Dashed'].map((t, i) => [i + 1, (i + 1) + ': ' + t]),
+        weights: [.13, .35, .7, 1, 1.4, 2, 2.6, 3].map((w, i) => [i + 1, (i + 1) + ': ' + w.toFixed(2) + ' mm']),
+        apply, reset: () => sk('gfx', { reset: true }) });
+      return;
+    }
+    // 창구 등록이 없는 판: 공용 함수를 스케치 안에서만 스케치 쪽으로 돌린다. 스케치 밖에서는 본래대로
+    const o = { ok: G.ok, target: G.target, apply: G.apply, reset: G.reset, props: G.props };
+    G.ok = () => on() ? true : o.ok();
+    G.target = () => on() ? (n() ? { sketch: true, n: n() } : null) : o.target();
+    G.apply = a => on() ? apply(a) : o.apply(a);
+    G.reset = () => on() ? sk('gfx', { reset: true }) : o.reset();
+    G.props = () => on() ? say('Graphic Properties: 스케치 요소는 아래 막대의 색·굵기·선 종류 단추로 바꿉니다 (고른 뒤 누르세요)') : o.props();
+  }
   window.skDraw = () => { if (on()) window.draw2d(); };   // 호스트(도면 등)가 자기 그리기 함수 안에서 부르는 스케치 그리기
   const draw2dOld = window.draw2d;
   window.draw2d = () => {
@@ -322,8 +347,11 @@
     // 곡선(스플라인·타원 등)은 토막 하나에 마우스를 올려도 곡선 전체가 굵어진다 (14차)
     const hc = hov && hov[0] === 'G' ? (SK.curves || []).find(c => c.g.includes(hov[1])) : null, hset = new Set(hc ? hc.g : hov && hov[0] === 'G' ? [hov[1]] : []);
     SK.geos.forEach(o => {
-      const c = o.sel || picked.has(o.i) ? COL.sel : o.con ? COL.con : COL[o.st] || COL.under;
-      g.strokeStyle = c; g.fillStyle = c; g.lineWidth = o.sel ? 2.6 : hset.has(o.i) ? 3.6 : 2; g.setLineDash(o.con ? [6, 4] : []);
+      // 그래픽 속성(Graphic Properties 막대): 색을 준 요소는 구속 상태 색 대신 그 색, 굵기·선 종류도 따로
+      const gf = o.gfx || null, gc = gf && gf.c ? 'rgb(' + gf.c.map(x => Math.round(x * 255)).join(',') + ')' : null;
+      const c = o.sel || picked.has(o.i) ? COL.sel : gc || (o.con ? COL.con : COL[o.st] || COL.under);
+      const gw = gf && gf.w ? GFX_W[gf.w - 1] : 2, gd = gf && gf.t > 1 ? GFX_D[gf.t - 1] : null;
+      g.strokeStyle = c; g.fillStyle = c; g.lineWidth = o.sel ? gw + .6 : hset.has(o.i) ? gw + 1.6 : gw; g.setLineDash(gd || (o.con ? [6, 4] : []));
       if (o.k === 'L') line(o.a, o.b);
       else if (o.k === 'C') { g.beginPath(); g.arc(X_(o.c[0]), Y(o.c[1]), o.r * V.s, 0, 7); g.stroke(); }
       else if (o.k === 'A') { g.beginPath(); g.arc(X_(o.c[0]), Y(o.c[1]), o.r * V.s, -o.a0, -o.a1, true); g.stroke(); }
@@ -592,12 +620,14 @@
   window.skCopy = skCopy; window.skPaste = skPaste; window.skPasteFile = skPasteFile;   // Edit 메뉴(공통)에서 부를 수 있게
 
   window.fitSketch = () => { V.fit = false; draw(); };
+  wrapGraphic(); addEventListener('load', wrapGraphic); setTimeout(wrapGraphic, 1500);   // bridge.js 가 뒤에 실려도 등록되게
   window.skView = () => ({ s: V.s, ox: V.ox, oy: V.oy, x: X ? X.k : '', dims: dimBox.map(b => ({ ci: b.ci, x: b.x + b.w / 2, y: b.y + b.h / 2 })) });   // 검수용: 보기 배율·원점 자리(읽기만)
 
   // ---- 엔진 → 화면
   let wasOn = false, hint = '';
   window.nativeSketch = (s, fromHost) => {
-    if (HOST() && !fromHost) return;               // 호스트가 빌려 쓰는 동안 엔진의 본래 스케치 상태(대개 null)는 받지 않는다
+    if (HOST() && !fromHost) return;
+    if (s) wrapGraphic();               // 호스트가 빌려 쓰는 동안 엔진의 본래 스케치 상태(대개 null)는 받지 않는다
     if (s) lastSk = s;
     SK = s;
     if (fitNext && s) { fitNext = false; V.fit = false; }
