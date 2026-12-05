@@ -159,7 +159,8 @@
     'Project 3D Elements': 'sk_project3d', 'Intersect 3D Elements': 'sk_intersect3d', 'Project 3D Silhouette Edges': 'sk_silhouette', 'Exit workbench': 'sk_exit' };
   const MENU = {
     'New...': () => cmd(S.wb === 'asm' ? 'NewProduct' : 'NewDocument'),
-    'Close': () => { if (N && N.docs && N.docs.length) cmd('CloseDocument', N.active || 0); else say('닫을 문서가 없습니다'); },
+    'Close': () => { if (N && N.docs && N.docs.length) closeDocTab(N.active || 0); else say('닫을 문서가 없습니다'); },
+    'Save All': () => saveAll(),
     'Body': 'InsertBody', 'Body in a Set...': 'InsertBody', 'Insert in new body': 'InsertBody', 'Ordered Geometrical Set...': 'InsertGeoSet',
     'Sketch': 'SketchCommand', 'Open...': () => openFile('open'), 'Save': () => saveFile('native'), 'Save As...': saveAs,
     'Specifications ✓': () => { S.treeOn = !S.treeOn; tree(); }, 'Specifications': () => { S.treeOn = !S.treeOn; tree(); },
@@ -372,7 +373,40 @@
   const closeDocTab = i => { if (!N || !N.docs || N.docs[i] == null) return; const name = N.docs[i], own = N.docOwner && N.docOwner[i] != null;
     delete TILE.snaps[name];
     if (own) { OPENED.delete(name); if (i === N.active && !(N.ext && N.ext.asm && N.ext.asm.ctx)) cmd('ActivateDocument', N.docOwner[i]); else { TILE.sig = ''; tabs(); } }
-    else cmd('CloseDocument', i); };
+    else closeAsk(i); };
+  // ── 닫을 때 저장 묻기 · Save All (대표 12/05: 바뀐 것이 있으면 그냥 닫지 말고 항상 묻기, Product 는 하부 파일까지 한꺼번에) ──
+  const enS = () => !!(window.SWLang && !SWLang.ko);
+  const groupOf = i => [i].concat((N.docs || []).map((_, j) => j).filter(j => (N.docOwner || [])[j] === i));   // Product 면 그 부품 문서들도
+  const dirtyIn = i => groupOf(i).filter(j => N.docDirty && N.docDirty[j]);
+  const waitFor = (ok, ms) => new Promise(r => { const t0 = Date.now(); (function w() { if (ok()) return r(true); if (Date.now() - t0 > ms) return r(false); setTimeout(w, 120); })(); });
+  // 문서 하나를 자체 포맷으로 저장 (Product 는 부품을 한 파일에 묶음). 그 문서로 가서 저장하고, 엔진이 "저장됨"으로 볼 때까지 기다림
+  const saveOne = async name => { let i = N.docs.indexOf(name); if (i < 0) return false;
+    if (i !== N.active || (N.ext && N.ext.asm && N.ext.asm.ctx)) { cmd('ActivateDocument', i); if (!await waitFor(() => N.docs[N.active] === name && !(N.ext && N.ext.asm && N.ext.asm.ctx), 4000)) return false; await new Promise(r => setTimeout(r, 250)); }
+    i = N.docs.indexOf(name);
+    if ((N.docKinds || [])[i] === 'drw') send({ t: 'draft', c: 'export', fmt: 'swd' }); else send({ t: 'save', ext: 'native' });
+    return waitFor(() => { const k = N.docs.indexOf(name); return k >= 0 && !dirtyIn(k).length; }, 15000); };
+  const saveAll = async () => { if (!N || !N.docs || !N.docs.length) return say(enS() ? 'Save All: no document' : 'Save All: 열린 문서가 없습니다');
+    const home = N.docs[N.active], names = N.docs.filter((_, i) => (N.docOwner || [])[i] == null && dirtyIn(i).length);
+    if (!names.length) return say(enS() ? 'Save All: nothing has changed since the last save' : 'Save All: 저장한 뒤 바뀐 문서가 없습니다');
+    const bad = []; for (const n of names) { say((enS() ? 'Saving ' : '저장하는 중: ') + n); if (!await saveOne(n)) bad.push(n); }
+    const hi = N.docs.indexOf(home); if (hi >= 0 && hi !== N.active) cmd('ActivateDocument', hi);
+    setTimeout(() => say(bad.length ? (enS() ? 'Save All: could not save ' : 'Save All: 저장하지 못함 — ') + bad.join(', ') : (enS() ? 'Save All: saved ' : 'Save All: 저장함 — ') + names.join(', ')), 300); };
+  const closeAsk = i => { const name = N.docs[i], ch = dirtyIn(i).map(j => N.docs[j]);
+    if (!ch.length || typeof win !== 'function') return cmd('CloseDocument', i);
+    const d = win(enS() ? 'Close' : '닫기 (Close)', false); d.id = 'dlg-closeask';
+    const parts = ch.filter(n => n !== name);
+    const body = el('div', 'db', `<p style="margin:2px 0 8px"><b>${esc(name)}</b> — ${enS() ? 'Save changes before closing?' : '변경 사항을 저장할까요?'}</p>` +
+      (parts.length ? `<p style="margin:0 0 6px;color:var(--ink-2)">${enS() ? 'Changed parts under it (saved together in one file):' : '함께 바뀐 하부 부품 (한 파일에 같이 저장):'} ${parts.map(esc).join(', ')}</p>` : '') +
+      `<small style="color:var(--ink-2)">${enS() ? 'The file is downloaded in the Starworks format.' : '자체 포맷 파일로 내려받습니다.'}</small>`);
+    const bt = el('div', 'bt'), mk = (t, c) => el('button', '', `<i style="background:var(--${c})"></i>${t}`);
+    const y = mk(enS() ? 'Save' : '저장', 'ok'), n = mk(enS() ? "Don't Save" : '저장 안 함', 'cancel'), c = mk(enS() ? 'Cancel' : '취소', 'cancel');
+    y.dataset.a = 'save'; n.dataset.a = 'nosave'; c.dataset.a = 'cancel';
+    const close = () => { const k = N.docs.indexOf(name); if (k >= 0) cmd('CloseDocument', k); };
+    y.onclick = async () => { d.remove(); say((enS() ? 'Saving ' : '저장하는 중: ') + name); if (await saveOne(name)) close(); else say(enS() ? 'Could not save, so the document was not closed: ' + name : '저장하지 못해 닫지 않았습니다: ' + name); };
+    n.onclick = () => { d.remove(); close(); }; c.onclick = () => d.remove();
+    bt.append(y, n, c); d.append(body, bt); };
+  window.SWDocs = { close: closeDocTab, saveAll, dirty: () => (N && N.docDirty || []).slice() };
+  addEventListener('beforeunload', e => { if (N && N.docDirty && N.docDirty.some(Boolean) && !navigator.webdriver) { e.preventDefault(); e.returnValue = ''; } });
   const OPENED = new Set();   // 탭으로 올라와 있는 Product 부품 Part 이름
   const tabs = () => {
     const bar = $('#tabbar'); bar.querySelectorAll('.doctab.ntab').forEach(x => x.remove()); const o = $('#docname'); if (o) o.parentNode.style.display = 'none';
@@ -877,7 +911,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=157';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=158';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);

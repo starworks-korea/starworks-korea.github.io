@@ -606,8 +606,8 @@
       { label: 'Section View (단면도: 뷰 위에 절단선 긋기)', icon: 'drw_section_view', fn: sectionTool },
       { label: 'Isometric Section View (등각 단면도: 단면도와 같은 자리에서 잘라 등각으로)', fn: () => isoSection() },
       { label: 'Exploded View (분해도 만들기: 분해 장면 + 안내선 + 풍선 + 부품표)...', fn: explodeDlg },
-      { label: 'Detail View (상세도)...', icon: 'drw_detail_view', fn: detailDlg },
-      { label: 'More Views (부분도·부분 단면·보조 투상도)', children: [{ label: 'Clipping View (부분도)', fn: clipTool }, { label: 'Breakout View (부분 단면)...', fn: breakoutDlg }, { label: 'Auxiliary View (보조 투상도)', fn: auxTool }, { label: 'Broken View (파단도)', fn: brokenTool }] },
+      { label: 'Detail View (상세도)', icon: 'drw_detail_view', fn: detailDlg },
+      { label: 'More Views (부분 단면·보조 투상도·파단도)', children: [{ label: 'Breakout View (부분 단면)...', fn: breakoutDlg }, { label: 'Auxiliary View (보조 투상도)', fn: auxTool }, { label: 'Broken View (파단도)', fn: brokenTool }] },
       { label: 'Geometry (선·원·호 그리기)', children: geoMenu() },
       { label: 'Modify (자르기·모서리·띄우기·빗금)', children: modMenu() },
       { label: 'Annotations (글·풍선·데이텀·표)', children: noteMenu() },
@@ -772,9 +772,9 @@
     }
     if (tool.k === 'det') {
       const t = tool;
-      if (t.step === 0) { t.cen = p; t.step = 1; tell(t.clip ? 'Clipping View : 남길 범위(원)의 가장자리를 찍으세요' : 'Detail View : 크게 볼 범위(원)의 가장자리를 찍으세요'); return need(); }
-      if (t.step === 1) { const r = Math.hypot(p[0] - t.cen[0], p[1] - t.cen[1]); if (r < 1e-6) return tell((t.clip ? 'Clipping View' : 'Detail View') + ' : 중심과 다른 자리를 찍으세요'); t.r = r; t.step = 2; tell(t.clip ? 'Clipping View : 부분도를 둘 자리를 찍으세요' : 'Detail View : 상세도를 둘 자리를 찍으세요'); return need(); }
-      tool = null; send({ c: 'detail', cen: t.cen, r: t.r, scale: t.real, clip: !!t.clip, p, n: D.n }); return need();
+      if (t.step === 0) { t.cen = p; t.step = 1; tell('Detail View : 범위(원)의 가장자리를 찍으세요. 원 크기가 상세도 크기입니다'); return need(); }
+      if (t.step === 1) { const r = Math.hypot(p[0] - t.cen[0], p[1] - t.cen[1]); if (r < 1e-6) return tell('Detail View : 중심과 다른 자리를 찍으세요'); t.r = r; t.step = 2; tell('Detail View : 상세도를 둘 자리를 찍으세요 (배율은 창에서 고칠 수 있습니다)'); return need(); }
+      tool = null; closeFV(); send({ c: 'detail', cen: t.cen, r: t.r, scale: t.real, p, n: D.n }); return need();
     }
     if (tool.k === 'mdim') {
       const t = tool;
@@ -1286,8 +1286,28 @@
   }
   const cornerDlg = () => numDlg('Corner', 'Radius (반지름, mm)', 5, '0 이면 뾰족한 모서리로 잇습니다. 두 선을 남길 쪽에서 찍습니다.', 0, r => { tool = { k: 'corner', r, i1: null }; tell('Corner : 첫 선을 남길 쪽에서 찍으세요 (Esc = 끝)'); });
   const offsetDlg = () => numDlg('Offset', 'Distance (거리, mm)', 10, '선·원·호를 찍고, 띄울 쪽을 찍습니다.', 1e-6, d => { tool = { k: 'off', d, i: null }; tell('Offset : 띄울 선·원·호를 찍으세요 (Esc = 끝)'); });
-  const detailDlg = () => numDlg('Detail View', 'Scale (축척, 2 = 2:1)', 2, '크게 볼 곳의 중심, 범위, 상세도를 둘 자리를 차례로 찍습니다.', 1e-3, sc => { tool = { k: 'det', scale: sc * ((doc() || {}).k || 1), step: 0, real: sc }; tell('Detail View : 크게 볼 곳의 중심을 찍으세요 (Esc = 그만)'); });
-  function clipTool() { if (!ready('Clipping View :')) return; sel = null; tool = { k: 'det', scale: 1, real: 1, clip: true, step: 0 }; tell('Clipping View : 남길 곳의 중심을 찍으세요 (Esc = 그만)'); need(); }
+  /* 45판: 상세도 = 옛 Clipping View 처럼 범위를 그려서 정하고, 배율만 창에서 고름 (Clipping View 는 없앰 — "원래 크기"가 그 역할) */
+  let DETSC = 2;
+  const scaleOf = t => { t = String(t).trim(); const m = /^([\d.]+)\s*[:\/]\s*([\d.]+)$/.exec(t); const x = m ? +m[1] / +m[2] : +t; return isFinite(x) && x >= 1e-3 ? x : null; };
+  function detailDlg() {
+    if (!ready('Detail View :')) return;
+    closeFV(); sel = null;
+    const k = (doc() || {}).k || 1, same = Math.round(1e6 / k) / 1e6;
+    const t = tool = { k: 'det', step: 0, real: DETSC, scale: DETSC * k };
+    const pane = fvPane('<b>Detail View (상세도)</b><div style="margin:4px 0 6px">도면에서 중심을 찍고, 범위(원)의 가장자리를 찍고, 둘 자리를 찍습니다.</div>' +
+      '<div>배율 <input id="dt-sc" type="text" style="width:70px" value="' + DETSC + '"> <span style="color:var(--ink-2)">2 = 2:1, 0.5 또는 1:2</span></div>' +
+      '<div style="margin-top:4px"><button data-s="' + same + '">원래 크기</button> <button data-s="2">2:1</button> <button data-s="4">4:1</button> <button data-s="5">5:1</button> <button data-s="10">10:1</button></div>' +
+      '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="dt-x">Cancel</button></div>');
+    const inp = pane.querySelector('#dt-sc');
+    const set = x => { if (x == null) return; DETSC = x; t.real = x; t.scale = x * k; need(); };
+    inp.oninput = () => set(scaleOf(inp.value));
+    inp.onkeydown = e => e.stopPropagation();
+    pane.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { inp.value = b.dataset.s; set(+b.dataset.s); });
+    pane.querySelector('#dt-x').onclick = () => { tool = null; closeFV(); need(); tell('Detail View 를 그만두었습니다'); };
+    FV = { pane, unsub: null, det: true };
+    tell('Detail View : 크게 볼 곳의 중심을 찍으세요 (Esc = 그만)'); need();
+  }
+  const clipTool = detailDlg;
   /* 절단선 방향 맞춤: 창에 각도를 적었으면 그 각도, 아니면 마우스 방향을 수평·수직·45° 가운데 가까운 쪽으로 (Ctrl = 자유 각도). 뷰를 가로지르는 두 끝점을 돌려줌 */
   function cutLine(t, q, free) {
     let a = t.ang;
