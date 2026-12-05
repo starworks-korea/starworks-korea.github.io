@@ -1293,9 +1293,9 @@
   function sheetDelAsk(j) {
     const d0 = doc(), pages = (d0 && d0.pages) || ['Sheet.1'], nm = pages[j] || 'Sheet.' + (j + 1);
     if (!live() || !d0) return;
-    if (pages.length < 2) return tell('시트가 하나뿐이라 지울 수 없습니다 (도면을 닫으려면 탭의 × 를 누르세요)');
+    const one = pages.length < 2;   // 60판: 하나뿐인 시트도 지움(내용을 비움)
     const cur = (d0.page || 0) === j, nv = cur ? (d0.views || []).length : 0, ni = (d0.layers || []).filter(l => l.name !== 'FRAME').reduce((a, l) => a + (l.n || 0), 0);
-    dlg('Delete Sheet', `<p style="margin:0">${esc(nm)} 시트를 지웁니다.${cur ? (nv || ni > 0 ? ` 이 시트에는 뷰 ${nv}개, 도형·치수 ${ni}개가 있습니다.` : ' 틀만 있는 빈 시트입니다.') : ' 그 안의 뷰·치수도 같이 지워집니다.'}<br>되돌릴 수 없습니다. 지울까요?</p>`,
+    dlg('Delete Sheet', `<p style="margin:0">${esc(nm)} 시트를 지웁니다.${one ? ' 시트가 한 장뿐이라 뷰·치수·틀을 모두 지우고 빈 시트로 남깁니다.' : ''}${cur ? (nv || ni > 0 ? ` 이 시트에는 뷰 ${nv}개, 도형·치수 ${ni}개가 있습니다.` : ' 틀만 있는 빈 시트입니다.') : ' 그 안의 뷰·치수도 같이 지워집니다.'}<br>되돌릴 수 없습니다. 지울까요?</p>`,
       [['OK', () => { V.fit = true; selSheet = -1; send({ c: 'sheet_del', i: j }); }], ['Cancel']]);
   }
   /* 트리의 시트 줄 오른쪽 단추 (CATIA: 시트 탭의 메뉴) */
@@ -1309,7 +1309,7 @@
       { label: 'Frame and Title Block (용지·틀·표제란)...', dis: !cur, fn: frameDlg },
       { label: 'Drawing Properties (도면 속성: 설계·검토·승인 등)...', dis: !cur, fn: docPropsDlg },
       { label: 'Rename Sheet (시트 이름)...', fn: () => { const d = dlg('Rename Sheet', F.set('Sheet', F.text('sr-n', 'Name (이름)', nm)), [['OK', d => { const v = d.val('sr-n').trim(); if (!v) return false; send({ c: 'sheet_ren', i: j, name: v }); }], ['Cancel']]); requestAnimationFrame(() => { const i = d.querySelector('#sr-n'); if (i) { i.focus(); i.select(); } }); } },
-      { label: 'Delete Sheet (시트 지우기)', key: 'Delete', dis: pages.length < 2, fn: () => sheetDelAsk(j) }], x, y);
+      { label: 'Delete Sheet (시트 지우기)', key: 'Delete', fn: () => sheetDelAsk(j) }], x, y);
   }
   function newSheetDlg(newDoc) {
     if (!live()) return tell('견본 도면입니다. 새 시트 만들기는 엔진이 연결되면 동작합니다');
@@ -2402,7 +2402,7 @@
       li.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(j, pages, e.clientX, e.clientY); };
       u1.append(li);
     });
-    if (live()) { const add = row('k-body', '＋', 'New Sheet (새 시트 추가)...'); add.r.title = '지금 도면에 Sheet.' + (pages.length + 1) + ' 을 더합니다 (용지 크기·표제란 양식 고르기)'; add.r.style.opacity = '.75'; add.r.onclick = () => newSheetDlg(); u1.append(add); }
+    if (false) { const add = row('k-body', '＋', 'New Sheet (새 시트 추가)...'); add.r.title = '지금 도면에 Sheet.' + (pages.length + 1) + ' 을 더합니다 (용지 크기·표제란 양식 고르기)'; add.r.style.opacity = '.75'; add.r.onclick = () => newSheetDlg(); u1.append(add); }
     root.append(u1); ul.append(root); box.append(ul);
   };
 
