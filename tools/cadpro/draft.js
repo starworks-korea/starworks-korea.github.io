@@ -1853,13 +1853,13 @@
   /* 53판: "도면 틀과 표제란" 창에 표제란 칸을 모두 — 여러 줄(줄 바꿈), 칸마다 글 높이(정수 mm), 전체 글 높이 */
   const TBF = [['title', '도명 (Title)', 'dt-title'], ['no', '도번 (Drawing No.)', 'dt-no'], ['material', '재질 (Material)', 'dt-mat'], ['coat', '표면처리'], ['post', '후처리'], ['qty', '수량'], ['maker', '제작업체'],
     ['author', '작성 (Author)', 'dt-author'], ['date', '날짜 (Date)', 'dt-date'], ['check1', '검토'], ['approver', '승인'], ['company', '회사 (Company)', 'dt-co']];
-  const titleFieldsAll = (t, dp) => '<div class="f"><label for="tf-tbh">글 높이 — 전체 (mm 정수, 비우면 용지 기본. 표제란 크기도 같은 비율로)</label><input type="number" id="tf-tbh" min="1" max="30" step="1" value="' + esc(dp.tbh || '') + '" style="width:70px"></div>' +
+  const titleFieldsAll = (t, dp) => tbLangSel('tf-tblang', dp.tblang || '') + '<div class="f"><label for="tf-tbh">글 높이 — 전체 (mm 정수, 비우면 용지 기본. 표제란 크기도 같은 비율로)</label><input type="number" id="tf-tbh" min="1" max="30" step="1" value="' + esc(dp.tbh || '') + '" style="width:70px"></div>' +
     TBF.map(f => { const id = f[2] || 'tf-' + f[0], v = f[2] ? t[f[0]] : dp[f[0]];
       return '<div class="f" style="align-items:flex-start"><label for="' + id + '">' + esc(f[1]) + '</label><textarea id="' + id + '" rows="' + Math.max(1, String(v || '').split('\n').length) + '" style="flex:1;font:inherit;resize:vertical;min-height:22px">' + esc(v == null ? '' : v) + '</textarea>' +
         '<input type="number" id="tfh-' + f[0] + '" min="1" max="30" step="1" title="이 칸의 글 높이 (mm 정수, 비우면 전체 값)" placeholder="높이" value="' + esc(dp['h_' + f[0]] || '') + '" style="width:54px;margin-left:4px"></div>'; }).join('') +
     '<div class="f" style="align-items:flex-start"><label for="tf-history">수정 이력<br><span style="color:var(--ink-2)">한 줄에 하나:<br>기호 | 날짜 | 내용 | 작성 | 승인</span></label><textarea id="tf-history" rows="3" style="flex:1;font:inherit">' + esc(dp.history || '') + '</textarea></div>' +
     '<p style="margin:2px 0 0;color:var(--ink-2)">칸 안에서 Enter 로 줄을 바꾸면 표제란에도 줄이 나뉩니다(그 줄의 칸이 위로 커짐). 오른쪽 작은 칸은 그 칸만의 글 높이입니다. 척도·투상법·용지는 위 Sheet 묶음에서 정합니다.</p>';
-  const readProps = d => { const o = { tbh: d.val('tf-tbh') ? String(Math.max(1, Math.round(+d.val('tf-tbh')))) : '', history: d.val('tf-history') };
+  const readProps = d => { const o = { tbh: d.val('tf-tbh') ? String(Math.max(1, Math.round(+d.val('tf-tbh')))) : '', history: d.val('tf-history'), tblang: d.val('tf-tblang') || '' };
     TBF.forEach(f => { if (!f[2]) o[f[0]] = d.val('tf-' + f[0]); const h = d.val('tfh-' + f[0]); o['h_' + f[0]] = h && +h >= 1 ? String(Math.round(+h)) : ''; }); return o; };
   const readTitle = d => ({ title: d.val('dt-title'), no: d.val('dt-no'), material: d.val('dt-mat'), author: d.val('dt-author'), date: d.val('dt-date'), company: d.val('dt-co') });
   const today = () => { const n = new Date(), z = v => String(v).padStart(2, '0'); return n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate()); };
@@ -2009,6 +2009,7 @@
   }
   /* 놓은 표제란 고치기: 자리(X·Y)·양식·글 높이·크기, 묶음 풀기 */
   /* 57판: 프레임(테두리 + 표제란) 고치기 — 이 프레임만의 표제란 내용(전 칸), 용지·방향, 자리, 글 높이 */
+  const tbLangSel = (id, L) => '<div class="f"><label for="' + id + '">항목 이름 말 (Language)</label><select id="' + id + '" style="flex:1">' + '<option value=""' + (L ? '' : ' selected') + '>양식 기본 (SW = 한글, KDF = 영어)</option><option value="ko"' + (L === 'ko' ? ' selected' : '') + '>한글</option><option value="en"' + (L === 'en' ? ' selected' : '') + '>English</option>' + '</select></div>';   // 62판
   const TBK = [['contract', 'CONTRACT NO (계약 번호)'], ['cage', 'CAGE (업체 코드, NCAGE)', '국방 납품 업체 식별 코드 5자리'], ['rev', 'REV (개정 기호)', 'A, B, C …'], ['weight', 'WEIGHT (무게)', '예: 1.25 kg'], ['sheet', 'SHEET (페이지)', '비우면 자동 — 예: 2 OF 5']];
   function frameEdit(i, rec) {
     const xy = tbXY(rec.p || [0, 0]), d0 = doc() || {}, t0 = (d0.sheet && d0.sheet.title) || {}, dp = d0.dprops || {}, fv = rec.vals || {}, FP = PAPERS.slice(0, 6);
@@ -2022,9 +2023,10 @@
         '<div class="f"><label for="fe-paper">Format (용지)</label><select id="fe-paper">' + FP.map(x => '<option' + (x === rec.paper ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
         '<div class="f"><label for="fe-land">Orientation</label><select id="fe-land"><option value="1"' + (rec.land === false ? '' : ' selected') + '>Landscape (가로)</option><option value="0"' + (rec.land === false ? ' selected' : '') + '>Portrait (세로)</option></select></div>' +
         '<div class="f"><label for="fe-form">Form (표제란 양식)</label><select id="fe-form">' + TBFORMS.map(f => '<option value="' + f[0] + '"' + (rec.form === f[0] ? ' selected' : '') + '>' + esc(f[1]) + '</option>').join('') + '</select></div>' +
+        tbLangSel('fv-tblang', fv.tblang != null ? fv.tblang : (dp.tblang || '')) +
         F.text('fe-x', 'X (왼쪽 아래 구석, 원점 기준 mm)', fmt(xy[0]), 'number') + F.text('fe-y', 'Y (mm)', fmt(xy[1]), 'number') + F.text('fe-th', 'Text height (글 높이, mm 정수)', rec.th || 3, 'number')),
       [['OK', d => { const x = +d.val('fe-x'), y = +d.val('fe-y'), th = Math.round(+d.val('fe-th')); if (!isFinite(x) || !isFinite(y) || !(th >= 1)) { tell('값을 다시 적어 주세요'); return false; }
-          const vals = {}; TBF.concat(TBK).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); if (!vals.sheet) delete vals.sheet;
+          const vals = {}; TBF.concat(TBK).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet;
           const paper = d.val('fe-paper'), set = { p: tbP([x, y]), form: d.val('fe-form'), th: paper !== rec.paper && th === (rec.th || 3) ? (TBTH[paper] || th) : th, paper, land: d.val('fe-land') === '1', vals };
           sel = null; send({ c: 'redim', i, set }); need(); }],
        ['묶음 풀기', () => { sel = null; send({ c: 'ungroup', i }); need(); }], ['Cancel']]);
