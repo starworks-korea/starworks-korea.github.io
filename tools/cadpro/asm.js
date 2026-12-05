@@ -214,7 +214,7 @@
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
         more: [compMenu(), ...tailMenu(), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
-          ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []), ...mv] });
+          ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []), ...(n.broken ? [{ sep: true }, { label: 'Relink File...', fn: () => relinkOne(n.src) }, { label: 'Desk...', fn: () => openDesk() }] : []), ...mv] });
     }
     if (typeof n.id === 'number') {                // 지금 고치는 부품의 피처 (공용 트리와 같은 뼈대)
       cmd('SelectFeature', n.id);
@@ -240,7 +240,7 @@
       // 고른 부품의 이름 줄을 선택 색으로 (3D 에서 찍어도, 트리에서 눌러도 같음 — 대표 11/30)
       const sel = (N && real && N.sel === n.id) || (!!A.sel && (n.k === 'inst' || n.k === 'grp') && (n.id === A.sel.id || n.comp === A.sel.id)) || inSelSet(n) || (prodPick && (n.k === 'prod' || n.k === 'inst' || n.k === 'grp')) || (ctxPick != null && ctxPick === n.id), inwork = n.inwork || (ctxMode && real && N && N.inwork === n.id);
       const r = el('div', `row k-${n.k}${sel ? ' sel' : ''}${n.hid ? ' hid' : ''}${inwork ? ' inwork' : ''}${n.act ? ' act' : ''}${n.bad ? ' bad' : ''}`,
-        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}</span>`);
+        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; drawTree(); };
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
       r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
@@ -394,7 +394,7 @@
     if (performance.now() - (DLG.touch || 0) > 500) FILL[q.kind](DLG.el, q);   // 방금 고친 값은 늦게 온 옛 상태로 되돌리지 않음
   };
 
-  function openExplodeDlg() {
+  function openExplodeOld() {
     closeDlg();
     const comps = (A.comps || []).filter(c => !c[3]);
     if (comps.length < 2) return say('어셈블리 분해(Explode): 분해하려면 보이는 부품이 2개 이상 있어야 합니다 (New Part 나 Multi Instantiation 으로 부품을 추가하세요)');
@@ -856,10 +856,14 @@
       const st = window.SW && SW.state && SW.state(), z = st && st.ext && st.ext.asm && st.ext.asm.gizmo, v = view(); if (!v) return;
       const r = v.getBoundingClientRect(), w = r.width, h = r.height, dpr = Math.min(window.devicePixelRatio || 1, 2);
       const ok = z && Array.isArray(z.vp) && z.vp.length === 16 && Array.isArray(z.at);
-      const k = ok ? JSON.stringify([z, w, h]) : ''; if (k === key) return; key = k;
-      if (!ok && !cv) return;
+      const sc = st && st.ext && st.ext.asm && st.ext.asm.scene, okS = !!(sc && sc.active && Array.isArray(sc.vp) && sc.vp.length === 16);
+      const k = (ok || okS) ? JSON.stringify([ok ? z : 0, okS ? sc : 0, w, h]) : ''; if (k === key) return; key = k;
+      if (!ok && !okS && !cv) return;
       const c = canvas(v); if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
       const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 분해 장면의 안내선: 부품 축 중심에서 원래 자리까지 일점쇄선(옆으로 뺀 부품은 옮긴 차례대로 꺾임)
+      if (okS) { const cur = (sc.list || []).find(x => x.name === sc.active);
+        if (cur && cur.trails) (cur.items || []).forEach(it => { const pts = (it.trail || []).map(q => proj(sc.vp, q, w, h)); if (pts.length > 1 && pts.every(Boolean)) { line(g, pts, '#0f172a', 1.4, [14, 4, 2, 4]); g.beginPath(); g.arc(pts[0][0], pts[0][1], 2.6, 0, Math.PI * 2); g.fillStyle = '#0f172a'; g.fill(); } }); }
       if (!ok) return;
       const P = q => proj(z.vp, q, w, h), C = z.at, i = ai(z.axis), R = z.r || 20, L = z.drag ? 120 : 100;
       // 화살표 길이는 화면 픽셀(확대·축소와 관계없이). 방향은 부품 크기만큼 비춰서 얻고, 화면을 똑바로 향하면 동그라미
@@ -900,4 +904,214 @@
     G.apply = a => { if (window.PartDesign && PartDesign.graphic) PartDesign.graphic(Object.assign({ target: target() }, a)); };
   })();
   pull(); window.bars();
+
+  /* ───── 7) 조립 파일 관리 (대표 12/05): 부품 파일 따로 저장 · 저장 관리 창 · 끊긴 링크 다시 잇기(Desk) ─────
+     계산은 asm.rs (saveInfo · saveDocs · openSet · relink). 여기서는 파일을 고르고 쓰는 일과 창만 맡는다.
+     브라우저는 폴더 주소(절대 경로)를 알 수 없다. 그래서 링크는 "Product 파일 자리에서 본 상대 경로"로만 적고,
+     - 폴더를 연결할 수 있는 브라우저(Chrome·Edge, 맨 위 창)에서는 고른 폴더 안에 바로 쓰고 읽으며
+     - 그 밖에서는 파일마다 내려받고, 열 때는 Product 파일과 부품 파일을 함께 고르거나 폴더를 통째로 골라 찾는다. */
+  let DIR = null, dirName = '';                       // 연결한 저장 폴더 (showDirectoryPicker)
+  const canDir = () => typeof window.showDirectoryPicker === 'function';
+  const u8of = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const b64of = u8 => (SW.b64 ? SW.b64(u8) : (() => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); })());
+  const pickDir = async () => {
+    if (!canDir()) { say('이 브라우저(또는 이 화면)는 폴더에 바로 쓰지 못합니다 — 파일마다 내려받습니다'); return null; }
+    try { DIR = await window.showDirectoryPicker({ mode: 'readwrite' }); dirName = DIR.name; say('저장 폴더: ' + dirName + ' — 이제 이 폴더 안에 바로 저장합니다'); return DIR; }
+    catch (e) { if (e && e.name !== 'AbortError') say('폴더를 연결하지 못했습니다 (' + (e.name || e) + ') — 파일마다 내려받습니다'); return null; }
+  };
+  const writeToDir = async (path, u8) => {
+    const segs = path.split('/').filter(Boolean); let d = DIR;
+    for (const sg of segs.slice(0, -1)) { if (sg === '..') throw new Error('폴더 밖'); d = await d.getDirectoryHandle(sg, { create: true }); }
+    const fh = await d.getFileHandle(segs[segs.length - 1], { create: true }), w = await fh.createWritable(); await w.write(u8); await w.close();
+  };
+  // 엔진이 내놓은 파일들(N.ext.asm.files)을 폴더에 쓰거나 내려받음. 받은 뒤 filesAck 로 비우게 함
+  let filesSeq = 0, filesBusy = false;
+  const takeFiles = async () => {
+    const F = A.files; if (!F || F.seq === filesSeq || filesBusy) return; filesBusy = true; filesSeq = F.seq;
+    const list = F.list || []; let toDir = 0, down = 0;
+    for (const f of list) {
+      const u8 = u8of(f.b64);
+      if (DIR) { try { await writeToDir(f.name, u8); toDir++; continue; } catch (e) { /* 폴더에 못 쓰면 내려받기로 */ } }
+      SW.download(f.name.split('/').pop(), 'application/octet-stream', u8); down++;
+      if (list.length > 1) await new Promise(r => setTimeout(r, 350));   // 여러 파일을 잇달아 내려받을 때 브라우저가 막지 않게
+    }
+    asm('filesAck', { seq: F.seq }); filesBusy = false;
+    if (toDir || down) say((N && N.msg ? N.msg + ' — ' : '') + (toDir ? `폴더 ${dirName} 에 ${toDir}개` : '') + (toDir && down ? ', ' : '') + (down ? `내려받기 ${down}개` : ''));
+  };
+  // 파일 여러 개 고르기 / 폴더 통째로 고르기(읽기 전용, 모든 브라우저)
+  const pickMany = (accept, folder) => new Promise(res => {
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (folder) i.webkitdirectory = true; else if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
+    let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
+    i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
+    i.addEventListener('cancel', () => fin([])); window.swAsmPick = i;   // 시험에서 파일을 넣을 수 있게 이름을 남김
+    i.click();
+  });
+  const readAll = async list => { const out = []; for (const f of list) out.push({ name: f.name, path: f.path, b64: b64of(new Uint8Array(await f.file.arrayBuffer())) }); return out; };
+  // File > Open: 파일을 여러 개 고를 수 있음. Product 파일이 있으면 함께 고른 부품 파일(또는 연결한 폴더)에서 링크를 찾아 한 번에 엶
+  const openMany = async () => {
+    const picked = await pickMany(SW.CAD3D || '.Part_SW,.Product_SW'); if (!picked.length) return;
+    const prod = picked.find(f => /\.product_sw$/i.test(f.name));
+    if (!prod) { for (const f of picked) { const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
+    say('읽는 중: ' + prod.name);
+    const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name)));
+    deskAfterOpen = performance.now();
+    asm('openSet', { files });
+    for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); SW.send({ t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); }
+  };
+  let deskAfterOpen = 0;
+  const relinkOne = async source => {
+    if (!source) return say('다시 연결: 끊긴 링크가 없습니다');
+    const picked = await pickMany('.Part_SW,.part_sw'); if (!picked.length) return;
+    const f = (await readAll(picked.slice(0, 1)))[0]; asm('relink', { source, name: f.name, path: f.path, b64: f.b64 });
+  };
+  // 고른 파일들(여러 개 또는 폴더 통째)에서 끊긴 링크를 찾아 한꺼번에 이음: 상대 경로 끝이 같은 것 → 파일 이름이 같은 것
+  const relinkFrom = async folder => {
+    const broken = (A.links && A.links.rows || []).filter(r => !r.ok); if (!broken.length) return say('다시 연결: 끊긴 링크가 없습니다');
+    const picked = await pickMany('.Part_SW,.part_sw', folder); if (!picked.length) return;
+    const norm = p => String(p).replace(/\\/g, '/').split('/').filter(x => x && x !== '.' && x !== '..').join('/').toLowerCase(); let n = 0; const miss = [];
+    for (const r of broken) {
+      const want = norm(r.file), base = want.split('/').pop();
+      const hit = picked.find(f => norm(f.path).endsWith('/' + want) || norm(f.path) === want) || picked.find(f => f.name.toLowerCase() === base) || picked.find(f => f.name.toLowerCase() === (r.source + '.part_sw').toLowerCase());
+      if (!hit) { miss.push(r.source); continue; }
+      const f = (await readAll([hit]))[0]; asm('relink', { source: r.source, name: f.name, path: f.path, b64: f.b64 }); n++; await new Promise(z => setTimeout(z, 120));
+    }
+    setTimeout(() => say(`다시 연결: ${n}개 이음` + (miss.length ? ` — 못 찾음: ${miss.join(', ')}` : '')), 400);
+  };
+  const ST = { new: ['새 문서', '#b45309'], modified: ['수정됨', '#b45309'], saved: ['저장됨', '#15803d'], broken: ['링크 끊김', '#b91c1c'], embedded: ['Product 안에 담김', '#64748b'] };
+  // Desk: 조립이 가리키는 파일들을 트리로 보이고 끊긴 것을 다시 이음 (CATIA File > Desk)
+  function openDesk(warn) {
+    closeDlg(); pull();
+    const L = A.links; if (!L) return say('Desk : Product(조립) 문서에서 쓰는 창입니다');
+    const draw = () => { const L = A.links || { rows: [] };
+      return (typeof warn === 'string' && (L.rows || []).some(r => !r.ok) ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset><legend>문서 링크 (Product 파일 자리에서 본 상대 경로)</legend><div class="dsk" style="font:13px var(--ui);max-height:300px;overflow:auto">
+        <div style="padding:3px 0"><b>⬢ ${esc(L.product || '')}</b> <small style="color:#64748b">${esc(L.file || '')}</small></div>
+        ${(L.rows || []).map((r, i) => `<div data-i="${i}" style="display:flex;gap:8px;align-items:center;padding:3px 0 3px 18px;border-left:1px solid #cbd5e1;margin-left:6px">
+          <span style="color:${r.ok ? '#15803d' : '#b91c1c'};min-width:70px">${r.ok ? '✓ 연결됨' : '⚠ 끊김'}</span><span style="min-width:90px">⬡ ${esc(r.source)}${r.n > 1 ? ' ×' + r.n : ''}</span>
+          <small style="flex:1;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.file)}">${esc(r.file)}</small>
+          <button type="button" data-rl="${esc(r.source)}">${r.ok ? '바꾸기...' : '찾기...'}</button></div>`).join('') || '<div style="padding:6px 18px;color:#64748b">따로 저장된 부품 파일이 없습니다</div>'}
+      </div></fieldset>
+      <div class="seg" style="margin-top:6px"><button type="button" id="dsk-files">파일 여러 개 고르기...</button><button type="button" id="dsk-folder">폴더에서 모두 찾기...</button></div>
+      <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">끊긴 부품은 담아 둔 겉모양만 보이고 고칠 수 없습니다. 폴더를 통째로 옮겼으면 "폴더에서 모두 찾기"로 그 폴더를 고르세요.</p>`; };
+    const d = frame('데스크 — 파일 연결 (Desk)', 'local:desk', draw(), [['Close', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+    const wire = () => { d.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => relinkOne(b.dataset.rl)); const a = d.querySelector('#dsk-files'), f = d.querySelector('#dsk-folder'); if (a) a.onclick = () => relinkFrom(false); if (f) f.onclick = () => relinkFrom(true); };
+    wire(); DLG.redraw = () => { d.querySelector('.db').innerHTML = draw(); wire(); };
+  }
+  // 저장 관리: 조립과 그 부품 문서를 줄마다 보이고, 고른 줄을 저장 / 다른 이름으로 저장 / 복사본으로 저장 (CATIA File > Save Management)
+  let saveWait = null;
+  const askSaveInfo = fn => { saveWait = [fn, (A.save && A.save.seq) || 0, performance.now()]; asm('saveInfo'); };
+  function openSaveDlg(rows, warn) {
+    closeDlg();
+    const R = rows.map(r => Object.assign({}, r, { act: (r.state === 'new' || r.state === 'modified') ? 'save' : '', to: r.file, on: false }));
+    const actName = { '': '—', save: '저장', saveas: '다른 이름으로 저장', copy: '복사본으로 저장' };
+    const body = () => (typeof warn === 'string' ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset><legend>문서 (${R.length})</legend><div style="max-height:260px;overflow:auto"><table class="svm" style="width:100%;border-collapse:collapse;font:13px var(--ui)">
+      <tr style="text-align:left;color:#64748b"><th style="width:22px"></th><th>상태</th><th>이름</th><th>파일 (저장 폴더 기준)</th><th>할 일</th></tr>
+      ${R.map((r, i) => { const st = ST[r.state] || [r.state, '#64748b'], fix = r.state === 'broken' || r.state === 'embedded';
+        return `<tr data-i="${i}" style="border-top:1px solid #e2e8f0;${r.on ? 'background:var(--sel-bg)' : ''}"><td><input type="checkbox" data-ck="${i}" ${r.on ? 'checked' : ''} ${fix ? 'disabled' : ''}></td>
+          <td style="color:${st[1]};white-space:nowrap">${st[0]}</td><td style="white-space:nowrap">${r.kind === 'prod' ? '⬢' : '⬡'} ${esc(r.name)}</td>
+          <td>${(r.act === 'saveas' || r.act === 'copy') ? `<input type="text" data-to="${i}" value="${esc(r.to)}" style="width:100%">` : `<small style="color:#64748b">${esc(r.to || '')}</small>`}</td>
+          <td style="white-space:nowrap">${fix ? '<small style="color:#64748b">—</small>' : actName[r.act]}</td></tr>`; }).join('')}
+      </table></div></fieldset>
+      <div class="seg" style="margin-top:6px"><button type="button" data-a="save">저장</button><button type="button" data-a="saveas">다른 이름으로 저장...</button><button type="button" data-a="copy">복사본으로 저장...</button><button type="button" data-a="">저장 안 함</button><button type="button" data-a="all">모두 고르기</button></div>
+      <div class="f" style="margin-top:8px"><label>저장 폴더</label><input type="text" readonly value="${esc(DIR ? dirName : (canDir() ? '(연결 안 함 — 내려받기 폴더로 내려받음)' : '(이 화면은 폴더 연결을 지원하지 않음 — 내려받기)'))}"><button type="button" id="svm-dir" ${canDir() ? '' : 'disabled'}>폴더 연결...</button></div>
+      <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">줄을 고르고 위 단추로 할 일을 정한 뒤 OK 를 누르세요. 부품은 파일로 따로 저장되고, Product 파일은 부품 파일을 같은 폴더 기준 상대 경로로 기억합니다 — 폴더를 통째로 옮겨도 다시 찾습니다.</p>`;
+    const run = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); });
+      const items = R.filter(r => r.act).map(r => ({ name: r.name, file: r.act === 'save' ? null : r.to, copy: r.act === 'copy' }));
+      if (!items.length) return say('저장 관리: 할 일이 정해진 줄이 없습니다 (줄을 고르고 "저장"을 누르세요)');
+      closeDlg(); say('저장하는 중…'); asm('saveDocs', { items }); };
+    const d = frame('저장 관리 (Save Management)', 'local:savemgmt', body(), [['OK', run, 'ok'], ['Cancel', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+    const redraw = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); }); d.querySelector('.db').innerHTML = body(); wire(); };
+    const wire = () => {
+      d.querySelectorAll('[data-ck]').forEach(c => c.onchange = () => { R[+c.dataset.ck].on = c.checked; redraw(); });
+      d.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = e => { if (/^(INPUT|BUTTON)$/.test(e.target.tagName)) return; const r = R[+tr.dataset.i]; if (r.state === 'broken' || r.state === 'embedded') return; if (!e.ctrlKey && !e.metaKey) R.forEach(x => { x.on = false; }); r.on = !r.on || !(e.ctrlKey || e.metaKey); redraw(); });
+      d.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a; if (a === 'all') { R.forEach(r => { if (r.state !== 'broken' && r.state !== 'embedded') r.on = true; }); return redraw(); }
+        const S2 = R.filter(r => r.on); if (!S2.length) return say('저장 관리: 먼저 줄을 고르세요');
+        S2.forEach(r => { r.act = a; if (a === 'copy' && r.to === r.file) r.to = r.file.replace(/(\.[^.\/]+)$/, '_copy$1'); if (a === 'save' || a === '') r.to = r.file; }); redraw(); });
+      const bd = d.querySelector('#svm-dir'); if (bd) bd.onclick = async () => { await pickDir(); redraw(); };
+    };
+    wire();
+  }
+  // File > Save (조립): Product 를 저장하되, 저장 안 된 부품이 있으면 알리고 저장 관리 창을 엶. 부품을 고치는 중이면 그 부품 파일만 저장
+  const saveAsm = () => {
+    pull();
+    if (inCtx()) { say('저장하는 중…'); return asm('saveDocs', { items: [{ name: A.ctx.part }] }); }
+    askSaveInfo(rows => {
+      const need = rows.filter(r => r.kind === 'part' && (r.state === 'new' || r.state === 'modified'));
+      if (!need.length) { const p = rows.find(r => r.kind === 'prod'); say('저장하는 중…'); return asm('saveDocs', { items: [{ name: p.name }] }); }
+      say('저장 안 된 부품이 있습니다: ' + need.map(r => r.name).join(', '));
+      openSaveDlg(rows, `저장 안 된 부품이 있습니다: ${need.map(r => r.name).join(', ')} — 저장할 문서를 고르고 OK 를 누르세요`);
+    });
+  };
+  const saveMgmt = () => { pull(); if (!(isProd() || inCtx())) return say('Save Management : Product(조립) 문서에서 쓰는 창입니다'); askSaveInfo(r => openSaveDlg(r)); };
+  SW.onState(() => {
+    takeFiles();
+    if (saveWait && A.save && A.save.seq !== saveWait[1]) { const [fn, , t] = saveWait; saveWait = null; if (performance.now() - t < 5000) fn(A.save.rows || []); }
+    if (DLG && DLG.key === 'local:desk' && DLG.redraw) { const k = JSON.stringify(A.links); if (DLG.last !== k) { DLG.last = k; DLG.redraw(); } }
+    if (deskAfterOpen && performance.now() - deskAfterOpen < 8000 && A.links && (A.links.rows || []).some(r => !r.ok)) { deskAfterOpen = 0; const m = (A.links.rows || []).filter(r => !r.ok).map(r => r.source);
+      openDesk(`부품 파일을 찾지 못했습니다: ${m.join(', ')} — 파일 위치를 다시 지정하세요`); }
+  });
+  const stdSave0 = ACT.std_save, stdOpen0 = ACT.std_open;
+  SW.icons({ std_save: () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), std_open: () => openMany() });
+  SW.menus({ 'Save': () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), 'Open...': () => openMany(), 'Save Management...': saveMgmt, 'Desk...': () => openDesk() });
+  window.swAsmFiles = { saveMgmt, desk: openDesk, save: saveAsm, open: openMany, pickDir, relinkFrom, relinkOne };
+
+  /* ───── 8) 분해 장면 (대표 12/05): 조립 상태와 따로 저장하는 이름 붙은 배치 · 자동 분해 · 안내선 ─────
+     계산은 asm.rs (sceneNew · sceneOn · sceneOff · sceneAuto · sceneSet · sceneMove · sceneReset · sceneDelete · sceneRename), 상태는 ext.asm.scene */
+  const WHY = { axis: '축 구속', plane: '면 구속', fit: '끼워진 원통 축', radial: '중심에서 바깥', manual: '손으로' };
+  function openExplodeDlg() {
+    closeDlg(); pull();
+    let selScene = (A.scene && (A.scene.active || ((A.scene.list || [])[0] || {}).name)) || '', selItem = null;
+    const cur = () => ((A.scene && A.scene.list) || []).find(x => x.name === selScene);
+    const body = () => { const S2 = A.scene || { list: [] }, c = cur(), on = S2.active;
+      return `<fieldset><legend>장면 (${(S2.list || []).length}) — 조립 상태와 따로 저장됩니다</legend>
+        <div style="max-height:96px;overflow:auto;border:1px solid #cbd5e1;background:#fff;font:13px var(--ui)">
+          <div data-sc="" style="padding:3px 6px;cursor:pointer;${!on ? 'font-weight:600' : ''}">${!on ? '●' : '○'} 조립 상태 (원래 배치)</div>
+          ${(S2.list || []).map(x => `<div data-sc="${esc(x.name)}" style="padding:3px 6px;cursor:pointer;${x.name === selScene ? 'background:var(--sel-bg);' : ''}${x.name === on ? 'font-weight:600' : ''}">${x.name === on ? '●' : '○'} ${esc(x.name)} <small style="color:#64748b">부품 ${x.items.length}개 · 계수 ${(+x.coef).toFixed(1)}</small></div>`).join('')}
+        </div>
+        <div class="seg" style="margin-top:6px"><button type="button" id="sc-new">새 장면 (자동 분해)</button><button type="button" id="sc-empty">빈 장면</button><button type="button" id="sc-ren" ${c ? '' : 'disabled'}>이름 바꾸기...</button><button type="button" id="sc-del" ${c ? '' : 'disabled'}>지우기</button></div>
+      </fieldset>
+      ${c ? `<fieldset><legend>${esc(c.name)}</legend>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font:13px var(--ui)"><span>분해 거리 계수</span><input type="range" id="sc-rng" min="0" max="4" step="0.1" value="${c.coef}" style="flex:1;min-width:120px"><input type="number" id="sc-coef" min="0" max="20" step="0.1" value="${(+c.coef).toFixed(1)}" style="width:64px;flex:none"><span style="white-space:nowrap">× 부품 크기</span></div>
+        <label class="ck"><input type="checkbox" id="sc-tr" ${c.trails ? 'checked' : ''}>안내선 보이기 (일점쇄선 · 옆으로 뺀 부품은 꺾인 선)</label>
+        <div style="max-height:130px;overflow:auto;margin-top:4px"><table style="width:100%;border-collapse:collapse;font:13px var(--ui)">
+          <tr style="text-align:left;color:#64748b"><th>부품</th><th>빠지는 방향</th><th>근거</th><th>거리</th><th>꺾임</th></tr>
+          ${c.items.map(it => `<tr data-it="${it.id}" style="border-top:1px solid #e2e8f0;cursor:pointer;${selItem === it.id ? 'background:var(--sel-bg)' : ''}"><td>⬡ ${esc(it.inst)}</td><td>${it.dir.map(v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2)).join(', ')}</td><td>${WHY[it.why] || it.why}</td><td>${Math.hypot(...it.off).toFixed(1)}</td><td>${it.manual ? it.manual : '—'}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#64748b;padding:6px">옮긴 부품이 없습니다</td></tr>'}
+        </table></div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font:13px var(--ui)"><span>고른 부품 옮기기</span><select id="sc-ax" style="width:96px;flex:none"><option value="along">빠지는 축</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select><input type="number" id="sc-d" value="20" step="5" style="width:72px;flex:none"><span>mm</span><button type="button" id="sc-mv" style="white-space:nowrap">옮기기</button><button type="button" id="sc-rs" style="white-space:nowrap">손으로 옮긴 것 지우기</button></div>
+        <div class="seg" style="margin-top:6px"><button type="button" id="sc-auto">자동 분해 다시</button><button type="button" id="sc-manip">끌어서 옮기기 (Manipulation)...</button></div>
+      </fieldset>` : ''}
+      <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">장면을 켜도 조립 배치와 구속은 바뀌지 않습니다. 장면을 켠 채 Manipulation 으로 부품을 끌면 옮긴 차례(먼저 축 방향, 다음 옆 방향)가 장면에 적히고 안내선이 그대로 꺾입니다. 장면은 Product 파일에 함께 저장됩니다.</p>`; };
+    const d = frame('분해 장면 (Explode Scenes)', 'local:scenes', body(), [['조립 상태로', () => asm('sceneOff'), 'cancel'], ['Close', closeDlg, 'ok']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+    const q = i => d.querySelector(i);
+    const wire = () => {
+      d.querySelectorAll('[data-sc]').forEach(r => r.onclick = () => { const n = r.dataset.sc; if (!n) return asm('sceneOff'); selScene = n; selItem = null; asm('sceneOn', { name: n }); });
+      d.querySelectorAll('[data-it]').forEach(r => r.onclick = () => { selItem = +r.dataset.it; redraw(); });
+      q('#sc-new').onclick = () => { selScene = '__new'; asm('sceneNew', { auto: true, coef: 1.2 }); };
+      q('#sc-empty').onclick = () => { selScene = '__new'; asm('sceneNew', { auto: false }); };
+      q('#sc-ren').onclick = () => { const c = cur(); if (!c) return; const row = d.querySelector(`[data-sc="${CSS.escape(c.name)}"]`); if (!row) return;
+        row.innerHTML = `<input type="text" value="${esc(c.name)}" style="width:70%">`; const i = row.querySelector('input'); row.onclick = null; i.focus(); i.select();
+        const done = ok => { const to = i.value.trim(); if (ok && to && to !== c.name) { asm('sceneRename', { name: c.name, to }); selScene = to; } else redraw(); };
+        i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } }; i.onblur = () => done(true); };
+      q('#sc-del').onclick = () => { const c = cur(); if (c) { asm('sceneDelete', { name: c.name }); selScene = ''; } };
+      const c = cur(); if (!c) return;
+      const setCoef = v => asm('sceneSet', { name: c.name, coef: Math.max(0, parseFloat(v) || 0), on: true });
+      q('#sc-rng').oninput = e => { q('#sc-coef').value = (+e.target.value).toFixed(1); holdDraw = performance.now(); setCoef(e.target.value); };
+      q('#sc-coef').onchange = e => setCoef(e.target.value);
+      q('#sc-tr').onchange = e => asm('sceneSet', { name: c.name, trails: e.target.checked });
+      q('#sc-auto').onclick = () => asm('sceneAuto', { name: c.name, on: true });
+      q('#sc-manip').onclick = () => { if ((A.scene || {}).active !== c.name) asm('sceneOn', { name: c.name }); closeDlg(); RUN.asm_manipulation(); };
+      const need = () => { if (selItem == null) { const s0 = (SW.selection ? SW.selection() : []).map(m => nodeOf(m.id) || m).find(m => m && m.k === 'inst'); if (s0) selItem = s0.comp != null ? s0.comp : s0.id; } if (selItem == null) say('분해 장면: 표에서 부품 줄을 먼저 고르세요'); return selItem != null; };
+      q('#sc-mv').onclick = () => { if (!need()) return; const ax = q('#sc-ax').value, v = parseFloat(q('#sc-d').value) || 0; if (!v) return;
+        asm('sceneMove', Object.assign({ name: c.name, id: selItem }, ax === 'along' ? { along: v } : { d: [ax === 'x' ? v : 0, ax === 'y' ? v : 0, ax === 'z' ? v : 0] })); };
+      q('#sc-rs').onclick = () => { if (need()) asm('sceneReset', { name: c.name, id: selItem }); };
+    };
+    let holdDraw = 0;
+    const redraw = () => { const ax = q('#sc-ax') && q('#sc-ax').value, dv = q('#sc-d') && q('#sc-d').value; d.querySelector('.db').innerHTML = body(); if (ax && q('#sc-ax')) { q('#sc-ax').value = ax; q('#sc-d').value = dv; } wire(); };
+    wire();
+    DLG.redraw = () => { if (selScene === '__new' || !cur()) selScene = (A.scene && (A.scene.active || ((A.scene.list || [])[0] || {}).name)) || ''; if (performance.now() - holdDraw < 400) return; redraw(); };
+  }
+  SW.onState(() => { if (DLG && DLG.key === 'local:scenes' && DLG.redraw) { const k = JSON.stringify(A.scene ? [A.scene.active, A.scene.list] : 0); if (DLG.lastS !== k) { DLG.lastS = k; DLG.redraw(); } } });
+  window.swAsmScenes = { open: () => openExplodeDlg(), old: () => openExplodeOld() };
 })();

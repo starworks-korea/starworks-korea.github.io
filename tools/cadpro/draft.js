@@ -57,13 +57,14 @@
     SRC = { srcs: d.srcs || [], last: d.last };
     if (d.none) { D = null; sel = null; }
     else { const same = D && D.name === d.name; build(d); D = d; if (!same) { V.fit = true; tool = null; if (isDraft()) chkSrc(); } sel = null; }
-    if (isDraft()) { tree(); need(); }
+    if (isDraft()) { tree(); need(); askSheets(); }
     if (fresh) { fresh = false; if (isDraft() && !hold && engMsg) say(engMsg); }
     if (!d.none && !d.font) restoreFont();
   }
   function onReply(r) {
     if (!r) return;
     if (r.re === 'pick' || r.re === 'box' || r.re === 'vaxes' || r.re === 'vprev') { const f = waiting[r.id]; delete waiting[r.id]; if (f) f(r); }
+    else if (r.re === 'sheets') { GH = (r.list || []).map(s => { if (s.L) { const p = new Path2D(), L = s.L; for (let i = 0; i + 3 < L.length; i += 4) { p.moveTo(L[i], L[i + 1]); p.lineTo(L[i + 2], L[i + 3]); } s.p = p; } return s; }); if (GHfit) { GHfit = false; V.fit = true; } need(); }
     else if (r.re === 'pdfinfo') { const n = document.querySelector('#dp-info'); if (n) n.textContent = pagesText(r); }
     else if (r.re === 'file') { download(r.name, r.mime, r.b64); if (r.msg) tell(r.msg); }
     else if (r.re === 'font') {
@@ -95,7 +96,13 @@
     if (!live()) return tell('견본 도면입니다. 파일 열기는 엔진이 연결되면 동작합니다');
     const i = el('input'); i.type = 'file'; i.accept = into ? '.dxf,.dwg,.svg' : DRW_OPEN; i.onchange = () => openFile(i.files[0], into); i.click();
   }
-  const exportFile = o => send(Object.assign({ c: 'export' }, o));
+  const exportFile = o => { if (o.all) send({ c: 'sheets_sync' }); send(Object.assign({ c: 'export' }, o)); };
+  /* 모든 시트 나란히 보기 (대표님 12/05): 지금 시트 옆에 나머지 시트를 옅게 그려 둠. 누르면 그 시트로, PageUp/PageDown 으로 앞뒤 시트 */
+  let GH = null, GHfit = false;
+  function askSheets() { const d = doc(); if (!PREF.allSheets || !live() || !d || (d.pages || []).length < 2) { if (GH) { GH = null; need(); } return; } send({ c: 'sheets_peek', id: ++seq }); }
+  function allSheetsToggle(on) { keep({ allSheets: on == null ? !PREF.allSheets : !!on }); GHfit = true; GH = null; askSheets(); V.fit = true; need(); tell(PREF.allSheets ? '모든 시트를 나란히 봅니다. 옅은 시트를 누르면 그 시트로 갑니다 (PageUp/PageDown 으로도 이동)' : '지금 시트만 봅니다'); }
+  function sheetStep(dn) { const d = doc(); if (!d || !live()) return; const n = (d.pages || []).length, i = (d.page || 0) + dn; if (n < 2 || i < 0 || i >= n) return tell(n < 2 ? '시트가 한 장입니다' : (dn < 0 ? '첫 시트입니다' : '마지막 시트입니다')); GHfit = !!PREF.allSheets; V.fit = true; send({ c: 'sheet_go', i }); chkSrc(); }
+  const ghostAt = p => (GH || []).find(s => !s.cur && p[0] >= s.r[0] && p[0] <= s.r[2] && p[1] >= s.r[1] && p[1] <= s.r[3]);
   /* 자체 도면 파일 .Drawing_SW : 시트·뷰(원본 3D 연결)·치수(공차)·주석·표제란·도면틀을 모두 담아 다시 열면 그대로 고칠 수 있음. DXF·SVG·PDF 는 2D Save(내보내기) */
   function saveSW() {
     if (!live()) return tell('견본 도면입니다. 저장은 엔진이 연결되면 동작합니다');
@@ -130,18 +137,40 @@
   });
   /* ───── 표제란 양식: 사용자 DXF (오른쪽 아래 모서리 = 원점, 1:1 mm). 이 기기에 하나 기억해 두고, 모든 용지 크기에 같은 양식을 놓음 ─────
      글 자리: [title] [no] [material] [author] [date] [company] [scale] [paper] [proj] [style] (한글 [도명] [도번] [재질] [작성] [날짜] [회사] [척도] [용지] [투상]) */
-  let TBT = null;   // { name, b64 }
-  idb('readonly', st => st.get('tbtpl')).then(v => { if (v && v.b64) TBT = v; }).catch(() => { /* 저장소를 못 쓰면 없이 */ });
-  const tplField = () => F.set('Title Block Template (표제란 양식)', `<div class="f"><label for="tb-tpl">양식</label><select id="tb-tpl"><option value="0">Built-in (기본 표제란)</option><option value="1" ${TBT ? '' : 'disabled'} ${TBT && PREF.useTpl ? 'selected' : ''}>${esc(TBT ? 'Saved (저장한 양식): ' + TBT.name : 'Saved (저장한 양식 없음)')}</option></select></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="tb-load">양식 DXF 읽기...</button><button id="tb-export">지금 표제란을 양식 DXF 로 저장</button></div>
-    <p style="margin:4px 0 0;color:var(--ink-2)">지금 표제란을 DXF 로 저장 → 다른 CAD 나 여기서 고쳐 → 다시 읽으면 A0~A5 어느 용지에도 같은 양식이 틀 오른쪽 아래에 놓입니다. 값 칸은 [title]·[no] 같은 자리 글로 적습니다.</p>`);
+  let TBL = [];   // 이 기기에 둔 양식들 [{ name, b64, mode: ''|'tb'|'full' }]
+  const tblSave = () => idb('readwrite', st => st.put(TBL, 'tbtpls')).catch(() => { /* 이번에만 */ });
+  idb('readonly', st => st.get('tbtpls')).then(v => { if (Array.isArray(v)) TBL = v.filter(x => x && x.b64); }).catch(() => { /* 저장소를 못 쓰면 없이 */ })
+    .then(() => idb('readonly', st => st.get('tbtpl'))).then(v => { if (v && v.b64 && !TBL.some(x => x.name === v.name)) { TBL.push({ name: v.name, b64: v.b64, mode: '' }); tblSave(); } }).catch(() => { /* 옛 양식 없음 */ });
+  const tplOptsHtml = () => { const d0 = doc(), cur = d0 && d0.tpl; let h = '<option value="off">Built-in (기본 표제란)</option>'; if (cur) h += '<option value="keep" selected>' + esc('이 도면의 양식: ' + cur + (d0.tplfull ? '  [시트 전체]' : '')) + '</option>'; TBL.forEach((t, k) => { h += '<option value="' + k + '"' + (!cur && PREF.useTpl === t.name ? ' selected' : '') + '>' + esc(t.name + (t.mode === 'full' ? '  [시트 전체]' : '')) + '</option>'; }); return h; };
+  const tplField = () => F.set('Title Block Template (표제란 양식)', `<div class="f"><label for="tb-tpl">양식</label><select id="tb-tpl">${tplOptsHtml()}</select></div>
+    <div class="f"><label for="tb-name">이름</label><input id="tb-name" type="text" placeholder="양식 이름 (예: 기관 납품용)"></div>
+    <div class="f"><label for="tb-mode">종류</label><select id="tb-mode"><option value="">자동 (크기로 판단)</option><option value="tb">표제란만 (오른쪽 아래 모서리 = 원점)</option><option value="full">시트 전체 (테두리·구역·수정 표 포함, 용지 왼쪽 아래 = 원점)</option></select></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="tb-load">양식 DXF 읽어 목록에 넣기...</button><button id="tb-ren">이름·종류 저장</button><button id="tb-del">목록에서 지우기</button><button id="tb-export">지금 표제란을 양식 DXF 로 저장</button><button id="tb-props">Drawing Properties (도면 속성)...</button></div>
+    <p style="margin:4px 0 0;color:var(--ink-2)">양식은 이름을 붙여 여러 개 둘 수 있고, 쓴 양식은 도면 파일(.Drawing_SW)에 함께 저장됩니다. 값 칸은 [title]·[no]·[designer]·[partno]·[sheet]/[sheets] 같은 자리 글로 적습니다. 모르는 자리 글은 빈칸이 됩니다.</p>`);
   function tplWire(d) {
     const sl = d.querySelector('#tb-tpl'); if (!sl) return;
-    const ld = d.querySelector('#tb-load'), ex = d.querySelector('#tb-export');
-    if (ld) ld.onclick = e => { e.preventDefault(); const i = el('input'); i.type = 'file'; i.accept = '.dxf'; i.onchange = async () => { const f = i.files[0]; if (!f) return; const u8 = new Uint8Array(await f.arrayBuffer()); TBT = { name: f.name, b64: b64(u8) }; idb('readwrite', st => st.put(TBT, 'tbtpl')).catch(() => { /* 이번에만 */ }); const o = sl.options[1]; o.disabled = false; o.textContent = 'Saved (저장한 양식): ' + f.name; sl.value = '1'; tell('표제란 양식을 읽었습니다: ' + f.name + ' — OK 를 누르면 시트에 놓습니다'); }; i.click(); };
+    const ld = d.querySelector('#tb-load'), ex = d.querySelector('#tb-export'), nm = d.querySelector('#tb-name'), md = d.querySelector('#tb-mode'), rn = d.querySelector('#tb-ren'), dl = d.querySelector('#tb-del'), pr = d.querySelector('#tb-props');
+    const curT = () => TBL[+sl.value], refill = v => { sl.innerHTML = tplOptsHtml(); if (v != null) sl.value = String(v); sync(); };
+    const sync = () => { const t = curT(); nm.value = t ? t.name : ''; md.value = t ? t.mode || '' : ''; nm.disabled = md.disabled = rn.disabled = dl.disabled = !t; };
+    sl.onchange = sync; sync();
+    if (ld) ld.onclick = e => { e.preventDefault(); const i = el('input'); i.type = 'file'; i.accept = '.dxf'; i.onchange = async () => { const f = i.files[0]; if (!f) return; const u8 = new Uint8Array(await f.arrayBuffer()); let name = f.name.replace(/\.dxf$/i, ''), k = 2; while (TBL.some(x => x.name === name)) name = f.name.replace(/\.dxf$/i, '') + ' ' + k++; TBL.push({ name, b64: b64(u8), mode: '' }); tblSave(); refill(TBL.length - 1); tell('표제란 양식을 목록에 넣었습니다: ' + name + ' — 이름·종류를 고친 뒤 OK 를 누르면 시트에 놓습니다'); }; i.click(); };
+    if (rn) rn.onclick = e => { e.preventDefault(); const t = curT(); if (!t) return; const v = nm.value.trim(); if (!v || TBL.some(x => x !== t && x.name === v)) return tell('양식 이름이 비었거나 같은 이름이 있습니다'); t.name = v; t.mode = md.value; tblSave(); refill(TBL.indexOf(t)); tell('양식 이름·종류를 저장했습니다: ' + v); };
+    if (dl) dl.onclick = e => { e.preventDefault(); const t = curT(); if (!t) return; TBL.splice(TBL.indexOf(t), 1); tblSave(); refill(doc() && doc().tpl ? 'keep' : 'off'); tell('양식을 목록에서 지웠습니다: ' + t.name + ' (이미 그 양식을 쓴 도면은 그대로)'); };
     if (ex) ex.onclick = e => { e.preventDefault(); if (!live()) return tell('엔진이 연결되면 동작합니다'); send({ c: 'tb_export' }); };
+    if (pr) pr.onclick = e => { e.preventDefault(); docPropsDlg(); };
   }
-  const tplOpts = d => { const sl = d.querySelector('#tb-tpl'); if (!sl) return {}; const use = sl.value === '1' && TBT; keep({ useTpl: !!use }); return use ? { tpl_b64: TBT.b64, tpl_name: TBT.name } : { tpl_off: true }; };
+  const tplOpts = d => { const sl = d.querySelector('#tb-tpl'); if (!sl) return {}; if (sl.value === 'keep') return {}; const t = TBL[+sl.value]; keep({ useTpl: t ? t.name : '' }); const md = d.querySelector('#tb-mode'); return t ? { tpl_b64: t.b64, tpl_name: t.name, tpl_mode: (md && md.value) || t.mode || '' } : { tpl_off: true }; };
+  /* 도면 속성: 표제란 양식의 자리 글에 모든 시트에서 같은 값. [scale] [sheet] [sheets] [paper] 는 시트마다 자동 */
+  const DPROPS = [['agency', '기관 (Agency)'], ['approve_dept', '승인 부서'], ['partno', '부품 번호 (Part No.)'], ['designer', '설계'], ['check1', '검토 1'], ['check2', '검토 2'], ['check3', '검토 3'], ['approver', '승인'], ['alt_material', '대체 재질'], ['heat', '열처리'], ['coat', '표면 처리·도장'], ['tol_dec', '일반 공차 (소수)'], ['tol_ang', '일반 공차 (각도)'], ['weight', '중량']];
+  function docPropsDlg() {
+    const d0 = doc(); if (!d0) return tell('도면 문서가 없습니다');
+    if (!live()) return tell('견본 도면입니다. 도면 속성은 엔진이 연결되면 동작합니다');
+    const cur = d0.dprops || {}, more = Object.keys(cur).filter(k => !DPROPS.some(p => p[0] === k));
+    dlg('Drawing Properties', F.set('도면 속성 (모든 시트의 표제란 양식에 같은 값)', DPROPS.map(p => F.text('dq-' + p[0], p[1] + '  [' + p[0] + ']', cur[p[0]] || '')).join('') + more.map(k => F.text('dq-' + k, '[' + k + ']', cur[k])).join('') +
+        '<div class="f"><label for="dq-newk">새 자리 글</label><input id="dq-newk" type="text" placeholder="이름 (영문 소문자·숫자·_)" style="width:40%"> <input id="dq-newv" type="text" placeholder="값" style="width:40%"></div>' +
+        '<p style="margin:4px 0 0;color:var(--ink-2)">척도 [scale], 시트 번호 [sheet]/[sheets], 용지 [paper] 는 시트마다 자동으로 들어갑니다. 도명·도번·재질·작성·날짜·회사는 Frame and Title Block 창에서 시트별로 적습니다.</p>'),
+      [['OK', d => { const set = {}; DPROPS.map(p => p[0]).concat(more).forEach(k => { set[k] = d.val('dq-' + k); }); const nk = String(d.val('dq-newk') || '').trim().toLowerCase(); if (nk) { if (!/^[a-z0-9_]+$/.test(nk)) { tell('자리 글 이름은 영문 소문자·숫자·_ 만 됩니다'); return false; } set[nk] = d.val('dq-newv'); } send({ c: 'docprops', set }); }], ['Cancel']], true);
+  }
 
   /* ───── 글·치수 크기: 고른 것 또는 모두. 시트 기본으로 정하면 새로 넣는 치수·글도 그 크기 (화살표도 같은 비율). 글꼴은 하나로 통일 ───── */
   const TSIZES = ['2.5', '3.5', '5', '7', '10'];
@@ -200,7 +229,8 @@
   window.drwXY = p => [sx(p[0]), sy(p[1])];   // 도면 좌표 → 캔버스 화면 좌표 (시험·다른 창이 씀)
   function fitView() {
     const d = doc(); V.fit = false; if (!d || !W) return;
-    const r = d.sheet && d.sheet.has ? d.sheet.rect : d.bbox ? [d.bbox[0], d.bbox[1], d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]] : [0, 0, 420, 297];
+    let r = d.sheet && d.sheet.has ? d.sheet.rect : d.bbox ? [d.bbox[0], d.bbox[1], d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]] : [0, 0, 420, 297];
+    if (PREF.allSheets && GH && GH.length > 1) { const x0 = Math.min(r[0], ...GH.map(s => s.r[0])), y0 = Math.min(r[1], ...GH.map(s => s.r[1])), x1 = Math.max(r[0] + r[2], ...GH.map(s => s.r[2])), y1 = Math.max(r[1] + r[3], ...GH.map(s => s.r[3])); r = [x0, y0, x1 - x0, y1 - y0]; }
     const w = Math.max(r[2], 1e-6), h = Math.max(r[3], 1e-6);
     V.s = Math.min((W - 40) / w, (H - 40) / h); V.tx = W / 2 - (r[0] + w / 2) * V.s; V.ty = H / 2 + (r[1] + h / 2) * V.s;
   }
@@ -226,6 +256,11 @@
     // 선·원·호·폴리라인
     g.setTransform(DPR * V.s, 0, 0, -DPR * V.s, DPR * V.tx, DPR * V.ty);
     g.lineJoin = 'round';
+    if (PREF.allSheets && GH) {   // 다른 시트: 옅게 (보기 전용)
+      GH.forEach(s => { if (s.cur) return; g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(s.r[0], s.r[1], s.r[2] - s.r[0], s.r[3] - s.r[1]); g.lineWidth = 1 / V.s; g.strokeStyle = '#8a94a3'; if (s.p) g.stroke(s.p); g.strokeRect(s.r[0], s.r[1], s.r[2] - s.r[0], s.r[3] - s.r[1]); });
+      g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = '#cbd5e1'; g.font = '12px ' + UIFONT;
+      GH.forEach(s => g.fillText(s.name + (s.cur ? '  (지금 시트)' : ''), sx(s.r[0]), sy(s.r[3]) - 6)); g.restore();
+    }
     d.b.forEach(b => {
       const ly = d.layers[b.l]; if (ly && !ly.on) return;
       const fr = !!ly && ly.name === 'FRAME';
@@ -422,6 +457,7 @@
   const zoomAt = (m, f) => { const x = wx(m[0]), y = wy(m[1]); V.s = Math.max(1e-6, Math.min(1e6, V.s * f)); V.tx = m[0] - x * V.s; V.ty = m[1] + y * V.s; };
   cv.onpointerdown = e => {
     if (!isDraft()) return old.dn && old.dn(e);
+    if (!tool && PREF.allSheets && GH && e.button === 0 && !e.shiftKey) { const m0 = at(e), s0 = ghostAt([wx(m0[0]), wy(m0[1])]); if (s0) { GHfit = true; V.fit = true; send({ c: 'sheet_go', i: s0.i }); chkSrc(); return; } }
     if (e.button === 1) e.preventDefault();
     if (e.button === 2) return;
     cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0;
@@ -514,6 +550,7 @@
       { label: 'Annotations (글·풍선·데이텀·표)', children: noteMenu() },
       { label: 'Line Type (지금부터 그릴 선)', children: ltMenu() },
       { label: 'New Sheet (새 시트)...', fn: () => newSheetDlg() },
+      { label: (PREF.allSheets ? '✓ ' : '') + 'All Sheets Side by Side (모든 시트 나란히 보기)', fn: () => allSheetsToggle() },
       { label: 'Frame and Title Block...', icon: 'drw_sheet_background', fn: frameDlg },
       { label: bgm ? 'Working Views 로 돌아가기' : 'Sheet Background', fn: () => ACT.drw_sheet_background() },
       { sep: true },
@@ -553,6 +590,7 @@
     tell('복사했습니다: ' + what + ' → 요소 ' + ents.length + '개 (스케치에서 Ctrl+V)');
   }
   function copySel() {
+    if (sel && sel.rec && sel.rec.c === 'note' && (sel.rec.kind === 'notes' || sel.rec.kind === 'table')) return noteCopy(sel.rec);
     if (!sel || !live()) return tell('복사: 먼저 선이나 뷰를 고르세요');
     if (sel.view != null) {   // 뷰를 골랐으면 뷰 안의 선을 모두
       const vw = (doc().views || [])[sel.view]; if (!vw) return;
@@ -701,7 +739,7 @@
     if (tool.k === 'pview') { const t = tool; t.hold = false; pviewMove(); if (!t.side) return; t.at = p.slice(); t.hold = true; pvPane(); need(); return tell('Projection View : 자리를 잡았습니다. OK 를 누르면 만듭니다 (다른 쪽을 누르면 다시 고름, Esc = 그만)'); }
     if (tool.k === 'note') {
       const t = tool;
-      if (t.kind === 'table') { tool = null; send(Object.assign({ c: 'note', kind: 'table', p }, t.o)); return need(); }
+      if (t.kind === 'table' || t.kind === 'notes') { tool = null; send(Object.assign({ c: 'note', kind: t.kind, p }, t.o)); return need(); }
       if (t.kind === 'rough') return pick(p, r => { if (tool !== t) return; tool = null; send(Object.assign({ c: 'note', kind: 'rough', p: r.snap || p, s: t.s }, t.o || {})); need(); });
       if (!t.a) return pick(p, r => { if (tool !== t) return; t.a = r.snap || p; tell(NOTE[t.kind][1]); need(); });
       if (Math.hypot(p[0] - t.a[0], p[1] - t.a[1]) < 1e-9) return tell('다른 자리를 찍으세요');
@@ -929,6 +967,7 @@
   function noteEdit(i, rec) {
     if (rec.kind === 'rough') return roughDlg({ i, rec });
     if (rec.kind === 'table') return tableDlg({ i, rec });
+    if (rec.kind === 'notes') return notesDlg({ i, rec });
     if (rec.kind === 'gdt') return gdtDlg({ i, rec });
     const T = { leader: ['Text with Leader', 'Text (글)'], balloon: ['Balloon', 'Number (번호)'], datum: ['Datum Feature', 'Letter (기준 문자)'] }[rec.kind];
     if (!T) return tell('이 주석은 고치는 창이 아직 없습니다 (지우고 다시 넣어 주세요)');
@@ -959,9 +998,11 @@
   function sheetMenu(j, pages, x, y) {
     const nm = pages[j] || 'Sheet.' + (j + 1), d0 = doc(), cur = (d0 && d0.page || 0) === j;
     popMenu([{ label: 'Update (원본 3D 에 맞춰 도면 갱신)', key: 'Ctrl+U', fn: updateNow }, { label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() },
-      { label: 'Activate Sheet (이 시트 열기)', dis: cur, fn: () => { V.fit = true; send({ c: 'sheet_go', i: j }); } },
+      { label: 'Activate Sheet (이 시트 열기)', dis: cur, fn: () => { V.fit = true; GHfit = !!PREF.allSheets; send({ c: 'sheet_go', i: j }); } },
+      { label: (PREF.allSheets ? '✓ ' : '') + 'All Sheets Side by Side (모든 시트 나란히 보기)', fn: () => allSheetsToggle() },
       { sep: true },
       { label: 'Frame and Title Block (용지·틀·표제란)...', dis: !cur, fn: frameDlg },
+      { label: 'Drawing Properties (도면 속성: 설계·검토·승인 등)...', dis: !cur, fn: docPropsDlg },
       { label: 'Rename Sheet (시트 이름)...', fn: () => { const d = dlg('Rename Sheet', F.set('Sheet', F.text('sr-n', 'Name (이름)', nm)), [['OK', d => { const v = d.val('sr-n').trim(); if (!v) return false; send({ c: 'sheet_ren', i: j, name: v }); }], ['Cancel']]); requestAnimationFrame(() => { const i = d.querySelector('#sr-n'); if (i) { i.focus(); i.select(); } }); } },
       { label: 'Delete Sheet (시트 지우기)', dis: pages.length < 2, fn: () => { dlg('Delete Sheet', `<p style="margin:0">${esc(nm)} 시트와 그 안의 뷰·치수를 지웁니다. 되돌릴 수 없습니다.</p>`, [['OK', () => { V.fit = true; send({ c: 'sheet_del', i: j }); }], ['Cancel']]); } }], x, y);
   }
@@ -1033,6 +1074,71 @@
     requestAnimationFrame(() => { const x = d.querySelector('#dh-1'); if (x) x.select(); });
   }
   const arrowTool = () => { if (ready('Arrow :')) noteTool('arrow'); };
+  /* ───── 주기 블록 (대표님 12/05): 제목 + 번호 항목 + "- " 딸린 줄. 한 덩어리로 옮기고 두 번 눌러 고침.
+     자주 쓰는 문구 모음(이 기기에 저장, 파일로 내보내기·가져오기), 시트·도면 사이 Ctrl+C / Ctrl+V, 바깥에서 복사한 글 붙여넣기 ───── */
+  let NLIB = [];   // [{ name, title, text }]
+  idb('readonly', st => st.get('notelib')).then(v => { if (Array.isArray(v)) NLIB = v.filter(x => x && x.name); }).catch(() => { /* 저장소를 못 쓰면 없이 */ });
+  const nlibSave = () => idb('readwrite', st => st.put(NLIB, 'notelib')).catch(() => { /* 이번에만 */ });
+  function notesDlg(ed) {
+    const pre = ed && ed.text != null ? ed : null; ed = ed && ed.rec ? ed : null;
+    if (!ed && !ready('Notes :')) return;
+    const o0 = (ed && ed.rec) || {};
+    const libOpts = () => '<option value="">(문구 모음에서 고르기)</option>' + NLIB.map((x, k) => '<option value="' + k + '">' + esc(x.name) + '</option>').join('');
+    const d = dlg(ed ? 'Notes 고치기' : 'Notes (주기)', F.set('Notes (주기 블록)', F.text('nb-title', 'Title (제목)', o0.title != null ? o0.title : (pre && pre.title) || '주기') +
+        '<p style="margin:0 0 4px;color:var(--ink-2)">한 줄이 한 항목입니다. 번호는 자동으로 붙습니다. "- " 로 시작하면 번호 없이 들여 쓴 딸린 줄입니다. 빈 줄은 간격입니다.</p>' +
+        '<textarea id="nb-t" rows="8" style="width:100%;box-sizing:border-box;font:12px var(--mono)" placeholder="도시되지 않은 모서리는 C0.5 로 모따기할 것.&#10;- 날카로운 모서리 제거&#10;일반 공차는 KS B ISO 2768-m 을 따른다."></textarea>' +
+        F.chk('nb-num', 'Numbering (번호 자동: 1. 2. 3.)', o0.num !== false) + F.text('nb-wrap', 'Width (줄 바꿈 너비, 용지 mm · 비우면 줄 바꿈 없음)', o0.wrap || '', 'number')) +
+      F.set('Phrase Library (자주 쓰는 문구 모음)', '<div class="f"><label for="nb-lib">모음</label><select id="nb-lib">' + libOpts() + '</select></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="nb-add">고른 문구를 아래에 넣기</button><button id="nb-rep">고른 문구로 바꾸기</button><button id="nb-del">모음에서 지우기</button></div>' +
+        '<div class="f" style="margin-top:6px"><label for="nb-name">이름</label><input id="nb-name" type="text" placeholder="모음에 저장할 이름 (예: 가공품 기본 주기)"></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="nb-save">지금 글을 모음에 저장</button><button id="nb-exp">모음 내보내기 (파일)</button><button id="nb-imp">모음 가져오기 (파일)...</button></div>'),
+      [['OK', d => {
+        const lines = d.val('nb-t').replace(/\r/g, '').split('\n'); while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+        const title = d.val('nb-title').trim(); if (!lines.some(l => l.trim()) && !title) { tell('주기 글을 적어 주세요'); return false; }
+        const w = +d.val('nb-wrap'), o = { title, lines, num: d.on('nb-num'), wrap: w > 0 ? w : null };
+        if (ed) { sel = null; return void send({ c: 'redim', i: ed.i, set: o }); }
+        sel = null; tool = { k: 'note', kind: 'notes', o };
+        tell('Notes : 주기 블록의 왼쪽 위 귀를 둘 자리를 찍으세요 (Esc = 그만)');
+      }], ['Cancel']], true);
+    const ta = d.querySelector('#nb-t'), lib = d.querySelector('#nb-lib'), ti = d.querySelector('#nb-title'), nm = d.querySelector('#nb-name');
+    ta.value = o0.lines ? o0.lines.join('\n') : (pre ? pre.text : '');
+    const pickL = () => NLIB[+lib.value], relib = () => { lib.innerHTML = libOpts(); };
+    const B = (id, f) => { const b = d.querySelector(id); if (b) b.onclick = e => { e.preventDefault(); f(); }; };
+    B('#nb-add', () => { const x = lib.value !== '' && pickL(); if (!x) return tell('모음에서 문구를 고르세요'); ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' : '') + x.text; });
+    B('#nb-rep', () => { const x = lib.value !== '' && pickL(); if (!x) return tell('모음에서 문구를 고르세요'); ta.value = x.text; if (x.title != null) ti.value = x.title; });
+    B('#nb-del', () => { const x = lib.value !== '' && pickL(); if (!x) return tell('모음에서 문구를 고르세요'); NLIB.splice(NLIB.indexOf(x), 1); nlibSave(); relib(); tell('모음에서 지웠습니다: ' + x.name); });
+    B('#nb-save', () => { const n = nm.value.trim() || ti.value.trim(); if (!n || !ta.value.trim()) return tell('이름과 글을 적어 주세요'); const k = NLIB.findIndex(x => x.name === n), it = { name: n, title: ti.value.trim(), text: ta.value.replace(/\s+$/, '') }; if (k >= 0) NLIB[k] = it; else NLIB.push(it); nlibSave(); relib(); lib.value = String(k >= 0 ? k : NLIB.length - 1); tell('문구 모음에 저장했습니다: ' + n); });
+    B('#nb-exp', () => { if (!NLIB.length) return tell('모음이 비어 있습니다'); download('notes_library.json', 'application/json', new TextEncoder().encode(JSON.stringify({ sw_notes: 1, list: NLIB }, null, 1))); });
+    B('#nb-imp', () => { const i = el('input'); i.type = 'file'; i.accept = '.json,.txt'; i.onchange = async () => { const f = i.files[0]; if (!f) return; try { const t = await f.text(); let add = []; try { const o = JSON.parse(t); add = (o.list || o || []).filter(x => x && x.name && x.text != null); } catch (_) { add = [{ name: f.name.replace(/\.[^.]+$/, ''), title: '주기', text: t.trim() }]; } add.forEach(x => { const k = NLIB.findIndex(y => y.name === x.name); if (k >= 0) NLIB[k] = x; else NLIB.push(x); }); nlibSave(); relib(); tell('문구 ' + add.length + '개를 모음에 가져왔습니다'); } catch (e2) { tell('파일을 읽지 못했습니다'); } }; i.click(); });
+    requestAnimationFrame(() => { ta.focus(); });
+  }
+  /* 주기·표 복사·붙여넣기: 기록(다시 만들 명령)을 통째로. 다른 시트·다른 도면에서도 붙음 (이 기기 안) */
+  let NCLIP = null;
+  function noteCopy(rec) {
+    const o = Object.assign({}, rec); ['c', 't', 'p', 'a', '_bb', 'id', 'k'].forEach(x => delete o[x]);
+    NCLIP = o; try { localStorage.setItem('sw_noteclip', JSON.stringify(o)); } catch (_) { /* 이 창에서만 */ }
+    const plain = o.kind === 'notes' ? [o.title].concat(o.lines || []).filter(x => x != null).join('\n') : (o.cells || []).map(r => r.join('\t')).join('\n');
+    try { navigator.clipboard && navigator.clipboard.writeText(plain).catch(() => {}); } catch (_) { /* 안쪽 복사본으로 붙음 */ }
+    NCLIP.plain = plain;
+    tell((o.kind === 'notes' ? '주기 블록' : '표') + '을 복사했습니다 — 다른 시트나 도면에서 Ctrl+V 로 붙입니다');
+  }
+  function notePaste() {
+    let o = NCLIP; if (!o) { try { o = JSON.parse(localStorage.getItem('sw_noteclip') || 'null'); } catch (_) { o = null; } }
+    if (!o || !ready('Paste :')) return false;
+    const o2 = Object.assign({}, o); delete o2.plain; const kind = o2.kind; delete o2.kind;
+    sel = null; tool = { k: 'note', kind, o: o2 }; need();
+    tell((kind === 'notes' ? '주기 블록' : '표') + ' 붙여넣기 : 왼쪽 위 귀를 둘 자리를 찍으세요 (Esc = 그만)'); return true;
+  }
+  /* 바깥에서 복사한 글(Ctrl+V): 주기 창을 그 글로 채워 엶. 안에서 복사한 주기·표면 그대로 붙임 */
+  function pasteText(t) {
+    t = String(t || '').replace(/\r/g, '');
+    if (!t.trim() || /^\s*\{\s*"sw2d"/.test(t)) return notePaste();
+    if (NCLIP && NCLIP.plain === t) return notePaste();
+    if (!ready('Paste :')) return false;
+    notesDlg({ text: t.trim(), title: '주기' }); return true;
+  }
+  window.drwPasteText = pasteText;
+  addEventListener('paste', e => { if (!isDraft() || (e.target && e.target.matches && e.target.matches('input,select,textarea'))) return; const t = e.clipboardData && e.clipboardData.getData('text'); if (pasteText(t)) e.preventDefault(); });
   function tableDlg(ed) {
     ed = ed && ed.rec ? ed : null;
     if (!ed && !ready('Table :')) return;
@@ -1049,7 +1155,7 @@
       }], ['Cancel']]);
     requestAnimationFrame(() => { const t = d.querySelector('#db-t'); if (t && o0.cells) t.value = o0.cells.map(r => r.join(', ')).join('\n'); const x = d.querySelector(ed ? '#db-t' : '#db-r'); if (x) { x.focus(); if (x.select) x.select(); } });
   }
-  const noteMenu = () => [{ label: 'Text (글)...', fn: textDlg }, { label: 'Text with Leader (지시선 글)...', fn: leaderDlg }, { label: 'Balloon (풍선)...', fn: balloonDlg },
+  const noteMenu = () => [{ label: 'Notes (주기 블록: 번호 항목·문구 모음)...', fn: () => notesDlg() }, { label: 'Paste Notes / Table (복사한 주기·표 붙여넣기)', key: 'Ctrl+V', fn: () => { if (!notePaste()) tell('복사해 둔 주기·표가 없습니다'); } }, { label: 'Text (글)...', fn: textDlg }, { label: 'Text with Leader (지시선 글)...', fn: leaderDlg }, { label: 'Balloon (풍선)...', fn: balloonDlg },
     { label: 'Datum Feature (데이텀)...', fn: datumDlg }, { label: 'Geometrical Tolerance (기하 공차)...', fn: gdtDlg }, { label: 'Roughness Symbol (표면 거칠기)...', fn: roughDlg }, { label: 'Table (표)...', fn: tableDlg },
     { sep: true }, { label: 'Center Line (중심선)', fn: clTool }, { label: 'Arrow (화살표)', fn: arrowTool }];
   /* ───── 계산부 고치기 도구: Trim · Corner · Offset · Symmetry · Area Fill · Detail View · 연속 치수 ───── */
@@ -1283,6 +1389,7 @@
         F.radio('ds-col', 'Color', ['Monochrome (흑백)', 'Color (컬러)'], PREF.color ? 1 : 0) + F.radio('ds-sc', 'Scale', ['Fit in page (용지에 맞춤)', '1:1 실제 크기 (크면 여러 장으로 나눔)'], PREF.tiled ? 1 : 0)) + `</div>` +
       F.set('Text (글자)', F.radio('ds-text', 'Save text as', ['문자로 (Text: 다른 CAD 에서 글을 고칠 수 있음)', '그래픽으로 (Curves: 글꼴이 없어도 모양 그대로)'], PREF.textCurve ? 1 : 0) +
         `<div class="f" id="ds-fontrow" style="align-items:flex-start"><label>Korean font (한글 글꼴)</label><div><span id="dp-font">${esc(fontText())}</span><br><button type="button" id="ds-fontbtn" style="margin-top:4px">Font file (글꼴 파일 고르기)...</button></div></div>`) +
+      ((d0.pages || []).length > 1 ? F.set('Sheets (시트)', F.chk('ds-all', '모든 시트를 한 파일에 나란히 (DXF·SVG). 끄면 지금 시트만', PREF.saveAll !== false)) : '') +
       F.set('Lines (선)', F.chk('ds-clean', '선 정리: 0.1 mm 이하 틈 잇기 · 겹친 선 지우기', PREF.clean !== false)) +
       '<p id="ds-note" style="margin:4px 0 0;color:var(--ink-2)"></p>' +
       (d0.layers.some(l => !l.on) ? '<p style="margin:0;color:var(--ink-2)">꺼 둔 레이어는 저장에서 빠집니다.</p>' : ''),
@@ -1291,8 +1398,9 @@
         if (f === 'pdf') { const o = { paper: paperRead(d, 'ds-paper'), landscape: d.pick('ds-or') === 0, color: d.pick('ds-col') === 1, tiled: d.pick('ds-sc') === 1 }; keep(Object.assign({ fmt: f }, o)); exportFile(Object.assign({ fmt: 'pdf' }, o)); return; }
         if (f === 'dwg') { d.querySelector('#ds-note').textContent = 'DWG 로 바로 쓰는 기능은 아직 없습니다. DXF(AutoCAD 2018 판)로 저장하시면 AutoCAD 에서 그대로 열리고, 거기서 DWG 로 다시 저장하실 수 있습니다.'; return false; }
         const ver = DXFVER[d.querySelector('#ds-ver').selectedIndex][0], curve = d.pick('ds-text') === 1, clean = d.querySelector('#ds-clean').checked;
-        keep({ fmt: f, dxfver: ver, textCurve: curve, clean });
-        exportFile({ fmt: f, ver, text: curve ? 'curve' : 'text', clean });
+        const allC = d.querySelector('#ds-all'), all = !!(allC && allC.checked);
+        keep(Object.assign({ fmt: f, dxfver: ver, textCurve: curve, clean }, allC ? { saveAll: all } : {}));
+        exportFile({ fmt: f, ver, text: curve ? 'curve' : 'text', clean, all });
       }], ['Cancel']]);
     const n = d.querySelector('#ds-name'); if (n) n.readOnly = true;
     const sync = () => {
@@ -1747,12 +1855,11 @@
   ACT['Aligned Section Cut'] = sectionDlg;
   ACT['Unfolded View'] = viewsDlg;
   const view3d = () => frontView('3d'), isoView = () => frontView('iso');
+  ACT.drw_notes = () => notesDlg(); ACT.drw_doc_props = docPropsDlg; ACT.drw_all_sheets = () => allSheetsToggle();
   ACT.drw_view_from_3d = view3d; ACT.drw_isometric_view = isoView;   // 아이콘 단추 이름 (공통 화면이 아이콘을 넣으면 이 이름으로 부름)
   ACT['View From 3D'] = view3d;
   ACT['View from 3D'] = view3d;
   ACT['Isometric View'] = () => (isDraft() ? isoView() : act0['Isometric View'] && act0['Isometric View']());
-  /* Views 펼침 메뉴 (대표님 12/05): Front · Projection · Isometric · View From 3D 네 가지만. Auxiliary View 는 도구 막대에 제 단추가 있고, Unfolded·Advanced Front View 는 Insert 메뉴에 남음 */
-  try { if (typeof FLY !== 'undefined' && FLY.drw_front_view && !FLY.drw_front_view.includes('drw_isometric_view')) FLY.drw_front_view = ['drw_front_view', 'drw_projection_view', 'Isometric View', 'View From 3D']; } catch (e) { /* 공통 화면에 FLY 가 없으면 그대로 */ }
   ACT['Advanced Front View'] = viewsDlg;
   ACT['Detail View Profile'] = detailDlg;
   ACT['Quick Detail View'] = detailDlg;
@@ -1760,6 +1867,7 @@
   ACT['Clipping View Profile'] = clipTool;
   if (SWp && SWp.menus) SWp.menus({
     'Frame and Title Block...': frameDlg,
+    'Drawing Properties...': docPropsDlg,
     'New Sheet': newSheetDlg,
     'New Detail Sheet': newSheetDlg,
     'New View': viewsDlg,
@@ -1867,6 +1975,7 @@
     if ((e.ctrlKey || e.metaKey) && (e.key === 'u' || e.key === 'U')) { mine(); updateNow(); }
     else if (e.key === 'Enter' && tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) { mine(); mdimNext(); }
     else if (e.key === 'Enter' && tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) { mine(); polyDone(); }
+    else if ((e.key === 'PageDown' || e.key === 'PageUp') && !e.ctrlKey && !e.altKey) { mine(); sheetStep(e.key === 'PageDown' ? 1 : -1); }
     else if (e.key === 'Escape' && (tool || FV)) { tool = null; closeFV(); need(); tell('명령을 끝냈습니다'); }
     else if (tool && tool.k === 'fview' && e.key === 'Enter') { mine(); fvPlace(); }
     else if (tool && tool.k === 'pview' && tool.hold && e.key === 'Enter') { mine(); pvPlace(); }
