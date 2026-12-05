@@ -17,8 +17,8 @@
   let projWait = null;                            // Project 3D Elements: 고른 선 가져오기 결과를 기다리는 중
   // 격자·스냅 간격: 화면 배율을 따라간다 (1·2·5 단위, 0.001 mm 까지)
   //  확대할수록 잘게 붙으므로 18.5 같은 값도 마우스로 찍힌다. Shift = 붙지 않음, 정확한 값은 치수로
-  const STEPS = []; for (let e = -3; e <= 3; e++) for (const m of [1, 2, 5]) STEPS.push(+(m * Math.pow(10, e)).toPrecision(1));
-  const gridStep = () => STEPS.find(st => st * V.s >= 10) || 1000;      // 그리는 눈금
+  const STEPS = []; for (let e = -3; e <= 6; e++) for (const m of [1, 2, 5]) STEPS.push(+(m * Math.pow(10, e)).toPrecision(1));
+  const gridStep = () => STEPS.find(st => st * V.s >= 10) || 5e6;      // 그리는 눈금
   const snapStep = () => STEPS.find(st => st * V.s >= 1) || 1000;     // 붙는 간격: 마우스 한 픽셀이 가릴 수 있는 가장 잘은 깔끔한 값 (보통 배율에서 0.5 mm)
   const fmtStep = st => String(+st.toPrecision(1));
   let sentStep = 0, sentAt = 0;
@@ -306,13 +306,22 @@
     G.reset = () => on() ? sk('gfx', { reset: true }) : o.reset();
     G.props = () => on() ? say('Graphic Properties: 스케치 요소는 아래 막대의 색·굵기·선 종류 단추로 바꿉니다 (고른 뒤 누르세요)') : o.props();
   }
+  const ZMIN = 1e-5, ZMAX = 2000;   // 보기 배율 한계 (픽셀/mm): 화면 1000 픽셀에 100 km ~ 0.5 mm
+  // 스케치 도형 전체의 테두리 상자 [x0, y0, x1, y1] (축·원점 같은 바탕 요소는 뺌). 도형이 없으면 null
+  const skBox = () => { if (!SK) return null; let b = [1e300, 1e300, -1e300, -1e300]; const add = (x, y) => { if (isFinite(x) && isFinite(y)) b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; };
+    (SK.geos || []).forEach(o => { if (o.sys) return; if (o.k === 'L') { add(o.a[0], o.a[1]); add(o.b[0], o.b[1]); } else if ((o.k === 'C' || o.k === 'A') && o.c) { add(o.c[0] - o.r, o.c[1] - o.r); add(o.c[0] + o.r, o.c[1] + o.r); } else { const q = o.a || o.p || o.c; if (q) add(q[0], q[1]); } });
+    (SK.texts || []).forEach(t => t.loops.forEach(l => { for (let i = 0; i < l.length; i += 2) add(l[i], l[i + 1]); }));
+    return b[0] <= b[2] ? b : null; };
   window.skDraw = () => { if (on()) window.draw2d(); };   // 호스트(도면 등)가 자기 그리기 함수 안에서 부르는 스케치 그리기
   const draw2dOld = window.draw2d;
   window.draw2d = () => {
     if (!on()) return draw2dOld();
     const host = HOST();
     if (!V.fit) { const hv = host && host.view;      // 호스트가 자기 보기를 주면 그대로 이어받는다 (화면이 튀지 않게)
-      if (hv && hv.s > 0) { V.s = hv.s; V.ox = hv.ox; V.oy = hv.oy; } else { V.s = Math.min(W, H) / 260; V.ox = W / 2; V.oy = H / 2; } V.fit = true; }
+      if (hv && hv.s > 0) { V.s = hv.s; V.ox = hv.ox; V.oy = hv.oy; } else { V.s = Math.min(W, H) / 260; V.ox = W / 2; V.oy = H / 2;
+        // 도형이 있으면 도형 전체가 보이게 맞춘다 (큰 제품도 한눈에: 대표님 12/06). 작은 도형은 기본 보기보다 더 키우지 않음
+        const b = skBox(); if (b) { const w = Math.max(b[2] - b[0], 1e-6), h = Math.max(b[3] - b[1], 1e-6), s = Math.min(W / w, H / h) * .8;
+          if (s < V.s || b[0] < -W / 2 / V.s || b[2] > W / 2 / V.s || b[1] < -H / 2 / V.s || b[3] > H / 2 / V.s) { V.s = Math.max(ZMIN, Math.min(V.s, s)); V.ox = W / 2 - (b[0] + b[2]) / 2 * V.s; V.oy = H / 2 + (b[1] + b[3]) / 2 * V.s; } } } V.fit = true; }
     dimBox = []; symBox = [];
     // 스케치 뒤 3D 배경(공통 디자인, 기획서 50): 엔진에 지금 보기를 알리고, 3D 가 깔려 있으면 바탕을 비치게 칠한다
     //   Visu 3D: Usual = 비침(.38) · Low Light = 흐리게(.72) · No 3D Background = 가림
@@ -580,7 +589,7 @@
   cv.onwheel = e => {
     if (!on()) return wh(e);
     e.preventDefault(); const px = evpx(e), m = mm(px[0], px[1]), k = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    V.s = Math.max(.05, Math.min(400, V.s * k)); V.ox = px[0] - m[0] * V.s; V.oy = px[1] + m[1] * V.s; draw();
+    V.s = Math.max(ZMIN, Math.min(ZMAX, V.s * k)); V.ox = px[0] - m[0] * V.s; V.oy = px[1] + m[1] * V.s; draw();
   };
   cv.oncontextmenu = e => {
     if (!on()) return cm(e);
@@ -684,6 +693,7 @@
   window.skCopy = skCopy; window.skPaste = skPaste; window.skPasteFile = skPasteFile;   // Edit 메뉴(공통)에서 부를 수 있게
 
   window.fitSketch = () => { V.fit = false; draw(); };
+  { const f0 = ACT.view_fit_all; ACT.view_fit_all = () => { if (on() && !HOST()) { window.fitSketch(); say('Fit All In — 스케치 도형 전체'); } else if (f0) f0(); }; }   // 아래 막대 Fit All: 스케치 안에서는 스케치 도형 전체에 맞춤
   wrapGraphic(); addEventListener('load', wrapGraphic); setTimeout(wrapGraphic, 1500);   // bridge.js 가 뒤에 실려도 등록되게
   window.skView = () => ({ s: V.s, ox: V.ox, oy: V.oy, x: X ? X.k : '', dims: dimBox.map(b => ({ ci: b.ci, x: b.x + b.w / 2, y: b.y + b.h / 2 })) });   // 검수용: 보기 배율·원점 자리(읽기만)
 
