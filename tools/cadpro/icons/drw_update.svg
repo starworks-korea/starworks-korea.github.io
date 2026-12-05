@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Update Drawing">
+  <title>Update Drawing</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.0" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDBA74"/><stop offset="50%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCA5A5"/><stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EFF6FF"/><stop offset="100%" stop-color="#93C5FD"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <path d="M24,8 A16,16 0 0,1 39,19" fill="none" stroke="#16A34A" stroke-width="3.8" stroke-linecap="round"/><polygon points="41,10 40,21 30,17" fill="#16A34A"/><path d="M24,40 A16,16 0 0,1 9,29" fill="none" stroke="#16A34A" stroke-width="3.8" stroke-linecap="round"/><polygon points="7,38 8,27 18,31" fill="#16A34A"/><rect x="15.5" y="17" width="17" height="14" rx="1" fill="url(#paper)" stroke="#1E3A8A" stroke-width="1.4"/><rect x="18" y="19.5" width="12" height="9" fill="none" stroke="#1E3A8A" stroke-width="0.9"/><line x1="24.5" y1="25.5" x2="30" y2="25.5" stroke="#1E3A8A" stroke-width="0.9"/><line x1="24.5" y1="25.5" x2="24.5" y2="28.5" stroke="#1E3A8A" stroke-width="0.9"/>
+  </g></svg>

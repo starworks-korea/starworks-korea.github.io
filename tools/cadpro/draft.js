@@ -27,7 +27,7 @@
   /* ───── 엔진과 주고받기 ───── */
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
-  const CHANGES = { sheet_del: 1, sheet_ren: 1, vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1 };
+  const CHANGES = { update: 1, sheet_del: 1, sheet_ren: 1, vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1 };
   // 뷰 이름 한영 전환: 엔진이 붙인 한글 이름을 영어 화면에서는 CATIA 이름으로 보여 줌(도면 안의 글은 그대로)
   const VN_EN = [['보조 투상도', 'Auxiliary view'], ['우측면도', 'Right view'], ['좌측면도', 'Left view'], ['정면도', 'Front view'], ['배면도', 'Rear view'], ['평면도', 'Top view'], ['저면도', 'Bottom view'], ['등각도', 'Isometric view'], ['단면도', 'Section view'], ['상세도', 'Detail view'], ['부분도', 'Clipping view'], ['투영도', 'Projection view']];
   const vnm = n => { if (!n || !window.SWLang || SWLang.ko) return n; for (const [k, e] of VN_EN) if (n === k || n.startsWith(k + ' ')) return e + n.slice(k.length); return n; };
@@ -47,11 +47,16 @@
     if (m.geo || (m.re && m.re.length)) SWp.send({ t: 'draft', c: 'ack', seq: m.seq });   // 받았음 → 엔진이 상태에서 뺌
   });
   const doc = () => D || (live() ? null : SAMPLE);
+  /* 자동 갱신: 도면 탭으로 돌아오거나 시트를 바꿀 때 원본 3D 가 바뀌었는지 엔진에 물음 → 바뀌었으면 엔진이 뷰·치수를 다시 만듦. PREF.autoUpd 로 끔 */
+  let chkT = 0;
+  function chkSrc() { if (!SWp || PREF.autoUpd === false) return; clearTimeout(chkT); chkT = setTimeout(() => { if (isDraft() && D && !tool) { fresh = true; SWp.send({ t: 'draft', c: 'chk' }); } }, 60); }
+  function updateNow() { if (!ready('Update :')) return; sel = null; send({ c: 'update' }); }
+  window.drwUpdate = updateNow;
 
   function onDrawing(d) {
     SRC = { srcs: d.srcs || [], last: d.last };
     if (d.none) { D = null; sel = null; }
-    else { const same = D && D.name === d.name; build(d); D = d; if (!same) { V.fit = true; tool = null; } sel = null; }
+    else { const same = D && D.name === d.name; build(d); D = d; if (!same) { V.fit = true; tool = null; if (isDraft()) chkSrc(); } sel = null; }
     if (isDraft()) { tree(); need(); }
     if (fresh) { fresh = false; if (isDraft() && !hold && engMsg) say(engMsg); }
     if (!d.none && !d.font) restoreFont();
@@ -455,6 +460,8 @@
       { label: 'Fit All In', key: 'F', fn: () => { V.fit = true; need(); } },
       { label: 'Layers', children: d && d.layers.length ? [{ label: '모두 보이기', fn: () => allLayers(true) }, { sep: true }].concat(d.layers.map((l, i) => (l.n ? { label: (l.on ? '✓ ' : '　 ') + l.name + '  (' + l.n + ')', fn: () => toggleLayer(i) } : null)).filter(Boolean)) : [{ label: '레이어 없음', dis: true }] },
       { sep: true },
+      { label: 'Update (원본 3D 에 맞춰 도면 갱신)', key: 'Ctrl+U', icon: 'drw_update', fn: updateNow },
+      { label: (PREF.autoUpd === false ? '　 ' : '✓ ') + 'Automatic Update (도면 탭으로 올 때 자동 갱신)', fn: () => { keep({ autoUpd: PREF.autoUpd === false }); tell('자동 갱신 ' + (PREF.autoUpd === false ? '끔 — Update 를 눌러야 갱신' : '켬')); } },
       { label: 'Front View (3D 면을 골라 정면도 하나)', icon: 'drw_front_view', fn: frontView },
       { label: 'Projection View (정렬된 이웃 뷰)', fn: projView },
       { label: 'View Creation Wizard (정면·평면·측면·등각 한 번에)...', fn: viewsDlg },
@@ -898,7 +905,7 @@
   /* 트리의 시트 줄 오른쪽 단추 (CATIA: 시트 탭의 메뉴) */
   function sheetMenu(j, pages, x, y) {
     const nm = pages[j] || 'Sheet.' + (j + 1), d0 = doc(), cur = (d0 && d0.page || 0) === j;
-    popMenu([{ label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() },
+    popMenu([{ label: 'Update (원본 3D 에 맞춰 도면 갱신)', key: 'Ctrl+U', fn: updateNow }, { label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() },
       { label: 'Activate Sheet (이 시트 열기)', dis: cur, fn: () => { V.fit = true; send({ c: 'sheet_go', i: j }); } },
       { sep: true },
       { label: 'Frame and Title Block (용지·틀·표제란)...', dis: !cur, fn: frameDlg },
@@ -1555,7 +1562,7 @@
     pages.forEach((nm, j) => {
       if (j === pg) { u1.append(sh); return; }
       const li = row('k-body', GLYPH.body, nm); li.r.title = '누르면 이 시트로 바꿈 (오른쪽 단추 = 새 시트·이름·지우기)';
-      li.r.onclick = () => { V.fit = true; send({ c: 'sheet_go', i: j }); };
+      li.r.onclick = () => { V.fit = true; send({ c: 'sheet_go', i: j }); chkSrc(); };
       li.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(j, pages, e.clientX, e.clientY); };
       u1.append(li);
     });
@@ -1567,7 +1574,7 @@
   const act0 = Object.assign({}, ACT);
   const inDraft = (name, fn) => { ACT[name] = () => (isDraft() ? fn() : act0[name] ? act0[name]() : undefined); };
   ACT.drw_front_view = frontView; ACT.drw_projection_view = projView; ACT.drw_view_wizard = viewsDlg; ACT.drw_dimension = () => dimTool();
-  ACT.drw_hidden_toggle = hidSel;
+  ACT.drw_hidden_toggle = hidSel; ACT.drw_update = updateNow;
   ACT.drw_dim_aligned = () => dimTool('aligned'); ACT.drw_dim_angle = () => dimTool('angle'); ACT.drw_pdf_font = pickFont; ACT.drw_center_line = clTool;
   ACT.drw_section_view = sectionDlg;
   ACT.drw_detail_view = detailDlg;
@@ -1603,7 +1610,7 @@
     'New View': viewsDlg,
     'Instantiate 2D Component': stamp2dDlg,
   });
-  if (SWp && SWp.dialogs) SWp.dialogs({ drw_new_sheet: newSheetDlg });
+  if (SWp && SWp.dialogs) SWp.dialogs({ drw_new_sheet: newSheetDlg, drw_update: updateNow });
   inDraft('view_fit_all', () => { V.fit = true; need(); tell('Fit All In'); });
   inDraft('std_undo', () => { send({ c: 'undo' }); });
   inDraft('std_save', saveSW);
@@ -1693,14 +1700,15 @@
       return out;
     }
     if (n !== 'Insert' || !isDraft()) return items;
-    return [{ label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() }, { sep: true }].concat(patchDrwMenu(items)).concat([{ sep: true }, { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
+    return [{ label: 'Update (원본 3D 에 맞춰 도면 갱신)', key: 'Ctrl+U', fn: updateNow }, { label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() }, { sep: true }].concat(patchDrwMenu(items)).concat([{ sep: true }, { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }]);
   };
   const wb0 = window.setWB;
-  window.setWB = (k, m) => { const was = isDraft(); wb0(k, m); tool = null; pos.hidden = !isDraft(); if (isDraft()) { if (!was) V.fit = true; need(); } };
+  window.setWB = (k, m) => { const was = isDraft(); wb0(k, m); tool = null; pos.hidden = !isDraft(); if (isDraft()) { if (!was) { V.fit = true; chkSrc(); } need(); } };
   addEventListener('keydown', e => {
     if (!isDraft() || e.target.matches('input,select,textarea')) return;
     const mine = () => { e.preventDefault(); e.stopImmediatePropagation(); };   // 이 키는 드래프팅이 처리함 (46번: 자기 키는 preventDefault)
-    if (e.key === 'Enter' && tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) { mine(); mdimNext(); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'u' || e.key === 'U')) { mine(); updateNow(); }
+    else if (e.key === 'Enter' && tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) { mine(); mdimNext(); }
     else if (e.key === 'Enter' && tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) { mine(); polyDone(); }
     else if (e.key === 'Escape' && (tool || FV)) { tool = null; closeFV(); need(); tell('명령을 끝냈습니다'); }
     else if (tool && tool.k === 'fview' && e.key === 'Enter') { mine(); fvPlace(); }

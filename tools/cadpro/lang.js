@@ -28,6 +28,7 @@
     'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
     'Starworks Craft CAD (.Part_SW / .Product_SW)': '스타웍스크래프트 CAD (.Part_SW / .Product_SW)',
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
+    'CATIA Holes': 'CATIA 구멍 목록',
     'Isolate': '링크 끊기',
     'Fill Color': '채우기 색', 'Line Weight': '선 굵기', 'Reset Properties': '속성 초기화', 'Auto (No Color)': '자동 (색 없음)', 'More Colors': '다른 색',
     'Red': '빨강', 'Orange': '주황', 'Yellow': '노랑', 'Green': '초록', 'Cyan': '청록', 'Blue': '파랑', 'Purple': '보라', 'Brown': '갈색', 'White': '흰색', 'Gray': '회색', 'Black': '검정',

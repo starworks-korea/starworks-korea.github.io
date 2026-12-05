@@ -368,9 +368,77 @@
         `<img alt="" src="icons/${WB[S.wb].icon}.svg"><span>${esc(name)}</span>` + (N && N.docs.length ? '<span class="x">×</span>' : ''));
       t.onclick = () => { if (N && !on) cmd('ActivateDocument', i); };
       const x = t.querySelector('.x'); if (x) x.onclick = e => { e.stopPropagation(); cmd('CloseDocument', i); };
+      // Product 의 부품인 Part 는 탭을 내지 않는다 (대표 12/05: 직접 열지 않으면 안 열리게). Open in New Window 로 따로 연 동안만 보인다
+      if (N && N.docOwner && N.docOwner[i] != null && !(i === N.active && !(N.ext && N.ext.asm && N.ext.asm.ctx))) t.classList.add('owned');
       bar.insertBefore(t, first);
     });
+    tileRender();
   };
+
+  // 7b) Window 메뉴: 여러 문서를 가로·세로로 나란히, 또는 겹쳐 보기 (대표 12/05). 엔진 화면은 하나라 지금 문서의 칸만 살아 있고, 나머지 칸은 마지막으로 본 그림이다. 칸을 누르면 그 문서로 간다
+  const TILE = { mode: null, snaps: {}, hold: 0, sig: '', act: -1, next: 0 };
+  const enT = () => !!(window.SWLang && SWLang.lang === 'en');
+  { const c = document.createElement('style'); c.textContent = '.doctab.owned{display:none!important}' +
+    '#tilewrap{flex:1;min-width:0;min-height:0;position:relative;display:none;background:#56607a;overflow:hidden}#main.tiled{position:relative}#main.tiled #tilewrap{display:block}#main.tiled #view{position:absolute;flex:none}' +
+    '.swtile{position:absolute;box-sizing:border-box;border:1px solid #2b3a67;background:#6f86b5;overflow:hidden;display:flex;flex-direction:column}' +
+    '.swtile .th{height:22px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:12px;background:#dfe5ef;color:#34405a;cursor:pointer;white-space:nowrap;overflow:hidden}.swtile.on .th{background:#1e3a8a;color:#fff;cursor:default}' +
+    '.swtile .tb{flex:1;min-height:0;position:relative;cursor:pointer}.swtile .tb img{width:100%;height:100%;object-fit:cover;display:block}.swtile .tb .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;opacity:.9;text-align:center;line-height:1.6}';
+    document.head.append(c); }
+  const tileWrap = document.createElement('div'); tileWrap.id = 'tilewrap';
+  const tileDocs = () => { if (!N || !N.docs) return []; const ctx = N.ext && N.ext.asm && N.ext.asm.ctx, own = N.docOwner || [];
+    const act = ctx ? N.docs.indexOf(ctx.product) : N.active;
+    return N.docs.map((name, i) => ({ name, i, on: i === act })).filter(d => d.on || own[d.i] == null || (d.i === N.active && !ctx)); };
+  const goDoc = i => { const tab = [...document.querySelectorAll('#tabbar .doctab.ntab:not(.asmfocus)')][i]; if (tab) tab.click(); else cmd('ActivateDocument', i); };
+  const tileRender = () => {
+    const main = $('#main'), view = $('#view'); if (!main || !view) return;
+    const docs = TILE.mode ? tileDocs() : [];
+    if (!TILE.mode || !docs.length) {
+      if (main.classList.contains('tiled')) { main.classList.remove('tiled'); ['left', 'top', 'width', 'height', 'z-index'].forEach(k => view.style.removeProperty(k)); tileWrap.innerHTML = ''; TILE.sig = ''; dispatchEvent(new Event('resize')); }
+      return; }
+    if (!tileWrap.parentNode) { main.insertBefore(tileWrap, view); new ResizeObserver(() => { TILE.sig = ''; tileRender(); }).observe(tileWrap); }
+    main.classList.add('tiled');
+    if (N.active !== TILE.act) { TILE.act = N.active; TILE.hold = Date.now() + 350; }
+    const R = tileWrap.getBoundingClientRect(), M = main.getBoundingClientRect(), n = docs.length, W = R.width, H = R.height;
+    const sig = [TILE.mode, enT(), Math.round(W), Math.round(H), docs.map(d => d.name + (d.on ? '*' : '') + (TILE.snaps[d.name] ? TILE.snaps[d.name].length : 0)).join('|')].join('/');
+    if (sig === TILE.sig || W < 60 || H < 60) return; TILE.sig = sig;
+    const rect = new Map();
+    if (TILE.mode === 'c') { const k = 26, w = Math.max(160, W - k * (n - 1)), h = Math.max(120, H - k * (n - 1)); docs.filter(d => !d.on).concat(docs.filter(d => d.on)).forEach((d, j) => rect.set(d.i, [j * k, j * k, w, h, j + 1])); }
+    else { const a = n > 3 ? Math.ceil(Math.sqrt(n)) : n, b = n > 3 ? Math.ceil(n / a) : 1;
+      docs.forEach((d, j) => { const u = j % a, v = Math.floor(j / a); rect.set(d.i, TILE.mode === 'h' ? [v * W / b, u * H / a, W / b, H / a, 1] : [u * W / a, v * H / b, W / a, H / b, 1]); }); }
+    tileWrap.innerHTML = '';
+    docs.forEach(d => { const [x, y, w, h, z] = rect.get(d.i);
+      const t = el('div', 'swtile' + (d.on ? ' on' : ''), `<div class="th"><span>${esc(d.name)}</span></div><div class="tb"></div>`);
+      t.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z}`;
+      if (d.on) { view.style.left = (R.left - M.left + x + 1) + 'px'; view.style.top = (R.top - M.top + y + 23) + 'px'; view.style.width = Math.max(40, w - 2) + 'px'; view.style.height = Math.max(40, h - 24) + 'px'; view.style.zIndex = n + 2; }
+      else { const sn = TILE.snaps[d.name]; t.querySelector('.tb').innerHTML = sn ? `<img alt="" src="${sn}">` : `<div class="ph">${esc(d.name)}<br>${enT() ? 'Click to work in this document' : '누르면 이 문서로 갑니다'}</div>`;
+        t.title = enT() ? 'Click to work in this document (the picture is the last view)' : '누르면 이 문서로 갑니다 (그림은 마지막으로 본 화면)'; t.onclick = () => goDoc(d.i); }
+      tileWrap.append(t); });
+    requestAnimationFrame(() => dispatchEvent(new Event('resize')));
+  };
+  // 지금 문서의 화면을 작게 찍어 둔다. 캔버스는 그린 그 프레임에만 읽히므로, 빈 그림이면 버리고 앞의 것을 둔다
+  const snapCv = document.createElement('canvas'), snapG = snapCv.getContext('2d', { willReadFrequently: true });
+  const hasInk = c => { try { snapG.clearRect(0, 0, snapCv.width, snapCv.height); snapG.drawImage(c, 0, 0, snapCv.width, snapCv.height); const d = snapG.getImageData(0, 0, snapCv.width, snapCv.height).data; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]) return true; } catch (e) {} return false; };
+  const tileSnap = () => {
+    requestAnimationFrame(tileSnap);
+    const now = Date.now(); if (!TILE.mode || !N || now < TILE.hold || now < TILE.next) return;
+    const view = $('#view'), r = view.getBoundingClientRect(), d = tileDocs().find(d => d.on); if (!d || r.width < 40 || r.height < 40) return;
+    const w = 480, h = Math.max(40, Math.round(w * r.height / r.width)); snapCv.width = w; snapCv.height = h;
+    const gl = $('#gl'), cv = $('#cv'), two = WB[S.wb] && WB[S.wb].mode !== '3d';
+    const a = !!(gl && gl.width && hasInk(gl)), b = !!(cv && cv.width && hasInk(cv)); if (!(a || (two && b))) return;
+    snapG.fillStyle = getComputedStyle(view).backgroundColor || '#6f86b5'; snapG.fillRect(0, 0, w, h); if (a) snapG.drawImage(gl, 0, 0, w, h); if (b) snapG.drawImage(cv, 0, 0, w, h);
+    try { TILE.snaps[d.name] = snapCv.toDataURL('image/jpeg', .72); TILE.next = now + 700; } catch (e) {}
+  };
+  // 엔진의 그리기 고리보다 뒤에 돌아야 그 프레임의 그림을 읽는다: 엔진이 준비된 뒤에 고리를 건다
+  { const go = () => (window.SWWEB && SWWEB.ready ? requestAnimationFrame(tileSnap) : setTimeout(go, 400)); go(); }
+  window.SWTile = { set: m => { TILE.mode = m || null; TILE.sig = ''; tileRender(); }, mode: () => TILE.mode, docs: tileDocs, snaps: () => Object.keys(TILE.snaps) };
+  { const mi0 = window.menuItems;
+    if (typeof mi0 === 'function') window.menuItems = n => { const items = mi0(n); if (n !== 'Window') return items;
+      const docs = tileDocs(), set = m => () => SWTile.set(m);
+      const newWin = () => { let k = null; const id = N && N.sel; (function w(x) { if (!x) return; if (x.id === id) k = x.k; (x.c || []).forEach(w); })(N && N.tree);
+        if (id != null && k === 'inst') cmd('OpenInNewWindow', id);
+        else if (window.notice) notice(enT() ? 'Select a part in the assembly tree first: New Window opens that part alone. To see several documents at once, use Tile or Cascade.' : '조립 트리에서 부품을 먼저 고르세요: New Window 는 그 부품만 따로 엽니다. 여러 문서를 한꺼번에 보려면 Tile 이나 Cascade 를 쓰세요'); };
+      return [{ label: 'New Window', fn: newWin }, { label: 'Tile Horizontally', fn: set('h') }, { label: 'Tile Vertically', fn: set('v') }, { label: 'Cascade', fn: set('c') }, { label: 'Tabs (Single Window)', dis: !TILE.mode, fn: set(null) },
+        ...(docs.length ? [{ sep: true }] : []), ...docs.map((d, j) => ({ label: (d.on ? '✓ ' : '') + d.name, fn: () => goDoc(d.i) }))]; }; }
 
   // 8) 엔진 → 화면
   const lat = { n: 0, sum: 0, max: 0 };
@@ -776,7 +844,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=147';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=148';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);
