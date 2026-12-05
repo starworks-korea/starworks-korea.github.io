@@ -28,6 +28,7 @@
     'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
     'Starworks Craft CAD (.Part_SW / .Product_SW)': '스타웍스크래프트 CAD (.Part_SW / .Product_SW)',
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
+    'Sheet Title': '시트 제목', 'Numbering': '번호 매기기', 'Columns': '열', 'Notes': '주기', 'Rows': '행',
     'Tabs (Single Window)': '탭 (한 창으로)',
     'CATIA Holes': 'CATIA 구멍 목록',
     'Isolate': '링크 끊기',

@@ -207,7 +207,8 @@ function docWatch() { if (!started || !R || !rd || !window.SW || !SW.state) retu
     if (ren) CELLDOC = docs[i]; else { if (SOLO) solo(false); resetCell(); setEmpty(true); CELLDOC = null; if (S.wb === 'rb') setTimeout(() => { if (S.wb === 'rb') setWB('asm'); }, 0); tell(T('문서를 닫아 RobotCell 도 함께 닫았습니다', 'The document was closed, so its RobotCell was closed too')); } }
   if (k) npAsked = false; else if (S.wb === 'rb' && OV && CELLDOC === '' && !npAsked) { npAsked = true; try { SW.cmd('NewProduct'); } catch (e) { } }
   lastDocs = docs; if (was !== CELLDOC) save(); showSync(); }
-function showSync() { if (!OV || !view || !started) return; const show = OV_WB.includes(S.wb) && cellHere(); if (view.hidden === show) { view.hidden = !show; if (show) { resize(); camFromEngine(); cadSoon(300); } } const nd = $id('rbnode'); if (nd) nd.hidden = !show; }
+function showSync() { if (S.wb !== 'rb' && !OV_WB.includes(S.wb)) document.querySelectorAll('.rbw').forEach(d => { d.hidden = true; });
+  if (!OV || !view || !started) return; const show = OV_WB.includes(S.wb) && cellHere(); if (view.hidden === show) { view.hidden = !show; if (show) { resize(); camFromEngine(); cadSoon(300); } } const nd = $id('rbnode'); if (nd) nd.hidden = !show; }
 if (window.SW && SW.onState) SW.onState(() => setTimeout(docWatch, 0));
 /* 본체(bridge.js)는 엔진 상태가 올 때마다 작업대를 엔진 것(asm 등)으로 되돌린다. Robot 은 화면에서만 도는 작업대라, 들어올 때의 엔진 작업대가 그대로인 동안은 Robot 에 머문다 */
 let ENGWB = null, REALWB = null;
@@ -441,7 +442,8 @@ function setOff(v) { v = +v || 0; const d = v - (+st.off || 0); st.off = v; if (
 addEventListener('keydown', e => { if (e.key === 'Escape' && pickOff) { disarm(); tell(T('찍기를 그만둡니다', 'Picking cancelled')); } });
 /** 도면(Drafting)·엔진에 넘길 로봇 형상: 지금 자세 그대로, 조립 좌표(mm), 로봇마다 STL 한 벌.
  *  기준 평면·좌표축·도달 범위·충돌 캡슐·궤적 선은 빼고 링크와 플랜지에 붙인 툴만 담는다 */
-function robotsSTL(only) { if (!scene || !R || EMPTY || !cellHere()) return []; stash(); scene.updateMatrixWorld(true); const out = [], v = new THREE.Vector3();
+function robotsSTL(only) { /* 도면(drw)에서는 활성 문서가 Drawing 이라 cellHere 가 거짓 → 셀이 문서에 묶여 있으면 내줌 */
+  if (!scene || !R || EMPTY || (!cellHere() && !(typeof CELLDOC === 'string' && CELLDOC && S.wb === 'drw'))) return []; stash(); scene.updateMatrixWorld(true); const out = [], v = new THREE.Vector3();
   ROBOTS.filter(r => r.R && (!only || r.uid === only)).forEach(r => { const cur = r === CUR, g = cur ? robG : r.robG, skip = [cur ? reachG : r.reachG, cur ? capG : r.capG, cur ? tcpAx : r.tcpAx]; if (!g) return; const tri = [];
     g.traverse(m => { if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return; for (let o = m; o && o !== g; o = o.parent) if (o.name === 'rbbase' || skip.includes(o) || o.userData.nopick) return;
       const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld); tri.push(v.x, v.y, v.z); } });
@@ -451,7 +453,9 @@ function robotsSTL(only) { if (!scene || !R || EMPTY || !cellHere()) return []; 
     out.push({ uid: r.uid, name: r.name, model: r.R.id, tris: nt, stl: u8 }); }); return out; }
 const u8b64 = u => { let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
 /** 엔진에 보냄: {t:'robot', op:'pose_mesh', doc, cell, items:[{name, model, tris, b64}]}. 엔진이 받으면 도면 투영·조립 메쉬에 넣는다 */
-function sendPoseMesh() { const it = robotsSTL(); if (!window.SW || !SW.send) return 0; SW.send({ t: 'robot', op: 'pose_mesh', doc: CELLDOC || null, cell: 'RobotCell.1', items: it.map(x => ({ name: x.name, model: x.model, tris: x.tris, b64: u8b64(x.stl) })) }); return it.length; }
+function sendPoseMesh() { const it = robotsSTL(); if (!window.SW || !SW.send || CELLDOC === undefined) return 0; SW.send({ t: 'robot', op: 'pose_mesh', doc: CELLDOC || null, cell: 'RobotCell.1', items: it.map(x => ({ name: x.name, model: x.model, tris: x.tris, b64: u8b64(x.stl) })) });
+  /* 드래프팅 40판 창구: 도면 원본에 덧그릴 메쉬. 같은 이름은 바꿔 넣으므로 먼저 비우고 지금 있는 로봇만 보냄 */
+  SW.send({ t: 'draft', c: 'extra_clear', doc: CELLDOC || undefined }); it.forEach(x => SW.send({ t: 'draft', c: 'extra_mesh', doc: CELLDOC || undefined, name: 'RobotCell.1/' + x.name, b64: u8b64(x.stl) })); return it.length; }
 /** 3D 에서 왼쪽 클릭으로 로봇 고르기 (겹쳐 보일 때). 엔진의 선택은 그대로 둔다 */
 function pickRobot(x, y) { if (!rd || !cam || !R || EMPTY) return null; const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), cam); scene.updateMatrixWorld(true); let best = null;
   ROBOTS.forEach(r => { const g = r === CUR ? robG : r.robG; if (!g) return; rc.intersectObject(g, true).forEach(h => { if (!h.object.isMesh || h.object.userData.nopick || !h.object.visible) return; let o = h.object, vis = true; while (o && o !== g) { if (!o.visible) vis = false; if (o.name === 'rbbase' || o === (r === CUR ? reachG : r.reachG) || o === (r === CUR ? capG : r.capG)) vis = false; o = o.parent; } if (vis && (!best || h.distance < best.d)) best = { r, d: h.distance }; }); });

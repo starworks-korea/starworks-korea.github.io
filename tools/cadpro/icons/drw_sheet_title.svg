@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Sheet Title">
+  <title>Sheet Title</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/>
+    </filter>
+    <!-- Part Design Metallic Steel-Blue Solid -->
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2F7FF"/>
+      <stop offset="100%" stop-color="#C5DCFC"/>
+    </linearGradient>
+    <linearGradient id="sLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9BC2F7"/>
+      <stop offset="100%" stop-color="#6B9CE8"/>
+    </linearGradient>
+    <linearGradient id="sRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5B8AD8"/>
+      <stop offset="100%" stop-color="#3963AD"/>
+    </linearGradient>
+    <linearGradient id="sCyl" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6B9CE8"/>
+      <stop offset="35%" stop-color="#DBEAFE"/>
+      <stop offset="70%" stop-color="#76A5EC"/>
+      <stop offset="100%" stop-color="#3B66B0"/>
+    </linearGradient>
+    <linearGradient id="sCavity" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#335287"/>
+      <stop offset="100%" stop-color="#1B2E52"/>
+    </linearGradient>
+    <!-- GSD Glass Emerald-Teal Surface -->
+    <linearGradient id="gSurf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D1FAE5" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#34D399" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#0D9488" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="gSurfLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ECFDF5" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#6EE7B7" stop-opacity="0.90"/>
+    </linearGradient>
+    <linearGradient id="gSurfAlt" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EDE9FE" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#A78BFA" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#6D28D9" stop-opacity="0.95"/>
+    </linearGradient>
+    <radialGradient id="gSphere" cx="34%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="45%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </radialGradient>
+    <!-- Action & Accent Gradients -->
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDBA74"/>
+      <stop offset="45%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#C2410C"/>
+    </linearGradient>
+    <linearGradient id="actGrn" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#86EFAC"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+    <linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCA5A5"/>
+      <stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+    <!-- Assembly Gold Part -->
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+    <linearGradient id="aLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="aRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#92400E"/>
+    </linearGradient>
+    <!-- Paper / Sheet -->
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="skPlane" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#DCE6F5" stop-opacity="0.92"/>
+    </linearGradient>
+    <!-- Neutral Gray Box for View -->
+    <linearGradient id="vTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="vLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#CBD5E1"/><stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="vRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#94A3B8"/><stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+  </defs>
+  <g>
+  <rect x="6" y="6" width="36" height="36" rx="2" fill="url(#paper)" stroke="#223047" stroke-width="1.6" filter="url(#sh)"/>
+  <circle cx="16" cy="17" r="6.2" fill="#FFFFFF" stroke="#223047" stroke-width="1.8"/>
+  <text x="16" y="20.6" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#2563EB" text-anchor="middle">1</text>
+  <line x1="25" y1="14.5" x2="38" y2="14.5" stroke="#2563EB" stroke-width="2.6" stroke-linecap="round"/>
+  <line x1="25" y1="20" x2="34" y2="20" stroke="#223047" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="11" y="28" width="26" height="9" fill="none" stroke="#94A3B8" stroke-width="1.3" stroke-dasharray="2.5 2"/>
+  </g></svg>

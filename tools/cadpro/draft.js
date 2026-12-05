@@ -27,6 +27,7 @@
   /* ───── 엔진과 주고받기 ───── */
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
+  const VIEWCMD = { views: 1, wizard: 1, view1: 1, views3d: 1, update: 1, section: 1, isosec: 1, aux: 1 };
   const CHANGES = { update: 1, sheet_del: 1, sheet_ren: 1, vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1, stitle: 1 };
   // 뷰 이름 한영 전환: 엔진이 붙인 한글 이름을 영어 화면에서는 CATIA 이름으로 보여 줌(도면 안의 글은 그대로)
   const VN_EN = [['보조 투상도', 'Auxiliary view'], ['우측면도', 'Right view'], ['좌측면도', 'Left view'], ['정면도', 'Front view'], ['배면도', 'Rear view'], ['평면도', 'Top view'], ['저면도', 'Bottom view'], ['등각도', 'Isometric view'], ['단면도', 'Section view'], ['상세도', 'Detail view'], ['부분도', 'Clipping view'], ['투영도', 'Projection view']];
@@ -34,6 +35,8 @@
   const tell = t => { const h = hold = { t, eng: SWp && SWp.state() ? SWp.state().msg : null }; say(t); Promise.resolve().then(() => { if (hold === h) say(t); }); };
   function send(o) {
     if (!SWp) { tell('견본 도면입니다. 이 기능은 엔진이 연결되면 동작합니다'); return false; }
+    // 로봇 작업대가 있으면 뷰를 만들거나 갱신하기 직전에 지금 자세의 로봇 형상을 엔진에 넘기게 함 (엔진 문서에 없는 형상)
+    if (VIEWCMD[o.c] && window.SWRobotWB && typeof window.SWRobotWB.sendPoseMesh === 'function') { try { window.SWRobotWB.sendPoseMesh(); } catch (_) { /* 로봇 쪽 오류는 도면 작업을 막지 않음 */ } }
     if (CHANGES[o.c]) { hold = null; fresh = true; }   // 도면을 바꾸는 명령: 끝나면 엔진의 완료 글을 다시 보여 줌 (같은 글이어도)
     SWp.send(Object.assign({ t: 'draft' }, o)); return true;
   }
@@ -543,6 +546,7 @@
       { label: 'View Creation Wizard (정면·평면·측면·등각 한 번에)...', fn: viewsDlg },
       { label: 'Dimensions', icon: 'drw_dimension', children: dimMenu() },
       { label: 'Section View (단면도: 뷰 위에 절단선 긋기)', icon: 'drw_section_view', fn: sectionTool },
+      { label: 'Isometric Section View (등각 단면도: 단면도와 같은 자리에서 잘라 등각으로)', fn: () => isoSection() },
       { label: 'Detail View (상세도)...', icon: 'drw_detail_view', fn: detailDlg },
       { label: 'More Views (부분도·부분 단면·보조 투상도)', children: [{ label: 'Clipping View (부분도)', fn: clipTool }, { label: 'Breakout View (부분 단면)...', fn: breakoutDlg }, { label: 'Auxiliary View (보조 투상도)', fn: auxTool }, { label: 'Broken View (파단도)', fn: brokenTool }] },
       { label: 'Geometry (선·원·호 그리기)', children: geoMenu() },
@@ -1336,9 +1340,14 @@
   }
   /* 뷰 숨기기·보이기 (트리에서 뷰를 고르고 Space, 또는 오른쪽 단추). 숨긴 뷰는 저장·출력에서도 빠짐 */
   function toggleView(i) { const d = doc(), vw = d && (d.views || [])[i]; if (!vw) return; send({ c: 'vhide', name: vw.name }); }
+  /* 등각 단면도: 고른 단면도(없으면 마지막 단면도)와 같은 자리에서 잘라 등각으로 봄. 원본이 바뀌면 같이 갱신 */
+  function isoSection(name) {
+    const vw = sel && sel.view != null ? (doc().views || [])[sel.view] : null;
+    send({ c: 'isosec', view: name || (vw && /^단면도/.test(vw.name || '') ? vw.name : '') });
+  }
   function viewMenu(i, x, y) {
     const vw = (doc().views || [])[i] || {};
-    popMenu(alignItem(i).concat([{ label: vw.hid ? 'Show (보이기)' : 'Hide (숨기기)', key: 'Space', fn: () => toggleView(i) }, { label: 'Show All Views (뷰 모두 보이기)', key: 'Shift+Space', fn: () => send({ c: 'vhide', name: '' }) }, { sep: true }, { label: 'Properties (뷰 속성: 이름·척도·각도)...', fn: () => viewProps(i) }, { label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { sep: true }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]), x, y);
+    popMenu(alignItem(i).concat(/^단면도/.test(vw.name || '') ? [{ label: 'Isometric Section View (이 단면의 등각 단면도)', fn: () => isoSection(vw.name) }, { sep: true }] : []).concat([{ label: vw.hid ? 'Show (보이기)' : 'Hide (숨기기)', key: 'Space', fn: () => toggleView(i) }, { label: 'Show All Views (뷰 모두 보이기)', key: 'Shift+Space', fn: () => send({ c: 'vhide', name: '' }) }, { sep: true }, { label: 'Properties (뷰 속성: 이름·척도·각도)...', fn: () => viewProps(i) }, { label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { sep: true }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]), x, y);
   }
   /* View Properties (CATIA: Scale and Orientation · View Name · Visualization). 바꾼 것만 vprops 로 보냄 */
   const VSCALES = ['1:1', '1:1.5', '1:2', '1:2.5', '1:5', '1:10', '1:20', '1.5:1', '2:1', '2.5:1', '5:1', '10:1'];
@@ -1888,7 +1897,7 @@
   ACT.drw_front_view = frontView; ACT.drw_projection_view = projView; ACT.drw_view_wizard = viewsDlg; ACT.drw_dimension = () => dimTool();
   ACT.drw_hidden_toggle = hidSel; ACT.drw_update = updateNow;
   ACT.drw_dim_aligned = () => dimTool('aligned'); ACT.drw_dim_angle = () => dimTool('angle'); ACT.drw_pdf_font = pickFont; ACT.drw_center_line = clTool;
-  ACT.drw_section_view = sectionTool;
+  ACT.drw_section_view = sectionTool; ACT.drw_iso_section = () => isoSection();
   ACT.drw_detail_view = detailDlg;
   ACT.drw_clipping_view = clipTool; ACT.drw_broken_view = brokenTool; ACT.drw_breakout_view = breakoutDlg; ACT.drw_auxiliary_view = auxTool;
   ACT.drw_view_scale = viewScaleDlg;
