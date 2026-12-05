@@ -2480,6 +2480,7 @@
   const flipKey = m => ('reverse' in m ? 'reverse' : 'keep_other' in m ? 'keep_other' : null);
 
   window.openDlg = id => {
+    if (id === 'pd_axis_system' && P && P.axisEx) { const ed = pendingEdit && pendingEdit.dlg === id ? pendingEdit : null; pendingEdit = null; return openAxis(ed ? axOf(ed.id) : null); }   // 좌표계는 새 창 (기획서 62B)
     ensureCustomDialogs();
     const def = DEF[id];
     let ed = pendingEdit && pendingEdit.dlg === id ? pendingEdit : null;
@@ -2701,7 +2702,7 @@
   setTimeout(ensureCustomDialogs, 300);
 
   // ───── 엔진 → 화면: bridge.js 의 nativeState 뒤에 Part Design 상태를 받는다 ─────
-  const take = p => { P = p || null; if (P && P.draftEx && typeof CAT !== 'undefined' && CAT && CAT.dialogs && CAT.dialogs.pd_draft && CAT.dialogs.pd_draft.status !== 'done') ensureCustomDialogs(); syncAsk(); syncEdit(); syncProps(); if (live) live(); };
+  const take = p => { P = p || null; if (P && P.draftEx && typeof CAT !== 'undefined' && CAT && CAT.dialogs && CAT.dialogs.pd_draft && CAT.dialogs.pd_draft.status !== 'done') ensureCustomDialogs(); syncAsk(); syncEdit(); syncProps(); syncAxis(); hookAxis(); if (live) live(); };
   // ───── 트리 줄 두 번 누르기 → 그 피처의 Definition 창 (CATIA: 트리에서 피처를 두 번 누르면 고치는 창) ─────
   // gsd.js 는 PartBody 의 솔리드 피처(Hole·Multi-sections Solid 등)도 서피스 항목으로 받아 dblclick 을 막는다.
   // GSD 정의 창이 없는 줄이면 여기서(window 캡처, gsd.js 보다 먼저) 엔진의 EditFeature 로 보낸다
@@ -2901,7 +2902,137 @@
     if (g.seq !== propsSeq) { propsSeq = g.seq; buildProps(g); }
     else if (propsDlg && propsDlg.isConnected && propsFill) propsFill(g);
   };
-  window.PartDesign = { properties: openProps, graphic: a => graphicSend('graphic', a), graphicReset: target => graphicSend('graphicReset', { target: target == null ? null : target }), state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null,
+  // ───── 좌표계 창 Axis System Definition (대표 12/05, 기획서 62B) ─────
+  // 칸(Origin·X·Y·Z)을 누르면 활성 → 3D·트리에서 점·꼭짓점·모서리·면을 찍는다. 값이 바뀔 때마다 part.rs 가 미리보기를 그리고
+  // 놓일 자리(P.axisDraft = {o,x,y,z})를 알려 준다. 원통(R·θ·Z)은 값 넣기·읽기의 표시 방식 — 피처에는 cyl 로 적힌다
+  let axDlg = null, axM = null, axOff = null, axPaint = null, axPickAt = 0, axSelWas = null, axTimer = 0;
+  const r3 = v => Math.round(v * 1000) / 1000, d2r = Math.PI / 180;
+  const axSpec = m => ({ edit_id: m.edit_id || 0, cyl: m.type === 'cyl', origin: m.origin || { p: m.o }, x: m.x, y: m.y, z: m.z, rev_x: !!m.rev_x, rev_y: !!m.rev_y, rev_z: !!m.rev_z });
+  const axSend = now => { clearTimeout(axTimer); const go = () => { if (axDlg && axDlg.isConnected && axM) sendPart(Object.assign({ op: 'axisPreview' }, axSpec(axM))); }; if (now) go(); else axTimer = setTimeout(go, 80); };
+  const axClose = () => { clearTimeout(axTimer); if (axOff) { const off = axOff; axOff = null; setTimeout(off, 0); } if (axDlg) axDlg.remove(); const ed = axM && axM.edit_id; axDlg = axM = axPaint = null; sendPart({ op: 'axisClear' }); if (ed && P && P.edit) cmd('ClearEditPart'); };
+  // 저장된 좌표계 → 창의 값. ui(창이 적어 둔 것)가 없으면 옛 방식(점·선 피처 번호와 값)에서 읽는다
+  const axModel = ax => {
+    const m = { edit_id: 0, type: 'cart', origin: null, o: [0, 0, 0], x: null, y: null, z: null, rev_x: false, rev_y: false, rev_z: false, field: 'origin', read: null };
+    if (!ax) return m;
+    m.edit_id = ax.id; m.name = ax.name; m.type = ax.cyl ? 'cyl' : 'cart'; m.field = 'x';
+    const nm = (id, list) => ((list || []).find(i => i.id === id) || { name: '#' + id }).name, ui = ax.ui;
+    if (ui && typeof ui === 'object') {
+      if (ui.origin && Array.isArray(ui.origin.p) && !ui.origin.name) m.o = ui.origin.p.slice(0, 3); else if (ui.origin) m.origin = ui.origin;
+      ['x', 'y', 'z'].forEach(k => { m[k] = ui[k] || null; m['rev_' + k] = !!ui['rev_' + k]; });
+    } else {
+      const r = ax.refs || [], n = ax.nums || [], rv = ax.rev || [];
+      if (r[0]) m.origin = { id: r[0], name: nm(r[0], P && P.points) }; else m.o = [n[0] || 0, n[1] || 0, n[2] || 0];
+      if (r[1]) m.x = { id: r[1], name: nm(r[1], P && P.curves) }; else if (n.length >= 6 && !(n[3] === 1 && !n[4] && !n[5])) m.x = { d: [n[3], n[4], n[5]], name: '방향 값' };
+      if (r[2]) m.y = { id: r[2], name: nm(r[2], P && P.curves) }; else if (n.length >= 9 && !(!n[6] && n[7] === 1 && !n[8])) m.y = { d: [n[6], n[7], n[8]], name: '방향 값' };
+      m.rev_x = !!rv[0]; m.rev_y = !!rv[1]; m.rev_z = !!rv[2];
+    }
+    if (m.origin && ax.o) m.o = ax.o.slice(0, 3);
+    return m;
+  };
+  const axLocal = (p, fr) => { const v = [p[0] - fr.o[0], p[1] - fr.o[1], p[2] - fr.o[2]], dt = a => v[0] * a[0] + v[1] * a[1] + v[2] * a[2]; return [dt(fr.x), dt(fr.y), dt(fr.z)]; };
+  const axText = (c, cyl) => (cyl ? `R ${r3(Math.hypot(c[0], c[1]))} · θ ${r3(Math.atan2(c[1], c[0]) / d2r)}° · Z ${r3(c[2])}` : `X ${r3(c[0])} · Y ${r3(c[1])} · Z ${r3(c[2])}`);
+  const openAxis = ax => {
+    if (!(P && P.axisEx)) return say('Axis System : 좌표계 창은 엔진 준비 중입니다');
+    if (typeof window.win !== 'function') return;
+    if (axDlg) axClose();
+    const m = axM = axModel(ax || null), d = axDlg = window.win('Axis System Definition', false);
+    if (m.edit_id) d.querySelector('.dt span').textContent = `Axis System Definition — ${m.name || ''}`;
+    const body = el('div', 'db'), bt = el('div', 'bt');
+    bt.innerHTML = '<button class="ok">OK</button><button>Cancel</button>';
+    d.append(body, bt);
+    const hot = 'outline:2px solid #f97316', pickBox = (k, v, ph) => `<input class="selection" readonly data-k="${k}" value="${esc(v || ph)}" style="flex:1;min-width:0;width:0;cursor:pointer;${m.field === k ? hot : ''}">`;
+    const paint = axPaint = () => {
+      const cyl = m.type === 'cyl', dr = P && P.axisDraft, fr = dr && dr.o ? dr : null;
+      const o = m.origin && fr ? fr.o : m.o, oc = cyl ? [Math.hypot(o[0], o[1]), Math.atan2(o[1], o[0]) / d2r, o[2]] : o;
+      const keep = document.activeElement && document.activeElement.dataset && d.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+      const num = (k, v, i) => `<input type="number" data-k="${k}" value="${r3(v)}" step="${cyl && i === 1 ? 15 : 5}" style="width:66px" ${m.origin ? 'disabled' : ''}>`;
+      const axis = (k, label) => `<div class="f"><label>${label}:</label>${pickBox(k, m[k] && m[k].name, m.field === k ? '3D 에서 선·모서리·면·점을 찍으세요' : 'No selection')}<label class="ck" style="margin-left:6px;white-space:nowrap;flex:none"><input type="checkbox" data-k="rev_${k}" ${m['rev_' + k] ? 'checked' : ''}>Reverse</label></div>`;
+      body.innerHTML = `<fieldset><legend>Axis System</legend>
+        <div class="f"><label>Axis System Type:</label><select data-k="type"><option value="cart">Cartesian</option><option value="cyl">Cylindrical (R, θ, Z)</option></select></div>
+        <div class="f"><label>Origin:</label>${pickBox('origin', m.origin && m.origin.name, m.field === 'origin' ? '3D 에서 점·꼭짓점·원 모서리를 찍으세요' : 'Coordinates')}</div>
+        <div class="f"><label>${cyl ? 'R / θ / Z' : 'X / Y / Z'}:</label>${num('c0', oc[0], 0)}${num('c1', oc[1], 1)}${num('c2', oc[2], 2)}<span class="u">${cyl ? 'mm · ° · mm' : 'mm'}</span></div>
+        ${axis('x', 'X Axis')}${axis('y', 'Y Axis')}${axis('z', 'Z Axis')}
+        <div class="f"><label></label><span data-k="now" style="color:#64748b"></span></div></fieldset>
+        <fieldset><legend>Point coordinates</legend>
+        <div class="f"><label>Point:</label>${pickBox('read', m.read && m.read.name, m.field === 'read' ? '3D 에서 점·꼭짓점을 찍으세요' : 'No selection')}</div>
+        <div class="f"><label></label><span data-k="rd" style="color:#64748b"></span></div></fieldset>`;
+      const q = k => body.querySelector(`[data-k="${k}"]`);
+      q('type').value = m.type; q('type').onchange = () => { m.type = q('type').value; paint(); axSend(); };
+      ['origin', 'x', 'y', 'z', 'read'].forEach(k => {
+        const c = q(k); c.title = '이 칸을 누른 뒤 3D 나 트리에서 고릅니다. 오른쪽 단추 = 비우기';
+        c.onclick = () => { m.field = k; paint(); };
+        c.oncontextmenu = e => { e.preventDefault(); if (k === 'origin') { if (m.origin && fr) m.o = fr.o.slice(0, 3); m.origin = null; } else m[k] = null; m.field = k; paint(); axSend(); };
+      });
+      ['c0', 'c1', 'c2'].forEach((k, i) => { const c = q(k); c.oninput = () => { const v = [0, 1, 2].map(j => +q('c' + j).value || 0); m.o = cyl ? [v[0] * Math.cos(v[1] * d2r), v[0] * Math.sin(v[1] * d2r), v[2]] : v; axSend(); }; });
+      ['x', 'y', 'z'].forEach(k => { const c = q('rev_' + k); c.onchange = () => { m['rev_' + k] = c.checked; axSend(); }; });
+      q('now').textContent = dr && dr.error ? dr.error : fr ? `원점 (${fr.o.map(r3).join(', ')}) · X (${fr.x.map(r3).join(', ')}) · Y (${fr.y.map(r3).join(', ')}) · Z (${fr.z.map(r3).join(', ')})` : '';
+      q('now').style.color = dr && dr.error ? '#b45309' : '#64748b';
+      q('rd').textContent = m.read && fr ? `이 좌표계에서 ${axText(axLocal(m.read.p, fr), cyl)}  (절대 ${m.read.p.map(r3).join(', ')})` : '점을 찍으면 이 좌표계 기준 좌표를 보여 줍니다';
+      if (keep && q(keep) && !q(keep).disabled && q(keep).type === 'number') { const c = q(keep); c.focus(); }
+      if (window.SWLang && SWLang.brand) try { SWLang.brand(d); } catch (_) {}
+    };
+    // 3D 에서 찍은 것 → 활성 칸
+    const take1 = p => {
+      const k = m.field, a = Array.isArray(p.a) && p.a.length === 3 ? p.a : null, b = Array.isArray(p.b) && p.b.length === 3 ? p.b : null, nmv = p.name || '';
+      const isPt = p.kind === 'point' || p.kind === 'vertex' || p.kind === 'sketch_point';
+      if (k === 'read') { if (!a) return null; m.read = { p: a, name: nmv || '찍은 점' }; return `좌표 읽기 = ${m.read.name}`; }
+      if (k === 'origin') {
+        if (p.kind === 'point' && p.feature && ((P && P.points) || []).some(x => x.id === p.feature)) m.origin = { id: p.feature, name: nmv };
+        else if (isPt && a) m.origin = { p: a, name: nmv || '꼭짓점' };
+        else if (p.kind === 'edge' && a && b) m.origin = { edge: { feature: p.feature, a, b }, name: (nmv || '모서리') + ' 의 중심' };
+        else if (p.kind === 'face' && a) m.origin = { p: p.context && Array.isArray(p.pa) ? p.pa : a, name: (nmv || '면') + ' 위의 점' };
+        else return null;
+        m.field = 'x'; return `원점 = ${m.origin.name}`;
+      }
+      let v = null;
+      const lineFeat = p.feature && ((P && P.curves) || []).some(x => x.id === p.feature) && !/^Sketch/i.test(nmv);
+      if ((p.kind === 'line' || (p.kind === 'edge' && lineFeat)) && p.feature) v = { id: p.feature, name: nmv.split('\\')[0] };
+      else if (p.kind === 'edge' && a && b) v = { d: [b[0] - a[0], b[1] - a[1], b[2] - a[2]], name: nmv || '모서리' };
+      else if (p.kind === 'plane' && p.feature) v = { id: p.feature, name: (nmv || '평면') + ' 의 법선' };
+      else if (p.kind === 'face' && p.context && Array.isArray(p.pn)) v = { d: p.pn, name: (nmv || '면') + ' 의 법선' };
+      else if (p.kind === 'face' && p.feature != null && p.face != null) v = { face: { feature: p.feature, face: p.face }, name: (nmv || '면') + ' 의 법선' };
+      else if (isPt && a) v = { to: a, name: '원점 → ' + (nmv || '점') };
+      if (!v) return null;
+      m[k] = v; if (k === 'x') m.field = 'y';
+      return `${k.toUpperCase()} 축 = ${v.name}`;
+    };
+    if (window.SW && SW.onPick) axOff = SW.onPick(p => { if (!d.isConnected || !p) return; const r = take1(p); if (r) { axPickAt = Date.now(); say('Axis System : ' + r); paint(); axSend(true); } });
+    bt.querySelectorAll('button').forEach(b => { const t = tx(b); b.onclick = () => { const spec = axSpec(m), dr = P && P.axisDraft; if (t === 'OK' && dr && dr.error) return say('Axis System : ' + dr.error); axClose(); if (t === 'OK') sendPart(Object.assign({ op: 'axisCommit' }, spec)); }; });
+    d.querySelector('.dt button').onclick = axClose;
+    axSelWas = P && P.selId;
+    paint(); axSend(true);
+  };
+  // 트리에서 고른 것(점·선·평면 피처)도 활성 칸에 — 3D 에서 방금 찍은 것은 위에서 이미 받았으므로 건너뜀
+  const syncAxis = () => {
+    if (!axDlg) return;
+    if (!axDlg.isConnected) { axClose(); return; }
+    const sel = P && P.selId, was = axSelWas; axSelWas = sel;
+    if (sel != null && sel !== was && Date.now() - axPickAt > 400 && axM) {
+      const m = axM, k = m.field, pt = ((P && P.points) || []).find(x => x.id === sel), ln = ((P && P.curves) || []).find(x => x.id === sel), pl = surfAll().find(x => x.id === sel && x.isPlane);
+      let hit = '';
+      if (k === 'origin' && pt) { m.origin = { id: pt.id, name: pt.name }; m.field = 'x'; hit = '원점 = ' + pt.name; }
+      else if (k === 'read' && pt && pt.pos) { m.read = { p: pt.pos, name: pt.name }; hit = '좌표 읽기 = ' + pt.name; }
+      else if ('xyz'.includes(k) && k.length === 1) {
+        if (ln && !pl) m[k] = { id: ln.id, name: ln.name }; else if (pl) m[k] = { id: pl.id, name: pl.name + ' 의 법선' }; else if (pt && pt.pos) m[k] = { to: pt.pos, name: '원점 → ' + pt.name };
+        if (ln || pl || pt) { hit = k.toUpperCase() + ' 축 = ' + m[k].name; if (k === 'x') m.field = 'y'; }
+      }
+      if (hit) { say('Axis System : ' + hit); axSend(true); }
+    }
+    if (axPaint) { const a = document.activeElement; if (!(a && a.type === 'number' && axDlg.contains(a))) axPaint(); else { const n = axDlg.querySelector('[data-k="now"]'), dr = P && P.axisDraft; if (n && dr && dr.o) n.textContent = `원점 (${dr.o.map(r3).join(', ')}) · X (${dr.x.map(r3).join(', ')}) · Y (${dr.y.map(r3).join(', ')}) · Z (${dr.z.map(r3).join(', ')})`; } }
+  };
+  const axOf = id => ((P && P.axes) || []).find(a => a.id === id) || null;
+  const axAct = () => openAxis(null);
+  const hookAxis = () => { try { if (typeof ACT !== 'undefined' && ACT && P && P.axisEx && ACT.gsd_axis_system !== axAct) ACT.gsd_axis_system = axAct; } catch (_) {} };
+  // 트리의 좌표계 줄 두 번 누르기 → 이 창 (gsd.js 의 옛 창보다 먼저 받음). 조립 트리에서는 지금 고치는 파트의 줄만
+  window.addEventListener('dblclick', e => {
+    const row = e.target && e.target.closest && e.target.closest('#tree .row');
+    if (!row || e.target.closest('.tw') || !(P && P.axisEx)) return;
+    const ax = (P.axes || []).find(a => a.name === rowName(row)); if (!ax) return;
+    if (document.querySelector('#tree .row.act')) { let mine = false; for (let li = row.closest('li'); li; li = li.parentElement && li.parentElement.closest('li')) { const r = li.querySelector(':scope > .row'); if (r && r.classList.contains('act')) mine = true; } if (!mine) return; }
+    e.stopPropagation(); e.preventDefault();
+    openAxis(ax);
+  }, true);
+  window.PartDesign = { axisSystem: id => openAxis(id == null ? null : axOf(id)), properties: openProps, graphic: a => graphicSend('graphic', a), graphicReset: target => graphicSend('graphicReset', { target: target == null ? null : target }), state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null,
     copy: () => copyBody(), paste: pasteBody, pasteSpecial, isolateLink: feature => sendPart(feature == null ? { op: 'isolateLink' } : { op: 'isolateLink', feature }), clip: () => clip, moveBody: (dir, end) => (lastBody && lastBody.mine ? sendPart({ op: 'moveBody', body: lastBody.id, dir, end: !!end }) : say('트리에서 바디 줄을 먼저 누르세요')) };
   const from = s => take(s && ((s.ext && s.ext.part) || s.part));
   if (window.SW && window.SW.onState) {

@@ -130,7 +130,7 @@
   // 메뉴 항목 → 엔진 (없으면 false 를 돌려 원래 동작)
   // 파일 창구(브라우저): 파일을 골라 바이트로 읽고, 엔진에 넘기거나 내려받게 한다. 파일은 이 기기 안에서만 다뤄진다
   const b64 = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
-  /* V164 파일 다시 쓰기: Chrome·Edge(맨 위 창)에서는 연 파일·처음 저장한 파일의 핸들을 기억해 Save 가 같은 파일을 덮어쓴다. 핸들이 없을 때와 Save As 때만 자리를 묻는다.
+  /* V165 파일 다시 쓰기: Chrome·Edge(맨 위 창)에서는 연 파일·처음 저장한 파일의 핸들을 기억해 Save 가 같은 파일을 덮어쓴다. 핸들이 없을 때와 Save As 때만 자리를 묻는다.
      그 밖(아티팩트 틀 안, Firefox·Safari)은 예전처럼 내려받기 — 이때는 브라우저가 같은 이름에 (1) 을 붙인다 */
   const FS_OK = (() => { try { return typeof window.showSaveFilePicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
   const HANDLES = new Map();   // 파일 이름(소문자) → FileSystemFileHandle
@@ -159,7 +159,7 @@
   window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); if (!FS_OK) say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
   // Product 를 한 파일로 저장할 때는 어셈블리의 저장 길로 넘긴다 — 분해 장면(scenes)이 같이 실리고, 장면을 켠 채여도 조립 자리로 저장된다
   const saveNative = () => { const ctx = N && N.ext && N.ext.asm && N.ext.asm.ctx, name = ctx ? null : (N && N.docs && N.docs[N.active]);
-    if (N && S.wb === 'asm' && name && !(N.docOwner && N.docOwner[N.active] != null)) { say('저장하는 중…'); return send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true }); }
+    if (N && S.wb === 'asm' && name && !(N.docOwner && N.docOwner[N.active] != null)) { say('저장하는 중…'); return send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true, single: true }); }
     saveFile('native'); };
   // 방금 누른 메뉴 줄 바로 옆 (단축키로 불렀으면 File 메뉴 아래)
   const menuAt = () => { const a = window.SWMenuAt; if (a && Date.now() - a.t < 800) return [Math.max(4, Math.min(innerWidth - 330, a.x - 6)), Math.max(4, a.y)]; const f = document.querySelector('#menubar'); const r = f ? f.getBoundingClientRect() : { left: 20, bottom: 40 }; return [r.left + 40, r.bottom]; };
@@ -308,7 +308,7 @@
   const gpTarget = () => { if (LASTPICK && LASTPICK.kind === 'face' && LASTPICK.feature != null) return { feature: LASTPICK.feature, face: LASTPICK.face != null ? LASTPICK.face : LASTPICK.name };
     if (MULTI.length > 1) return MULTI.map(m => ({ id: m.id, k: m.k })); if (MULTI.length === 1) return { id: MULTI[0].id, k: MULTI[0].k }; if (ONE) return { id: ONE.id, k: ONE.k };
     const sid = N && N.sel; return sid != null ? { id: sid, k: 'feat' } : null; };
-  const GPP = {};   // V164 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
+  const GPP = {};   // V165 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
   window.swGraphic = { provide: (wb, p) => { GPP[wb] = p; if (typeof gpDim === 'function') gpDim(); }, provider: wb => GPP[wb] || null, ok: gpOk, target: gpTarget, props: () => gpProps(gpTarget()), reset: () => { if (window.PartDesign && PartDesign.graphicReset) PartDesign.graphicReset(gpTarget()); },
     apply: a => { if (window.PartDesign && PartDesign.graphic) PartDesign.graphic(Object.assign({ target: gpTarget() }, a)); } };
   document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'Enter' && gpOk() && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); e.stopPropagation(); window.swGraphic.props(); } }, true);
@@ -319,7 +319,7 @@
     state: () => N,                                  // 엔진이 마지막으로 보낸 상태 (N.ext.asm 처럼 모듈 상태 포함)
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
-    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK,   // V164: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK,   // V165: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')
@@ -410,7 +410,7 @@
     else if (kd === 'prod') {   // 부품 파일을 따로 둔(링크) 조립은 바뀐 부품 파일 + Product 로, 아니면 한 파일에 묶어서 (어셈블리 창구)
       let linked = false; try { linked = !!(AF && AF.linked && AF.linked()); } catch (e) {}
       let done = false; if (linked) { try { done = AF.saveAll() !== false; } catch (e) {} }
-      if (!done) send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true }); }
+      if (!done) send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true, single: true }); }
     else send({ t: 'save', ext: 'native' });
     return waitFor(() => { const k = N.docs.indexOf(name); return k >= 0 && !dirtyIn(k).length; }, 15000); };
   const saveAll = async () => { if (!N || !N.docs || !N.docs.length) return say(enS() ? 'Save All: no document' : 'Save All: 열린 문서가 없습니다');
@@ -939,7 +939,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=164';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=165';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);

@@ -185,6 +185,8 @@
   };
   // 링크 달린 바디 사본(Paste Special > As Result With Link): 줄 번호가 링크의 피처나 바디와 같으면 그 링크 (part.rs bodyLinks)
   const linkOf = id => ((N && N.ext && N.ext.part && N.ext.part.bodyLinks) || []).find(l => l.feature === id || l.body === id) || null;
+  // 소재 넣기(3D 측정 스레드의 SWMaterial 창구, 있으면 줄을 보임): 부품 줄 = 'inst:번호', Product 줄 = 'product'
+  const matItem = key => (window.SWMaterial && SWMaterial.dialog) ? [{ label: 'Apply Material...', fn: () => SWMaterial.dialog(key) }] : [];
   const rowMenu = (n, e) => {
     const x = e.clientX, y = e.clientY, show = o => popMenu(skel(n, e, o), x, y);
     // 조립(Product)에서 부품 둘을 고른 상태 → 부품끼리 Boolean (엔진: ApplyBoolean 의 target·tool 이 부품 번호)
@@ -196,7 +198,7 @@
     if (n.k === 'prod') return show(inCtx()
       ? { object: [{ label: 'Edit', key: 'E', fn: () => cmd('AsmBack') }, off('Open in New Window')], more: tailMenu() }
       : { object: [{ label: 'Edit', key: 'E', fn: () => cmd('SetWorkbench', 'Assembly') }, off('Open in New Window')],
-          more: [compMenu(), ...tailMenu(), { sep: true }, { label: 'Update All', icon: 'asm_update', shortcut: 'Ctrl+U', fn: RUN.asm_update }, { label: 'Show All Components', fn: () => cmd('AsmSetAllVisible', true) }] });
+          more: [compMenu(), ...tailMenu(), ...matItem('product'), { sep: true }, { label: 'Update All', icon: 'asm_update', shortcut: 'Ctrl+U', fn: RUN.asm_update }, { label: 'Show All Components', fn: () => cmd('AsmSetAllVisible', true) }] });
     if (n.k === 'con') return show(inCtx() ? { object: [off('Definition...')] }
       : { del: () => cmd('AsmDeleteConstraint', n.con), object: [n.val != null ? { label: 'Definition...', key: 'E', fn: () => editCon(n) } : off('Definition...'), off('Deactivate'), { label: 'Update', shortcut: 'Ctrl+U', fn: RUN.asm_update }] });
     if (n.k === 'inst' || n.k === 'grp' || n.k === 'part') {
@@ -212,7 +214,7 @@
       return show({ hide: () => cmd('ToggleFeatureVisibility', id), del: n.k === 'part' ? null : () => askDelete(id),
         object: part ? [{ label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }]
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
-        more: [compMenu(), ...tailMenu(), { sep: true },
+        more: [compMenu(), ...tailMenu(), ...(part ? matItem('inst:' + id) : []), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
           ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []), ...(n.broken ? [{ sep: true }, { label: 'Relink File...', fn: () => relinkOne(n.src) }, { label: 'Desk...', fn: () => openDesk() }] : []), ...mv] });
     }
@@ -921,10 +923,14 @@
   const canDir = () => typeof window.showDirectoryPicker === 'function';
   const u8of = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const b64of = u8 => (SW.b64 ? SW.b64(u8) : (() => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); })());
+  const DIRTIP = '작업용 하위 폴더를 새로 만들어 고르세요 (예: D:\\CAD작업\\프로젝트1). 드라이브 맨 위나 문서·다운로드·바탕화면 폴더 자체는 브라우저가 "시스템 파일이 포함되어 있다"며 막습니다.';
+  let dirFail = false;
   const pickDir = async () => {
     if (!canDir()) { say('이 브라우저(또는 이 화면)는 폴더에 바로 쓰지 못합니다 — 파일마다 내려받습니다'); return null; }
-    try { DIR = await window.showDirectoryPicker({ mode: 'readwrite' }); dirName = DIR.name; say('저장 폴더: ' + dirName + ' — 이제 이 폴더 안에 바로 저장합니다'); return DIR; }
-    catch (e) { if (e && e.name !== 'AbortError') say('폴더를 연결하지 못했습니다 (' + (e.name || e) + ') — 파일마다 내려받습니다'); return null; }
+    say(DIRTIP);
+    try { DIR = await window.showDirectoryPicker({ mode: 'readwrite' }); dirName = DIR.name; dirFail = false; say('저장 폴더: ' + dirName + ' — 이제 이 폴더 안에 바로 저장합니다'); return DIR; }
+    catch (e) { dirFail = true;   // 브라우저가 막았거나(시스템 파일이 든 폴더) 고르지 않고 닫음 — 어느 쪽인지 브라우저가 알려 주지 않아 같은 안내를 다시 보임
+      if (window.notice) window.notice('폴더를 연결하지 못했습니다', DIRTIP); say('폴더를 연결하지 못했습니다 — ' + DIRTIP); return null; }
   };
   const writeToDir = async (path, u8) => {
     const segs = path.split('/').filter(Boolean); let d = DIR;
@@ -932,21 +938,42 @@
     const fh = await d.getFileHandle(segs[segs.length - 1], { create: true }), w = await fh.createWritable(); await w.write(u8); await w.close();
   };
   // 엔진이 내놓은 파일들(N.ext.asm.files)을 폴더에 쓰거나 내려받음. 받은 뒤 filesAck 로 비우게 함
+  // 파일 이름(소문자, 폴더 뺀 이름) → 고르거나 연 파일의 핸들. 공용 창구(SW.fileHandles, bridge.js V164)가 있으면 그것을 같이 씀 → 공용 저장과 묻는 창이 겹치지 않음
+  const handLocal = new Map(), handMap = () => (SW.fileHandles instanceof Map ? SW.fileHandles : handLocal), hk = n => String(n).split('/').pop().toLowerCase();
+  const HAND = { get: n => handMap().get(hk(n)), set: (n, h) => handMap().set(hk(n), h), del: n => handMap().delete(hk(n)) };
+  const canFile = () => typeof window.showSaveFilePicker === 'function';
+  const writeHandle = async (h, u8) => { const w = await h.createWritable(); await w.write(u8); await w.close(); };
   let filesSeq = 0, filesBusy = false;
   const takeFiles = async () => {
     const F = A.files; if (!F || F.seq === filesSeq || filesBusy) return; filesBusy = true; filesSeq = F.seq;
     const list = F.list || []; let toDir = 0, down = 0;
+    let toFile = 0, stop = 0;
     for (const f of list) {
-      const u8 = u8of(f.b64);
+      const u8 = u8of(f.b64), base = f.name.split('/').pop(), key = f.name.toLowerCase();
       if (DIR) { try { await writeToDir(f.name, u8); toDir++; continue; } catch (e) { /* 폴더에 못 쓰면 내려받기로 */ } }
-      SW.download(f.name.split('/').pop(), 'application/octet-stream', u8); down++;
-      if (list.length > 1) await new Promise(r => setTimeout(r, 350));   // 여러 파일을 잇달아 내려받을 때 브라우저가 막지 않게
+      // 폴더 연결 없이: 처음 한 번 저장 위치를 고르면 그 파일을 기억해 두고, 다음 저장부터는 같은 파일에 덮어씀 (내려받기는 브라우저가 "이름 (1)"을 붙임 — 대표 12/05)
+      if (HAND.get(key)) { try { await writeHandle(HAND.get(key), u8); toFile++; continue; } catch (e) { HAND.del(key); } }
+      if (canFile() && !toFile && !down) {
+        try { const ext = (base.match(/\.[^.]+$/) || ['.Product_SW'])[0];
+          const h = await window.showSaveFilePicker({ suggestedName: base, types: [{ description: 'Starworks Craft CAD', accept: { 'application/octet-stream': [ext] } }] });
+          await writeHandle(h, u8); HAND.set(key, h); toFile++; continue; }
+        catch (e) { if (e && e.name === 'AbortError') { stop++; continue; } /* 이 화면에서 못 쓰면 내려받기로 */ } }
+      { const r = SW.download(base, 'application/octet-stream', u8); if (r && typeof r.then === 'function') { try { await r; } catch (e) {} } else if (list.length > 1) await new Promise(z => setTimeout(z, 350)); } down++;   // 여러 파일을 잇달아 내려받을 때 브라우저가 막지 않게
     }
     asm('filesAck', { seq: F.seq }); filesBusy = false;
-    if (toDir || down) say((N && N.msg ? N.msg + ' — ' : '') + (toDir ? `폴더 ${dirName} 에 ${toDir}개` : '') + (toDir && down ? ', ' : '') + (down ? `내려받기 ${down}개` : ''));
+    if (toDir || down || toFile || stop) say((N && N.msg ? N.msg + ' — ' : '') + [toDir ? `폴더 ${dirName} 에 ${toDir}개` : '', toFile ? `파일에 덮어씀 ${toFile}개` : '', down ? `내려받기 ${down}개` : '', stop ? `저장 위치를 고르지 않아 ${stop}개는 저장하지 않음` : ''].filter(Boolean).join(', '));
   };
   // 파일 여러 개 고르기 / 폴더 통째로 고르기(읽기 전용, 모든 브라우저)
-  const pickMany = (accept, folder) => new Promise(res => {
+  // Chrome·Edge: 파일 고르기 창에서 핸들을 받아 두면 그 파일에 바로 덮어쓸 수 있음. 안 되면 보통 파일 고르기로
+  const pickMany = async (accept, folder) => {
+    if (!folder && typeof window.showOpenFilePicker === 'function') {
+      try { const hs = await window.showOpenFilePicker({ multiple: true }); const out = [];
+        for (const h of hs) { const file = await h.getFile(); HAND.set(file.name, h); out.push({ name: file.name, path: file.name, file }); } return out; }
+      catch (e) { if (e && e.name === 'AbortError') return []; }
+    }
+    return pickInput(accept, folder);
+  };
+  const pickInput = (accept, folder) => new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (folder) i.webkitdirectory = true; else if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
     let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
     i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
@@ -1020,12 +1047,13 @@
           <td style="white-space:nowrap">${fix ? '<small style="color:#64748b">—</small>' : actName[r.act]}</td></tr>`; }).join('')}
       </table></div></fieldset>
       <div class="seg" style="margin-top:6px"><button type="button" data-a="save">저장</button><button type="button" data-a="saveas">다른 이름으로 저장...</button><button type="button" data-a="copy">복사본으로 저장...</button><button type="button" data-a="">저장 안 함</button><button type="button" data-a="all">모두 고르기</button></div>
-      <div class="f" style="margin-top:8px"><label>저장 폴더</label><input type="text" readonly value="${esc(DIR ? dirName : (canDir() ? '(연결 안 함 — 내려받기 폴더로 내려받음)' : '(이 화면은 폴더 연결을 지원하지 않음 — 내려받기)'))}"><button type="button" id="svm-dir" ${canDir() ? '' : 'disabled'}>폴더 연결...</button></div>
-      <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">줄을 고르고 위 단추로 할 일을 정한 뒤 OK 를 누르세요. 부품은 파일로 따로 저장되고, Product 파일은 부품 파일을 같은 폴더 기준 상대 경로로 기억합니다 — 폴더를 통째로 옮겨도 다시 찾습니다.</p>`;
+      <div class="f" style="margin-top:8px"><label>저장 폴더</label><input type="text" readonly value="${esc(DIR ? dirName : (canDir() ? '(연결 안 함 — Product 파일 하나에 부품까지 담아 내려받음)' : '(이 화면은 폴더 연결을 지원하지 않음 — 파일 하나로 내려받음)'))}"><button type="button" id="svm-dir" ${canDir() ? '' : 'disabled'}>폴더 연결...</button></div>
+      ${canDir() && !DIR ? `<div style="font:12px var(--ui);margin:4px 2px 0;padding:5px 7px;border-radius:3px;${dirFail ? 'background:#fee2e2;border:1px solid #ef4444;color:#991b1b' : 'background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a'}">${dirFail ? '⚠ 폴더를 연결하지 못했습니다. ' : 'ⓘ '}${esc(DIRTIP)}</div>` : ''}
+      <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">줄을 고르고 위 단추로 할 일을 정한 뒤 OK 를 누르세요. ${DIR ? '부품은 파일로 따로 저장되고, Product 파일은 부품 파일을 같은 폴더 기준 상대 경로로 기억합니다 — 폴더를 통째로 옮겨도 다시 찾습니다.' : '저장 폴더를 연결하지 않으면 브라우저가 여러 파일 내려받기를 막을 수 있어, Product 파일 하나에 모든 부품을 담아 저장합니다(다시 열면 부품까지 그대로 열립니다). 부품 파일을 따로 두려면 저장 폴더를 연결하세요.'}</p>`;
     const run = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); });
       const items = R.filter(r => r.act).map(r => ({ name: r.name, file: r.act === 'save' ? null : r.to, copy: r.act === 'copy' }));
       if (!items.length) return say('저장 관리: 할 일이 정해진 줄이 없습니다 (줄을 고르고 "저장"을 누르세요)');
-      closeDlg(); say('저장하는 중…'); asm('saveDocs', { items }); };
+      closeDlg(); saveChecked(items); };
     const d = frame('저장 관리 (Save Management)', 'local:savemgmt', body(), [['OK', run, 'ok'], ['Cancel', closeDlg, 'cancel']]);
     d.querySelector('.dt button').onclick = closeDlg;
     const redraw = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); }); d.querySelector('.db').innerHTML = body(); wire(); };
@@ -1042,17 +1070,17 @@
   // File > Save (조립): Product 를 저장하되, 저장 안 된 부품이 있으면 알리고 저장 관리 창을 엶. 부품을 고치는 중이면 그 부품 파일만 저장
   const saveAsm = () => {
     pull();
-    if (inCtx()) { say('저장하는 중…'); return asm('saveDocs', { items: [{ name: A.ctx.part }] }); }
+    if (inCtx()) return saveChecked([{ name: A.ctx.part }]);
     askSaveInfo(rows => {
       const need = rows.filter(r => r.kind === 'part' && (r.state === 'new' || r.state === 'modified'));
-      if (!need.length) { const p = rows.find(r => r.kind === 'prod'); say('저장하는 중…'); return asm('saveDocs', { items: [{ name: p.name }] }); }
+      if (!need.length) { const p = rows.find(r => r.kind === 'prod'); return saveChecked([{ name: p.name }], rows); }
       say('저장 안 된 부품이 있습니다: ' + need.map(r => r.name).join(', '));
       openSaveDlg(rows, `저장 안 된 부품이 있습니다: ${need.map(r => r.name).join(', ')} — 저장할 문서를 고르고 OK 를 누르세요`);
     });
   };
   // 창 없이 한꺼번에: 바뀐 부품 파일 + Product 를 저장 관리 방식(부품 따로·상대 경로 링크)으로 냄. 닫기·Save All 에서 부름
   const saveAllLinked = () => { pull(); if (!(isProd() || inCtx())) return false;
-    askSaveInfo(rows => { const items = rows.filter(r => r.kind === 'prod' || r.state === 'new' || r.state === 'modified').map(r => ({ name: r.name })); say('저장하는 중…'); asm('saveDocs', { items }); }); return true; };
+    askSaveInfo(rows => { const items = rows.filter(r => r.kind === 'prod' || r.state === 'new' || r.state === 'modified').map(r => ({ name: r.name })); saveChecked(items, rows); }); return true; };
   const saveMgmt = () => { pull(); if (!(isProd() || inCtx())) return say('Save Management : Product(조립) 문서에서 쓰는 창입니다'); askSaveInfo(r => openSaveDlg(r)); };
   SW.onState(() => {
     takeFiles();
@@ -1142,7 +1170,7 @@
            <p style="font:13px var(--ui);margin:4px 2px">${esc(label)} 을(를) 지우면 이 부품의 작업도 함께 사라집니다. 저장한 뒤 지울까요?</p>
            ${one ? `<div style="display:flex;gap:6px;align-items:center;font:13px var(--ui);margin-top:6px"><span style="white-space:nowrap">다른 이름</span><input type="text" id="dl-to" value="${esc(one.file.replace(/(\.[^.\/]+)$/, '_2$1'))}" style="flex:1"></div>` : ''}`
         : `<p style="font:13px var(--ui);margin:4px 2px">${esc(label)} 을(를) 조립에서 지울까요?${srcs.length ? ' (부품은 저장되어 있거나 다른 줄에서 쓰고 있어 잃는 작업은 없습니다)' : ''}</p>`;
-      const save = as => { const items = lose.map(r => (as && one) ? { name: r.name, file: (d.querySelector('#dl-to').value.trim() || r.file) } : { name: r.name }); say('저장하는 중…'); asm('saveDocs', { items }); setTimeout(doDel, 150); };
+      const save = as => { const items = lose.map(r => (as && one) ? { name: r.name, file: (d.querySelector('#dl-to').value.trim() || r.file) } : { name: r.name }); saveChecked(items, rows, () => setTimeout(doDel, 150)); };
       const btns = lose.length
         ? [...(one ? [['다른 이름으로 저장 후 지우기', () => save(true)]] : []), ['지금 이름으로 저장 후 지우기', () => save(false), 'ok'], ['저장하지 않고 지우기', doDel], ['취소', closeDlg, 'cancel']]
         : [['지우기', doDel, 'ok'], ['취소', closeDlg, 'cancel']];
@@ -1151,5 +1179,59 @@
     });
   }
   window.swAsmFiles.askDelete = askDelete;
+
+  /* ───── 10) 저장 전에 같은 이름 파일 확인 (대표 12/05 22:45): 같은 이름이 있으면 추천 이름 · 직접 입력 · 덮어쓰기를 묻고 저장 ─────
+     확인할 수 있는 곳: 연결한 저장 폴더 안의 파일, 이번에 다른 문서가 이미 쓴 파일 이름, 한 번에 저장하는 문서끼리.
+     (폴더를 연결하지 않으면 브라우저가 내려받기 폴더를 보여 주지 않아 거기 있는 파일은 알 수 없다)
+     이미 저장한 문서를 자기 파일에 다시 저장하는 것은 보통의 저장이므로 묻지 않는다 */
+  const lc = p => String(p || '').replace(/\\/g, '/').toLowerCase();
+  const inDir = async path => { if (!DIR) return false; try { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); await d.getFileHandle(segs[segs.length - 1]); return true; } catch (e) { return false; } };
+  async function saveChecked(items, rows, after) {
+    if (!rows) return askSaveInfo(r => saveChecked(items, r, after));
+    // 폴더를 연결하지 않은 내려받기 방식: 브라우저가 여러 파일 내려받기를 막아 부품이 빠지므로 파일 하나만 나가게 함 (Product 가 있으면 부품을 그 안에 담음)
+    const single = !DIR, prodIn = items.some(it => (rows.find(x => x.name === it.name) || {}).kind === 'prod');
+    if (single && prodIn) items = items.filter(it => it.file || it.copy || (rows.find(x => x.name === it.name) || {}).kind !== 'part');
+    const known = (A.save && A.save.known) || [], ext = k => k === 'prod' ? '.Product_SW' : '.Part_SW';
+    const plan = items.map(it => { const r = rows.find(x => x.name === it.name) || { name: it.name, file: it.name + '.Part_SW', kind: 'part', state: 'new' };
+      let to = (it.file || r.file || '').trim() || r.file; if (!lc(to).endsWith(lc(ext(r.kind)))) to += ext(r.kind);
+      return { it, r, to, own: !it.copy && r.state !== 'new' && lc(to) === lc(r.file) }; });
+    const taken = async (to, self, upto) => (known.some(k => k.name !== self.r.name && lc(k.file) === lc(to)) && '다른 문서(' + known.find(k => k.name !== self.r.name && lc(k.file) === lc(to)).name + ')의 파일')
+      || (plan.slice(0, upto).some(q => q !== self && lc(q.to) === lc(to)) && '함께 저장하는 다른 문서와 같은 이름')
+      || (!self.own && await inDir(to) && '저장 폴더에 이미 있는 파일') || '';
+    const clash = []; for (let i = 0; i < plan.length; i++) { const q = plan[i]; q.why = q.own ? '' : await taken(q.to, q, plan.length); if (q.why) clash.push(q); }
+    const go = async () => {
+      // 폴더 연결 없이 파일 하나로 나갈 때: 처음이면 저장 위치를 먼저 고르게 함(고르지 않으면 저장 자체를 그만둠). 고른 파일은 기억해 다음부터 덮어씀
+      if (single && canFile()) { const one = prodIn ? plan.find(q => q.r.kind === 'prod') : (plan.length === 1 ? plan[0] : null);
+        if (one && !HAND.get(one.to)) { const base = one.to.split('/').pop(), ex = (base.match(/\.[^.]+$/) || ['.Product_SW'])[0];
+          try { HAND.set(one.to, await window.showSaveFilePicker({ suggestedName: base, types: [{ description: 'Starworks Craft CAD', accept: { 'application/octet-stream': [ex] } }] })); }
+          catch (e) { if (e && e.name === 'AbortError') return say('저장을 취소했습니다 (저장 위치를 고르지 않음)'); } } }
+      say('저장하는 중…'); asm('saveDocs', { single, pack: (single && prodIn) || undefined, items: plan.map(q => Object.assign({}, q.it, (q.it.file || lc(q.to) !== lc(q.r.file)) ? { file: q.to } : {})) }); if (after) after(); };
+    if (!clash.length) return go();
+    for (const q of clash) { const m = q.to.match(/^(.*?)(?:_(\d+))?(\.[^.\/]+)$/) || [0, q.to, '', '']; let k = +(m[2] || 1) + 1, c;
+      for (; k < 500; k++) { c = `${m[1]}_${k}${m[3]}`; if (!clash.some(x => x !== q && lc(x.sug) === lc(c)) && !(await taken(c, { r: q.r, own: false }, plan.length))) break; }
+      q.sug = c; q.pick = 'sug'; q.man = c; }
+    closeDlg();
+    const body = () => `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ 같은 이름의 파일이 있습니다. 문서마다 어떻게 할지 고르세요.</div>
+      ${clash.map((q, i) => `<fieldset data-c="${i}"><legend>${q.r.kind === 'prod' ? '⬢' : '⬡'} ${esc(q.r.name)} → ${esc(q.to)} <small style="color:#b45309">(${q.why})</small></legend>
+        <label class="ck"><input type="radio" name="cl${i}" value="sug" ${q.pick === 'sug' ? 'checked' : ''}>추천 이름으로 저장: <b>${esc(q.sug)}</b></label>
+        <label class="ck" style="display:flex;gap:6px;align-items:center"><input type="radio" name="cl${i}" value="man" ${q.pick === 'man' ? 'checked' : ''}><span style="white-space:nowrap">직접 입력</span><input type="text" data-man="${i}" value="${esc(q.man)}" style="flex:1"></label>
+        <label class="ck"><input type="radio" name="cl${i}" value="over" ${q.pick === 'over' ? 'checked' : ''}>덮어쓰기 (있던 파일의 내용은 사라집니다)</label>
+        <div data-err="${i}" style="font:12px var(--ui);color:#b91c1c"></div></fieldset>`).join('')}
+      ${DIR ? '' : '<p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">저장 폴더를 연결하지 않아 내려받기 폴더에 있는 파일은 확인하지 못합니다. 거기에 같은 이름이 있으면 브라우저가 "이름 (1)"로 바꿔 받으니, 폴더를 연결해 두시는 편이 안전합니다.</p>'}`;
+    const ok = async () => { let bad = false;
+      for (let i = 0; i < clash.length; i++) { const q = clash[i], f = d.querySelector(`fieldset[data-c="${i}"]`), err = f.querySelector('[data-err]'); err.textContent = '';
+        q.pick = (f.querySelector('input[type=radio]:checked') || {}).value || 'sug'; q.man = f.querySelector('[data-man]').value.trim();
+        if (q.pick === 'over') { q.fin = q.to; continue; }
+        let to = q.pick === 'man' ? q.man.replace(/\\/g, '/') : q.sug; if (!to) { err.textContent = '이름을 넣어 주세요'; bad = true; continue; }
+        if (!lc(to).endsWith(lc(ext(q.r.kind)))) to += ext(q.r.kind);
+        const w = lc(to) === lc(q.to) ? q.why : (clash.some((x, j) => j < i && lc(x.fin) === lc(to)) && '위 문서와 같은 이름') || await taken(to, { r: q.r, own: false }, plan.length);
+        if (w) { err.textContent = `${to} 도 이미 있습니다 (${w}) — 다른 이름을 넣거나 덮어쓰기를 고르세요`; bad = true; continue; }
+        q.fin = to; }
+      if (bad) return; clash.forEach(q => { q.to = q.fin; }); closeDlg(); go(); };
+    const d = frame('같은 이름의 파일 (Save)', 'local:clash', body(), [['저장', ok, 'ok'], ['취소', () => { closeDlg(); say('저장을 취소했습니다'); }, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg;
+    d.querySelectorAll('[data-man]').forEach(i => { i.onfocus = () => { d.querySelector(`input[name="cl${i.dataset.man}"][value="man"]`).checked = true; }; i.onkeydown = e => e.stopPropagation(); });
+  }
+  window.swAsmFiles.saveChecked = saveChecked;
   window.swAsmScenes = { open: () => openExplodeDlg(), old: () => openExplodeOld() };
 })();

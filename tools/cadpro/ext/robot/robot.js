@@ -121,8 +121,11 @@ function delTraj(id) { for (let i = pts.length - 1; i >= 0; i--) if (pts[i].g ==
 const objs = [];                                 // 셀 물체 {id,name,attach:'world'|'flange',pose:[x,y,z,rx,ry,rz],group,tris}
 let playing = false, stopFlag = false, objSeq = 0;
 const isScara = () => R && R.kind === 'scara4';
+/* 기계(Machine): 3축 조각기·MCT. 축 X·Y·Z(직선) + 스핀들 S. 자세 값은 스카라처럼 4개(X,Y,Z,U) */
+const isMachine = () => R && R.kind === 'cnc3', is4 = () => isScara() || isMachine(), pExt = r => ((r || R) && (r || R).kind === 'cnc3' ? '.Machine_SW' : '.Robot_SW');
 const nJ = () => (R ? R.joints.length : 0);
-const save = () => { try { localStorage.setItem(LSKEY, JSON.stringify({ doc: typeof CELLDOC === 'string' ? CELLDOC : null, cell: cellSnap(), robot: R && R.id, pts, trajs, trajSeq, last: typeof LAST === 'undefined' ? null : LAST, opt: { envCheck: st.envCheck, stopOnHit: st.stopOnHit }, wins: Object.keys(WINS).filter(k => WINS[k].open), pos: WPOS })); } catch (e) { } };
+let DIRTY = false;
+const save = () => { DIRTY = true; try { localStorage.setItem(LSKEY, JSON.stringify({ doc: typeof CELLDOC === 'string' ? CELLDOC : null, cell: cellSnap(), robot: R && R.id, pts, trajs, trajSeq, last: typeof LAST === 'undefined' ? null : LAST, opt: { envCheck: st.envCheck, stopOnHit: st.stopOnHit }, wins: Object.keys(WINS).filter(k => WINS[k].open), pos: WPOS })); } catch (e) { } };
 let SAVED = {}; try { SAVED = JSON.parse(localStorage.getItem(LSKEY) || '{}') || {}; } catch (e) { }
 if (SAVED.opt) { st.envCheck = SAVED.opt.envCheck !== false; st.stopOnHit = !!SAVED.opt.stopOnHit; }
 const WPOS = SAVED.pos || {};
@@ -146,7 +149,7 @@ function faceM(n) { const z = new THREE.Vector3(n[0], n[1], n[2]).normalize(), x
 function mountM() { const y = M4().makeRotationZ(st.yaw * D); let m = st.mount === 'face' && (st.quat || st.nrm) ? (st.quat ? M4().makeRotationFromQuaternion(new THREE.Quaternion(st.quat[0], st.quat[1], st.quat[2], st.quat[3])) : faceM(st.nrm)).multiply(y) : st.mount === 'wall' ? M4().makeRotationX(-90 * D).multiply(y) : st.mount === 'ceiling' ? M4().makeRotationX(180 * D).multiply(y) : y; return m.setPosition(st.base[0], st.base[1], st.base[2]); }
 const posOf = m => new THREE.Vector3().setFromMatrixPosition(m);
 /** 화면·프로그램에 쓰는 자세 값. 6축 = posx 6개, 스카라 = X,Y,Z,U */
-function poseOf(q) { const m = tcpPose(q); if (!isScara()) return posxOf(m); const e = m.elements; return [e[12], e[13], e[14], Math.atan2(e[1], e[0]) / D]; }
+function poseOf(q) { const m = tcpPose(q); if (!is4()) return posxOf(m); const e = m.elements; return [e[12], e[13], e[14], Math.atan2(e[1], e[0]) / D]; }
 // 역기구학 — 6축: 감쇠 최소제곱(수치 야코비안), 스카라: 해석해
 function poseErr(q, tg, tq) { const m = tcpPose(q), e = m.elements, te = tg.elements; const qc = new THREE.Quaternion().setFromRotationMatrix(m); const qe = tq.clone().multiply(qc.invert()); if (qe.w < 0) { qe.x = -qe.x; qe.y = -qe.y; qe.z = -qe.z; qe.w = -qe.w; }
   const s = Math.hypot(qe.x, qe.y, qe.z), ang = 2 * Math.atan2(s, qe.w), k = s < 1e-12 ? 0 : ang / s * 100; return [te[12] - e[12], te[13] - e[13], te[14] - e[14], qe.x * k, qe.y * k, qe.z * k]; }
@@ -168,7 +171,12 @@ function ikScara(p, hand) { const L1 = R.joints[1].origin[0], L2 = R.joints[2].o
   const j1 = Math.atan2(wy, wx) - Math.atan2(L2 * Math.sin(j2), L1 + L2 * Math.cos(j2)); let q = [j1 / D, j2 / D, tip0 + st.tcp[2] - p[2], 0]; if (q[0] > 180) q[0] -= 360; if (q[0] < -180) q[0] += 360;
   q[3] = u - st.tcp[5] - q[0] - q[1]; while (q[3] > 360) q[3] -= 360; while (q[3] < -360) q[3] += 360; return q.every((v, i) => v >= R.joints[i].min - 1e-6 && v <= R.joints[i].max + 1e-6) ? q : null; }
 /** 자세 값(poseOf 와 같은 꼴) → 관절값. 못 가면 null */
-function ik(p, seed) { if (isScara()) return ikScara(p, st.hand) || ikScara(p, -st.hand);
+/** 기계: 직선 3축이라 1차식으로 바로 푼다 (축 방향·순서는 파일대로) */
+function ikMachine(p) { const n = nJ(), z = R.joints.map(() => 0), e0 = tcpPose(z).elements, A = [], pi = []; R.joints.forEach((j, i) => { if (j.type === 'P' && pi.length < 3) { const q = z.slice(); q[i] = 1; const e = tcpPose(q).elements; A.push([e[12] - e0[12], e[13] - e0[13], e[14] - e0[14]]); pi.push(i); } }); if (pi.length < 3) return null;
+  const b = [p[0] - e0[12], p[1] - e0[13], p[2] - e0[14]], det = (a, b2, c) => a[0] * (b2[1] * c[2] - b2[2] * c[1]) - a[1] * (b2[0] * c[2] - b2[2] * c[0]) + a[2] * (b2[0] * c[1] - b2[1] * c[0]), d = det(A[0], A[1], A[2]); if (Math.abs(d) < 1e-9) return null;
+  const q = z.slice(); q[pi[0]] = det(b, A[1], A[2]) / d; q[pi[1]] = det(A[0], b, A[2]) / d; q[pi[2]] = det(A[0], A[1], b) / d; const ri = R.joints.findIndex(j => j.type !== 'P'); if (ri >= 0) q[ri] = (p[3] || 0) - Math.atan2(e0[1], e0[0]) / D;
+  return q.every((v, i) => v >= R.joints[i].min - 1e-6 && v <= R.joints[i].max + 1e-6) ? q.map(v => +v.toFixed(6)) : null; }
+function ik(p, seed) { if (isMachine()) return ikMachine(p); if (isScara()) return ikScara(p, st.hand) || ikScara(p, -st.hand);
   const tg = poseM(p); let s = ikNum(tg, seed || st.q); if (s) return s;
   for (const sd of [R.home, [0, 0, 90, 0, 90, 0], [0, -45, 90, 0, 45, 0], [90, -45, 90, 0, 45, 0], [-90, -45, 90, 0, 45, 0], [180, -45, 90, 0, 45, 0], [0, 45, -90, 0, -45, 0]]) { s = ikNum(tg, sd); if (s) return s; } return null; }
 
@@ -185,7 +193,7 @@ function check(q) {
   const P = pointsOf(q), col = R.collision || {};
   if (col.capsules && col.capsules.length) { const seg = {}; col.capsules.forEach(c => { seg[c.name] = [P[Math.min(c.a, P.length - 1)], P[Math.min(c.b, P.length - 1)], c.r]; }); o.self = { d: 1e9, a: '', b: '' };
     (col.pairs || []).forEach(p => { const A = seg[p[0]], B = seg[p[1]]; if (!A || !B) return; const d = segDist(A[0], A[1], B[0], B[1]) - (A[2] + B[2] + (col.margin || 0)); if (d < o.self.d) o.self = { d, a: p[0], b: p[1] }; }); }
-  const mm = mountM(); if (st.mount === 'floor') P.slice(2).forEach(p => { const z = p.clone().applyMatrix4(mm).z; if (z < o.floor) o.floor = z; });
+  const mm = mountM(); if (st.mount === 'floor' && !isMachine()) (isScara() ? P.slice(-2) : P.slice(2)).forEach(p => { const z = p.clone().applyMatrix4(mm).z; if (z < o.floor) o.floor = z; });
   o.env = st.envCheck && scene ? envCheck(P, q) : null; if (st.envCheck && scene) { const rr = robCheck(P, q); if (rr && (!o.env || rr.d < o.env.d)) o.env = rr; }
   o.bad = o.lim < 0 || (o.self && o.self.d < 0) || (st.mount === 'floor' && o.floor < 0) || !!(o.env && o.env.d < -ENV_TOL); o.warn = !o.bad && (o.safe < 0 || o.lim < 8); o.P = P; return o; }
 
@@ -237,16 +245,20 @@ async function openProgFile() { if (!R || !window.SW || EMPTY) return; const f =
   try { const d = JSON.parse(new TextDecoder().decode(f.u8)); if (!d || d.type !== 'RobotProg_SW' || !Array.isArray(d.pts) || !Array.isArray(d.trajs)) throw new Error('format'); if (d.pts.some(p => !p || !Array.isArray(p.q) || p.q.length !== nJ())) throw new Error('axes');
     pts.length = 0; pts.push(...d.pts); trajs.length = 0; d.trajs.forEach(t => { if (t && pts.some(p => p.g === t.id)) trajs.push(t); }); trajSeq = Math.max(d.trajSeq || 0, 0, ...trajs.map(t => t.id)); curTraj = 0; SEL = null; pts.forEach(p => { if (!trajOf(p.g)) p.g = curManual().id; }); afterEdit(); tell(T('로봇 프로그램을 불러왔습니다: 궤적 ', 'Robot program loaded: trajectories ') + trajs.length + T(' · 점 ', ' · points ') + pts.length); }
   catch (e) { tell(e.message === 'axes' ? T('이 로봇과 축 수가 다른 프로그램 파일입니다', 'This program file is for a robot with a different number of axes') : T('로봇 프로그램 파일(.RobotProg_SW)이 아니거나 내용이 맞지 않습니다', 'Not a robot program file (.RobotProg_SW) or its content is invalid')); } }
-function saveCellFile(all) { if (!R || !window.SW) return; const c = cellSnap(), rs = ROBOTS.filter(r => r.R), enc = o => new TextEncoder().encode(JSON.stringify(o));
-  const files = rs.map(r => ({ robot: r.name, model: r.R.id, param: fileSafe(r.name + '_' + r.R.id) + '.Robot_SW', program: fileSafe(r.name) + '.RobotProg_SW' }));
-  SW.download('RobotCell.1.RobotCell_SW', 'application/json', enc({ type: 'RobotCell_SW', v: 2, product: typeof CELLDOC === 'string' ? CELLDOC : '', files, cell: c }));
+/** 셀 한 벌을 파일 내용(객체)으로. Product 저장(저장 관리·묶음 저장)에서 그대로 쓴다 */
+function cellFiles() { const rs = ROBOTS.filter(r => r.R); return rs.map(r => ({ robot: r.name, model: r.R.id, param: fileSafe(r.name + '_' + r.R.id) + pExt(r.R), program: fileSafe(r.name) + '.RobotProg_SW' })); }
+function cellObj() { return { type: 'RobotCell_SW', v: 2, product: typeof CELLDOC === 'string' ? CELLDOC : '', files: EMPTY ? [] : cellFiles(), cell: cellSnap() }; }
+async function loadCellObj(d, quiet) { if (typeof d === 'string') d = JSON.parse(d); else if (d instanceof Uint8Array) d = JSON.parse(new TextDecoder().decode(d)); const c = d && d.cell; if (!d || d.type !== 'RobotCell_SW' || !c || !Array.isArray(c.robots) || !c.robots.length || !LIB.some(l => l.id === c.robots[0].id)) throw new Error('format');
+  const cold = !started, wb0 = S.wb; if (!started) { setWB('rb'); for (let i = 0; i < 100 && !(R && scene); i++) await new Promise(r => setTimeout(r, 100)); if (!R) throw new Error('not ready'); }
+  resetCell(true); await loadLibrary(c.robots[0].id); SAVED.cell = c; await restoreCell(); if (CELLDOC == null || CELLDOC === '') CELLDOC = docKey(); save(); DIRTY = false; if (cold && wb0 && wb0 !== 'rb' && S.wb === 'rb') setWB(wb0); showSync(); refreshTree(); if (!quiet) tell(T('RobotCell 을 불러왔습니다: 로봇 ', 'RobotCell loaded: robots ') + (EMPTY ? 0 : ROBOTS.length)); return true; }
+function saveCellFile(all) { if (!R || !window.SW) return; const rs = ROBOTS.filter(r => r.R), enc = o => new TextEncoder().encode(JSON.stringify(o)), files = cellFiles();
+  SW.download('RobotCell.1.RobotCell_SW', 'application/json', enc(cellObj())); DIRTY = false;
   if (all && !EMPTY) rs.forEach((r, i) => { const s2 = r === CUR ? st : r.st; setTimeout(() => { SW.download(files[i].param, 'application/json', enc(Object.assign({}, r.R, { tcp: s2.tcp.slice(), mount: { type: s2.mount === 'face' ? 'floor' : s2.mount, yaw: s2.yaw } }))); SW.download(files[i].program, 'application/json', enc(progOf(r))); }, 350 * (i + 1)); });
   if (all) { tell(T('RobotCell 과 하부 파일을 모두 저장했습니다: 셀 1 + 로봇 파라미터 ', 'RobotCell and its files saved: cell 1 + robot parameters ') + (EMPTY ? 0 : rs.length) + T(' + 로봇 프로그램 ', ' + robot programs ') + (EMPTY ? 0 : rs.length) + T(' (브라우저가 여러 파일 내려받기를 물으면 허용해 주십시오)', ' (allow multiple downloads if the browser asks)')); return; } tell(T('RobotCell 파일을 저장했습니다 (로봇·위치·궤적·통합 제어. 불러온 STP 툴·치구 형상은 들어가지 않습니다)', 'RobotCell file saved (robots, positions, trajectories, cell program; imported STEP shapes are not included)')); }
 async function restoreLast() { const c = LAST; if (!R || !okCell(c) || !LIB.some(l => l.id === c.robots[0].id)) { tell(T('되살릴 지난번 구성이 없습니다', 'There is no previous cell to restore')); return false; }
   resetCell(true); await loadLibrary(c.robots[0].id); SAVED.cell = c; await restoreCell(); save(); tell(T('지난번 구성을 되살렸습니다: 로봇 ', 'Previous cell restored: robots ') + (EMPTY ? 0 : ROBOTS.length)); return true; }
 async function openCellFile() { if (!R || !window.SW) return; const f = await SW.pickFile('.RobotCell_SW,.robotcell_sw,.json'); if (!f) return;
-  try { const d = JSON.parse(new TextDecoder().decode(f.u8)), c = d && d.cell; if (!d || d.type !== 'RobotCell_SW' || !c || !Array.isArray(c.robots) || !c.robots.length || !LIB.some(l => l.id === c.robots[0].id)) throw new Error('format');
-    resetCell(true); await loadLibrary(c.robots[0].id); SAVED.cell = c; await restoreCell(); save(); tell(T('RobotCell 을 불러왔습니다: 로봇 ', 'RobotCell loaded: robots ') + (EMPTY ? 0 : ROBOTS.length)); }
+  try { await loadCellObj(f.u8); }
   catch (e) { tell(T('RobotCell 파일(.RobotCell_SW)이 아니거나 내용이 맞지 않습니다', 'Not a RobotCell file (.RobotCell_SW) or its content is invalid')); } }
 function soloVis() { ROBOTS.forEach(r => { const g = r === CUR ? robG : r.robG; if (g) g.visible = !EMPTY && (!SOLO || r === CUR); }); if (envG) envG.visible = !SOLO; }
 function solo(on) { on = !!on; if (!rd || !R || SOLO === on) return; if (on && S.wb !== 'rb') setWB('rb'); SOLO = on; disarm(); let c = $id('rbsolo');
@@ -254,7 +266,7 @@ function solo(on) { on = !!on; if (!rd || !R || SOLO === on) return; if (on && S
   else { if (c) c.remove(); soloVis(); if (ECAM) { setOverlay(true); try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { } } }
   refreshTree(); draw3(); tell(on ? T('로봇만 따로 봅니다: ', 'Showing the robot alone: ') + CUR.name : T('Product 화면으로 돌아왔습니다', 'Back in the Product view')); }
 const PROG = { steps: [] };                       // [{sync:'start'|'end', items:{로봇 uid: ''(대기) | 'all' | 궤적 id}}]
-const RKEYS = ['q', 'tcp', 'mount', 'yaw', 'base', 'hand', 'nrm', 'quat', 'on', 'off'], CELL_DT = 20;
+const RKEYS = ['q', 'tcp', 'mount', 'yaw', 'base', 'hand', 'nrm', 'quat', 'on', 'off', 'wo'], CELL_DT = 20;
 const cp1 = v => (Array.isArray(v) ? v.slice() : v);
 const robOf = uid => ROBOTS.find(r => r.uid === uid);
 function newSlot() { let nn = 1; while (ROBOTS.some(x => x.name === 'Robot.' + nn)) nn++; const r = { uid: ++robSeq, name: 'Robot.' + nn, st: {}, pts: [], trajs: [], trajSeq: 0, curTraj: 0, caps: [] }; ROBOTS.push(r); return r; }
@@ -353,10 +365,10 @@ let rd, scene, cam, robG, linkG = [], flG, tcpAx, ghostG = null, ghostL = [], en
 let az = -0.9, el = 0.42, dist = 3200; const tgt = { x: 0, y: 0, z: 400 };
 function dec(b, Ty) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Ty(u.buffer); }
 function geomOf(l, scale) { const q = dec(l.p, Int16Array), p = new Float32Array(q.length); for (let i = 0; i < q.length; i++) p[i] = q[i] / scale; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  g.setIndex(new THREE.BufferAttribute(l.i32 ? dec(l.i, Uint32Array) : dec(l.i, Uint16Array), 1)); g.computeVertexNormals(); return g; }
+  g.setIndex(new THREE.BufferAttribute(l.i32 ? dec(l.i, Uint32Array) : dec(l.i, Uint16Array), 1)); if (l.flat) { const g2 = g.toNonIndexed(); g2.computeVertexNormals(); return g2; } g.computeVertexNormals(); return g; }
 const mat = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
 function buildRobot(material) { const g = new THREE.Group(), L = []; const zero = chain(R.joints.map(() => 0)), base0 = R.mesh.frame === 'base0';
-  R.mesh.links.forEach((l, idx) => { const m = new THREE.Mesh(geomOf(l, R.mesh.scale || 20), material || mat(isScara() ? [0xe9edf0, 0xdfe4e8, 0xdfe4e8, 0, 0x9aa3ab][l.link] || 0xdfe4e8 : (idx % 2 ? 0xdfe5ec : 0xeef1f5)));
+  R.mesh.links.forEach((l, idx) => { const m = new THREE.Mesh(geomOf(l, R.mesh.scale || 20), material || mat(isMachine() ? [0x8f9aa6, 0xd9dee4, 0x3f6fb5, 0xe9edf0, 0xb9c0c8][l.link] || 0xdfe4e8 : isScara() ? [0xe9edf0, 0xdfe4e8, 0xdfe4e8, 0, 0x9aa3ab][l.link] || 0xdfe4e8 : (idx % 2 ? 0xdfe5ec : 0xeef1f5)));
     m.matrixAutoUpdate = false; m.userData = { link: l.link, pre: l.link > 0 && base0 ? zero[l.link - 1].clone().invert() : M4() }; g.add(m); L.push(m); });
   return { g, L }; }
 function poseSet(L, q) { const c = chain(q); L.forEach(m => { const k = m.userData.link; m.matrix.copy(k > 0 ? c[k - 1].clone().multiply(m.userData.pre) : M4()); m.matrixWorldNeedsUpdate = true; }); }
@@ -372,6 +384,7 @@ function initScene() {
   const grid = gridObj = new THREE.GridHelper(4000, 20, 0xffffff, 0xffffff); grid.rotation.x = Math.PI / 2; grid.material.transparent = true; grid.material.opacity = 0.28; scene.add(grid);
   scene.add(triadObj = triad(150)); envG = new THREE.Group(); scene.add(envG);
   pathLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xea580c })); scene.add(pathLine);
+  pathL = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xea580c })); scene.add(pathL); pathJ = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x22d3ee })); scene.add(pathJ);
   let drag = null; const P = new Map();
   cv3.addEventListener('contextmenu', e => e.preventDefault());
   cv3.addEventListener('pointerdown', e => { cv3.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); const ms = e.pointerType === 'mouse'; drag = ms && e.button === 0 ? null : { x: e.clientX, y: e.clientY, pan: e.button === 1 || (ms && e.shiftKey), pd: 0 }; if (!drag) P.delete(e.pointerId); e.preventDefault(); });
@@ -441,9 +454,13 @@ let pickOff = null;
 function disarm() { if (pickOff) { pickOff(); pickOff = null; } }
 /** 3D 에서 면(또는 점)을 찍어 활성 로봇의 베이스를 그 자리에 놓는다. mode 'face' = 베이스 평면을 면에 붙임, 'point' = 위치만 옮김 */
 function armPick(mode, idx) { if (!OV || !window.SW || !SW.onPick) { tell(T('Product 와 함께 보이는 화면에서만 찍어 놓을 수 있습니다', 'Picking works only when the robot is shown inside the Product')); return false; } disarm();
-  tell(mode === 'plane' ? PLN[idx] + T(' 을 맞출 면을 3D 에서 찍으십시오 (Esc 취소)', ': click the face to align it with (Esc cancels)') : mode === 'face' ? T('로봇을 놓을 면을 3D 에서 찍으십시오. 베이스 기준 평면이 그 면에 붙습니다 (Esc 취소)', 'Click a face in 3D. The robot base plane will sit on it (Esc cancels)') : T('로봇 베이스를 옮길 점·모서리·면을 3D 에서 찍으십시오 (Esc 취소)', 'Click a point, edge or face in 3D to move the robot base there (Esc cancels)'));
+  tell(mode === 'plane' ? PLN[idx] + T(' 을 맞출 면을 3D 에서 찍으십시오 (Esc 취소)', ': click the face to align it with (Esc cancels)') : mode === 'origin' ? T('작업 원점으로 삼을 점·모서리·면을 3D 에서 찍으십시오 (Esc 취소)', 'Click a point, edge or face in 3D to set the work origin (Esc cancels)') : mode === 'face' ? T('로봇을 놓을 면을 3D 에서 찍으십시오. 베이스 기준 평면이 그 면에 붙습니다 (Esc 취소)', 'Click a face in 3D. The robot base plane will sit on it (Esc cancels)') : T('로봇 베이스를 옮길 점·모서리·면을 3D 에서 찍으십시오 (Esc 취소)', 'Click a point, edge or face in 3D to move the robot base there (Esc cancels)'));
   pickOff = SW.onPick(p => { if (!p || !p.kind) return; const a = p.kind === 'edge' && Array.isArray(p.p) ? p.p : p.a; if (!Array.isArray(a) || a.length < 3) return; disarm(); placeAt(a, mode, p, idx); }); return true; }
-function placeAt(a, mode, p, idx) { let n = null; p = p || {};
+/** 작업 원점(Work Origin): 기계·로봇 베이스 좌표로 둔다. 점을 찍거나, 지금 공구 끝을 원점으로 (조각기 DSP 의 XY→0·Z→0 과 같은 뜻) */
+function setWO(v, why) { st.wo = v ? v.slice(0, 3).map(x => +(+x).toFixed(3)) : null; apply(); stash(); refreshTree(); rebuildWins(); save(); tell((CUR ? CUR.name : '') + (st.wo ? T(' 작업 원점: ', ' work origin: ') + st.wo.map(f1).join(', ') + (why ? ' · ' + why : '') : T(' 작업 원점을 지웠습니다', ' work origin cleared'))); return { ok: true, origin: st.wo }; }
+function woFromWorld(a) { const v = new THREE.Vector3(a[0], a[1], a[2]).applyMatrix4(M4().copy(mountM()).invert()); return [v.x, v.y, v.z]; }
+function woUpd() { ROBOTS.forEach(r => { const g = r === CUR ? robG : r.robG, w = r === CUR ? st.wo : r.st.wo; if (!g) return; let t = g.getObjectByName('rbwo'); if (!w) { if (t) g.remove(t); return; } if (!t) { t = triad(70); t.name = 'rbwo'; t.traverse(o => { o.userData.nopick = true; }); g.add(t); } t.position.set(w[0], w[1], w[2]); t.updateMatrix(); t.matrixWorldNeedsUpdate = true; }); }
+function placeAt(a, mode, p, idx) { let n = null; p = p || {}; if (mode === 'origin') return setWO(woFromWorld(a), String(p.name || '').replace(/\\/g, ' > '));
   if (mode === 'face' || mode === 'plane') { n = Array.isArray(p.n) && p.n.length === 3 ? p.n.slice() : faceNormal(a); if (n && cam && OV) { const v = cam.position.clone().sub(new THREE.Vector3(a[0], a[1], a[2])); if (v.x * n[0] + v.y * n[1] + v.z * n[2] < 0) n = n.map(x => -x); }
     if (mode === 'plane') { if (!n) { tell(T('면의 방향을 알 수 없습니다. Product 형상을 받은 뒤 다시 찍어 주십시오', 'Face direction unknown. Try again after the Product geometry has loaded')); cadSoon(100); return { ok: false }; } return alignPlane(idx || 0, a, n, p.name); }
     if (n) { st.quat = null; st.nrm = n.map(x => +(+x).toFixed(6)); st.mount = 'face'; st.on = String(p.name || '').replace(/\\/g, ' > '); } }
@@ -509,6 +526,7 @@ function rebuildRobot() {
   reachG = new THREE.Group(); robG.add(reachG); capG = new THREE.Group(); robG.add(capG); buildReach(); robG.add(baseFrame());
 }
 function buildReach() { while (reachG.children.length) reachG.remove(reachG.children[0]); if (!st.showReach || !R.workspace) return; const w = R.workspace;
+  if (isMachine()) { const bx = new THREE.Box3(), J = R.joints; for (let k = 0; k < 8; k++) { const q = J.map((j, i) => j.type === 'P' ? ((k >> Math.min(i, 2)) & 1 ? j.max : j.min) : 0); bx.expandByPoint(new THREE.Vector3().setFromMatrixPosition(tcpPose(q))); } const h = new THREE.Box3Helper(bx, 0x1f8a4c); h.userData.nopick = true; reachG.add(h); return; }
   if (isScara()) { reachG.add(circle(w.rmax, 2, 0x1f8a4c)); reachG.add(circle(w.rmin, 2, 0x1f8a4c)); if (w.swing) reachG.add(circle(w.swing, 2, 0xb26a00)); }
   else { reachG.add(circle(w.rmax, w.centerZ, 0x8ff0b0)); reachG.add(circle(w.rmin, w.centerZ, 0x8ff0b0)); } }
 function ghostOn(on) { if (on && !ghostG) { const b = buildRobot(mat(0xf08a24, { transparent: true, opacity: 0.4, depthWrite: false })); ghostG = b.g; ghostL = b.L; robG.add(ghostG); } if (ghostG) ghostG.visible = on; draw3(); }
@@ -516,7 +534,7 @@ function ghostPose(q) { if (ghostG) { poseSet(ghostL, q); draw3(); } }
 
 /* ───── 적용(자세가 바뀔 때마다) ───── */
 const watchers = new Set();
-function apply() {
+function apply() { woUpd();
   if (!R || !rd) return; soloVis();
   robG.matrix.copy(mountM()); robG.matrixWorldNeedsUpdate = true; poseSet(linkG, st.q);
   flG.matrix.copy(flangeM(st.q)); flG.matrixWorldNeedsUpdate = true; tcpAx.matrix.copy(tcpM());
@@ -526,7 +544,7 @@ function apply() {
   if (st.showCaps && R.collision && R.collision.capsules) R.collision.capsules.forEach(c => { const a = k.P[Math.min(c.a, k.P.length - 1)], b = k.P[Math.min(c.b, k.P.length - 1)], len = a.distanceTo(b);
     const m = new THREE.Mesh(new THREE.CylinderGeometry(c.r, c.r, Math.max(1, len), 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xea580c, wireframe: true, transparent: true, opacity: 0.5 }));
     m.position.copy(a.clone().add(b).multiplyScalar(0.5)); if (len > 1e-3) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); capG.add(m); });
-  const rd0 = $id('rbread'); if (rd0) rd0.textContent = (isScara() ? 'TCP  X ' + f1(p[0]) + '  Y ' + f1(p[1]) + '  Z ' + f1(p[2]) + '  U ' + f1(p[3]) : 'TCP  X ' + f1(p[0]) + '  Y ' + f1(p[1]) + '  Z ' + f1(p[2]) + '\nA ' + f1(p[3]) + '  B ' + f1(p[4]) + '  C ' + f1(p[5])) + '\nJ  ' + st.q.map(f1).join('  ');
+  const rd0 = $id('rbread'); if (rd0) rd0.textContent = (st.wo ? T('작업 좌표  X ', 'Work  X ') + f1(p[0] - st.wo[0]) + '  Y ' + f1(p[1] - st.wo[1]) + '  Z ' + f1(p[2] - st.wo[2]) + '\n' : '') + (is4() ? 'TCP  X ' + f1(p[0]) + '  Y ' + f1(p[1]) + '  Z ' + f1(p[2]) + '  U ' + f1(p[3]) : 'TCP  X ' + f1(p[0]) + '  Y ' + f1(p[1]) + '  Z ' + f1(p[2]) + '\nA ' + f1(p[3]) + '  B ' + f1(p[4]) + '  C ' + f1(p[5])) + '\nJ  ' + st.q.map(f1).join('  ');
   const pill = $id('rbpill'); if (pill) { pill.className = k.bad ? 'bad' : (k.warn || st.blocked) ? 'warn' : '';
     pill.textContent = st.blocked ? T('충돌로 멈춤', 'Stopped at contact') + ' · ' + st.blocked : k.env && k.env.d < -ENV_TOL ? T('환경 충돌', 'Collision') + ' · ' + k.env.a + ' ↔ ' + k.env.b : k.lim < 0 ? T('관절 한계 밖', 'Joint limit exceeded') + ' (' + k.limJ + ')' : k.self && k.self.d < 0 ? T('자체 간섭', 'Self collision') + ' · ' + k.self.a + ' ↔ ' + k.self.b : st.mount === 'floor' && k.floor < 0 ? T('바닥 아래', 'Below floor')
       : k.safe < 0 ? T('안전한계 밖', 'Outside safety limit') + ' (' + k.safeJ + ')' : k.warn ? T('한계 가까움', 'Near limit') + ' (' + k.limJ + ')' : T('이상 없음', 'OK') + (k.self ? ' · ' + T('자체 간섭 여유 ', 'self clearance ') + f1(k.self.d) + ' mm' : '') + (k.env && !k.env.far ? ' · ' + T('환경 여유 ', 'cell clearance ') + f1(k.env.d) + ' mm' : ''); }
@@ -542,7 +560,7 @@ function setQ(q, quiet) { let nq = q.map((v, i) => Math.max(R.joints[i].min, Mat
 const sleepFrame = () => new Promise(r => requestAnimationFrame(r));
 async function moveJ(to, vel) { const from = st.q.slice(), dq = Math.max.apply(null, to.map((v, i) => Math.abs(v - from[i]))), dur = Math.max(150, dq / Math.max(1, vel || R.motion.jv) * 1000), t0 = performance.now(); let hit = false;
   for (;;) { const s = Math.min(1, (performance.now() - t0) / dur), e = s * s * (3 - 2 * s); if (setQ(from.map((v, i) => v + (to[i] - v) * e), true) === false) { hit = true; break; } if (check(st.q).bad) hit = true; if (s >= 1 || stopFlag) break; await sleepFrame(); } return !hit; }
-function lerpPose(a, b, s) { if (isScara()) return a.map((v, i) => v + (b[i] - v) * s); const qa = new THREE.Quaternion().setFromRotationMatrix(poseM(a)), qb = new THREE.Quaternion().setFromRotationMatrix(poseM(b)); qa.slerp(qb, s);
+function lerpPose(a, b, s) { if (is4()) return a.map((v, i) => v + (b[i] - v) * s); const qa = new THREE.Quaternion().setFromRotationMatrix(poseM(a)), qb = new THREE.Quaternion().setFromRotationMatrix(poseM(b)); qa.slerp(qb, s);
   const m = M4().makeRotationFromQuaternion(qa).setPosition(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s); return posxOf(m); }
 async function moveL(toQ, vel) { const a = poseOf(st.q), b = poseOf(toQ), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), dur = Math.max(150, len / Math.max(1, vel || R.motion.lv) * 1000), t0 = performance.now(); let hit = false;
   for (;;) { const s = Math.min(1, (performance.now() - t0) / dur), q = s >= 1 ? toQ : ik(lerpPose(a, b, s), st.q); if (!q) { hit = true; break; } if (setQ(q, true) === false) { hit = true; break; } if (check(st.q).bad) hit = true; if (s >= 1 || stopFlag) break; await sleepFrame(); } return !hit; }
@@ -560,7 +578,7 @@ function objPoseM(o) { return M4().makeRotationFromEuler(new THREE.Euler(o.pose[
 function genPattern(P) {
   const ref = P.ref ? objs.find(o => o.id === P.ref) : null; if (P.ref && !ref) return { error: T('기준 물체가 셀에 없습니다.', 'The reference object is not in the cell.') };
   const F = (ref ? objPoseM(ref) : M4()).multiply(M4().makeTranslation(P.origin[0], P.origin[1], P.origin[2])).multiply(M4().makeRotationZ(P.rot * D));
-  const toBase = M4().copy(mountM()).invert().multiply(F), sc = isScara(), flip = M4().makeRotationX(Math.PI);
+  const toBase = M4().copy(mountM()).invert().multiply(F), sc = is4(), flip = M4().makeRotationX(Math.PI);
   const L = Math.max(1, +P.L), W = Math.max(0, +P.W), pitch = Math.max(0.5, +P.pitch), li = Math.max(0, +P.leadin), lo = Math.max(0, +P.leadout), lift = Math.max(0, +P.lift), rapid = R.motion.lv;
   const raw = [];                                   // [x, y, z, 절삭?] 패턴 틀 좌표
   const pass = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n, s0 = [a[0] - ux * li, a[1] - uy * li], e0 = [b[0] + ux * lo, b[1] + uy * lo];
@@ -592,9 +610,14 @@ function addCurve(c, prm) { const poly = ((c && c.pts) || []).map(p => [+p[0], +
 let curveWait = 0;
 function requestCurve() { if (!window.SW || !SW.send) return; clearTimeout(curveWait); curveWait = setTimeout(() => tell(T('이 판의 CAD 엔진은 아직 선을 내주지 않습니다. 선 점열 창구가 게시되면 됩니다.', 'This build of the CAD engine does not hand out curves yet.')), 2500); try { SW.send({ t: 'robot', op: 'curve' }); } catch (e) { } }
 window.nativeRobotCurve = c => { clearTimeout(curveWait); if (!R) return; if (!c || !c.pts || c.pts.length < 2) return tell((c && c.error) || T('선을 먼저 고르십시오 (GSD Line·Polyline·Spline, 스케치 선).', 'Select a curve first (GSD line, polyline, spline or sketch line).')); const r = addCurve(c); tell(r.ok ? T('선을 궤적으로 넣었습니다: ', 'Curve added as a trajectory: ') + r.name + ' · ' + r.count + T('점', ' pts') : r.error); };
-function previewPattern(P) { const r = genPattern(patPrm(P)); if (!pathLine) return r.error ? { ok: false, error: r.error } : { ok: true, count: r.pts.length, cut: r.cut }; pathLine.geometry.dispose();
+let pathL = null, pathJ = null;
+function previewPattern(P) { const r = genPattern(patPrm(P)); if (pathL) { pathL.visible = false; pathJ.visible = false; } if (!pathLine) return r.error ? { ok: false, error: r.error } : { ok: true, count: r.pts.length, cut: r.cut }; pathLine.geometry.dispose();
   pathLine.geometry = r.error ? new THREE.BufferGeometry() : new THREE.BufferGeometry().setFromPoints(r.pts.map(p => posOf(mountM().multiply(tcpPose(p.q))))); draw3(); return r.error ? { ok: false, error: r.error } : { ok: true, count: r.pts.length, cut: r.cut }; }
-function drawPath() { if (!pathLine) return; const v = pts.map(p => posOf(mountM().multiply(tcpPose(p.q)))); pathLine.geometry.dispose(); pathLine.geometry = new THREE.BufferGeometry().setFromPoints(v); if (selLine) hiliteSel(); else draw3(); }
+/** 경로 그리기: 실제 움직임대로. MoveL = 직선(주황), MoveJ = 관절 보간이라 TCP 가 휘어 감(하늘색, 관절값을 잘게 나눠 정기구학으로 계산) */
+function drawPath() { if (!pathLine) return; const M = mountM(), W = q => posOf(M.clone().multiply(tcpPose(q))), vl = [], vj = [];
+  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1].q, p = pts[i]; if (p.type === 'L' || a.length !== p.q.length) { vl.push(W(a), W(p.q)); continue; }
+    const dq = Math.max.apply(null, p.q.map((v, k) => Math.abs(v - a[k]))), n = Math.max(2, Math.min(48, Math.ceil(dq / 3))); let prev = W(a); for (let k = 1; k <= n; k++) { const s2 = k / n, cur = W(a.map((v, j) => v + (p.q[j] - v) * s2)); vj.push(prev, cur); prev = cur; } }
+  pathLine.geometry.dispose(); pathLine.geometry = new THREE.BufferGeometry(); pathL.geometry.dispose(); pathL.geometry = new THREE.BufferGeometry().setFromPoints(vl); pathJ.geometry.dispose(); pathJ.geometry = new THREE.BufferGeometry().setFromPoints(vj); pathL.visible = pathJ.visible = true; if (selLine) hiliteSel(); else draw3(); }
 
 /* ───── 프로그램 글 ───── */
 function makeProgram() { if (!pts.length) return ''; const m = R.motion;
@@ -675,7 +698,7 @@ defWin('joint', ['관절 조작', 'Joint Jog'], body => {
   const sync = () => ins.forEach((p, i) => { if (document.activeElement !== p[1]) p[1].value = (+st.q[i]).toFixed(1); p[0].value = st.q[i]; }); sync(); return watch(sync);
 });
 defWin('goto', ['좌표로 이동 (역기구학)', 'Move to Pose (Inverse Kinematics)'], body => {
-  const sc = isScara(), names = sc ? ['X', 'Y', 'Z', 'U'] : ['X', 'Y', 'Z', 'A', 'B', 'C'], g = fields(names, poseOf(st.q).map(f1), sc ? 4 : 6); body.append(g); const m = msgEl();
+  const sc = is4(), names = sc ? ['X', 'Y', 'Z', 'U'] : ['X', 'Y', 'Z', 'A', 'B', 'C'], g = fields(names, poseOf(st.q).map(f1), sc ? 4 : 6); body.append(g); const m = msgEl();
   const go = async type => { const p = g.ins.map(x => num(x.value)), q = ik(p, st.q); if (!q) return setMsg(m, T('갈 수 없는 자세입니다(도달 범위 밖이거나 관절 한계).', 'Unreachable pose (out of reach or beyond a joint limit).'), true); const c = check(q); const ok = await goTo(q, type); setMsg(m, c.bad ? T('도착 자세에 간섭 또는 한계 문제가 있습니다.', 'The target pose has a collision or limit problem.') : ok ? T('이동했습니다.', 'Moved.') : T('이동 중 문제 구간이 있었습니다.', 'There was a problem on the way.'), c.bad || !ok); };
   const bs = row('bs'); bs.append(btn(T('관절 이동', 'Move J'), () => go('J'), 'pri'), btn(T('직선 이동', 'Move L'), () => go('L')), btn(T('지금 좌표 넣기', 'Use current'), () => poseOf(st.q).forEach((v, i) => { g.ins[i].value = f1(v); })));
   if (!sc) bs.append(btn(T('툴을 아래로 (B = 180)', 'Tool down (B = 180)'), () => { g.ins[3].value = 0; g.ins[4].value = 180; g.ins[5].value = 0; }));
@@ -730,7 +753,7 @@ defWin('pattern', ['작업 (Operation)', 'Operation'], body => {
 }, true);
 defWin('teach', ['티칭 포인트', 'Teaching Points'], body => {
   const tb = document.createElement('table'), m = msgEl(), out = document.createElement('textarea'); out.readOnly = true; out.hidden = true;
-  const draw = () => { const sc = isScara(); let h = '<tr><th></th><th>' + T('타입', 'Type') + '</th><th>' + T('값', 'Values') + '</th><th>' + T('속도', 'Speed') + '</th><th></th></tr>';
+  const draw = () => { const sc = is4(); let h = '<tr><th></th><th>' + T('타입', 'Type') + '</th><th>' + T('값', 'Values') + '</th><th>' + T('속도', 'Speed') + '</th><th></th></tr>';
     const rowOf = i => { const p = pts[i]; return '<tr><td>P' + (i + 1) + '</td><td>' + (p.type === 'L' ? 'MoveL' : 'MoveJ') + '</td><td class="n" style="white-space:normal;text-align:left">' + (p.type === 'L' ? poseOf(p.q) : p.q).map(f1).join(', ') + '</td><td><input class="one" type="number" data-v="' + i + '" value="' + p.v + '" style="width:62px"></td><td style="white-space:nowrap"><button class="mini" data-go="' + i + '">' + T('이동', 'Go') + '</button> <button class="mini" data-del="' + i + '">×</button></td></tr>'; };
     trajs.forEach(tr => { const [a, b] = trajRange(tr.id); if (a < 0) return;
       if (tr.kind === 'pattern') h += '<tr class="pat' + (tr.id === curTraj ? ' cur' : '') + '"><td>P' + (a + 1) + '–P' + (b + 1) + '</td><td colspan="2">▦ ' + esc(tr.name) + ' · ' + kindLabel(tr.prm.kind) + ' · ' + (b - a + 1) + T('점', ' pts') + '</td><td><input class="one" type="number" data-tv="' + tr.id + '" value="' + tr.prm.vel + '" style="width:62px" title="' + T('절삭 속도. 바꾸면 이 패턴의 절삭 점에 적용됩니다', 'Cutting speed. Applies to the cutting points of this pattern') + '"></td><td style="white-space:nowrap"><button class="mini" data-go="' + a + '">' + T('이동', 'Go') + '</button> <button class="mini" data-edit="' + tr.id + '">' + T('편집', 'Edit') + '</button> <button class="mini" data-delt="' + tr.id + '">×</button></td></tr>';
@@ -791,7 +814,7 @@ defWin('cell', ['셀 구성 (환경·치구·툴)', 'Cell Objects (Environment, 
   body.append(bs, list, m, row('note', T('툴을 끝단에 달면 로봇과 함께 움직입니다. 툴 끝점은 설치와 툴(TCP) 창에서 적습니다.', 'A tool on the flange moves with the robot. Enter the tool tip in the Mount and Tool (TCP) window.'))); draw(); cellRedraw = draw; return () => { cellRedraw = null; };
 }, true);
 let LIBSEL = '';
-defWin('lib', ['로봇 고르기', 'Robot Library'], body => {
+defWin('lib', ['로봇·기계 고르기', 'Robot and Machine Library'], body => {
   const lib = row('lib'), info = row('note'); if (!LIB.some(r => r.id === LIBSEL)) LIBSEL = R.id; const bAdd = btn('', () => addRobot(LIBSEL), 'pri'), bChg = btn('', () => { if (LIBSEL !== R.id) loadLibrary(LIBSEL); }); const upd = () => { const t = (LIB.find(r => r.id === LIBSEL) || {}).title || ''; bAdd.textContent = T('＋ 셀에 추가: ', '+ Add to the cell: ') + t; bChg.textContent = (CUR ? CUR.name : '') + T(' 을 이 모델로 바꾸기', ': change to this model'); bChg.disabled = EMPTY || LIBSEL === R.id; };
   LIB.forEach(r => { const d = document.createElement('div'); d.className = R && R.id === r.id ? 'on' : ''; d.innerHTML = esc(r.title) + '<small>' + esc(r.note) + '</small>'; d.onclick = () => { LIBSEL = r.id; [...lib.children].forEach(x => x.classList.toggle('on', x === d)); upd(); }; if (LIBSEL === r.id) { [...lib.children].forEach(x => x.classList.remove('on')); d.className = 'on'; } lib.append(d); });
   info.innerHTML = '<b>' + esc(R.title) + '</b> · ' + T('가반 ', 'payload ') + R.payloadKg + ' kg · ' + T('도달 ', 'reach ') + R.reachMm + ' mm<br>' + T('출처: ', 'Source: ') + esc(R.source || '-');
@@ -803,20 +826,21 @@ defWin('lib', ['로봇 고르기', 'Robot Library'], body => {
 let cellRedraw = null;
 
 /* ───── 로봇 불러오기·저장 ───── */
-let LIB = [{ id: 'doosan_a0509', title: 'Doosan A0509', note: '협동 로봇 6축 · 5 kg · 900 mm' }, { id: 'doosan_a0912', title: 'Doosan A0912', note: '협동 로봇 6축 · 9 kg · 1200 mm' }, { id: 'epson_t6b602s', title: 'EPSON T6-B602S', note: '스카라 4축 · 6 kg · 600 mm' }, { id: 'epson_ls6b602s', title: 'EPSON LS6-B602S', note: '스카라 4축 · 6 kg · 600 mm' }];
-function validRobot(r) { return r && r.format === 'Starworks.Robot' && Array.isArray(r.joints) && r.joints.length >= 2 && r.mesh && Array.isArray(r.mesh.links) && Array.isArray(r.home) && r.home.length === r.joints.length; }
+let LIB = [{ id: 'doosan_a0509', title: 'Doosan A0509', note: '협동 로봇 6축 · 5 kg · 900 mm' }, { id: 'doosan_a0912', title: 'Doosan A0912', note: '협동 로봇 6축 · 9 kg · 1200 mm' }, { id: 'epson_t6b602s', title: 'EPSON T6-B602S', note: '스카라 4축 · 6 kg · 600 mm' }, { id: 'epson_ls6b602s', title: 'EPSON LS6-B602S', note: '스카라 4축 · 6 kg · 600 mm' },
+  { id: 'router_mr_lm6090', title: '조각기 MR-LM6090', kind: 'cnc3', note: '3축 갠트리 조각기 · RichAuto DSP A11 · 590×890×95 mm' }, { id: 'mct_3axis', title: '3축 MCT (일반형)', kind: 'cnc3', note: 'CNC 3축 머시닝센터 · 500×400×300 mm (추정값, 파일을 고쳐 쓰기)' }];
+function validRobot(r) { return r && (r.format === 'Starworks.Robot' || r.format === 'Starworks.Machine') && Array.isArray(r.joints) && r.joints.length >= 2 && r.mesh && Array.isArray(r.mesh.links) && Array.isArray(r.home) && r.home.length === r.joints.length; }
 function setRobot(def) { EMPTY = false; if (view) view.classList.remove('nocell');
   if (Link.connected) { Link.stop(); Link.drop(''); }
   if (!CUR) { CUR = newSlot(); KUID = CUR.uid; }
   const keep = !!CUR.R; R = def; R.motion = R.motion || { jv: 60, ja: 300, lv: 300, la: 600, lrv: 90, lra: 180 }; st.q = R.home.slice(); st.tcp = (R.tcp || [0, 0, 0, 0, 0, 0]).slice(); if (!keep) { st.mount = (R.mount && R.mount.type) || 'floor'; st.yaw = (R.mount && R.mount.yaw) || 0; } st.hand = 1; pts.length = 0; trajs.length = 0; trajSeq = 0; curTraj = 0; SEL = null;
-  WB.rb.doc = R.title + '.Robot_SW'; const dn = $id('docname'); if (dn && S.wb === 'rb' && !OV) dn.textContent = WB.rb.doc;
+  WB.rb.doc = R.title + pExt(); if (!keep) st.wo = Array.isArray(R.workOrigin) ? R.workOrigin.slice(0, 3) : null; const dn = $id('docname'); if (dn && S.wb === 'rb' && !OV) dn.textContent = WB.rb.doc;
   rebuildRobot(); objs.forEach(o => { if (o.attach === 'flange' && o.rob === CUR.uid) flG.add(o.group); }); if (ROBOTS.length < 2) viewPreset('view_fit_all'); stash(); apply(); drawPath(); refreshTree(); rebuildWins(); save();
   tell(T('로봇: ', 'Robot: ') + R.title);
 }
-async function loadLibrary(id) { const ld = $id('rbload'); try { tell(T('로봇 파일을 읽는 중…', 'Reading the robot file…')); const r = await fetch(BASE + 'models/' + id + '.Robot_SW'); if (!r.ok) throw new Error(r.status); const def = await r.json(); if (!validRobot(def)) throw new Error('format'); setRobot(def); }
+async function loadLibrary(id) { const ld = $id('rbload'); try { tell(T('로봇 파일을 읽는 중…', 'Reading the robot file…')); const r = await fetch(BASE + 'models/' + id + ((LIB.find(l => l.id === id) || {}).kind === 'cnc3' ? '.Machine_SW' : '.Robot_SW')); if (!r.ok) throw new Error(r.status); const def = await r.json(); if (!validRobot(def)) throw new Error('format'); setRobot(def); }
   catch (e) { tell(T('로봇 파일을 읽지 못했습니다: ', 'Could not read the robot file: ') + id + ' (' + e.message + ')'); } finally { if (ld) ld.remove(); } }
-async function openRobotFile() { if (!window.SW) return; const f = await SW.pickFile('.Robot_SW,.robot_sw,.json'); if (!f) return; try { const def = JSON.parse(new TextDecoder().decode(f.u8)); if (!validRobot(def)) throw new Error('format'); setRobot(def); } catch (e) { tell(T('로봇 파일(.Robot_SW)이 아니거나 내용이 맞지 않습니다', 'Not a robot file (.Robot_SW) or its content is invalid')); } }
-function saveRobotFile() { if (!R || !window.SW) return; const o = Object.assign({}, R, { tcp: st.tcp.slice(), mount: { type: st.mount, yaw: st.yaw } }); SW.download((R.id || 'robot') + '.Robot_SW', 'application/json', new TextEncoder().encode(JSON.stringify(o))); tell(T('로봇 파일을 저장했습니다: ', 'Robot file saved: ') + (R.id || 'robot') + '.Robot_SW'); }
+async function openRobotFile() { if (!window.SW) return; const f = await SW.pickFile('.Robot_SW,.Machine_SW,.robot_sw,.machine_sw,.json'); if (!f) return; try { const def = JSON.parse(new TextDecoder().decode(f.u8)); if (!validRobot(def)) throw new Error('format'); setRobot(def); } catch (e) { tell(T('로봇 파일(.Robot_SW)이 아니거나 내용이 맞지 않습니다', 'Not a robot file (.Robot_SW) or its content is invalid')); } }
+function saveRobotFile() { if (!R || !window.SW) return; const o = Object.assign({}, R, { tcp: st.tcp.slice(), mount: { type: st.mount, yaw: st.yaw } }); if (st.wo) o.workOrigin = st.wo.slice(); SW.download((R.id || 'robot') + pExt(), 'application/json', new TextEncoder().encode(JSON.stringify(o))); tell((isMachine() ? T('기계 파일을 저장했습니다: ', 'Machine file saved: ') : T('로봇 파일을 저장했습니다: ', 'Robot file saved: ')) + (R.id || 'robot') + pExt()); }
 
 /* ───── 환경·치구·툴 불러오기 (STP·STL, CAD 모델) ───── */
 let occtP = null;
@@ -883,7 +907,7 @@ function nodeMenu(k, id, x, y, rowEl) { const it = [], add = (ko, en, fn, dis) =
     add('이름 바꾸기', 'Rename', () => renameRow(rowEl, () => t.name, v => { t.name = v; })); sep(); add('지우기', 'Delete', () => { delTraj(id); SEL = null; afterEdit(); }); }
   else if (k === 'pt') { const p = pts[id]; if (!p) return; add('여기로 이동', 'Go here', () => goTo(p.q.slice(), p.type, p.v)); add('지금 자세로 바꾸기', 'Replace with current pose', () => { p.q = st.q.slice(); afterEdit(); }, !!(trajOf(p.g) && trajOf(p.g).kind === 'pattern'));
     sep(); add('지우기', 'Delete', () => { pts.splice(id, 1); pruneTrajs(); SEL = null; afterEdit(); }); }
-  else if (k === 'robot') { add('면을 찍어 놓기', 'Place on a face', () => armPick('face')); add('점을 찍어 옮기기', 'Move to a picked point', () => armPick('point')); add('설치·위치 창', 'Mount and position window', () => openWin('mount')); if (ECAM) add(SOLO ? 'Product 로 돌아가기' : '새 창으로 열기 (로봇만 보기)', SOLO ? 'Back to the Product' : 'Open in New Window', () => solo(!SOLO)); sep(); LIB.forEach(l => { if (l.id !== R.id) add('모델 바꾸기: ' + l.title, 'Change model: ' + l.title, () => loadLibrary(l.id)); }); sep(); add('로봇 파라미터 파일 저장 (.Robot_SW)', 'Save robot parameter file (.Robot_SW)', () => saveRobotFile()); add('로봇 프로그램 파일 저장 (.RobotProg_SW)', 'Save robot program file (.RobotProg_SW)', () => saveProgFile()); add('로봇 프로그램 파일 불러오기', 'Open robot program file', () => openProgFile()); add('이름 바꾸기', 'Rename', () => renameRow(rowEl.querySelector('.tx') || rowEl, () => CUR.name, v => { CUR.name = v; })); sep(); add('이 로봇 지우기', 'Delete this robot', () => askDel(CUR.name, () => removeRobot(CUR))); }
+  else if (k === 'robot') { add('작업 원점 찍기 (Work Origin)', 'Pick work origin', () => armPick('origin')); add('지금 공구 끝을 작업 원점으로', 'Set work origin at the tool tip', () => setWO(poseOf(st.q), T('공구 끝', 'tool tip'))); add('작업 원점 지우기', 'Clear work origin', () => setWO(null), !st.wo); sep(); add('면을 찍어 놓기', 'Place on a face', () => armPick('face')); add('점을 찍어 옮기기', 'Move to a picked point', () => armPick('point')); add('설치·위치 창', 'Mount and position window', () => openWin('mount')); if (ECAM) add(SOLO ? 'Product 로 돌아가기' : '새 창으로 열기 (로봇만 보기)', SOLO ? 'Back to the Product' : 'Open in New Window', () => solo(!SOLO)); sep(); LIB.forEach(l => { if (l.id !== R.id) add('모델 바꾸기: ' + l.title, 'Change model: ' + l.title, () => loadLibrary(l.id)); }); sep(); add(isMachine() ? '기계 파라미터 파일 저장 (.Machine_SW)' : '로봇 파라미터 파일 저장 (.Robot_SW)', isMachine() ? 'Save machine parameter file (.Machine_SW)' : 'Save robot parameter file (.Robot_SW)', () => saveRobotFile()); add('로봇 프로그램 파일 저장 (.RobotProg_SW)', 'Save robot program file (.RobotProg_SW)', () => saveProgFile()); add('로봇 프로그램 파일 불러오기', 'Open robot program file', () => openProgFile()); add('이름 바꾸기', 'Rename', () => renameRow(rowEl.querySelector('.tx') || rowEl, () => CUR.name, v => { CUR.name = v; })); sep(); add('이 로봇 지우기', 'Delete this robot', () => askDel(CUR.name, () => removeRobot(CUR))); }
   else if (k === 'pl') { it.length = 0; add(PLN[id] + ' 을 면에 맞추기 (3D 에서 면 찍기)', 'Align ' + PLN[id] + ' with a face (click it in 3D)', () => armPick('plane', id)); add('설치·위치 창', 'Mount and position window', () => openWin('mount')); }
   else if (k === 'rob') { it.length = 0; const r = robOf(id); add('활성 로봇으로', 'Make active', () => activate(r)); add('모델 바꾸기…', 'Change model…', () => { activate(r); openWin('lib'); }); sep(); add('이 로봇 지우기', 'Remove this robot', () => askDel(r.name, () => removeRobot(r))); }
   else if (k === 'cell') { it.length = 0; LIB.forEach(l => add('로봇 추가: ' + l.title, 'Add robot: ' + l.title, () => addRobot(l.id))); sep(); add('로봇 고르기 창', 'Robot Library window', () => openWin('lib')); add('RobotCell 파일 불러오기', 'Open RobotCell file', () => openCellFile()); add('지난번 구성 되살리기', 'Restore previous cell', () => restoreLast(), !LAST); add('RobotCell 저장 (한 파일)', 'Save RobotCell (one file)', () => saveCellFile(), EMPTY); add('하부 파일까지 모두 저장 (파라미터·프로그램 따로)', 'Save all (parameters and programs as separate files)', () => saveCellFile(true), EMPTY); add('RobotCell 지우기', 'Delete RobotCell', () => askDel('RobotCell.1', deleteCell)); sep(); add('통합 제어 (Cell Program)', 'Cell Program', () => openWin('cellprog')); add('환경·치구 불러오기 (STP)', 'Import fixture (STEP)', () => importFile('world')); }
@@ -931,7 +955,7 @@ defWin('props', ['속성', 'Properties'], body => {
     body.append(fields([T('속도', 'Speed') + (p.type === 'L' ? ' mm/s' : ' °/s')], [p.v], 1, v => { p.v = Math.max(1, v[0]); refreshTree(); save(); }));
     const bs = row('bs'); bs.append(btn(T('여기로 이동', 'Go here'), () => goTo(p.q.slice(), p.type, p.v), 'pri')); if (!locked) bs.append(btn(T('지금 자세로 바꾸기', 'Replace with current pose'), () => { p.q = st.q.slice(); afterEdit(); }), btn(p.type === 'L' ? T('MoveJ 로', 'To MoveJ') : T('MoveL 로', 'To MoveL'), () => { p.type = p.type === 'L' ? 'J' : 'L'; p.v = p.type === 'L' ? R.motion.lv : R.motion.jv; afterEdit(); }));
     bs.append(btn(T('지우기', 'Delete'), () => { pts.splice(s.id, 1); pruneTrajs(); SEL = null; afterEdit(); })); body.append(bs); if (locked) note(T('패턴에 든 점입니다. 위치는 패턴 값을 고쳐 바꾸십시오.', 'This point belongs to a pattern. Change its position through the pattern values.')); }
-  else { kv([[T('로봇', 'Robot'), esc(R.title)], [T('종류', 'Kind'), isScara() ? T('스카라 4축', 'SCARA, 4 axes') : T('수직 다관절 ', 'Articulated, ') + nJ() + T('축', ' axes')], [T('설치', 'Mount'), st.mount + ' · ' + T('베이스 ', 'base ') + st.base.map(f1).join(', ')], ['TCP', st.tcp.map(f1).join(', ')], [T('통신', 'Communication'), esc((R.comm && R.comm.type) || '-')]]);
+  else { kv([[T('로봇', 'Robot'), esc(R.title)], [T('종류', 'Kind'), isMachine() ? T('기계 · 직선 3축 ', 'Machine · 3 linear axes ') + ((R.machine || {}).controller || '') : isScara() ? T('스카라 4축', 'SCARA, 4 axes') : T('수직 다관절 ', 'Articulated, ') + nJ() + T('축', ' axes')], [T('설치', 'Mount'), st.mount + ' · ' + T('베이스 ', 'base ') + st.base.map(f1).join(', ')], ['TCP', st.tcp.map(f1).join(', ')], [T('통신', 'Communication'), esc((R.comm && R.comm.type) || '-')]]);
     const t = document.createElement('table'); t.innerHTML = '<tr><th>' + T('관절', 'Joint') + '</th><th>' + T('범위', 'Range') + '</th><th>' + T('속도', 'Speed') + '</th></tr>' + R.joints.map((j, i) => '<tr><td>J' + (i + 1) + '</td><td class="n">' + f1(j.min) + ' … ' + f1(j.max) + '</td><td class="n">' + (j.vmax != null ? f1(j.vmax) : '-') + '</td></tr>').join(''); body.append(t);
     const bs = row('bs'); bs.append(btn(T('관절 조작', 'Joint Jog'), () => openWin('joint')), btn(T('설치와 툴', 'Mount and Tool'), () => openWin('mount')), btn(T('로봇 바꾸기', 'Change robot'), () => openWin('lib'))); body.append(bs); }
 });
@@ -1025,6 +1049,7 @@ async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { 
     case 'mesh.export': { const it = robotsSTL(c.uid); if (c.download && window.SW && SW.download) it.forEach(x => SW.download(fileSafe(x.name) + '.stl', x.stl)); return { ok: it.length > 0, doc: CELLDOC || null, items: it.map(x => ({ uid: x.uid, name: x.name, model: x.model, tris: x.tris, b64: c.download || c.b64 === false ? undefined : u8b64(x.stl) })) }; }
     case 'mesh.send': return { ok: true, sent: sendPoseMesh() };
     case 'cell.restoreLast': return { ok: await restoreLast() };
+    case 'origin.set': return c.clear ? setWO(null) : c.tcp ? setWO(poseOf(st.q), 'tcp') : Array.isArray(c.world) ? setWO(woFromWorld(c.world)) : Array.isArray(c.point) ? setWO(c.point) : { ok: false };
     case 'cell.snapshot': return { ok: true, cell: cellSnap() };
     case 'cell.reset': resetCell(); save(); return { ok: true };
     case 'cell.list': return { ok: true, objects: objs.map(o => ({ id: o.id, name: o.name, attach: o.attach, pose: o.pose, scale: o.scale, size: o.size, triangles: o.tris })) };
@@ -1034,6 +1059,12 @@ async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { 
     case 'link.send': return { ok: Link.connected, reply: await Link.send(c.line) };
     case 'link.stop': stopFlag = true; Link.stop(); setTimeout(() => { stopFlag = false; }, 300); return { ok: true };
     default: return { ok: false, error: '모르는 명령', commands: ['robot.list', 'robot.load', 'robot.joints', 'move.goto', 'point.add', 'point.list', 'point.clear', 'pattern.preview', 'pattern.add', 'pattern.update', 'pattern.list', 'pattern.delete', 'curve.add', 'curve.request', 'robot.add', 'robot.activate', 'robot.remove', 'robot.model', 'robot.place', 'robot.align', 'robot.flip', 'cell.reset', 'cellprog.set', 'cellprog.check', 'cellprog.play', 'tree.select', 'tree.props', 'traj.play', 'traj.reverse', 'traj.delete', 'check.pose', 'collide.set', 'check.path', 'sim.play', 'export', 'tcp.set', 'mount.set', 'cell.list', 'cell.pose', 'window.open', 'window.close', 'link.send', 'link.stop'] }; } }
-window.SWRobotWB = { enter: () => setWB('rb'), run, meshes: uid => robotsSTL(uid), sendPoseMesh, pickAt: (x, y) => { const r = pickRobot(x, y); return r ? r.name : null; }, state: () => ({ robot: R && R.id, q: st.q.slice(), tcp: st.tcp.slice(), mount: st.mount, base: st.base.slice(), normal: st.nrm, on: st.on, doc: CELLDOC, here: cellHere(), solo: SOLO, empty: EMPTY, robots: (EMPTY ? [] : ROBOTS).filter(r => r.R).map(r => ({ uid: r.uid, name: r.name, model: r.R.id, base: r === CUR ? st.base.slice() : r.st.base, active: r === CUR, points: r === CUR ? pts.length : r.pts.length })), steps: PROG.steps.length, overlay: OV, cad: (objs.find(o => o.cad) || {}).tris || 0, blocked: st.blocked, points: pts.length, trajectories: trajs.map(t => ({ id: t.id, name: t.name, kind: t.kind })), selection: SEL, objects: objs.length, windows: Object.keys(WINS).filter(k => WINS[k].el) }),
+/* Product 저장과 맞추는 창구 (어셈블리 저장 관리·묶음 저장용).
+   cell.has() 셀에 로봇이 있고 지금 문서 것인지 · cell.info() {doc, file, robots, dirty} · cell.export() {name, text(JSON 글), bytes} → 내준 뒤 저장된 것으로 표시(markSaved 로 따로도 가능)
+   cell.import(객체·글·바이트) 되살리기(로봇·위치·티칭 포인트·프로그램·통합 제어) · cell.clear() 비우기 */
+const CELLAPI = { has: () => !!(R && !EMPTY && ROBOTS.some(r => r.R) && typeof CELLDOC === 'string' && CELLDOC), info: () => ({ doc: typeof CELLDOC === 'string' ? CELLDOC : null, file: 'RobotCell.1.RobotCell_SW', robots: EMPTY ? [] : ROBOTS.filter(r => r.R).map(r => ({ name: r.name, model: r.R.id, points: (r === CUR ? pts : r.pts).length })), dirty: DIRTY && !EMPTY }),
+  export: keep => { const text = JSON.stringify(cellObj()); if (!keep) DIRTY = false; return { name: 'RobotCell.1.RobotCell_SW', text, bytes: new TextEncoder().encode(text) }; }, markSaved: () => { DIRTY = false; },
+  import: async d => { try { return await loadCellObj(d, true); } catch (e) { tell(T('RobotCell 을 되살리지 못했습니다: ', 'Could not restore the RobotCell: ') + e.message); return false; } }, clear: () => { if (R) { resetCell(); setEmpty(true); DIRTY = false; save(); DIRTY = false; } } };
+window.SWRobotWB = { enter: () => setWB('rb'), run, cell: CELLAPI, meshes: uid => robotsSTL(uid), sendPoseMesh, pickAt: (x, y) => { const r = pickRobot(x, y); return r ? r.name : null; }, state: () => ({ robot: R && R.id, kind: R && R.kind, workOrigin: st.wo || null, pose: R ? poseOf(st.q) : null, q: st.q.slice(), tcp: st.tcp.slice(), mount: st.mount, base: st.base.slice(), normal: st.nrm, on: st.on, doc: CELLDOC, here: cellHere(), solo: SOLO, empty: EMPTY, robots: (EMPTY ? [] : ROBOTS).filter(r => r.R).map(r => ({ uid: r.uid, name: r.name, model: r.R.id, base: r === CUR ? st.base.slice() : r.st.base, active: r === CUR, points: r === CUR ? pts.length : r.pts.length })), steps: PROG.steps.length, overlay: OV, cad: (objs.find(o => o.cad) || {}).tris || 0, blocked: st.blocked, points: pts.length, trajectories: trajs.map(t => ({ id: t.id, name: t.name, kind: t.kind })), selection: SEL, objects: objs.length, windows: Object.keys(WINS).filter(k => WINS[k].el) }),
   windows: Object.keys(WINS), addObject: (name, parts, where) => addObject(name, parts, where || 'world'), ready: () => threeP, _t: { check, ik, poseOf, Link, Mock, flangeM, tcpPose, chain: q => chain(q), R: () => R, trajs, pts, genPattern } };
 })();

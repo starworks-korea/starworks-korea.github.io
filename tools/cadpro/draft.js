@@ -91,7 +91,10 @@
   }
 
   /* ───── 파일: 브라우저에서는 파일 고르기와 내려받기 ───── */
+  /* 56판: 공용 저장 길(SW.download) — 연 파일·처음 저장한 파일이면 묻지 않고 덮어씀. 없으면 예전처럼 내려받기 */
+  const askAgain = () => { try { if (window.SW && typeof window.SW.saveAsk === 'function') window.SW.saveAsk(); } catch (_) { /* 옛 판 */ } };
   function download(name, mime, data) {
+    if (window.SW && typeof window.SW.download === 'function') { try { return window.SW.download(name, mime, data); } catch (_) { /* 아래 옛 길로 */ } }
     const bytes = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data;
     const url = URL.createObjectURL(new Blob([bytes], { type: mime })), a = el('a');
     a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
@@ -123,6 +126,7 @@
     if (!D || D.none) return tell('저장할 도면이 없습니다 — Drawing 문서에서 저장하세요');
     tell('도면 저장 중 (.Drawing_SW)…'); exportFile({ fmt: 'swd' });
   }
+  function saveSWAs() { askAgain(); saveSW(); }
   /* File > Open (드래프팅): 도면(.Drawing_SW)·2D(DXF·DWG·SVG)·3D 를 한 창에서 고름. 3D 는 공통 열기로 넘김 */
   const DRW_OPEN = '.Drawing_SW,.drawing_sw,.dxf,.dwg,.svg';
   function openAny() {
@@ -1785,7 +1789,7 @@
       F.radio('dp-sc', 'Scale', ['Fit in page (용지에 맞춤)', '1:1 실제 크기 (크면 여러 장으로 나눔)'], PREF.tiled ? 1 : 0)) +
       F.set('Result', `<div class="f"><label>Pages</label><span id="dp-info">${live() ? '계산 중…' : '엔진이 연결되면 쪽 수를 보여 줍니다'}</span></div><div class="f"><label>File</label><span>PDF${d0.layers.some(l => !l.on) ? ' · 꺼 둔 레이어는 빠집니다' : ''}</span></div>` +
         `<div class="f" style="align-items:flex-start"><label>Korean font (한글 글꼴)</label><div><span id="dp-font">${esc(fontText())}</span><br><button type="button" id="dp-fontbtn" style="margin-top:4px">Font file (글꼴 파일 고르기)...</button></div></div>`),
-      [['OK', d => { const o = read(d); keep(o); exportFile(Object.assign({ fmt: 'pdf' }, o)); }], ['Cancel']]);
+      [['OK', d => { const o = read(d); keep(o); askAgain(); exportFile(Object.assign({ fmt: 'pdf' }, o)); }], ['Cancel']]);
     const info = () => { if (live()) send(Object.assign({ c: 'pdfinfo' }, read(d))); };
     d.querySelectorAll('select,input').forEach(x => x.onchange = info); info();
     const fb = d.querySelector('#dp-fontbtn'); if (fb) fb.onclick = pickFont;
@@ -1810,12 +1814,12 @@
       (d0.layers.some(l => !l.on) ? '<p style="margin:0;color:var(--ink-2)">꺼 둔 레이어는 저장에서 빠집니다.</p>' : ''),
       [['OK', d => {
         const f = FM[d.pick('ds-fmt')];
-        if (f === 'pdf') { const o = { paper: paperRead(d, 'ds-paper'), landscape: d.pick('ds-or') === 0, color: d.pick('ds-col') === 1, tiled: d.pick('ds-sc') === 1 }; keep(Object.assign({ fmt: f }, o)); exportFile(Object.assign({ fmt: 'pdf' }, o)); return; }
+        if (f === 'pdf') { const o = { paper: paperRead(d, 'ds-paper'), landscape: d.pick('ds-or') === 0, color: d.pick('ds-col') === 1, tiled: d.pick('ds-sc') === 1 }; keep(Object.assign({ fmt: f }, o)); askAgain(); exportFile(Object.assign({ fmt: 'pdf' }, o)); return; }
         if (f === 'dwg') { d.querySelector('#ds-note').textContent = 'DWG 로 바로 쓰는 기능은 아직 없습니다. DXF(AutoCAD 2018 판)로 저장하시면 AutoCAD 에서 그대로 열리고, 거기서 DWG 로 다시 저장하실 수 있습니다.'; return false; }
         const ver = DXFVER[d.querySelector('#ds-ver').selectedIndex][0], curve = d.pick('ds-text') === 1, clean = d.querySelector('#ds-clean').checked;
         const allC = d.querySelector('#ds-all'), all = !!(allC && allC.checked);
         keep(Object.assign({ fmt: f, dxfver: ver, textCurve: curve, clean }, allC ? { saveAll: all } : {}));
-        exportFile({ fmt: f, ver, text: curve ? 'curve' : 'text', clean, all });
+        askAgain(); exportFile({ fmt: f, ver, text: curve ? 'curve' : 'text', clean, all });
       }], ['Cancel']]);
     const n = d.querySelector('#ds-name'); if (n) n.readOnly = true;
     const sync = () => {
@@ -2434,7 +2438,8 @@
   /* Ctrl+S · File > Save · Save As : 드래프팅에서는 자체 도면 파일(.Drawing_SW). DXF·SVG·PDF 는 File > 2D Save. 다른 작업대에서는 공통 그대로 */
   /* Insert > Dimensioning > Dimensions (Alt+Shift+D) : 메뉴 줄에 act 가 없어 여기서 받음. 드래프팅이 아니면 공통 동작 그대로 */
   if (window.SWKeys && SWKeys.on && SWKeys.run) { const dimHook = it => { if (isDraft()) return ACT.drw_dimension(); SWKeys.on('Dimensions', null); try { return SWKeys.run(it); } finally { SWKeys.on('Dimensions', dimHook); } }; SWKeys.on('Dimensions', dimHook); }
-  if (window.SWKeys && SWKeys.on && SWKeys.run) { const saveHook = it => { if (isDraft()) return saveSW(); SWKeys.on('Save', null); try { return SWKeys.run(it); } finally { SWKeys.on('Save', saveHook); } }; SWKeys.on('Save', saveHook); }
+  if (window.SWKeys && SWKeys.on && SWKeys.run) { const saveHook = it => { if (isDraft()) return saveSW(); SWKeys.on('Save', null); try { return SWKeys.run(it); } finally { SWKeys.on('Save', saveHook); } }; SWKeys.on('Save', saveHook);
+    ['Save As', 'Save As...'].forEach(nm => { const h = it => { if (isDraft()) return saveSWAs(); SWKeys.on(nm, null); try { return SWKeys.run(it); } finally { SWKeys.on(nm, h); } }; try { SWKeys.on(nm, h); } catch (_) { /* 이름 없음 */ } }); }
   if (window.SWKeys && SWKeys.on && SWKeys.run) { const openHook = it => { if (isDraft()) return openAny(); SWKeys.on('Open...', null); try { return SWKeys.run(it); } finally { SWKeys.on('Open...', openHook); } }; SWKeys.on('Open...', openHook); }
   const fit0 = window.fit; window.fit = () => (isDraft() ? (V.fit = true, need()) : fit0 && fit0());
   const open0 = window.openDlg;

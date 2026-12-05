@@ -25,6 +25,21 @@
   // ── 메뉴 항목. 열쇠는 영어 이름에서 끝의 "..." 와 " ✓" 를 뺀 것.
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
+    // 소재 적용·질량 측정 (측정 스레드 12/05, 대표님: "재질" 아니라 "소재")
+    'Apply Material': '소재 적용',
+    'Auto Colors': '색상 자동 배치',
+    'Measure Mass': '질량 측정',
+    'Analysis and Measure': '분석·측정',
+    'Zebra Stripes': '얼룩말 줄무늬',
+    'Apply to': '적용할 곳',
+    'Material now': '지금 소재',
+    'Materials in this document': '이 문서의 소재',
+    'Total mass': '전체 질량',
+    'New material': '새 소재',
+    'Keep picks and add up': '이어 찍어 합계 내기',
+    'Total of picked items': '고른 것 합계',
+    'Total area': '넓이 합계',
+    'Total length': '길이 합계',
     // V161 그래픽 속성 막대·도구 막대 보이기 (공통 12/05)
     'Text Height': '글 높이', 'Visualization': '표시', 'Show All Toolbars': '모든 도구 막대 보이기', 'Restore Positions': '기본 자리로', 'Other Size': '다른 크기', 'Nothing selected': '고른 것 없음',
     'Hide this toolbar': '이 도구 막대 숨기기', 'Color': '색', 'Title Block': '표제란', 'Standard': '표준', 'View Mode': '뷰 모드', 'Measure': '측정',
@@ -46,7 +61,7 @@
     'Analysis & Simulation': '분석 및 시뮬레이션', 'AEC Plant': 'AEC 플랜트', 'Machining': '가공',
     'Digital Mockup': '디지털 목업', 'Equipment & Systems': '장비 및 시스템',
     'Ergonomics Design & Analysis': '인간공학 디자인 및 분석', 'Knowledgeware': '지식웨어',
-    'Product Structure': '프로덕트 구조', 'Material Library': '재질 라이브러리', 'Catalog Editor': '카탈로그 편집기',
+    'Product Structure': '프로덕트 구조', 'Material Library': '소재 라이브러리', 'Catalog Editor': '카탈로그 편집기',
     'Real Time Rendering': '실시간 렌더링', 'Photo Studio': '포토 스튜디오',
     'Assembly Design': '어셈블리 디자인', 'Drafting': '도면', 
     'Product Functional Tolerancing & Annotation': '제품 기능 공차 및 주석', '2D Layout for 3D Design': '3D 설계용 2D 레이아웃',
@@ -81,7 +96,7 @@
     'Zoom In': '확대', 'Zoom Out': '축소', 'Normal View': '수직 뷰', 'Named Views': '이름 있는 뷰',
     'Render Style': '렌더 스타일', 'Shading': '음영', 'Shading with Edges': '모서리 있는 음영',
     'Shading with Edges without Smooth Edges': '부드러운 모서리 없는 음영',
-    'Shading with Edges and Hidden Edges': '모서리와 숨은 모서리 있는 음영', 'Shading with Material': '재질 있는 음영',
+    'Shading with Edges and Hidden Edges': '모서리와 숨은 모서리 있는 음영', 'Shading with Material': '소재 있는 음영',
     'Wireframe (NHR)': '와이어프레임 (NHR)', 'Customize View': '뷰 사용자 정의',
     'Perspective': '원근', 'Parallel': '평행', 'Navigation Mode': '탐색 모드', 'Examine': '검사', 'Walk': '보행', 'Fly': '비행',
     'Viewpoint Snapping': '시점 스냅', 'Lighting': '조명', 'Depth Effect': '깊이 효과', 'Ground': '바닥', 'Magnifier': '돋보기',
@@ -210,6 +225,11 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    'Pick a point, edge or face in 3D. An edge gives its length (a circle or arc also its diameter and radius), a face gives its area. Pick several faces or edges one after another to get the total. Pick one again to take it out.': '3D 에서 점·모서리·면을 찍으세요. 모서리는 길이(원·호는 지름과 반지름도), 면은 넓이가 나옵니다. 면이나 선을 이어서 찍으면 합계가 나옵니다. 다시 찍으면 빠집니다.',
+    // 소재 적용·질량 측정 (측정 스레드 12/05, 대표님: "재질" 아니라 "소재")
+    'A body uses its own material first, then the material of its part, then the material of the product. Click a body or a part in 3D to choose the target. The material is saved in the file.': '바디는 자기 소재를 먼저 쓰고, 없으면 파트의 소재, 그다음 프로덕트의 소재를 씁니다. 3D 에서 바디나 파트를 찍어 대상을 고르세요. 소재는 파일에 함께 저장됩니다.',
+    'Pick several faces or edges one after another to get the total. Pick one again to take it out.': '면이나 선을 이어서 찍으면 합계가 나옵니다. 다시 찍으면 빠집니다.',
+    'The mass uses the material applied to the body, part or product. Click a body or a part in 3D to measure only that one.': '질량은 바디·파트·프로덕트에 넣은 소재로 계산합니다. 3D 에서 바디나 파트를 찍으면 그것만 잽니다.',
     'Hide this toolbar (View > Toolbars 에서 다시 켬)': '이 도구 막대 숨기기 (보기 > 도구 모음 에서 다시 켬)',
     // 3D 측정 창 measure.js (측정 스레드 12/05)
     'Normal vector': '법선',
@@ -231,7 +251,7 @@
     'Picking point': '찍은 자리의 점',
     'Pick a point, edge or face in 3D, then a second one. A third pick starts a new measure. Click a selection box to pick only that one again.': '3D 에서 점·모서리·면을 찍고, 이어서 둘째를 찍으세요. 세 번째로 찍으면 새 측정이 시작됩니다. 선택 칸을 누르면 그 칸만 다시 고릅니다.',
     'Pick a point, edge or face in 3D. An edge gives its length (a circle or arc also its diameter and radius), a face gives its area.': '3D 에서 점·모서리·면을 찍으세요. 모서리는 길이(원·호는 지름과 반지름도), 면은 넓이가 나옵니다.',
-    'Click a body or a part in 3D to measure only that one. The density can be edited and is remembered for each material.': '3D 에서 바디나 부품을 누르면 그것만 잽니다. 밀도는 고칠 수 있고 재질마다 기억합니다.',
+    'Click a body or a part in 3D to measure only that one. The density can be edited and is remembered for each material.': '3D 에서 바디나 부품을 누르면 그것만 잽니다. 밀도는 고칠 수 있고 소재마다 기억합니다.',
     // Paste Special 창 (파트 웹 V144)
     'As Specified In Part Document': '파트 문서에 지정된 대로', 'As Specified in Part Document': '파트 문서에 지정된 대로', 'As Specified': '지정된 대로',
     'As Result With Link': '링크된 결과로', 'As Result': '결과로',
@@ -328,7 +348,7 @@
     'Candidates under cursor': '커서 아래 후보', 'Depth Order': '깊이 순서', 'History Sequence': '히스토리 순서',
     'Display graph in 3D during scan': '스캔하는 동안 3D 에 그래프 표시', 'Quick Launcher': '빠른 실행', 'Filter': '필터',
     'All Commands': '모든 명령', 'View List': '뷰 목록', 'New View Name': '새 뷰 이름', 'Mesh': '메쉬',
-    'Shading (Gouraud / PBR)': '음영 (Gouraud / PBR)', 'Materials': '재질', 'Edges & Points': '모서리와 점',
+    'Shading (Gouraud / PBR)': '음영 (Gouraud / PBR)', 'Materials': '소재', 'Edges & Points': '모서리와 점',
     'Outlines (B-Rep Sharp Edges)': '윤곽선 (B-Rep 날카로운 모서리)', 'Half-visible smooth edges': '반쯤 보이는 부드러운 모서리',
     'Hidden edges and points (Dashed)': '숨은 모서리와 점 (파선)', 'Dynamic hidden line removal': '동적 숨은선 제거',
     'Light Mode': '조명 방식', 'Preset': '사전 설정', 'Intensity': '세기', 'Ambient': '주변광', 'Diffuse': '확산광', 'Specular': '반사광',
@@ -450,7 +470,7 @@
     'Pixel Mode (PNG/JPG)': '픽셀 방식 (PNG/JPG)', 'Vector Mode (SVG/PDF)': '벡터 방식 (SVG/PDF)',
     'Video Recording (MP4)': '비디오 녹화 (MP4)', 'Millimeter (mm)': '밀리미터 (mm)', 'Meter (m)': '미터 (m)', 'Inch (in)': '인치 (in)',
     'Break Link': '링크 끊기', 'All Sketches in Part': '파트의 모든 스케치', 'All Hidden Elements': '숨긴 모든 요소',
-    'All visible': '모두 보임', 'Part': '파트', 'Product': '프로덕트', 'Material': '재질', 'Process': '프로세스',
+    'All visible': '모두 보임', 'Part': '파트', 'Product': '프로덕트', 'Material': '소재', 'Process': '프로세스',
     // 표 머리·값
     'State': '상태', 'Name': '이름', 'Location': '위치', 'Action': '동작', 'Element': '요소', 'Link Type': '링크 유형',
     'Pointed Doc': '가리키는 문서', 'Status': '상태', 'Domain': '도메인', 'Length 1': '길이 1', 'Initial': '처음', 'Product 1': '프로덕트 1',

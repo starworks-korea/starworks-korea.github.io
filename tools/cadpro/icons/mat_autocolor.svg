@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Auto Colors">
+  <title>Auto Colors</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%">
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.0" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#EFF6FF"/><stop offset="100%" stop-color="#93C5FD"/></linearGradient>
+    <linearGradient id="sLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#6B9CE8"/></linearGradient>
+    <linearGradient id="sRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+    <linearGradient id="aTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FEF9C3"/><stop offset="100%" stop-color="#FDE047"/></linearGradient>
+    <linearGradient id="aLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDE68A"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient>
+    <linearGradient id="aRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/></linearGradient>
+    <linearGradient id="gTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ECFDF5"/><stop offset="100%" stop-color="#6EE7B7"/></linearGradient>
+    <linearGradient id="gLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#6EE7B7"/><stop offset="100%" stop-color="#10B981"/></linearGradient>
+    <linearGradient id="gRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#10B981"/><stop offset="100%" stop-color="#047857"/></linearGradient>
+    <linearGradient id="rTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FFE4E6"/><stop offset="100%" stop-color="#FDA4AF"/></linearGradient>
+    <linearGradient id="rLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FB7185"/><stop offset="100%" stop-color="#E11D48"/></linearGradient>
+    <linearGradient id="rRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#E11D48"/><stop offset="100%" stop-color="#9F1239"/></linearGradient>
+    <linearGradient id="mTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#CBD5E1"/></linearGradient>
+    <linearGradient id="mLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#CBD5E1"/><stop offset="100%" stop-color="#94A3B8"/></linearGradient>
+    <linearGradient id="mRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#94A3B8"/><stop offset="100%" stop-color="#475569"/></linearGradient>
+    <linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDBA74"/><stop offset="50%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/></linearGradient>
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2E8F0"/></linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <polygon points="15,6 24,11.04 15,16.08 6,11.04" fill="url(#rTop)" stroke="#881337" stroke-width="1.3" stroke-linejoin="round"/><polygon points="6,11.04 15,16.08 15,25.08 6,20.04" fill="url(#rLeft)" stroke="#881337" stroke-width="1.3" stroke-linejoin="round"/><polygon points="15,16.08 24,11.04 24,20.04 15,25.08" fill="url(#rRight)" stroke="#881337" stroke-width="1.3" stroke-linejoin="round"/><polygon points="33,12 42,17.04 33,22.08 24,17.04" fill="url(#aTop)" stroke="#92400E" stroke-width="1.3" stroke-linejoin="round"/><polygon points="24,17.04 33,22.08 33,31.08 24,26.04" fill="url(#aLeft)" stroke="#92400E" stroke-width="1.3" stroke-linejoin="round"/><polygon points="33,22.08 42,17.04 42,26.04 33,31.08" fill="url(#aRight)" stroke="#92400E" stroke-width="1.3" stroke-linejoin="round"/><polygon points="21,24 30,29.04 21,34.08 12,29.04" fill="url(#gTop)" stroke="#065F46" stroke-width="1.3" stroke-linejoin="round"/><polygon points="12,29.04 21,34.08 21,43.08 12,38.04" fill="url(#gLeft)" stroke="#065F46" stroke-width="1.3" stroke-linejoin="round"/><polygon points="21,34.08 30,29.04 30,38.04 21,43.08" fill="url(#gRight)" stroke="#065F46" stroke-width="1.3" stroke-linejoin="round"/><polygon points="38,31 43.5,34.08 38,37.16 32.5,34.08" fill="url(#sTop)" stroke="#1E3A8A" stroke-width="1.1" stroke-linejoin="round"/><polygon points="32.5,34.08 38,37.16 38,42.66 32.5,39.58" fill="url(#sLeft)" stroke="#1E3A8A" stroke-width="1.1" stroke-linejoin="round"/><polygon points="38,37.16 43.5,34.08 43.5,39.58 38,42.66" fill="url(#sRight)" stroke="#1E3A8A" stroke-width="1.1" stroke-linejoin="round"/><path d="M37,2 L38.4,5.6 L42,7 L38.4,8.4 L37,12 L35.6,8.4 L32,7 L35.6,5.6 Z" fill="url(#actOrg)" stroke="#9A3412" stroke-width="0.9" stroke-linejoin="round"/><path d="M7,30.6 L7.952,33.048 L10.4,34 L7.952,34.952 L7,37.4 L6.048,34.952 L3.6,34 L6.048,33.048 Z" fill="url(#actOrg)" stroke="#9A3412" stroke-width="0.9" stroke-linejoin="round"/>
+  </g></svg>
