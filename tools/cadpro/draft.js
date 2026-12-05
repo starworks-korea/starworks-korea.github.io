@@ -306,8 +306,48 @@
     }
     g.lineWidth = 1; g.setLineDash([5, 4]);
     if (tool.k === 'poly') { g.setLineDash([5, 4]); g.lineWidth = 1; tool.pts.forEach((q, i) => { dot(q); line(q, tool.pts[i + 1] || cur); }); if (tool.pts.length > 1 && !tool.open) line(cur, tool.pts[0]); g.setLineDash([]); g.lineWidth = 2; return; }
-    if (tool.k === 'brk') { if (tool.p1) { dot(tool.p1); g.setLineDash([5, 4]); g.lineWidth = 1; line(tool.p1, cur); g.setLineDash([]); g.lineWidth = 2; } return; }
-    if (tool.k === 'aux') { if (tool.at) { dot(tool.at); g.setLineDash([5, 4]); g.lineWidth = 1; line(tool.at, cur); g.setLineDash([]); g.lineWidth = 2; } return; }
+    if (tool.k === 'brk') {   // 끊을 띠: 뷰를 가로지르는 두 줄 (가로로 벌리면 세로 띠, 세로로 벌리면 가로 띠)
+      const vi = tool.v != null ? tool.v : viewAt(cur), w = vi >= 0 && doc().views[vi], r = w && w.r, m = 6;
+      if (!r) return;
+      g.lineWidth = 1; g.setLineDash([6, 3]);
+      const V2 = c => line([c, r[1] - m], [c, r[3] + m]), H2 = c => line([r[0] - m, c], [r[2] + m, c]);
+      if (!tool.p1) { V2(cur[0]); H2(cur[1]); }
+      else { const vert = Math.abs(cur[0] - tool.p1[0]) >= Math.abs(cur[1] - tool.p1[1]); if (vert) { V2(tool.p1[0]); V2(cur[0]); } else { H2(tool.p1[1]); H2(cur[1]); } dot(tool.p1); }
+      g.setLineDash([]); g.lineWidth = 2; return;
+    }
+    if (tool.k === 'cutl') {   // 단면 절단선: 수평·수직으로 맞춰 뷰를 가로지름
+      g.lineWidth = 1;
+      if (tool.line) {
+        const a = tool.line[0], b = tool.line[1], hz = a[1] === b[1], md = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        g.setLineDash([10, 3, 2, 3]); line(a, b); g.setLineDash([]);
+        const sgn = (hz ? cur[1] - md[1] : cur[0] - md[0]) >= 0 ? 1 : -1, L = 12 / V.s;   // 보는 방향 화살표: 둔 쪽에서 절단선 쪽을 봄
+        [a, b].forEach(e => { const t0 = hz ? [e[0], e[1] + sgn * L] : [e[0] + sgn * L, e[1]]; line(t0, e); dot(e); });
+        g.setLineDash([5, 4]); line(md, hz ? [md[0], cur[1]] : [cur[0], md[1]]); g.setLineDash([]);
+      } else {
+        const vi = tool.p1 ? tool.v : viewAt(cur), w = vi >= 0 && doc().views[vi], r = w && w.r, m = 8;
+        if (r) {
+          g.setLineDash([10, 3, 2, 3]);
+          if (!tool.p1) { line([r[0] - m, cur[1]], [r[2] + m, cur[1]]); line([cur[0], r[1] - m], [cur[0], r[3] + m]); }
+          else { const hz = Math.abs(cur[0] - tool.p1[0]) >= Math.abs(cur[1] - tool.p1[1]); if (hz) line([r[0] - m, tool.p1[1]], [r[2] + m, tool.p1[1]]); else line([tool.p1[0], r[1] - m], [tool.p1[0], r[3] + m]); dot(tool.p1); }
+          g.setLineDash([]);
+        }
+      }
+      g.lineWidth = 2; return;
+    }
+    if (tool.k === 'aux') {
+      if (tool.mid) {   // 기준선(길게) + 그 선에 수직인 안내선 + 놓일 자리
+        const G = auxGuide(tool, cur), L = Math.max(60, tool.len);
+        g.lineWidth = 1; g.setLineDash([10, 3, 2, 3]);
+        line([G.m[0] - G.e[0] * L, G.m[1] - G.e[1] * L], [G.m[0] + G.e[0] * L, G.m[1] + G.e[1] * L]);
+        g.setLineDash([5, 4]); line(G.m, G.foot);
+        if (!tool.snap) line(G.foot, cur);
+        g.setLineDash([]); dot(G.m); dot(tool.snap ? G.foot : cur);
+        const q = 6 / V.s, o = G.o, e = G.e;   // 직각 표시
+        line([G.m[0] + e[0] * q, G.m[1] + e[1] * q], [G.m[0] + e[0] * q + o[0] * q, G.m[1] + e[1] * q + o[1] * q]); line([G.m[0] + o[0] * q, G.m[1] + o[1] * q], [G.m[0] + e[0] * q + o[0] * q, G.m[1] + e[1] * q + o[1] * q]);
+        g.lineWidth = 2;
+      }
+      return;
+    }
     if (tool.k === 'mdim') { g.setLineDash([]); tool.pts.forEach(dot); if (tool.step === 1) { const a = tool.pts[0], b = tool.pts[tool.pts.length - 1], o = dimSide(a, b, cur); g.setLineDash([5, 4]); g.lineWidth = 1; line(o.vertical ? [o.at, a[1]] : [a[0], o.at], o.vertical ? [o.at, b[1]] : [b[0], o.at]); g.setLineDash([]); g.lineWidth = 2; } return; }
     if (tool.k === 'det') {
       g.setLineDash([5, 4]); g.lineWidth = 1;
@@ -466,7 +506,7 @@
       { label: 'Projection View (정렬된 이웃 뷰)', fn: projView },
       { label: 'View Creation Wizard (정면·평면·측면·등각 한 번에)...', fn: viewsDlg },
       { label: 'Dimensions', icon: 'drw_dimension', children: dimMenu() },
-      { label: 'Section View (단면도)...', icon: 'drw_section_view', fn: sectionDlg },
+      { label: 'Section View (단면도: 뷰 위에 절단선 긋기)', icon: 'drw_section_view', fn: sectionTool },
       { label: 'Detail View (상세도)...', icon: 'drw_detail_view', fn: detailDlg },
       { label: 'More Views (부분도·부분 단면·보조 투상도)', children: [{ label: 'Clipping View (부분도)', fn: clipTool }, { label: 'Breakout View (부분 단면)...', fn: breakoutDlg }, { label: 'Auxiliary View (보조 투상도)', fn: auxTool }, { label: 'Broken View (파단도)', fn: brokenTool }] },
       { label: 'Geometry (선·원·호 그리기)', children: geoMenu() },
@@ -604,17 +644,31 @@
     if (tool.k === 'poly') { tool.pts.push(p); tell((tool.label || 'Breakout View') + ' : 점 ' + tool.pts.length + '개' + (tool.pts.length >= (tool.min || 3) ? ' (Enter 나 오른쪽 단추 = 점 찍기 끝)' : '. 다음 점을 찍으세요')); return need(); }
     if (tool.k === 'brk') {
       const t = tool;
-      if (!t.p1) { t.p1 = p; tell('Broken View : 잘라 낼 띠의 반대쪽 끝을 찍으세요'); return need(); }
+      if (!t.p1) {
+        if (t.v == null) { t.v = viewAt(p); if (t.v < 0) { t.v = null; return tell('Broken View : 끊을 뷰 안을 찍으세요'); } }
+        t.p1 = p; tell('Broken View : 잘라 낼 띠의 반대쪽 끝을 찍으세요 (가로로 벌리면 세로 띠, 세로로 벌리면 가로 띠)'); return need();
+      }
       const vert = Math.abs(p[0] - t.p1[0]) >= Math.abs(p[1] - t.p1[1]);
       tool = null; send({ c: 'broken', v: t.v, vertical: vert, from: vert ? t.p1[0] : t.p1[1], to: vert ? p[0] : p[1], n: D.n }); return need();
     }
+    if (tool.k === 'cutl') {
+      const t = tool;
+      if (t.line) { tool = null; closeFV(); tell('단면도를 만드는 중…'); send({ c: 'section', line: t.line, p, hatch: t.hatch !== false }); return need(); }
+      if (!t.p1) { const vi = viewAt(p); if (vi < 0) return tell('Section View : 자를 뷰 안을 찍으세요 (절단선이 지날 자리)'); t.v = vi; t.p1 = p; tell('Section View : 절단선의 방향을 찍으세요 (가로로 벌리면 수평선, 세로로 벌리면 수직선)'); return need(); }
+      const r = doc().views[t.v].r, m = 8, hz = Math.abs(p[0] - t.p1[0]) >= Math.abs(p[1] - t.p1[1]);
+      t.line = hz ? [[r[0] - m, t.p1[1]], [r[2] + m, t.p1[1]]] : [[t.p1[0], r[1] - m], [t.p1[0], r[3] + m]];
+      tell('Section View : 단면도를 둘 자리를 찍으세요. 둔 쪽에서 본 단면이 되고, 절단선에 수직인 방향으로 맞춰집니다'); return need();
+    }
     if (tool.k === 'aux') {
       const t = tool;
-      if (t.i != null) { tool = null; tell('보조 투상도를 만드는 중…'); send({ c: 'aux', i: t.i, n: t.n, p }); return need(); }
+      if (t.i != null) { const G = auxGuide(t, p); tool = null; closeFV(); tell('보조 투상도를 만드는 중…'); send({ c: 'aux', i: t.i, n: t.n, p: t.snap ? G.foot : p, ang: t.ang, snap: t.snap }); return need(); }
       return pick(p, r => {
         if (tool !== t) return;
         if (!r.ent || r.ent.kind !== 'line') return tell('Auxiliary View : 뷰 안의 곧은 선(기울어진 모서리)을 찍으세요');
-        t.i = r.ent.i; t.n = r.n; t.at = r.p || p; tell('Auxiliary View : 보조 투상도를 둘 자리를 찍으세요 (그쪽에서 본 모습이 됩니다)'); need();
+        const A = r.ent.g.a, B = r.ent.g.b;
+        t.i = r.ent.i; t.n = r.n; t.at = r.p || p; t.mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; t.len = Math.hypot(B[0] - A[0], B[1] - A[1]); t.snap = true;
+        let a0 = Math.atan2(B[1] - A[1], B[0] - A[0]) * 180 / Math.PI; a0 = ((a0 % 180) + 180) % 180; t.ang = Math.round(a0 * 1000) / 1000;
+        auxPane(t); tell('Auxiliary View : 안내선(기준선에 수직)을 따라 보조 투상도를 둘 자리를 찍으세요. 각도는 창에서 고칠 수 있습니다'); need();
       });
     }
     if (tool.k === 'det') {
@@ -1016,8 +1070,43 @@
   function clipTool() { if (!ready('Clipping View :')) return; sel = null; tool = { k: 'det', scale: 1, real: 1, clip: true, step: 0 }; tell('Clipping View : 남길 곳의 중심을 찍으세요 (Esc = 그만)'); need(); }
   function brokenTool() {
     if (!ready('Broken View :')) return;
-    if (!sel || sel.view == null) return tell('Broken View : 먼저 가운데를 잘라 낼 뷰를 고르세요 (뷰의 빈 곳이나 트리의 뷰 이름을 누름)');
-    tool = { k: 'brk', v: sel.view }; tell('Broken View : 잘라 낼 띠의 한쪽 끝을 뷰 위에 찍으세요 (가로로 벌려 찍으면 세로 띠, 세로로 벌리면 가로 띠 · Esc = 그만)'); need();
+    closeFV(); tool = { k: 'brk', v: sel && sel.view != null ? sel.view : null }; sel = sel && sel.view != null ? sel : null;
+    tell('Broken View : 끊을 뷰 위에서 잘라 낼 띠의 한쪽 끝을 찍으세요 (가로로 벌려 찍으면 세로 띠, 세로로 벌리면 가로 띠 · Esc = 그만)'); need();
+  }
+  /* Section View (대표님 12/05): 창 없이 뷰 위에 절단선을 바로 긋는다 — 한 점, 방향(수평·수직 맞춤), 둘 자리 */
+  function sectionTool() {
+    if (!ready('Section View :')) return;
+    closeFV(); sel = null; tool = { k: 'cutl', hatch: true };
+    const t = tool, pane = fvPane('<b>Section View</b><div style="margin:4px 0 6px">① 자를 뷰 위에서 절단선이 지날 자리를 찍고 ② 방향(수평·수직)을 찍은 뒤 ③ 단면도를 둘 자리를 찍으세요.</div>' +
+      '<label style="display:block"><input id="sc-h" type="checkbox" checked> Hatching (빗금)</label>' +
+      '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="sc-d">값으로 넣기...</button><button id="sc-x">Cancel</button></div>');
+    pane.querySelector('#sc-h').onchange = e => { t.hatch = e.target.checked; };
+    pane.querySelector('#sc-d').onclick = () => { tool = null; closeFV(); need(); sectionDlg(); };
+    pane.querySelector('#sc-x').onclick = () => { tool = null; closeFV(); need(); tell('Section View 를 그만두었습니다'); };
+    FV = { pane, unsub: null, sec: true };
+    tell('Section View : 자를 뷰 위에서 절단선이 지날 자리를 찍으세요 (Esc = 그만)'); need();
+  }
+  /* 보조 투상도 안내: e = 기준선 방향, o = 수직 방향, foot = 마우스를 수직 안내선 위로 내린 자리 */
+  function auxGuide(t, p) {
+    const a = t.ang * Math.PI / 180, e = [Math.cos(a), Math.sin(a)], o = [-e[1], e[0]], m = t.mid;
+    const d = p ? (p[0] - m[0]) * o[0] + (p[1] - m[1]) * o[1] : 0;
+    return { e, o, m, foot: [m[0] + o[0] * d, m[1] + o[1] * d] };
+  }
+  function auxPane(t) {
+    closeFV();
+    const pane = fvPane('<b>Auxiliary View</b><div style="margin:4px 0 6px">찍은 선이 기준선입니다. 점선(기준선에 수직)을 따라 놓을 자리를 도면에서 누르세요.</div>' +
+      '<div>기준선 각도 <input id="ax-ang" type="number" step="any" style="width:80px" value="' + t.ang + '"> °</div>' +
+      '<div style="margin-top:4px">빠른 각도: <button data-a="0">0</button> <button data-a="30">30</button> <button data-a="45">45</button> <button data-a="60">60</button> <button data-a="90">90</button> <button data-a="line">찍은 선</button></div>' +
+      '<label style="display:block;margin-top:6px"><input id="ax-snap" type="checkbox" checked> 수직 방향으로 맞춰 놓기 (투영 정렬)</label>' +
+      '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="ax-x">Cancel</button></div>');
+    const line0 = t.ang, inp = pane.querySelector('#ax-ang');
+    const set = v => { if (!isFinite(v)) return; t.ang = v; need(); };
+    inp.oninput = () => set(parseFloat(inp.value));
+    inp.onkeydown = e => e.stopPropagation();
+    pane.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const v = b.dataset.a === 'line' ? line0 : +b.dataset.a; inp.value = v; set(v); });
+    pane.querySelector('#ax-snap').onchange = e => { t.snap = e.target.checked; need(); };
+    pane.querySelector('#ax-x').onclick = () => { tool = null; closeFV(); need(); tell('Auxiliary View 를 그만두었습니다'); };
+    FV = { pane, unsub: null, aux: true };
   }
   function auxTool() { if (!ready('Auxiliary View :')) return; sel = null; tool = { k: 'aux', i: null }; tell('Auxiliary View : 뷰 안의 곧은 선(기울어진 모서리)을 찍으세요 (Esc = 그만)'); need(); }
   const breakoutDlg = () => numDlg('Breakout View', 'Cut depth (자르는 깊이, %)', 50, '0 = 보는 사람 쪽 끝, 100 = 먼 쪽 끝. 뷰 위에 닫힌 테두리의 점들을 찍고 Enter 로 닫습니다.', 0, t => { tool = { k: 'poly', pts: [], depth: Math.min(100, t) / 100 }; tell('Breakout View : 정면도·평면도·측면도 위에 속을 볼 테두리의 점들을 찍으세요 (Esc = 그만)'); });
@@ -1314,7 +1403,9 @@
     pane.style.cssText = 'position:fixed;right:64px;top:120px;z-index:50;background:var(--chrome-2,#eef2f7);color:var(--ink,#0f172a);border:1px solid var(--line,#94a3b8);border-radius:4px;padding:8px 10px;font:12px ' + UIFONT + ';box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:300px';
     pane.innerHTML = html; document.body.append(pane); return pane;
   }
-  function frontView() {
+  function frontView(mode) {
+    mode = mode === 'iso' || mode === '3d' ? mode : 'front';
+    const TT = mode === 'iso' ? 'Isometric View' : mode === '3d' ? 'View From 3D' : 'Front View';
     if (!live()) return tell('견본 도면입니다. 뷰 만들기는 엔진이 연결되면 동작합니다');
     if (!D) return tell('도면 문서가 없습니다');
     if (S.wb === 'bg') setWB('drw');
@@ -1325,42 +1416,49 @@
     let cur0 = Math.max(0, srcs.findIndex(s => s.i === SRC.last));
     const scopeOpts = sv => ['전체 (문서 전체)'].concat((sv.parts || []).map(p => (sv.kind === 'prod' ? '부품: ' : '바디: ') + p[1]));
     const opt = a => a.map(t => '<option>' + t.replace(/</g, '&lt;') + '</option>').join('');
-    const pane = fvPane('<b>Front View</b><div style="margin:4px 0 6px">3D 창에서 <b>평평한 면</b>이나 <b>기준 평면</b>을 누르세요. 그 면을 정면으로 본 뷰가 도면에 나옵니다.</div>' +
+    const pane = fvPane('<b>' + TT + '</b><div style="margin:4px 0 6px">' + (mode === 'iso' ? '3D 문서와 범위를 고르고 <b>등각도 만들기</b>를 누르세요. 다음 화면에서 보는 쪽을 돌릴 수 있습니다.' : mode === '3d' ? '3D 창에서 <b>기준 면</b>(평평한 면·기준 평면)을 누르세요. 기울어진 면도 그 면을 똑바로 본 뷰가 나옵니다.' : '3D 창에서 <b>평평한 면</b>이나 <b>기준 평면</b>을 누르세요. 그 면을 정면으로 본 뷰가 도면에 나옵니다.') + '</div>' +
       '<div>3D 문서 <select id="fv-src" style="max-width:180px">' + opt(srcs.map(s => s.name)) + '</select></div>' +
       '<div style="margin-top:4px">범위 <select id="fv-scope" style="max-width:200px"></select></div>' +
-      '<div style="margin-top:6px">바로 쓰기: <button data-pl="xy">xy</button> <button data-pl="yz">yz</button> <button data-pl="zx">zx</button></div>' +
-      '<div style="margin-top:8px;display:flex;gap:6px"><button id="fv-go">3D 창으로</button><button id="fv-x">Cancel</button></div>');
+      (mode === 'iso' ? '' : '<div style="margin-top:6px">바로 쓰기: <button data-pl="xy">xy</button> <button data-pl="yz">yz</button> <button data-pl="zx">zx</button></div>') +
+      '<div style="margin-top:8px;display:flex;gap:6px">' + (mode === 'iso' ? '<button id="fv-iso">등각도 만들기</button>' : '<button id="fv-go">3D 창으로</button>') + '<button id="fv-x">Cancel</button></div>');
     const q = sel2 => pane.querySelector(sel2);
     const fill = () => { const sv = srcs[cur0], sc = q('#fv-scope'); sc.innerHTML = opt(scopeOpts(sv)); const j = (sv.parts || []).findIndex(p => p[0] === sv.psel); sc.selectedIndex = j >= 0 ? j + 1 : 0; };
     q('#fv-src').selectedIndex = cur0; fill();
     q('#fv-src').onchange = () => { cur0 = q('#fv-src').selectedIndex; fill(); SWp.cmd('ActivateDocument', srcs[cur0].i); };
-    q('#fv-x').onclick = () => { closeFV(); tell('Front View 를 그만두었습니다'); };
-    q('#fv-go').onclick = () => SWp.cmd('ActivateDocument', srcs[cur0].i);
+    q('#fv-x').onclick = () => { closeFV(); tell(TT + ' 를 그만두었습니다'); };
+    if (q('#fv-go')) q('#fv-go').onclick = () => SWp.cmd('ActivateDocument', srcs[cur0].i);
     const scopeId = () => { const sv = srcs[cur0], j = q('#fv-scope').selectedIndex; return j > 0 && sv.parts[j - 1] ? sv.parts[j - 1][0] : null; };
-    const got = (r, u) => {
+    const got = (r, u, raw) => {
       const src = srcs[cur0].i, scope = scopeId();
-      if (drw != null) SWp.cmd('ActivateDocument', drw);
-      FV.src = src; FV.scope = scope; FV.r = r; FV.u = u;
-      FV.pane.innerHTML = '<b>Front View</b><div style="margin:4px 0 6px">도면을 누르면 그 자리에 놓습니다. 방향을 돌리려면 화살표(키보드 ← → ↑ ↓ 도 됨).</div>' +
+      if (drw != null && (SWp.state() || {}).active !== drw) SWp.cmd('ActivateDocument', drw);
+      FV.src = src; FV.scope = scope; FV.r = r; FV.u = u; FV.raw = !!raw; FV.mode = mode; FV.tt = TT;
+      FV.pane.innerHTML = '<b>' + TT + '</b><div style="margin:4px 0 6px">도면을 누르면 그 자리에 놓습니다. ' + (mode === 'iso' ? '◀ ▶ 는 보는 모서리를 옆으로 돌리고, ▲ ▼ 는 위에서·아래에서 보기입니다.' : '방향을 돌리려면 화살표(키보드 ← → ↑ ↓ 도 됨).') + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(3,34px);gap:3px;justify-content:center"><span></span><button data-rt="up" title="위쪽 면을 봄">▲</button><span></span>' +
         '<button data-rt="left" title="왼쪽 면을 봄">◀</button><button data-rt="cw" title="시계 방향으로 90°">⟳</button><button data-rt="right" title="오른쪽 면을 봄">▶</button>' +
         '<button data-rt="ccw" title="반시계 방향으로 90°">⟲</button><button data-rt="down" title="아래쪽 면을 봄">▼</button><span></span></div>' +
         '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="fv-ok"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;background:var(--ok,#16a34a)"></i>OK</button><button id="fv-x2"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;background:var(--cancel,#dc2626)"></i>Cancel</button></div>';
       FV.pane.querySelector('#fv-ok').onclick = fvPlace;
       FV.pane.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => fvTurn(b.dataset.rt));
-      FV.pane.querySelector('#fv-x2').onclick = () => { closeFV(); tell('Front View 를 그만두었습니다'); };
+      FV.pane.querySelector('#fv-x2').onclick = () => { closeFV(); tell(TT + ' 를 그만두었습니다'); };
       fvPreview();
     };
-    const ask = o => { const id = ++seq; waiting[id] = r => { if (!FV) return; if (r.ok) got(r.r, r.u); }; send(Object.assign({ c: 'vaxes', src: srcs[cur0].i, id }, o)); };
+    const ask = o => { const id = ++seq; waiting[id] = r => { if (!FV) return; if (r.ok) got(r.r, r.u, r.raw); }; send(Object.assign({ c: 'vaxes', src: srcs[cur0].i, id, raw: mode === '3d' }, o)); };
+    if (mode === 'iso') {
+      FV = { pane, drw, unsub: null };
+      q('#fv-iso').onclick = () => { const a = isoAxes(1, -1, 1); got(a[0], a[1], true); };
+      if (srcs.length === 1 && !(srcs[0].parts || []).length) q('#fv-iso').onclick();
+      else tell('Isometric View : 3D 문서와 범위를 고르고 "등각도 만들기"를 누르세요');
+      return;
+    }
     pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => ask({ plane: b.dataset.pl }));
     FV = { pane, drw, unsub: SWp.onPick ? SWp.onPick(pk => {
       if (!FV || FV.r || !pk) return;
       if (pk.kind === 'face' && typeof pk.feature === 'number' && pk.face != null) ask({ feature: pk.feature, face: pk.face });
       else if (pk.kind === 'plane') ask({ plane: String(pk.name || '').toLowerCase() });
-      else tell('Front View : 면이나 기준 평면을 눌러 주세요 (선·점은 안 됨)');
+      else tell(TT + ' : 면이나 기준 평면을 눌러 주세요 (선·점은 안 됨)');
     }) : null };
     if (srcs.length && SWp.cmd) SWp.cmd('ActivateDocument', srcs[cur0].i);
-    tell('Front View : 3D 창에서 평평한 면이나 기준 평면(xy·yz·zx)을 누르세요');
+    tell(TT + ' : 3D 창에서 ' + (mode === '3d' ? '기준 면' : '평평한 면') + '이나 기준 평면(xy·yz·zx)을 누르세요');
   }
   /* Front View 미리보기의 처음 자리: 시트 왼쪽 위 (3각법 정면도 자리), 이미 뷰가 있으면 그 오른쪽 빈 곳 */
   function fvSpot() {
@@ -1371,14 +1469,30 @@
     const x1 = Math.max(...vs.map(w => w.r ? w.r[2] : r[0]));
     return [Math.min(r[2] - (r[2] - r[0]) * 0.15, x1 + (r[2] - r[0]) * 0.18), r[1] + (r[3] - r[1]) * 0.6];
   }
+  /* 등각으로 보는 축: (a,b,c) 쪽 모서리에서 봄 (기본 = 오른쪽 앞 위 = 1,-1,1). Z 가 화면 위 */
+  function isoAxes(a, b, c) {
+    const s = 1 / Math.sqrt(3), n = [a * s, b * s, c * s], d = n[2];
+    let u = [-d * n[0], -d * n[1], 1 - d * n[2]]; const l = Math.hypot(u[0], u[1], u[2]); u = u.map(x => x / l);
+    return [cross3(u, n), u];
+  }
   function fvPlace() {
     const t = tool; if (!t || t.k !== 'fview') return;
-    if (!t.pv) return tell('Front View : 미리보기를 만드는 중입니다');
-    tool = null; closeFV(); send({ c: 'view1', src: t.src, scope: t.scope, r: t.r, u: t.u, at: t.at, hidden: PREF.hidden !== false }); need();
+    if (!t.pv) return tell((t.tt || 'Front View') + ' : 미리보기를 만드는 중입니다');
+    const o = { c: 'view1', src: t.src, scope: t.scope, r: t.r, u: t.u, at: t.at, hidden: t.mode === 'iso' ? false : PREF.hidden !== false, title: t.tt || 'Front View' };
+    if (t.raw) o.raw = true; if (t.mode === 'iso') o.nm = '등각도';
+    tool = null; closeFV(); send(o); need();
   }
   function fvTurn(k) {
     if (!FV || !FV.r) return;
     const r = FV.r, u = FV.u, n = cross3(r, u);
+    if (FV.mode === 'iso') {   // 등각도: ◀▶ = 세로축 둘레로 90°, ▲▼ = 위·아래에서 보기, ⟳⟲ = 종이 위에서 90°
+      const sg = x => (x < 0 ? -1 : 1); let a = sg(n[0]), b = sg(n[1]), c = sg(n[2]);
+      if (k === 'left' || k === 'right') { const t = k === 'right' ? [-b, a] : [b, -a]; a = t[0]; b = t[1]; }
+      else if (k === 'up' || k === 'down') c = k === 'up' ? 1 : -1;
+      if (k === 'cw' || k === 'ccw') { const T2 = k === 'cw' ? [u, neg3(r)] : [neg3(u), r]; FV.r = T2[0]; FV.u = T2[1]; }
+      else { const ax = isoAxes(a, b, c); FV.r = ax[0]; FV.u = ax[1]; }
+      return fvPreview();
+    }
     const T = { right: [neg3(n), u], left: [n, u], up: [r, neg3(n)], down: [r, n], cw: [u, neg3(r)], ccw: [neg3(u), r] }[k];
     if (!T) return; FV.r = T[0]; FV.u = T[1]; fvPreview();
   }
@@ -1390,12 +1504,12 @@
         if (!FV) return; if (!isDraft()) return setTimeout(put, 60);
         const at = (tool && tool.k === 'fview' && tool.at) || fvSpot();
         const hold = !!(tool && tool.k === 'fview' && tool.hold);
-        tool = { k: 'fview', src: FV.src, scope: FV.scope, r: FV.r, u: FV.u, pv: r, at, hold }; need();
-        tell('Front View : 미리보기 자리를 확인하고 OK 를 누르거나, 도면을 눌러 그 자리에 놓으세요 (화살표로 방향 돌리기, Esc = 그만)');
+        tool = { k: 'fview', src: FV.src, scope: FV.scope, r: FV.r, u: FV.u, raw: FV.raw, mode: FV.mode, tt: FV.tt, pv: r, at, hold }; need();
+        tell((FV.tt || 'Front View') + ' : 미리보기 자리를 확인하고 OK 를 누르거나, 도면을 눌러 그 자리에 놓으세요 (화살표로 방향 돌리기, Esc = 그만)');
       };
       put();
     };
-    send({ c: 'vprev', src: FV.src, scope: FV.scope, r: FV.r, u: FV.u, id });
+    send({ c: 'vprev', src: FV.src, scope: FV.scope, r: FV.r, u: FV.u, raw: !!FV.raw, id });
   }
   /* Projection View: 고른 뷰(없으면 정면도) 둘레로 마우스를 옮기면 위·아래·왼쪽·오른쪽 투영 뷰가 정렬된 채로 따라옴 */
   function projView() {
@@ -1576,7 +1690,7 @@
   ACT.drw_front_view = frontView; ACT.drw_projection_view = projView; ACT.drw_view_wizard = viewsDlg; ACT.drw_dimension = () => dimTool();
   ACT.drw_hidden_toggle = hidSel; ACT.drw_update = updateNow;
   ACT.drw_dim_aligned = () => dimTool('aligned'); ACT.drw_dim_angle = () => dimTool('angle'); ACT.drw_pdf_font = pickFont; ACT.drw_center_line = clTool;
-  ACT.drw_section_view = sectionDlg;
+  ACT.drw_section_view = sectionTool;
   ACT.drw_detail_view = detailDlg;
   ACT.drw_clipping_view = clipTool; ACT.drw_broken_view = brokenTool; ACT.drw_breakout_view = breakoutDlg; ACT.drw_auxiliary_view = auxTool;
   ACT.drw_view_scale = viewScaleDlg;
@@ -1595,9 +1709,12 @@
   ACT['Aligned Section View'] = sectionDlg;
   ACT['Aligned Section Cut'] = sectionDlg;
   ACT['Unfolded View'] = viewsDlg;
-  ACT['View From 3D'] = viewsDlg;
-  ACT['View from 3D'] = viewsDlg;
-  ACT['Isometric View'] = () => (isDraft() ? viewsDlg() : act0['Isometric View'] && act0['Isometric View']());
+  const view3d = () => frontView('3d'), isoView = () => frontView('iso');
+  ACT['View From 3D'] = view3d;
+  ACT['View from 3D'] = view3d;
+  ACT['Isometric View'] = () => (isDraft() ? isoView() : act0['Isometric View'] && act0['Isometric View']());
+  /* Views 펼침 메뉴 (대표님 12/05): Front · Projection · Isometric · View From 3D 네 가지만. Auxiliary View 는 도구 막대에 제 단추가 있고, Unfolded·Advanced Front View 는 Insert 메뉴에 남음 */
+  try { if (typeof FLY !== 'undefined' && FLY.drw_front_view) FLY.drw_front_view = ['drw_front_view', 'drw_projection_view', 'Isometric View', 'View From 3D']; } catch (e) { /* 공통 화면에 FLY 가 없으면 그대로 */ }
   ACT['Advanced Front View'] = viewsDlg;
   ACT['Detail View Profile'] = detailDlg;
   ACT['Quick Detail View'] = detailDlg;
@@ -1632,14 +1749,16 @@
     'New View': viewsDlg,
     'Instantiate 2D Component': stamp2dDlg,
     'Frame and Title Block...': frameDlg,
-    'Front View': frontView,
+    'Front View': () => frontView(),
     'Unfolded View': viewsDlg,
-    'View from 3D': frontView,
+    'View from 3D': view3d,
+    'View From 3D': view3d,
     'Projection View': projView,
     'Auxiliary View': auxTool,
-    'Isometric View': viewsDlg,
+    'Isometric View': isoView,
     'Advanced Front View': frontView,
-    'Offset Section View': sectionDlg,
+    'Offset Section View': sectionTool,
+    'Section View': sectionTool,
     'Offset Section Cut': sectionDlg,
     'Aligned Section View': sectionDlg,
     'Aligned Section Cut': sectionDlg,
