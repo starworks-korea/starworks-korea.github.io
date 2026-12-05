@@ -130,22 +130,40 @@
   // 메뉴 항목 → 엔진 (없으면 false 를 돌려 원래 동작)
   // 파일 창구(브라우저): 파일을 골라 바이트로 읽고, 엔진에 넘기거나 내려받게 한다. 파일은 이 기기 안에서만 다뤄진다
   const b64 = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
-  const pickFile = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
+  /* V164 파일 다시 쓰기: Chrome·Edge(맨 위 창)에서는 연 파일·처음 저장한 파일의 핸들을 기억해 Save 가 같은 파일을 덮어쓴다. 핸들이 없을 때와 Save As 때만 자리를 묻는다.
+     그 밖(아티팩트 틀 안, Firefox·Safari)은 예전처럼 내려받기 — 이때는 브라우저가 같은 이름에 (1) 을 붙인다 */
+  const FS_OK = (() => { try { return typeof window.showSaveFilePicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
+  const HANDLES = new Map();   // 파일 이름(소문자) → FileSystemFileHandle
+  let ASKNEXT = 0, saveQ = Promise.resolve();
+  const L2 = (ko, en) => (window.SWLang && !SWLang.ko ? en : ko);
+  const pickInput = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
     i.onchange = () => { const f = i.files[0]; i.remove(); if (!f) return res(null); f.arrayBuffer().then(b => res({ name: f.name, u8: new Uint8Array(b) })); }; i.click(); });
-  const download = (name, mime, data) => { const u8 = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+  const pickFile = async accept => { if (!FS_OK || typeof window.showOpenFilePicker !== 'function') return pickInput(accept);
+    try { const hs = await window.showOpenFilePicker(), h = hs[0], f = await h.getFile(); HANDLES.set(f.name.toLowerCase(), h); return { name: f.name, u8: new Uint8Array(await f.arrayBuffer()), handle: h }; }
+    catch (e) { if (e && e.name === 'AbortError') return null; return pickInput(accept); } };
+  const dlAnchor = (name, mime, u8) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+  const writeTo = async (h, u8) => { if (h.queryPermission && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission'); const w = await h.createWritable(); await w.write(u8); await w.close(); };
+  const download = (name, mime, data) => { const u8 = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data; if (!FS_OK) return dlAnchor(name, mime, u8);
+    const ask = Date.now() < ASKNEXT; ASKNEXT = 0;
+    saveQ = saveQ.then(async () => { const key = String(name).toLowerCase(); let h = ask ? null : HANDLES.get(key);
+      try { if (h) { await writeTo(h, u8); return say(L2('저장 (같은 파일에 덮어씀): ', 'Saved (overwritten): ') + h.name); }
+        h = await window.showSaveFilePicker({ suggestedName: name }); await writeTo(h, u8); HANDLES.set(key, h); HANDLES.set(String(h.name).toLowerCase(), h); say(L2('저장: ', 'Saved: ') + h.name); }
+      catch (e) { if (e && e.name === 'AbortError') return say(L2('저장을 취소했습니다', 'Save cancelled')); dlAnchor(name, mime, u8); } });
+    return saveQ; };
+  const saveAsk = () => { ASKNEXT = Date.now() + 15000; };   // 다음 저장 한 번은 자리·이름을 다시 묻는다 (Save As)
   const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing';
   const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
   const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
-  window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
+  window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); if (!FS_OK) say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
   // Product 를 한 파일로 저장할 때는 어셈블리의 저장 길로 넘긴다 — 분해 장면(scenes)이 같이 실리고, 장면을 켠 채여도 조립 자리로 저장된다
   const saveNative = () => { const ctx = N && N.ext && N.ext.asm && N.ext.asm.ctx, name = ctx ? null : (N && N.docs && N.docs[N.active]);
     if (N && S.wb === 'asm' && name && !(N.docOwner && N.docOwner[N.active] != null)) { say('저장하는 중…'); return send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true }); }
     saveFile('native'); };
   // 방금 누른 메뉴 줄 바로 옆 (단축키로 불렀으면 File 메뉴 아래)
   const menuAt = () => { const a = window.SWMenuAt; if (a && Date.now() - a.t < 800) return [Math.max(4, Math.min(innerWidth - 330, a.x - 6)), Math.max(4, a.y)]; const f = document.querySelector('#menubar'); const r = f ? f.getBoundingClientRect() : { left: 20, bottom: 40 }; return [r.left + 40, r.bottom]; };
-  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks Craft CAD (.Part_SW / .Product_SW)', fn: saveNative }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], ...menuAt()) : saveFile('native');
+  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks Craft CAD (.Part_SW / .Product_SW)', fn: () => { saveAsk(); saveNative(); } }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => { saveAsk(); saveFile('stp'); } }, { label: 'STL (.stl)', fn: () => { saveAsk(); saveFile('stl'); } }], ...menuAt()) : saveFile('native');
   const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
     'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
     'Profile': 'sk_profile', 'Rectangle': 'sk_rectangle', 'Oriented Rectangle': 'Oriented Rectangle',
@@ -290,7 +308,7 @@
   const gpTarget = () => { if (LASTPICK && LASTPICK.kind === 'face' && LASTPICK.feature != null) return { feature: LASTPICK.feature, face: LASTPICK.face != null ? LASTPICK.face : LASTPICK.name };
     if (MULTI.length > 1) return MULTI.map(m => ({ id: m.id, k: m.k })); if (MULTI.length === 1) return { id: MULTI[0].id, k: MULTI[0].k }; if (ONE) return { id: ONE.id, k: ONE.k };
     const sid = N && N.sel; return sid != null ? { id: sid, k: 'feat' } : null; };
-  const GPP = {};   // V163 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
+  const GPP = {};   // V164 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
   window.swGraphic = { provide: (wb, p) => { GPP[wb] = p; if (typeof gpDim === 'function') gpDim(); }, provider: wb => GPP[wb] || null, ok: gpOk, target: gpTarget, props: () => gpProps(gpTarget()), reset: () => { if (window.PartDesign && PartDesign.graphicReset) PartDesign.graphicReset(gpTarget()); },
     apply: a => { if (window.PartDesign && PartDesign.graphic) PartDesign.graphic(Object.assign({ target: gpTarget() }, a)); } };
   document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'Enter' && gpOk() && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); e.stopPropagation(); window.swGraphic.props(); } }, true);
@@ -301,7 +319,8 @@
     state: () => N,                                  // 엔진이 마지막으로 보낸 상태 (N.ext.asm 처럼 모듈 상태 포함)
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
-    pickFile, download, b64, openFile, CAD3D,      // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
+    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK,   // V164: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+         // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')
     clearSelection: () => { const had = MULTI.length > 1; MULTI.length = 0; tree(); if (had) syncSel(); },
@@ -920,7 +939,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=163';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=164';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);

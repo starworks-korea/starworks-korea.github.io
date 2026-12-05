@@ -10,6 +10,7 @@
   const SWp = window.SW || null;
   const live = () => !!SWp;
   const isDraft = () => !!WB[S.wb] && WB[S.wb].mode === 'draft';
+  let SKNEXT = null;   // 54판: 스케치가 열리면 바로 켤 스케치 도구
   let SKON = false;   // 51판: 도면 위에서 스케치 화면(sketch.js)이 캔버스를 쥐고 있는 동안 참
   const SAMPLE = /*SAMPLE*/{"srcs":[{"i":0,"name":"Textbook_Unit2_Housing","kind":"part","empty":false}],"last":0,"name":"Textbook_Unit2_Housing_Drawing","n":236,"rev":1,"k":1.5,"counts":[170,4,35,7,20,0],"bbox":[0,0,630,445.5],"sheet":{"paper":"A3","landscape":true,"third":true,"rect":[0,0,630,445.5],"has":true,"title":{"author":"","company":"STARWORKS","date":"","material":"AL6061","no":"","title":"Textbook_Unit2_Housing"}},"layers":[{"name":"FRAME","on":true,"n":37},{"name":"OUTLINE","on":true,"n":144},{"name":"HIDDEN","on":true,"n":26},{"name":"CENTER","on":true,"n":8},{"name":"DIM","on":true,"n":21}],"b":[{"l":0,"c":"#ffffff","L":[0,0,630,0,630,0,630,445.5,630,445.5,0,445.5,0,445.5,0,0,15,15,615,15,615,15,615,430.5,615,430.5,15,430.5,15,430.5,15,15,315,0,315,15,315,430.5,315,445.5,0,222.75,15,222.75,615,222.75,630,222.75,360,15,360,75,360,75,615,75,360,27,615,27,360,39,615,39,360,51,615,51,360,63,615,63,390,27,390,75,487.5,15,487.5,75,517.5,15,517.5,75],"C":[],"A":[],"P":[],"T":[[363,66.375,4.2,0,"도명"],[393,66.375,5.25,0,"Textbook_Unit2_Housing"],[490.5,66.375,4.2,0,"도번"],[363,54.375,4.2,0,"재질"],[393,54.375,5.25,0,"AL6061"],[490.5,54.375,4.2,0,"척도"],[520.5,54.375,5.25,0,"1:1.5"],[363,42.375,4.2,0,"작성"],[393,42.375,5.25,0,""],[490.5,42.375,4.2,0,"날짜"],[363,30.375,4.2,0,"투상"],[393,30.375,5.25,0,"제3각법"],[490.5,30.375,4.2,0,"용지"],[520.5,30.375,5.25,0,"A3"],[363,18.375,5.25,0,"STARWORKS"],[490.5,18.375,4.2,0,"치수스타일 SW-K1_5"]],"D":[]},{"l":1,"c":"#00ff00","L":[122.647,145.744,282.647,145.744,282.647,145.744,282.647,185.744,122.647,185.744,282.647,185.744,122.647,145.744,122.647,185.744,139.647,185.744,139.647,185.824,129.647,185.824,139.647,185.824,265.647,185.824,275.647,185.824,134.647,185.844,139.647,185.824,129.647,185.824,134.647,185.844,129.647,185.744,129.647,185.824,275.647,185.744,275.647,185.824,270.647,185.844,275.647,185.824,265.647,185.824,270.647,185.844,265.647,185.744,265.647,185.824,127.647,330.844,277.647,330.844,282.647,235.844,282.647,325.844,127.647,230.844,277.647,230.844,122.647,235.844,122.647,325.844,122.647,325.844,122.743,326.819,122.743,326.819,123.028,327.757,138.594,245.844,266.701,245.844,137.647,246.79,137.647,314.897,267.647,246.79,267.647,314.897,138.594,315.844,266.701,315.844,327.647,145.744,327.647,185.744,327.647,145.744,427.647,145.744,427.647,145.744,427.647,185.744,327.647,185.744,427.647,185.744,334.647,185.824,344.647,185.824,410.647,185.824,420.647,185.824,410.647,185.824,415.647,185.844,415.647,185.844,420.647,185.824,420.647,185.744,420.647,185.824,410.647,185.744,410.647,185.824,334.647,185.824,339.647,185.844,339.647,185.844,344.647,185.824,344.647,185.744,344.647,185.824,334.647,185.744,334.647,185.824,507.353,270.473,507.353,303.132,327.647,294.968,327.647,327.627,347.458,327.241,437.944,274.999,347.472,328.021,395.622,355.821,439.482,274.999,487.542,302.746,396.952,355.821,487.528,303.526,396.287,335.792,396.287,343.52,364.467,317.421,396.287,335.792,396.287,335.792,470.533,292.926,391.287,358.72,391.457,357.972,391.457,357.972,391.957,357.276,391.957,357.276,392.751,356.678,399.822,356.678,400.617,357.276,400.617,357.276,401.116,357.972,401.116,357.972,401.287,358.72,401.287,358.652,401.287,358.72,401.116,359.467,401.287,358.72,400.617,360.163,401.116,359.467,399.822,360.761,400.617,360.163,391.957,360.163,392.751,360.761,391.457,359.467,391.957,360.163,391.287,358.72,391.457,359.467,391.287,358.652,391.287,358.72,395.613,343.571,396.287,343.52,396.287,343.52,396.96,343.571,487.453,303.198,487.624,302.451,487.624,302.451,488.123,301.754,488.123,301.754,488.918,301.157,495.989,301.157,496.783,301.754,496.783,301.754,497.283,302.451,497.283,302.451,497.453,303.198,497.453,303.13,497.453,303.198,497.283,303.945,497.453,303.198,496.783,304.641,497.283,303.945,495.989,305.239,496.783,304.641,488.123,304.641,488.918,305.239,487.624,303.945,488.123,304.641,487.453,303.198,487.624,303.945,487.453,302.695,487.453,303.198,337.547,327.693,337.717,326.946,337.717,326.946,338.217,326.249,338.217,326.249,339.011,325.651,346.082,325.651,346.877,326.249,346.877,326.249,347.376,326.946,347.376,326.946,347.547,327.693,347.547,327.19,347.547,327.693,347.376,328.44,347.547,327.693,346.877,329.136,347.376,328.44,346.082,329.734,346.877,329.136,338.217,329.136,339.011,329.734,337.717,328.44,338.217,329.136,337.547,327.693,337.717,328.44,337.547,327.625,337.547,327.693,433.713,272.171,433.884,271.424,433.884,271.424,434.383,270.728,434.383,270.728,435.178,270.13,442.249,270.13,443.043,270.728,443.043,270.728,443.543,271.424,443.543,271.424,443.713,272.171,443.713,272.103,443.713,272.171,443.543,272.918,443.713,272.171,443.043,273.614,443.543,272.918,442.249,274.212,443.043,273.614,434.383,273.614,435.178,274.212,433.884,272.918,434.383,273.614,433.713,272.171,433.884,272.918,433.713,272.103,433.713,272.171],"C":[134.647,318.844,5,270.647,318.844,5,134.647,242.844,5,270.647,242.844,5],"A":[127.647,325.844,5,90,157.5,277.647,325.844,5,0,90,277.647,235.844,5,270,0,127.647,235.844,5,180,270,329.8,295.082,2.159,183.043,232.67,743.482,888.123,725.231,235.095,244.908,438.713,238.987,8.147,250.059,289.941,256.326,627.161,436.998,295.07,304.925,505.2,270.587,2.159,307.328,356.954,505.2,303.247,2.159,307.329,356.956,256.326,659.821,436.998,295.07,304.925,438.713,271.646,8.147,250.059,289.941,743.482,920.783,725.231,235.095,244.908,329.8,327.742,2.159,183.044,232.671,505.2,303.018,2.159,3.045,52.671,91.517,-290.023,725.231,55.095,64.908,396.287,359.113,8.147,70.059,109.941,578.673,-29.06,436.997,115.07,124.925,329.8,327.513,2.158,127.327,176.955,396.137,363.059,7.225,242.048,271.188,396.437,363.059,7.225,268.812,297.952,396.437,354.38,7.225,62.048,91.188,396.137,354.38,7.225,88.812,117.952,492.303,307.537,7.225,242.048,271.188,492.603,307.537,7.225,268.813,297.952,492.603,298.859,7.225,62.048,91.187,492.303,298.859,7.225,88.812,117.952,342.397,332.032,7.225,242.048,271.187,342.696,332.032,7.225,268.812,297.952,342.696,323.353,7.225,62.048,91.188,342.397,323.353,7.225,88.813,117.952,438.563,276.51,7.225,242.048,271.188,438.863,276.51,7.225,268.812,297.952,438.863,267.832,7.225,62.048,91.188,438.563,267.832,7.225,88.812,117.952],"P":[],"T":[],"D":[]},{"l":2,"c":"#ffff00","L":[137.647,160.744,137.647,185.744,267.647,160.744,267.647,185.744,137.647,160.744,267.647,160.744,139.647,170.744,139.647,185.744,129.647,170.744,139.647,170.744,265.647,170.744,275.647,170.744,129.647,170.744,129.647,185.744,275.647,170.744,275.647,185.744,265.647,170.744,265.647,185.744,137.647,245.844,138.594,245.844,266.701,245.844,267.647,245.844,137.647,245.844,137.647,246.79,137.647,314.897,137.647,315.844,267.647,245.844,267.647,246.79,267.647,314.897,267.647,315.844,137.647,315.844,138.594,315.844,266.701,315.844,267.647,315.844,342.647,160.744,342.647,185.744,412.647,160.744,412.647,185.744,342.647,160.744,412.647,160.744,334.647,170.744,344.647,170.744,410.647,170.744,420.647,170.744,420.647,170.744,420.647,185.744,410.647,170.744,410.647,185.744,344.647,170.744,344.647,185.744,334.647,170.744,334.647,185.744],"C":[],"A":[],"P":[],"T":[],"D":[]},{"l":3,"c":"#ff0000","L":[125.147,318.844,144.147,318.844,134.647,309.344,134.647,328.344,261.147,318.844,280.147,318.844,270.647,309.344,270.647,328.344,125.147,242.844,144.147,242.844,134.647,233.344,134.647,252.344,261.147,242.844,280.147,242.844,270.647,233.344,270.647,252.344],"C":[],"A":[],"P":[],"T":[],"D":[]},{"l":4,"c":"#00ffff","L":[138.183,322.379,161.448,345.645,122.647,144.544,122.647,125.494,282.647,144.544,282.647,125.494,122.647,127.744,282.647,127.744,121.447,145.744,102.397,145.744,121.447,185.844,102.397,185.844,104.647,145.744,104.647,185.844,121.447,230.844,102.397,230.844,121.447,330.844,102.397,330.844,104.647,230.844,104.647,330.844],"C":[],"A":[],"P":[[1,138.183,322.379,141.276,326.71,142.514,325.473],[1,122.647,127.744,127.897,128.619,127.897,126.869],[1,282.647,127.744,277.397,126.869,277.397,128.619],[1,104.647,145.744,103.772,150.994,105.522,150.994],[1,104.647,185.844,105.522,180.594,103.772,180.594],[1,104.647,230.844,103.772,236.094,105.522,236.094],[1,104.647,330.844,105.522,325.594,103.772,325.594]],"T":[[141.895,327.788,5.25,45,"4×Ø10"],[196.583,128.944,5.25,0,"160"],[103.447,157.709,5.25,90,"40.1"],[103.447,274.78,5.25,90,"100"]],"D":[]}]};
   const SEL = '#ff7a1a', UIFONT = '"Ubuntu","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
@@ -74,7 +75,7 @@
       if (on && !window.SWSketchHost) { send({ c: 'sk_end' }); return; }   // 화면이 다시 열렸는데 엔진에 세션이 남아 있음 → 도면에 넣고 끝
       if (on !== SKON) skBars(on);
       SKON = on;
-      if (on) { if (typeof window.nativeSketch === 'function') window.nativeSketch(r.sk, true); }
+      if (on) { if (typeof window.nativeSketch === 'function') window.nativeSketch(r.sk, true); if (SKNEXT) { const f = SKNEXT; SKNEXT = null; setTimeout(f, 0); } }
       else { delete window.SWSketchHost; if (typeof window.nativeSketch === 'function') window.nativeSketch(null); tool = null; sel = null; V.fit = false; tree(); }
       need();
     }
@@ -319,7 +320,7 @@
     LIT = n; if (!n) return;
     const b = document.querySelector('.ib[data-n="' + n + '"]'); if (b) b.classList.add('on', 'drwtool');
   }
-  const need = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; lit(); draw(); }); };
+  const need = () => { if (typeof CCP !== 'undefined' && CCP && !(tool && tool.k === 'dim' && tool.step === 20)) ccClose(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; lit(); draw(); }); };
   function tone(c) { const n = parseInt(c.slice(1), 16), l = .299 * (n >> 16) + .587 * (n >> 8 & 255) + .114 * (n & 255); return l < 70 ? '#f1f5f9' : c; }
   const dash = (name, k) => { const u = name.toUpperCase(); return /HIDDEN|DASH/.test(u) ? [3 * k, 1.5 * k] : /CENTER|CHAIN/.test(u) ? [8 * k, 1.5 * k, 1.5 * k, 1.5 * k] : /PHANTOM/.test(u) ? [8 * k, 1.5 * k, 1.5 * k, 1.5 * k, 1.5 * k, 1.5 * k] : u === 'REF' ? [1 * k, 1.5 * k] : []; };
   const thick = name => { const u = name.toUpperCase(); return !/THIN/.test(u) && (u === 'OUTLINE' || /THICK|CUT/.test(u)); };   // 계산부 저장 규칙과 같게
@@ -467,7 +468,31 @@
       }
       return;
     }
-    if (tool.k === 'mdim') { g.setLineDash([]); tool.pts.forEach(dot); if (tool.step === 1) { const a = tool.pts[0], b = tool.pts[tool.pts.length - 1], o = dimSide(a, b, cur); g.setLineDash([5, 4]); g.lineWidth = 1; line(o.vertical ? [o.at, a[1]] : [a[0], o.at], o.vertical ? [o.at, b[1]] : [b[0], o.at]); g.setLineDash([]); g.lineWidth = 2; } return; }
+    if (tool.k === 'mdim') {
+      g.setLineDash([]); tool.pts.forEach(dot);
+      const P = tool.step === 2 ? tool.pts.concat([cur]) : tool.pts;
+      if (tool.step >= 1 && P.length >= 2) {
+        const a = P[0], b = P[P.length - 1], o = tool.step === 2 ? { vertical: tool.vertical, at: tool.at } : dimSide(a, b, cur), on = q => (o.vertical ? [o.at, q[1]] : [q[0], o.at]), ax = o.vertical ? 1 : 0;
+        g.setLineDash([5, 4]); g.lineWidth = 1; P.forEach(q => line(q, on(q))); g.setLineDash([]);
+        const srt = P.slice().sort((u, w) => u[ax] - w[ax]); line(on(srt[0]), on(srt[srt.length - 1]));
+        g.fillStyle = SEL; g.font = '12px ' + UIFONT;
+        const lab = (u, w) => { const m = on([(u[0] + w[0]) / 2, (u[1] + w[1]) / 2]); g.fillText(fmt(Math.abs(w[ax] - u[ax])), sx(m[0]) + 4, sy(m[1]) - 5); };
+        if (tool.kind === 'chained') for (let q = 0; q + 1 < srt.length; q++) lab(srt[q], srt[q + 1]); else for (let q = 1; q < P.length; q++) lab(P[0], P[q]);
+        g.lineWidth = 2;
+      }
+      return;
+    }
+    if (tool.k === 'dim' && tool.step === 20) {
+      const t = tool, q = ccPts(t, cur); g.setLineDash([]);
+      [t.A, t.B].forEach(c => { if (c && c.r > 0) { g.beginPath(); g.arc(sx(c.c[0]), sy(c.c[1]), c.r * V.s, 0, 7); g.stroke(); } });
+      if (t.L) line(t.L.a, t.L.b);
+      let a, b;
+      if (q.kind === 'aligned') { const o = alignedOff(q.p1, q.p2, cur); a = [q.p1[0] + o.n[0] * o.off, q.p1[1] + o.n[1] * o.off]; b = [q.p2[0] + o.n[0] * o.off, q.p2[1] + o.n[1] * o.off]; }
+      else { a = q.vertical ? [q.at, q.p1[1]] : [q.p1[0], q.at]; b = q.vertical ? [q.at, q.p2[1]] : [q.p2[0], q.at]; }
+      dot(q.p1); dot(q.p2); g.setLineDash([5, 4]); g.lineWidth = 1; line(q.p1, a); line(q.p2, b); g.setLineDash([]); g.lineWidth = 2; line(a, b);
+      g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText(fmt(Math.hypot(b[0] - a[0], b[1] - a[1])) + '  (' + CCN[t.cm] + ')', (sx(a[0]) + sx(b[0])) / 2 + 6, (sy(a[1]) + sy(b[1])) / 2 - 6);
+      return;
+    }
     if (tool.k === 'det') {
       g.setLineDash([5, 4]); g.lineWidth = 1;
       const ring = (c, r) => { g.beginPath(); g.arc(sx(c[0]), sy(c[1]), r * V.s, 0, 7); g.stroke(); };
@@ -641,42 +666,46 @@
       const m = at(e), p = [wx(m[0]), wy(m[1])], ve = viewEdgeAt(p), vi = viewAt(p);
       if (ve >= 0 || (sel && sel.view != null && vi === sel.view) || (!sel && vi >= 0)) { const v = ve >= 0 ? ve : vi; if (!sel || sel.view !== v) selView(v); return viewMenu(v, e.clientX, e.clientY); }
     }
-    popMenu([
-      { label: 'Fit All In', key: 'F', fn: () => { V.fit = true; need(); } },
-      { label: 'Layers', children: d && d.layers.length ? [{ label: '모두 보이기', fn: () => allLayers(true) }, { sep: true }].concat(d.layers.map((l, i) => (l.n ? { label: (l.on ? '✓ ' : '　 ') + l.name + '  (' + l.n + ')', fn: () => toggleLayer(i) } : null)).filter(Boolean)) : [{ label: '레이어 없음', dis: true }] },
-      { sep: true },
-      { label: 'Update (원본 3D 에 맞춰 도면 갱신)', key: 'Ctrl+U', icon: 'drw_update', fn: updateNow },
-      { label: (PREF.autoUpd === false ? '　 ' : '✓ ') + 'Automatic Update (도면 탭으로 올 때 자동 갱신)', fn: () => { keep({ autoUpd: PREF.autoUpd === false }); tell('자동 갱신 ' + (PREF.autoUpd === false ? '끔 — Update 를 눌러야 갱신' : '켬')); } },
-      { label: 'Front View (3D 면을 골라 정면도 하나)', icon: 'drw_front_view', fn: frontView },
-      { label: 'Projection View (정렬된 이웃 뷰)', fn: projView },
-      { label: 'View Creation Wizard (정면·평면·측면·등각 한 번에)...', fn: viewsDlg },
-      { label: 'Sketch (스케치 도구로 그리기 — 구속·치수·편집)', fn: () => sketchOn(null) },
-      { label: 'Dimensions', icon: 'drw_dimension', children: dimMenu() },
-      { label: 'Section View (단면도: 뷰 위에 절단선 긋기)', icon: 'drw_section_view', fn: sectionTool },
-      { label: 'Isometric Section View (등각 단면도: 단면도와 같은 자리에서 잘라 등각으로)', fn: () => isoSection() },
-      { label: 'Exploded View (분해도 만들기: 분해 장면 + 안내선 + 풍선 + 부품표)...', fn: explodeDlg },
-      { label: 'Detail View (상세도)', icon: 'drw_detail_view', fn: detailDlg },
-      { label: 'More Views (부분 단면·보조 투상도·파단도)', children: [{ label: 'Breakout View (부분 단면)...', fn: breakoutDlg }, { label: 'Auxiliary View (보조 투상도)', fn: auxTool }, { label: 'Broken View (파단도)', fn: brokenTool }] },
-      { label: 'Geometry (선·원·호 그리기)', children: geoMenu() },
-      { label: 'Modify (자르기·모서리·띄우기·빗금)', children: modMenu() },
-      { label: 'Annotations (글·풍선·데이텀·표)', children: noteMenu() },
-      { label: 'Line Type (지금부터 그릴 선)', children: ltMenu() },
-      { label: 'New Sheet (새 시트)...', fn: () => newSheetDlg() },
-      { label: (PREF.allSheets ? '✓ ' : '') + 'All Sheets Side by Side (모든 시트 나란히 보기)', fn: () => allSheetsToggle() },
-      { label: 'Title Block (표제란 놓기 — 자리 찍기)', icon: 'drw_sheet_background', fn: tbTool },
-      { label: 'Frame and Title Block (용지·틀)...', fn: frameDlg },
-      { sep: true },
-      { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', icon: 'std_open', fn: () => importFile(false) },
-      { label: 'Import into this drawing...', fn: () => importFile(true) },
-      { label: '2D Save (2D 저장: DXF·SVG·PDF)...', icon: 'std_save', fn: saveAs },
-      { label: 'Print (PDF)...', fn: printDlg },
-      { label: 'Text / Dimension Size (글·치수 크기)...', fn: sizeDlg },
-    ].concat(sel && sel.view != null ? [{ sep: true }].concat(alignItem(sel.view), [{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }])
-      : sel ? [{ sep: true }, { label: 'Hidden / Visible Line (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel },
-        { label: 'Line Type (고른 선의 종류 바꾸기)', children: ltMenu() }, { label: 'Line Thickness (선 굵기)', children: widthMenu() }, { label: 'Line Color (선 색)...', fn: colorDlg },
-        { label: 'Edit in Sketch (스케치 도구로 고치기 — 구속·치수)', fn: () => ACT.drw_sketch() }, { label: 'Ungroup (묶음 풀기)', fn: () => { const it = selItem(); if (it) { sel = null; send({ c: 'ungroup', i: it.i }); need(); } } }, { label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Translate — 두 점 바로 찍기', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg },
-        { label: 'Copy (복사 → 스케치에 붙여넣기)', key: 'Ctrl+C', fn: copySel }].concat(sel.rec ? [{ label: sel.rec.c === 'note' ? 'Properties (값 고치기)...' : 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : (sel.more && sel.more.length ? [{ label: 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : []), dimQuick(), [{ label: 'Delete', key: 'D', fn: delSel }]) : []), e.clientX, e.clientY);
+    popMenu(ctxItems(d), e.clientX, e.clientY);
   };
+  /* 54판: 오른쪽 메뉴는 고른 것에 맞는 것만. 아무것도 안 골랐을 때만 도면 전체 메뉴(자주 쓰는 것 위주) */
+  function ctxItems(d) {
+    const del = { label: 'Delete (지우기)', key: 'Del', fn: delSel };
+    const xfm = () => ({ label: 'Move / Copy (옮기기·돌리기·대칭·배열)', children: [{ label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Translate — 두 점 바로 찍기', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg }] });
+    const look = () => [{ label: 'Line Type (선 종류)', children: ltMenu() }, { label: 'Line Thickness (선 굵기)', children: widthMenu() }, { label: 'Color (색)...', fn: colorDlg }];
+    if (sel && sel.view != null) return alignItem(sel.view).concat([{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]);
+    if (sel && sel.i != null) {
+      const r = sel.rec, many = sel.more && sel.more.length, isDim = (r && r.c === 'dim') || sel.layer === 'DIM', isText = sel.kind === 'text';
+      const ung = { label: 'Ungroup (묶음 풀기)', fn: () => { const it = selItem(); if (it) { sel = null; send({ c: 'ungroup', i: it.i }); need(); } } };
+      if (isDim) return [{ label: 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }].concat(many ? [] : dimQuick(), [{ sep: true }, { label: 'Text Height (글 높이)...', fn: sizeDlg }, { label: 'Color (색)...', fn: colorDlg }, { sep: true }, del]);
+      if (r && r.c === 'sketch') return [{ label: 'Edit in Sketch (스케치로 고치기 — 구속·치수)', fn: () => ACT.drw_sketch() }, { sep: true }].concat(look(), [xfm(), ung, { label: 'Copy (복사)', key: 'Ctrl+C', fn: copySel }, { sep: true }, del]);
+      if (r) return [{ label: r.c === 'tbplace' ? 'Properties (자리·크기·글 높이)...' : 'Properties (값 고치기)...', fn: selDimProps }].concat(many ? [] : dimQuick(), [{ sep: true }, { label: 'Color (색)...', fn: colorDlg }, xfm(), ung, { sep: true }, del]);
+      if (isText) return [{ label: 'Edit Text (글 고치기)...', fn: () => retextDlg(sel) }, { label: 'Text Height (글 높이)...', fn: sizeDlg }, { label: 'Color (색)...', fn: colorDlg }, xfm(), { sep: true }, del];
+      // 선·원·호·점
+      return look().concat([{ label: 'Hidden / Visible (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel }, { sep: true },
+        { label: 'Edit in Sketch (스케치로 고치기 — 구속·치수)', fn: () => ACT.drw_sketch() }, { label: 'Trim (이 선 잘라 내기)', fn: trimTool }, xfm(),
+        { label: 'Copy (복사 → 스케치에 붙여넣기)', key: 'Ctrl+C', fn: copySel }, { sep: true }, del]);
+    }
+    return [
+      { label: 'Fit All In (전체 맞춤)', key: 'F', fn: () => { V.fit = true; need(); } },
+      { label: 'Update (원본 3D 에 맞춰 갱신)', key: 'Ctrl+U', icon: 'drw_update', fn: updateNow },
+      { sep: true },
+      { label: 'Views (뷰)', icon: 'drw_front_view', children: [{ label: 'Front View (3D 면을 골라 정면도)', fn: frontView }, { label: 'Projection View (정렬된 이웃 뷰)', fn: projView }, { label: 'View Creation Wizard (정면·평면·측면·등각 한 번에)...', fn: viewsDlg }, { sep: true },
+        { label: 'Section View (단면도: 절단선 긋기)', fn: sectionTool }, { label: 'Isometric Section View (등각 단면도)', fn: () => isoSection() }, { label: 'Detail View (상세도)', fn: detailDlg }, { label: 'Breakout View (부분 단면)...', fn: breakoutDlg }, { label: 'Auxiliary View (보조 투상도)', fn: auxTool }, { label: 'Broken View (파단도)', fn: brokenTool }, { label: 'Exploded View (분해도)...', fn: explodeDlg }] },
+      { label: 'Dimensions (치수)', icon: 'drw_dimension', children: dimMenu() },
+      { label: 'Sketch (그리기 — 스케치 도구)', fn: () => sketchOn({ all: true }) },
+      { label: 'Annotations (글·풍선·데이텀·표)', children: noteMenu() },
+      { label: 'Area Fill (영역 빗금)...', fn: fillDlg },
+      { sep: true },
+      { label: 'Title Block (표제란 놓기)', fn: tbTool },
+      { label: 'Frame and Title Block (용지·틀·표제란 칸)...', fn: frameDlg },
+      { label: 'New Sheet (새 시트)...', fn: () => newSheetDlg() },
+      { label: 'Layers (레이어)', children: d && d.layers.length ? [{ label: '모두 보이기', fn: () => allLayers(true) }, { sep: true }].concat(d.layers.map((l, i) => (l.n ? { label: (l.on ? '✓ ' : '　 ') + l.name + '  (' + l.n + ')', fn: () => toggleLayer(i) } : null)).filter(Boolean)) : [{ label: '레이어 없음', dis: true }] },
+      { label: 'File / Options (파일·설정)', children: [{ label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }, { label: '2D Save (DXF·SVG·PDF)...', fn: saveAs }, { label: 'Print (PDF)...', fn: printDlg }, { sep: true },
+        { label: (PREF.autoUpd === false ? '　 ' : '✓ ') + 'Automatic Update (자동 갱신)', fn: () => { keep({ autoUpd: PREF.autoUpd === false }); tell('자동 갱신 ' + (PREF.autoUpd === false ? '끔 — Update 를 눌러야 갱신' : '켬')); } },
+        { label: (PREF.allSheets ? '✓ ' : '') + 'All Sheets Side by Side (시트 나란히 보기)', fn: () => allSheetsToggle() }, { label: 'Text / Dimension Size (글·치수 크기)...', fn: sizeDlg }] },
+    ];
+  }
   $('#view').addEventListener('dragover', e => { if (isDraft()) e.preventDefault(); });
   $('#view').addEventListener('drop', e => { if (!isDraft()) return; e.preventDefault(); openFile(e.dataTransfer.files[0], !!(D && D.n)); });
 
@@ -834,12 +863,17 @@
     }
     if (tool.k === 'mdim') {
       const t = tool;
-      if (t.step === 1) { const a = t.pts[0], b = t.pts[t.pts.length - 1], o = dimSide(a, b, p); tool = null; send({ c: 'dim', kind: t.kind, pts: t.pts, vertical: o.vertical, at: o.at }); return need(); }
+      // 54판: 두 점 → 치수선 자리 → 그 뒤로는 점을 찍는 대로 같은 줄에 이어짐 (Esc·오른쪽 단추 = 끝)
+      if (t.step === 1) { const a = t.pts[0], b = t.pts[t.pts.length - 1], o = dimSide(a, b, p); t.vertical = o.vertical; t.at = o.at; t.step = 2; send({ c: 'dim', kind: t.kind, pts: t.pts, vertical: o.vertical, at: o.at }); tell(MDIM[t.kind] + ' : 넣었습니다. 다음 점을 찍으면 같은 줄에 이어집니다 (Esc 나 오른쪽 단추 = 끝)'); return need(); }
       return pick(p, r => {
         if (tool !== t) return;
         if (!r.snap) return tell(MDIM[t.kind] + ' : 끝점·중점·중심 가까이를 찍으세요');
         if (t.pts.some(q => Math.hypot(q[0] - r.snap[0], q[1] - r.snap[1]) < 1e-9)) return tell(MDIM[t.kind] + ' : 이미 찍은 점입니다');
-        t.pts.push(r.snap); tell(MDIM[t.kind] + ' : 점 ' + t.pts.length + '개. 다음 점을 찍으세요' + (t.pts.length >= 2 ? ' (Enter 나 오른쪽 단추 = 점 찍기 끝)' : '')); need();
+        t.pts.push(r.snap);
+        if (t.step === 2) { send({ c: 'dim', kind: t.kind, pts: t.pts, vertical: t.vertical, at: t.at, ext: true }); tell(MDIM[t.kind] + ' : 점 ' + t.pts.length + '개. 계속 찍으면 이어집니다 (Esc 나 오른쪽 단추 = 끝)'); return need(); }
+        if (t.pts.length >= 2) { t.step = 1; tell(MDIM[t.kind] + ' : 치수선을 둘 자리를 찍으세요 (옆이면 세로 치수, 위아래면 가로 치수). 그 뒤 점을 더 찍으면 이어집니다'); }
+        else tell(MDIM[t.kind] + ' : 둘째 점을 찍으세요');
+        need();
       });
     }
     if (tool.k === 'geo') return pick(p, r => {
@@ -944,14 +978,27 @@
     }
     if (tool.mode === 'aligned' && tool.step === 2) { const o = alignedOff(tool.p1, tool.p2, p), t = tool; tool = null; send({ c: 'dim', kind: 'aligned', p1: t.p1, p2: t.p2, off: o.off }); return need(); }
     if (tool.step === 2) { const o = dimSide(tool.p1, tool.p2, p), t = tool; tool = null; send({ c: 'dim', kind: 'lin', p1: t.p1, p2: t.p2, vertical: o.vertical, at: o.at }); return need(); }
-    if (tool.step === 9) { const t = tool; tool = null; send({ c: 'dim', kind: t.kind, cen: t.c, r: t.r, ang: Math.atan2(p[1] - t.c[1], p[0] - t.c[0]) / RAD }); return need(); }
+    if (tool.step === 20) { const t = tool, q = ccPts(t, p); tool = null; ccClose(); send(q.kind === 'aligned' ? { c: 'dim', kind: 'aligned', p1: q.p1, p2: q.p2, off: alignedOff(q.p1, q.p2, p).off } : { c: 'dim', kind: 'lin', p1: q.p1, p2: q.p2, vertical: q.vertical, at: q.at }); return need(); }
+    if (tool.step === 9) {
+      const t = tool, put = () => { tool = null; send({ c: 'dim', kind: t.kind, cen: t.c, r: t.r, ang: Math.atan2(p[1] - t.c[1], p[0] - t.c[0]) / RAD }); need(); };
+      if (t.mode !== 'auto') return put();
+      // 54판: 원을 찍은 뒤 다른 원·호·곧은 선을 찍으면 그 사이 거리 치수 (중심 / 접선 가까운 쪽 / 접선 먼 쪽)
+      return pick(p, r => {
+        if (tool !== t) return;
+        const e = r.round ? { kind: r.round.kind, g: r.round } : r.ent;
+        if (e && (e.kind === 'circle' || e.kind === 'arc') && (Math.hypot(e.g.c[0] - t.c[0], e.g.c[1] - t.c[1]) > 1e-6)) return ccStart(t, { c: t.c, r: t.r }, { c: e.g.c, r: e.g.r }, null);
+        if (e && e.kind === 'line' && e.layer !== 'DIM' && e.layer !== 'CENTER') return ccStart(t, { c: t.c, r: t.r }, null, e.g);
+        put();
+      });
+    }
     pick(p, r => {
       if (!tool) return;
       const e = r.round ? { kind: r.round.kind, g: r.round } : r.ent;
+      if (tool.step === 1 && tool.mode === 'auto' && e && (e.kind === 'circle' || e.kind === 'arc') && !(r.snap && Math.hypot(r.snap[0] - e.g.c[0], r.snap[1] - e.g.c[1]) < 1e-6)) return ccStart(tool, { c: e.g.c, r: e.g.r }, { c: tool.p1, r: 0 }, null);
       if (tool.step === 0 && tool.mode !== 'aligned' && e && (e.kind === 'circle' || e.kind === 'arc')) {
         const forcedKind = tool.mode === 'rad' ? 'rad' : tool.mode === 'dia' ? 'dia' : (e.kind === 'circle' ? 'dia' : 'rad');
         Object.assign(tool, { step: 9, kind: forcedKind, c: e.g.c, r: e.g.r });
-        tell((forcedKind === 'dia' ? '지름' : '반지름') + ' 치수: 치수 글자를 둘 방향을 찍으세요');
+        tell((forcedKind === 'dia' ? '지름' : '반지름') + ' 치수: 치수 글자를 둘 방향을 찍으세요' + (tool.mode === 'auto' ? ' — 다른 원·호·선을 찍으면 그 사이 거리 치수(중심·접선)' : ''));
       } else if (tool.mode === 'rad' || tool.mode === 'dia') {
         tell((tool.mode === 'dia' ? '지름' : '반지름') + ' 치수: 원이나 원호 위를 찍으세요');
       } else if (!r.snap) tell('치수: 끝점·중점·중심 가까이를 찍으세요 (원·호를 찍으면 지름·반지름)');
@@ -961,6 +1008,37 @@
       need();
     });
   }
+  /* 54판: 원–원 · 원–선 · 원–점 사이 거리 치수. cm = center(중심) | min(접선 가까운 쪽) | max(접선 먼 쪽), al = 중심을 잇는 방향으로 기울여 재기 */
+  const CCN = { center: '중심', min: '접선 가까운 쪽', max: '접선 먼 쪽' };
+  var CCP = null;
+  function ccClose() { if (CCP) { CCP.remove(); CCP = null; } }
+  function ccPts(t, cur) {
+    const A = t.A, m = t.cm, sh = (c, u, d) => [c[0] + u[0] * d, c[1] + u[1] * d];
+    if (t.L) {
+      const a = t.L.a, b = t.L.b, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], k = (A.c[0] - a[0]) * d[0] + (A.c[1] - a[1]) * d[1], F = [a[0] + d[0] * k, a[1] + d[1] * k];
+      let u = [F[0] - A.c[0], F[1] - A.c[1]]; const ul = Math.hypot(u[0], u[1]); u = ul > 1e-9 ? [u[0] / ul, u[1] / ul] : [-d[1], d[0]];
+      const p1 = sh(A.c, u, m === 'min' ? A.r : m === 'max' ? -A.r : 0);
+      if (Math.abs(u[0]) < 1e-9 || Math.abs(u[1]) < 1e-9) { const vertical = Math.abs(u[0]) < 1e-9; return { kind: 'lin', p1, p2: F, vertical, at: vertical ? cur[0] : cur[1] }; }
+      return { kind: 'aligned', p1, p2: F };
+    }
+    const B = t.B;
+    if (t.al) { const L = Math.hypot(B.c[0] - A.c[0], B.c[1] - A.c[1]) || 1, u = [(B.c[0] - A.c[0]) / L, (B.c[1] - A.c[1]) / L]; return { kind: 'aligned', p1: sh(A.c, u, m === 'min' ? A.r : m === 'max' ? -A.r : 0), p2: sh(B.c, u, m === 'min' ? -B.r : m === 'max' ? B.r : 0) }; }
+    const o = dimSide(A.c, B.c, cur), ax = o.vertical ? 1 : 0, sg = B.c[ax] >= A.c[ax] ? 1 : -1, u = ax ? [0, sg] : [sg, 0];
+    return { kind: 'lin', p1: sh(A.c, u, m === 'min' ? A.r : m === 'max' ? -A.r : 0), p2: sh(B.c, u, m === 'min' ? -B.r : m === 'max' ? B.r : 0), vertical: o.vertical, at: o.at };
+  }
+  function ccStart(t, A, B, L) {
+    Object.assign(t, { step: 20, A, B, L, cm: PREF.ccMode && CCN[PREF.ccMode] ? PREF.ccMode : 'center', al: false });
+    ccClose();
+    const rd = k => '<label class="ck" style="display:block;margin:3px 0"><input type="radio" name="cc-m" value="' + k + '"' + (t.cm === k ? ' checked' : '') + '> ' + CCN[k] + (k === 'center' ? ' 사이' : k === 'min' ? ' (가장 짧은 거리)' : ' (가장 긴 거리)') + '</label>';
+    CCP = fvPane('<b>' + (L ? '원 – 선 거리 치수' : B.r > 0 && A.r > 0 ? '원 – 원 거리 치수' : '원 – 점 거리 치수') + '</b>' + rd('center') + rd('min') + rd('max') +
+      (L ? '' : '<label class="ck" style="display:block;margin:6px 0 3px"><input type="checkbox" id="cc-al"> 중심을 잇는 방향으로 (기울어진 치수)</label>') +
+      '<p style="margin:4px 0 0;color:var(--ink-2)">기준을 고르면 미리보기가 바뀝니다 (Tab = 다음 기준). 치수선을 둘 자리를 찍으세요' + (L ? '' : ' — 옆이면 세로, 위아래면 가로') + '. Esc = 그만</p>');
+    CCP.querySelectorAll('input[name=cc-m]').forEach(i => { i.onchange = () => { if (tool === t) { t.cm = i.value; keep({ ccMode: t.cm }); need(); } }; });
+    const al = CCP.querySelector('#cc-al'); if (al) al.onchange = () => { if (tool === t) { t.al = al.checked; need(); } };
+    tell('거리 치수: 기준(' + CCN[t.cm] + ')을 창에서 고르고 치수선을 둘 자리를 찍으세요 (Tab = 기준 바꾸기)'); need();
+  }
+  function ccNext() { const t = tool; if (!t || t.k !== 'dim' || t.step !== 20) return; const ks = Object.keys(CCN); t.cm = ks[(ks.indexOf(t.cm) + 1) % ks.length]; keep({ ccMode: t.cm }); if (CCP) CCP.querySelectorAll('input[name=cc-m]').forEach(i => { i.checked = i.value === t.cm; }); tell('거리 치수 기준: ' + CCN[t.cm]); need(); }
+  window.__drwCC = () => (tool && tool.step === 20 ? { cm: tool.cm, al: tool.al, line: !!tool.L } : null);
   /* 치수선 자리로 가로·세로를 정함 */
   function dimSide(a, b, c) {
     const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
@@ -972,7 +1050,7 @@
   /* 기울어진 치수: 치수선이 놓일 쪽과 거리 (두 점을 잇는 선의 왼쪽이 +) */
   function alignedOff(a, b, c) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]; return { n, len, off: (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1] }; }
   const DIMHINT = {
-    auto: '치수: 첫 점(끝점·중점·중심)을 찍으세요. 원·호를 찍으면 지름·반지름 치수 (Esc = 끝)',
+    auto: '치수: 첫 점(끝점·중점·중심)을 찍으세요. 원·호를 찍으면 지름·반지름 치수, 이어서 다른 원·선을 찍으면 그 사이 거리 치수 (Esc = 끝)',
     aligned: '기울어진 치수: 첫 점(끝점·중점·중심)을 찍으세요 (Esc = 끝)',
     angle: '각도 치수: 첫 선을 찍으세요 (Esc = 끝)',
     rad: '반지름 치수(Radius): 원 또는 원호 위를 찍으세요 (Esc = 끝)',
@@ -1162,6 +1240,15 @@
     send(Object.assign({ c: 'sk_begin' }, o || {}));
   }
   window.drwSketch = sketchOn;
+  /* 54판: 도면의 그리기·편집 단추 = 스케치 도구. 스케치가 안 열려 있으면 시트의 스케치를 열고(있던 스케치는 구속 그대로, 낱개 선도 같이) 그 도구를 켬 */
+  function skGo(k, f) {
+    const run = f || (() => { if (typeof ACT[k] === 'function') ACT[k](); });
+    if (SKON) return run();
+    if (!live()) return tell('견본 도면입니다. 그리기는 엔진이 연결되면 동작합니다');
+    if (typeof window.nativeSketch !== 'function' || typeof window.draw2d !== 'function') return null;
+    SKNEXT = run; sketchOn({ all: true }); return true;
+  }
+  window.__drwSkon = () => SKON;
   const recEdit = (i, rec) => rec.c === 'tbplace' ? tbEdit(i, rec) : rec.c === 'sketch' ? sketchOn({ i }) : rec.c === 'note' ? noteEdit(i, rec) : rec.c === 'bom' ? bomDlg({ i, rec }) : rec.c === 'stitle' ? sheetTitleDlg() : dimPropsDlg(i, rec);
   function weldDlg() {
     if (!ready('용접 기호 :')) return;
@@ -1441,7 +1528,7 @@
     { sep: true }, { label: 'Center Line (중심선)', fn: clTool }, { label: 'Arrow (화살표)', fn: arrowTool }];
   /* ───── 계산부 고치기 도구: Trim · Corner · Offset · Symmetry · Area Fill · Detail View · 연속 치수 ───── */
   const MDIM = { chained: 'Chained Dimensions (연속 치수)', stacked: 'Stacked Dimensions (병렬 치수)', cumulated: 'Cumulated Dimensions (누진 치수)' };
-  function mdimTool(kind) { if (!ready(MDIM[kind] + ' :')) return; sel = null; tool = { k: 'mdim', kind, pts: [], step: 0 }; tell(MDIM[kind] + ' : 잴 점들을 차례로 찍으세요 (끝점·중점·중심, Esc = 그만)'); need(); }
+  function mdimTool(kind) { if (!ready(MDIM[kind] + ' :')) return; sel = null; tool = { k: 'mdim', kind, pts: [], step: 0 }; tell(MDIM[kind] + ' : 첫 점(기준)을 찍으세요 — 둘째 점, 치수선 자리 차례이고 그 뒤로는 찍는 대로 이어집니다 (Esc = 끝)'); need(); }
   function mdimNext() { tool.step = 1; tell(MDIM[tool.kind] + ' : 치수선을 둘 자리를 찍으세요 (옆이면 세로 치수, 위아래면 가로 치수)'); need(); }
   function trimTool() { if (!ready('Trim :')) return; sel = null; tool = { k: 'trim' }; tell('Trim 켜짐 : 선 위에 마우스를 올리면 잘려 나갈 토막이 빨갛게 보입니다. 누르면 그 토막을 지웁니다 (Esc = 끝)'); need(); }
   function numDlg(title, label, def, hint, min, go) {
@@ -2275,9 +2362,13 @@
   ACT.drw_detail_view = detailDlg;
   ACT.drw_clipping_view = clipTool; ACT.drw_broken_view = brokenTool; ACT.drw_breakout_view = breakoutDlg; ACT.drw_auxiliary_view = auxTool;
   ACT.drw_view_scale = viewScaleDlg;
-  ACT.drw_point = () => geoTool('point'); ACT.drw_line = () => geoTool('line'); ACT.drw_profile = () => geoTool('profile'); ACT.drw_rectangle = () => geoTool('rect'); ACT.drw_circle = () => geoTool('circle'); ACT.drw_arc = () => geoTool('arc');
+  const SKMAP = { drw_point: ['sk_point', () => geoTool('point')], drw_line: ['sk_line', () => geoTool('line')], drw_profile: ['sk_profile', () => geoTool('profile')], drw_rectangle: ['sk_rectangle', () => geoTool('rect')], drw_circle: ['sk_circle', () => geoTool('circle')], drw_arc: ['sk_arc3', () => geoTool('arc')] };
+  Object.keys(SKMAP).forEach(k => { ACT[k] = () => { if (skGo(SKMAP[k][0]) === null) SKMAP[k][1](); }; });
+  // 스케치 단추(sk_*)가 도면 작업대에 놓여도 그대로 듣게: 도면에서 스케치가 안 열려 있으면 열고 나서 그 도구
+  Object.keys(ACT).filter(k => /^sk_/.test(k) && k !== 'sk_exit').forEach(k => { const f = ACT[k]; if (typeof f !== 'function' || f.__drw) return; const w = function () { if (isDraft() && !SKON && live() && D) return skGo(k, () => f.apply(this, arguments)); return f.apply(this, arguments); }; w.__drw = true; ACT[k] = w; });
   ACT.drw_sketch = () => { const it = selItem && selItem(); return sketchOn(it ? Object.assign({ i: it.i }, idsOf(it)) : null); }; ACT.drw_translate = moveDlg; ACT.drw_pattern = patternDlg; ACT.drw_rotate = rotDlg; ACT.drw_scale = scaleDlg;
-  ACT.drw_symmetry = symTool; ACT.drw_trim = trimTool; ACT.drw_corner = cornerDlg; ACT.drw_chamfer = chamferDlg; ACT.drw_offset = offsetDlg;
+  ACT.drw_symmetry = symTool; ACT.drw_trim_view = trimTool; ACT.drw_corner_view = cornerDlg; ACT.drw_chamfer_view = chamferDlg; ACT.drw_offset_view = offsetDlg;
+  [['drw_trim', 'sk_quick_trim', trimTool], ['drw_corner', 'sk_corner', cornerDlg], ['drw_chamfer', 'sk_chamfer', chamferDlg], ['drw_offset', 'sk_offset', offsetDlg]].forEach(m => { ACT[m[0]] = () => { if (skGo(m[1]) === null) m[2](); }; });
   ACT.drw_dim_chained = () => mdimTool('chained'); ACT.drw_dim_stacked = () => mdimTool('stacked'); ACT.drw_dim_cumulated = () => mdimTool('cumulated'); ACT.drw_gdt = gdtDlg; ACT.drw_datum_feature = datumDlg;
   ACT.drw_text = textDlg; ACT.drw_text_leader = leaderDlg; ACT.drw_balloon = balloonDlg; ACT.drw_roughness = roughDlg; ACT.drw_table = tableDlg;
   ACT.drw_arrow = arrowTool; ACT.drw_area_fill = fillDlg;
@@ -2438,6 +2529,7 @@
     else if (e.key === 'Enter' && tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) { mine(); mdimNext(); }
     else if (e.key === 'Enter' && tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) { mine(); polyDone(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && !e.ctrlKey && !e.altKey) { mine(); sheetStep(e.key === 'PageDown' ? 1 : -1); }
+    else if (e.key === 'Tab' && tool && tool.k === 'dim' && tool.step === 20) { mine(); ccNext(); }
     else if (e.key === 'Escape' && (tool || FV)) { tool = null; closeFV(); tbClose(); need(); tell('명령을 끝냈습니다'); }
     else if (tool && tool.k === 'fview' && e.key === 'Enter') { mine(); fvPlace(); }
     else if (tool && tool.k === 'pview' && tool.hold && e.key === 'Enter') { mine(); pvPlace(); }
