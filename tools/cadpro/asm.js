@@ -169,7 +169,7 @@
     return [{ label: 'Center graph', fn: () => row && row.scrollIntoView && row.scrollIntoView({ block: 'center' }) }, { label: 'Reframe On', key: 'R', fn: () => cmd('FitAll') },
       o.hide ? { label: 'Hide/Show', key: 'H', fn: o.hide } : off('Hide/Show'), gOk(n) ? { label: 'Properties', shortcut: 'Alt+Enter', fn: () => PartDesign.properties(gT(n)) } : off('Properties', 'Alt+Enter'), ...(gOk(n) && PartDesign.graphicReset ? [{ label: 'Reset Properties', fn: () => PartDesign.graphicReset(gT(n)) }] : []), off('Open Sub-Tree'), off('Selection Sets...'),
       ...(o.work ? [{ label: 'Define In Work Object', key: 'W', fn: o.work }] : []), { sep: true },
-      off('Cut', 'Ctrl+X'), off('Copy', 'Ctrl+C'), off('Paste', 'Ctrl+V'), off('Paste Special...'), o.del ? { label: 'Delete', key: 'D', shortcut: 'Del', fn: o.del } : off('Delete', 'Del'), { sep: true },
+      off('Cut', 'Ctrl+X'), o.copy ? { label: 'Copy', shortcut: 'Ctrl+C', fn: o.copy } : off('Copy', 'Ctrl+C'), o.paste ? { label: 'Paste', shortcut: 'Ctrl+V', fn: o.paste } : off('Paste', 'Ctrl+V'), off('Paste Special...'), o.del ? { label: 'Delete', key: 'D', shortcut: 'Del', fn: o.del } : off('Delete', 'Del'), { sep: true },
       { label: n.label + ' object', children: o.object && o.object.length ? o.object : [off('Definition...')] }, ...(o.more || [])];
   };
   const compMenu = () => ({ label: 'Components', children: [...newItems(), mi('Existing Component...', 'asm_component', RUN.asm_component), ...fromDocs(),
@@ -202,7 +202,7 @@
     { const M = msel(); if (M.length === 2 && M.every(m => m.body) && M.some(m => m.id === n.id)) return pairMenu(x, y); }
     if (n.k === 'prod') return show(inCtx()
       ? { object: [{ label: 'Edit', key: 'E', fn: () => cmd('AsmBack') }, off('Open in New Window')], more: tailMenu() }
-      : { object: [{ label: 'Edit', key: 'E', fn: () => cmd('SetWorkbench', 'Assembly') }, off('Open in New Window')],
+      : { paste: clipOk() ? () => pasteTo(0) : null, object: [{ label: 'Edit', key: 'E', fn: () => cmd('SetWorkbench', 'Assembly') }, off('Open in New Window')],
           more: [compMenu(), ...tailMenu(), ...matItem('product'), { sep: true }, { label: 'Update All', icon: 'asm_update', shortcut: 'Ctrl+U', fn: RUN.asm_update }, { label: 'Show All Components', fn: () => cmd('AsmSetAllVisible', true) }] });
     if (n.k === 'con') return show(inCtx() ? { object: [off('Definition...')] }
       : { del: () => cmd('AsmDeleteConstraint', n.con), object: [n.val != null ? { label: 'Definition...', key: 'E', fn: () => editCon(n) } : off('Definition...'), off('Deactivate'), { label: 'Update', shortcut: 'Ctrl+U', fn: RUN.asm_update }] });
@@ -217,6 +217,7 @@
       cmd('SelectFeature', id);
       const part = n.k !== 'grp';
       return show({ hide: () => cmd('ToggleFeatureVisibility', id), del: n.k === 'part' ? null : () => askDelete(id),
+        copy: n.k === 'part' ? null : () => copyComps(id), paste: clipOk() ? () => pasteTo(id) : null,
         object: part ? [{ label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => asm('openNew', { inst: +id }) }]
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
         more: [compMenu(), ...tailMenu(), ...(part ? matItem('inst:' + id) : []), { sep: true },
@@ -1363,6 +1364,20 @@
   window.swAsmFiles.saveChecked = saveChecked;
   /* 고른 것만(없으면 보이는 것만) STEP·STL 등으로 저장 (대표 12/06 00:17 "트리에서 고르고 저장하면 그 부품만", 00:19 "다른 파트를 가리고 저장하면 보이는 것만").
      자체 포맷(.Product_SW)은 전체 그대로. 공용 Save As 가 Product 에서 STEP·STL 을 고르면 swAsmFiles.exportSel(ext) 를 먼저 부름 → true 면 여기서 처리함 */
+  // 트리 복사·붙여넣기 (대표 12/06): 부품·묶음 줄 Ctrl+C → Component·Product 줄 Ctrl+V = 같은 원본의 새 인스턴스를 그 아래에
+  let CLIP = [], CLIPDOC = '';
+  const docKey = () => String((A.tree && (A.tree.label || A.tree.id)) || '');
+  const clipOk = () => CLIP.length > 0 && CLIPDOC === docKey();
+  function copyComps(id) { pull(); const s = selComps(); CLIP = (id != null && !s.some(x => +x === +id)) ? [+id] : s.map(Number); CLIPDOC = docKey();
+    if (CLIP.length) say(`복사: ${CLIP.length}개 — 넣을 Component(또는 Product) 줄을 고르고 Ctrl+V`); return CLIP.length > 0; }
+  function pasteTo(into) { if (!clipOk()) return false; asm('pasteComps', { ids: CLIP, into: +into || 0 }); return true; }
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return; const k = String(e.key).toLowerCase(); if (k !== 'c' && k !== 'v') return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+    pull(); if (!isProd() || inCtx() || DLG || A.cmd) return;
+    if (k === 'c') { if (!selComps().length) return; e.preventDefault(); e.stopImmediatePropagation(); copyComps(); }
+    else { if (!clipOk()) return; e.preventDefault(); e.stopImmediatePropagation(); pasteTo(A.sel ? A.sel.id : 0); }
+  }, true);
   const selComps = () => { pull(); const ok = i => (A.comps || []).some(c => +c[0] === +i);
     const ids = (A.selIds || []).filter(ok); if (ids.length) return ids; return A.sel && ok(A.sel.id) ? [A.sel.id] : []; };
   function exportSel(ext, ids) {
