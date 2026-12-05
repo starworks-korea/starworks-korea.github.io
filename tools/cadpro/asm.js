@@ -154,6 +154,9 @@
   //   Center graph · Reframe On · Hide/Show · Properties · Open Sub-Tree · Selection Sets… | Cut · Copy · Paste · Paste Special… · Delete | "X object ▸" · (종류별)
   const off = (label, shortcut) => ({ label, dis: true, shortcut });
   // 그래픽 속성(Properties·Reset Properties): 조립 트리의 줄 id 를 그대로 파트 웹 창구에 넘김 (part.rs 가 c:N·pN:part·pN:PartBody·pN:번호 꼴을 받음)
+  // Constraints 줄 옆의 현황: 구속 수, 안 맞는 수 (없으면 안내)
+  const conNote = n => { const L = n.c || [], bad = L.filter(x => x.bad).length;
+    return ` <small style="opacity:.75;font-weight:normal">${L.length ? `${L.length}개${bad ? ` · <span style="color:#fca5a5">안 맞음 ${bad}</span>` : ' · 모두 맞음'}` : '없음'}</small>`; };
   const gOk = n => !!(window.PartDesign && PartDesign.properties) && n && n.k !== 'con' && n.id !== 'more' && n.id !== 'g:Constraints';
   // Product 줄 = 그 아래 부품 전부 (묶음 줄은 빼고 부품 인스턴스만)
   const gOne = n => { if (n.k !== 'prod') return [{ id: n.id, k: n.k }]; const out = []; const w = q => { if (q.k === 'inst') out.push({ id: q.id, k: q.k }); else (q.c || []).forEach(w); }; if (A.tree) w(A.tree); return out; };
@@ -242,7 +245,7 @@
       // 고른 부품의 이름 줄을 선택 색으로 (3D 에서 찍어도, 트리에서 눌러도 같음 — 대표 11/30)
       const sel = (N && real && N.sel === n.id) || (!!A.sel && (n.k === 'inst' || n.k === 'grp') && (n.id === A.sel.id || n.comp === A.sel.id)) || inSelSet(n) || (prodPick && (n.k === 'prod' || n.k === 'inst' || n.k === 'grp')) || (ctxPick != null && ctxPick === n.id), inwork = n.inwork || (ctxMode && real && N && N.inwork === n.id);
       const r = el('div', `row k-${n.k}${sel ? ' sel' : ''}${n.hid ? ' hid' : ''}${inwork ? ' inwork' : ''}${n.act ? ' act' : ''}${n.bad ? ' bad' : ''}`,
-        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
+        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.id === 'g:Constraints' ? conNote(n) : ''}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; drawTree(); };
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
       r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
@@ -955,7 +958,7 @@
       if (HAND.get(key)) { try { await writeHandle(HAND.get(key), u8); toFile++; continue; } catch (e) { HAND.del(key); } }
       if (canFile() && !toFile && !down) {
         try { const ext = (base.match(/\.[^.]+$/) || ['.Product_SW'])[0];
-          const h = await window.showSaveFilePicker({ suggestedName: base, types: [{ description: 'Starworks Craft CAD', accept: { 'application/octet-stream': [ext] } }] });
+          const h = await window.showSaveFilePicker({ suggestedName: base });
           await writeHandle(h, u8); HAND.set(key, h); toFile++; continue; }
         catch (e) { if (e && e.name === 'AbortError') { stop++; continue; } /* 이 화면에서 못 쓰면 내려받기로 */ } }
       { const r = SW.download(base, 'application/octet-stream', u8); if (r && typeof r.then === 'function') { try { await r; } catch (e) {} } else if (list.length > 1) await new Promise(z => setTimeout(z, 350)); } down++;   // 여러 파일을 잇달아 내려받을 때 브라우저가 막지 않게
@@ -1229,8 +1232,8 @@
      이미 저장한 문서를 자기 파일에 다시 저장하는 것은 보통의 저장이므로 묻지 않는다 */
   const lc = p => String(p || '').replace(/\\/g, '/').toLowerCase();
   const inDir = async path => { if (!DIR) return false; try { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); await d.getFileHandle(segs[segs.length - 1]); return true; } catch (e) { return false; } };
-  async function saveChecked(items, rows, after) {
-    if (!rows) return askSaveInfo(r => saveChecked(items, r, after));
+  async function saveChecked(items, rows, after, fail) {
+    if (!rows) return askSaveInfo(r => saveChecked(items, r, after, fail));
     // 폴더를 연결하지 않은 내려받기 방식: 브라우저가 여러 파일 내려받기를 막아 부품이 빠지므로 파일 하나만 나가게 함 (Product 가 있으면 부품을 그 안에 담음)
     const single = !DIR, prodIn = items.some(it => (rows.find(x => x.name === it.name) || {}).kind === 'prod');
     if (single && prodIn) items = items.filter(it => it.file || it.copy || (rows.find(x => x.name === it.name) || {}).kind !== 'part');
@@ -1246,8 +1249,8 @@
       // 폴더 연결 없이 파일 하나로 나갈 때: 처음이면 저장 위치를 먼저 고르게 함(고르지 않으면 저장 자체를 그만둠). 고른 파일은 기억해 다음부터 덮어씀
       if (single && canFile()) { const one = prodIn ? plan.find(q => q.r.kind === 'prod') : (plan.length === 1 ? plan[0] : null);
         if (one && !HAND.get(one.to)) { const base = one.to.split('/').pop(), ex = (base.match(/\.[^.]+$/) || ['.Product_SW'])[0];
-          try { HAND.set(one.to, await window.showSaveFilePicker({ suggestedName: base, types: [{ description: 'Starworks Craft CAD', accept: { 'application/octet-stream': [ex] } }] })); }
-          catch (e) { if (e && e.name === 'AbortError') return say('저장을 취소했습니다 (저장 위치를 고르지 않음)'); } } }
+          try { HAND.set(one.to, await window.showSaveFilePicker({ suggestedName: base })); }
+          catch (e) { if (e && e.name === 'AbortError') { if (fail) fail(); return say('저장을 취소했습니다 (저장 위치를 고르지 않음)'); } } } }
       // 곁들이 파일(로봇 셀 등): Product 가 저장될 때 함께
       const extras = [], gave = []; const pq = plan.find(q => q.r.kind === 'prod');
       if (pq) { const stem = pq.to.split('/').pop().replace(/\.[^.]+$/, '');
@@ -1276,10 +1279,27 @@
         if (w) { err.textContent = `${to} 도 이미 있습니다 (${w}) — 다른 이름을 넣거나 덮어쓰기를 고르세요`; bad = true; continue; }
         q.fin = to; }
       if (bad) return; clash.forEach(q => { q.to = q.fin; }); closeDlg(); go(); };
-    const d = frame('같은 이름의 파일 (Save)', 'local:clash', body(), [['저장', ok, 'ok'], ['취소', () => { closeDlg(); say('저장을 취소했습니다'); }, 'cancel']]);
-    d.querySelector('.dt button').onclick = closeDlg;
+    const d = frame('같은 이름의 파일 (Save)', 'local:clash', body(), [['저장', ok, 'ok'], ['취소', () => { closeDlg(); if (fail) fail(); say('저장을 취소했습니다'); }, 'cancel']]);
+    d.querySelector('.dt button').onclick = () => { closeDlg(); if (fail) fail(); };
     d.querySelectorAll('[data-man]').forEach(i => { i.onfocus = () => { d.querySelector(`input[name="cl${i.dataset.man}"][value="man"]`).checked = true; }; i.onkeydown = e => e.stopPropagation(); });
   }
   window.swAsmFiles.saveChecked = saveChecked;
+  // 창 없이 한 번에: 바뀐 부품 + Product(+ 로봇 셀)를 저장하고, 파일이 다 나간 뒤 true (취소·실패면 false). 닫기 전 저장에서 공용 화면이 부름
+  window.swAsmFiles.saveQuiet = () => new Promise(res => { pull(); if (!(isProd() || inCtx())) return res(false);
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } }; setTimeout(() => fin(false), 120000);
+    askSaveInfo(rows => { const items = rows.filter(r => r.kind === 'prod' || r.state === 'new' || r.state === 'modified').map(r => ({ name: r.name }));
+      saveChecked(items, rows, () => { const t0 = performance.now(); const w = () => { if (performance.now() - t0 > 400 && !filesBusy && (!A.files || A.files.seq === filesSeq)) return fin(true); if (performance.now() - t0 > 60000) return fin(false); setTimeout(w, 100); }; w(); }, () => fin(false)); }); });
+
+  /* ───── 11) 로봇·기계에 어셈블리 구속 (대표 12/05 23:32 "로봇이랑 어셈블리 구속이 하나도 안 들어간다 — xy·yz·zx plane 에 맞추어") ─────
+     로봇은 robot.js 가 겹쳐 그리는 것이라 엔진에 형상이 없음 → 로봇마다 감춘 "자리" 부품(평면 3장)을 Product 에 두고 구속은 그 평면에 건다 (asm.rs carrier*·seat*).
+     자리 만들기·자세 맞추기는 robot.js 가 함(op carrier·carrierPose·carrierDel, 상태 ext.asm.carriers). 여기서는 평면 고르기만:
+     robot.js 가 로봇의 평면 줄을 누르면 SW.select('seat:<로봇>:<xy|yz|zx>') 를 부름 → 구속 도구의 면 고르기로 넘김. 창구 swAsmSeat */
+  const seatPick = (name, plane) => { pull(); if (!isProd()) return false;
+    // 로봇 몸체·로봇 줄처럼 평면 없이 고른 것: 고정(Fix)은 그대로 받고, 그 밖의 구속은 어느 평면인지 골라야 함
+    if (!plane && A.cmd && A.cmd.name !== 'Fix') { say(`${A.cmd.name}: ${name} 의 xy plane · yz plane · zx plane 가운데 맞출 평면 줄을 고르세요`); return false; }
+    asm('seatPick', { name, plane: plane || 'xy' }); return true; };
+  { const sel0 = SW.select; SW.select = function (n, add) { const m = typeof n === 'string' && n.match(/^seat:(.+?)(?::(xy|yz|zx))?$/); if (m) return seatPick(m[1], m[2]); return sel0 ? sel0.apply(this, arguments) : undefined; }; }
+  let pendT = 0; SW.onState(() => { if (A.cmd && A.cmd.go && performance.now() - pendT > 250) { pendT = performance.now(); asm('seatPendGo'); } });   // 로봇 평면을 먼저 고른 경우: 상대 면이 골라지면 로봇 평면을 두 번째로 넘김
+  window.swAsmSeat = { active: () => { pull(); return !!(A.cmd && isProd()); }, pick: seatPick, list: () => { pull(); return (A.carriers || []).map(x => Object.assign({}, x)); }, rename: (from, to) => asm('seatRename', { from, to }) };
   window.swAsmScenes = { open: () => openExplodeDlg(), old: () => openExplodeOld() };
 })();

@@ -25,6 +25,7 @@
   // ── 메뉴 항목. 열쇠는 영어 이름에서 끝의 "..." 와 " ✓" 를 뺀 것.
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
+    'Text...': '글자 넣기...',   // 스케치 오른쪽 메뉴 (V169)
     // 도면 맞춤 묶음 (공통 12/05 V166)
     'Align': '맞춤', 'Align Left': '왼쪽 맞춤', 'Align Center': '가로 가운데 맞춤', 'Align Right': '오른쪽 맞춤', 'Align Top': '위 맞춤', 'Align Middle': '세로 가운데 맞춤', 'Align Bottom': '아래 맞춤', 'Distribute Horizontally': '가로 간격 같게', 'Distribute Vertically': '세로 간격 같게', 'Frame': '프레임 (틀·표제란)',
     // 소재 적용·질량 측정 (측정 스레드 12/05, 대표님: "재질" 아니라 "소재")
@@ -228,6 +229,7 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    'Text...': '글자 넣기...',   // 스케치 오른쪽 메뉴 (V169)
     // 도면 맞춤 묶음 (공통 12/05 V166)
     'Align': '맞춤', 'Align Left': '왼쪽 맞춤', 'Align Center': '가로 가운데 맞춤', 'Align Right': '오른쪽 맞춤', 'Align Top': '위 맞춤', 'Align Middle': '세로 가운데 맞춤', 'Align Bottom': '아래 맞춤', 'Distribute Horizontally': '가로 간격 같게', 'Distribute Vertically': '세로 간격 같게', 'Frame': '프레임 (틀·표제란)',
     'Cartesian': '직교 좌표', 'Cylindrical (R, θ, Z)': '원통 좌표 (R, θ, Z)', 'Cylindrical': '원통 좌표', 'Point coordinates': '점 좌표',
@@ -668,6 +670,7 @@
       if (!L.ko || L.scope === 'titles' || typeof label !== 'string') return label;
       const m = /^(.*?)(\.\.\.)?( ✓)?$/.exec(label), base = m[1], dots = m[2] || '', chk = m[3] || '';
       { const ns = /^(\d+) selected$/.exec(base); if (ns) return ns[1] + '개 고름' + dots + chk; }   // '3 selected'
+      if (dots && Object.prototype.hasOwnProperty.call(KO, base + dots)) return KO[base + dots] + chk;   // 'Text...' 처럼 점 붙은 꼴이 따로 있으면 그것 먼저
       if (Object.prototype.hasOwnProperty.call(KO, base)) return KO[base] + dots + chk;
       const o = /^(.+) object$/.exec(base);
       if (o) return o[1] + ' 오브젝트' + dots + chk;
@@ -737,6 +740,7 @@
       const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
       const look = k => (has(DK, k) ? DK[k] : has(KO, k) ? KO[k] : null);
       if (/^[^가-힣]*\([^()]*[가-힣][^()]*\)(\.\.\.)?\s*$/.test(text)) return text;        // 'Flatness (평면도)' 처럼 이미 한글 풀이가 붙은 글은 그대로
+      if (/^[가-힣][가-힣 ]*\([A-Za-z][A-Za-z ]*\)\s*$/.test(text)) return text;               // '글자 넣기 (Text)' 처럼 한글 뒤에 영어 이름을 붙인 제목도 그대로
       return text.replace(/(?<!Chrome\W?)\b[A-Z][A-Za-z]*(?:[ \-][A-Za-z]+)*\b(?!\.\w)/g, run => {   // 'Chrome·Edge' 같은 브라우저 이름은 그대로
         const w = run.split(' '); let out = [], i = 0;
         while (i < w.length) { let n = w.length, hit = null;
