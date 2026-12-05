@@ -976,7 +976,7 @@
   const pickInput = (accept, folder) => new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (folder) i.webkitdirectory = true; else if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
     let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
-    i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
+    i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw|robotcell_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
     i.addEventListener('cancel', () => fin([])); window.swAsmPick = i;   // 시험에서 파일을 넣을 수 있게 이름을 남김
     i.click();
   });
@@ -987,10 +987,11 @@
     const prod = picked.find(f => /\.product_sw$/i.test(f.name));
     if (!prod) { for (const f of picked) { const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
     say('읽는 중: ' + prod.name);
-    const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name)));
+    const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)));
     deskAfterOpen = performance.now();
-    asm('openSet', { files });
-    for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); SW.send({ t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); }
+    const cf = picked.find(f => /\.robotcell_sw$/i.test(f.name)); cellPicked = cf ? { name: cf.name, u8: new Uint8Array(await cf.file.arrayBuffer()), t: performance.now() } : null;
+    asm('openSet', { files }); if (cellPicked) [900, 2000, 4000].forEach(t => setTimeout(takeExtras, t));
+    for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name) && !XEXT.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); SW.send({ t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); }
   };
   let deskAfterOpen = 0;
   const relinkOne = async source => {
@@ -1031,6 +1032,42 @@
     const wire = () => { d.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => relinkOne(b.dataset.rl)); const a = d.querySelector('#dsk-files'), f = d.querySelector('#dsk-folder'); if (a) a.onclick = () => relinkFrom(false); if (f) f.onclick = () => relinkFrom(true); };
     wire(); DLG.redraw = () => { d.querySelector('.db').innerHTML = draw(); wire(); };
   }
+  /* 곁들이 파일 (대표 12/05 "저장될 때 로봇이 저장 안 된다"): 로봇 셀처럼 다른 모듈이 가진 것을 Product 와 함께 저장하고 함께 엶.
+     폴더를 연결했으면 Product 옆에 "<Product 파일 이름>.RobotCell_SW", 아니면 Product 파일 묶음 안 extras/ 에 담김 (asm.rs saveDocs extras · openSet → ext.asm.extrasIn)
+     모듈 쪽 약속: { id, rows(product) → [{label, ext, dirty, sub[]}], files(product) → [{ext, u8}], saved(product), load(file, u8, product) → true·false·null(아직 준비 안 됨) } */
+  let EXTRA = [];
+  const robotCell = () => { const c = window.SWRobotWB && window.SWRobotWB.cell; return c && typeof c.has === 'function' ? c : null; };
+  const cellOf = prod => { const c = robotCell(); if (!c) return null; try { if (!c.has()) return null; const i = c.info() || {}; const other = i.doc && prod && i.doc !== prod && ((SW.state() || {}).docs || []).includes(i.doc);   // 열려 있는 다른 문서의 셀이면 건너뜀. 이름을 막 바꾼 직후(옛 이름)는 통과
+      return other ? null : [c, i]; } catch (e) { return null; } };
+  EXTRA.push({ id: 'robot',
+    rows: prod => { const x = cellOf(prod); return x ? [{ label: 'RobotCell', ext: '.RobotCell_SW', dirty: !!x[1].dirty, sub: (x[1].robots || []).map(r => `${r.name} · ${r.model} · 티칭 ${r.points}점`) }] : []; },
+    files: prod => { const x = cellOf(prod); if (!x) return []; const e = x[0].export(true); return [{ ext: '.RobotCell_SW', u8: e.bytes || new TextEncoder().encode(e.text || '') }]; },
+    saved: () => { const c = robotCell(); if (c && c.markSaved) c.markSaved(); },
+    load: async (file, u8) => { const c = robotCell(); return c && c.import ? !!(await c.import(u8)) : null; } });
+  const extraRows = prod => { const out = []; for (const p of EXTRA) { try { (p.rows(prod) || []).forEach(r => out.push(Object.assign({ id: p.id }, r))); } catch (e) {} } return out; };
+  const XEXT = /\.(robotcell_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
+  let exSeq = 0, exBusy = false, exT0 = 0, cellPicked = null;
+  const readDir = async path => { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); return new Uint8Array(await (await (await d.getFileHandle(segs[segs.length - 1])).getFile()).arrayBuffer()); };
+  const takeExtras = async () => {
+    const X = A.extrasIn;
+    if (!X || X.seq === exSeq) { // 곁들이 목록이 없는 옛 Product 를 RobotCell 파일과 함께 고른 경우: 그 파일로 되살림
+      if (cellPicked && !exBusy && isProd() && performance.now() - cellPicked.t > 700) { const cp = cellPicked; if (performance.now() - cp.t > 9000) { cellPicked = null; return; }
+        const p = EXTRA.find(x => x.id === 'robot'); exBusy = true; let r = null; try { r = await p.load(cp.name, cp.u8, ''); } catch (e) { r = false; } exBusy = false;
+        if (r !== null) { cellPicked = null; say(r ? `로봇 셀을 함께 열었습니다: ${cp.name}` : `로봇 셀 파일을 읽지 못했습니다: ${cp.name}`); } }
+      return; }
+    if (exBusy || !isProd()) return; exBusy = true; if (!exT0) exT0 = performance.now(); cellPicked = null;
+    const list = (X.list || []).map(f => ({ id: f.id, file: f.file, u8: u8of(f.b64) })), lost = [];
+    for (const m of (X.missing || [])) { let u8 = null; if (DIR) { const dir = String((A.links && A.links.file) || '').replace(/\\/g, '/').replace(/[^\/]*$/, ''); try { u8 = await readDir(dir + m.file); } catch (e) { try { u8 = await readDir(m.file); } catch (e2) {} } }
+      if (u8) list.push({ id: m.id, file: m.file, u8 }); else lost.push(m.file); }
+    let ok = 0, bad = [], wait = false;
+    for (const f of list) { const p = EXTRA.find(x => x.id === f.id); let r = null; try { r = p ? await p.load(f.file, f.u8, X.product) : null; } catch (e) { r = false; }
+      if (r === null && performance.now() - exT0 < 8000) { wait = true; break; } if (r) ok++; else bad.push(f.file); }
+    exBusy = false;
+    if (wait) return void setTimeout(takeExtras, 500);   // 그 모듈이 아직 안 떴으면 조금 뒤 다시
+    exSeq = X.seq; exT0 = 0; asm('extrasAck', { seq: X.seq });
+    const msg = [ok ? `로봇 셀을 함께 열었습니다 (${ok}개: 로봇·위치·티칭 포인트·프로그램)` : '', bad.length ? `되살리지 못함: ${bad.join(', ')}` : '', lost.length ? `파일을 찾지 못함: ${lost.join(', ')} — File > Open 에서 Product 와 함께 고르세요` : ''].filter(Boolean).join(' · ');
+    if (msg) say(msg); if ((bad.length || lost.length) && window.notice) window.notice('로봇 셀 파일', msg);
+  };
   // 저장 관리: 조립과 그 부품 문서를 줄마다 보이고, 고른 줄을 저장 / 다른 이름으로 저장 / 복사본으로 저장 (CATIA File > Save Management)
   let saveWait = null;
   const askSaveInfo = fn => { saveWait = [fn, (A.save && A.save.seq) || 0, performance.now()]; asm('saveInfo'); };
@@ -1038,13 +1075,18 @@
     closeDlg();
     const R = rows.map(r => Object.assign({}, r, { act: (r.state === 'new' || r.state === 'modified') ? 'save' : '', to: r.file, on: false }));
     const actName = { '': '—', save: '저장', saveas: '다른 이름으로 저장', copy: '복사본으로 저장' };
-    const body = () => (typeof warn === 'string' ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset><legend>문서 (${R.length})</legend><div style="max-height:260px;overflow:auto"><table class="svm" style="width:100%;border-collapse:collapse;font:13px var(--ui)">
+    const PR = R.find(r => r.kind === 'prod'), XR = PR ? extraRows(PR.name) : [];
+    if (PR && XR.some(x => x.dirty) && !PR.act) PR.act = 'save';   // 로봇만 바뀌었어도 Product 저장으로 함께 나가게
+    const body = () => (typeof warn === 'string' ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset><legend>문서 (${R.length + XR.length})</legend><div style="max-height:260px;overflow:auto"><table class="svm" style="width:100%;border-collapse:collapse;font:13px var(--ui)">
       <tr style="text-align:left;color:#64748b"><th style="width:22px"></th><th>상태</th><th>이름</th><th>파일 (저장 폴더 기준)</th><th>할 일</th></tr>
       ${R.map((r, i) => { const st = ST[r.state] || [r.state, '#64748b'], fix = r.state === 'broken' || r.state === 'embedded';
         return `<tr data-i="${i}" style="border-top:1px solid #e2e8f0;${r.on ? 'background:var(--sel-bg)' : ''}"><td><input type="checkbox" data-ck="${i}" ${r.on ? 'checked' : ''} ${fix ? 'disabled' : ''}></td>
           <td style="color:${st[1]};white-space:nowrap">${st[0]}</td><td style="white-space:nowrap">${r.kind === 'prod' ? '⬢' : '⬡'} ${esc(r.name)}</td>
           <td>${(r.act === 'saveas' || r.act === 'copy') ? `<input type="text" data-to="${i}" value="${esc(r.to)}" style="width:100%">` : `<small style="color:#64748b">${esc(r.to || '')}</small>`}</td>
           <td style="white-space:nowrap">${fix ? '<small style="color:#64748b">—</small>' : actName[r.act]}</td></tr>`; }).join('')}
+      ${XR.map(x => { const st = ST[x.dirty ? 'modified' : 'saved'] || ['', '#64748b'], pf = (PR && (PR.to || PR.file) || 'Product').split('/').pop().replace(/\.[^.]+$/, '');
+        return `<tr data-x="${esc(x.id)}" style="border-top:1px solid #e2e8f0"><td></td><td style="color:${st[1]};white-space:nowrap">${st[0]}</td><td style="white-space:nowrap">🤖 ${esc(x.label)}${(x.sub || []).map(t => `<br><small style="color:#64748b;padding-left:18px">└ ${esc(t)}</small>`).join('')}</td>
+          <td><small style="color:#64748b">${esc(DIR ? pf + x.ext : '(Product 파일 안에 담김)')}</small></td><td style="white-space:nowrap"><small style="color:#64748b">${PR && PR.act ? 'Product 와 함께 저장' : 'Product 를 저장하면 함께'}</small></td></tr>`; }).join('')}
       </table></div></fieldset>
       <div class="seg" style="margin-top:6px"><button type="button" data-a="save">저장</button><button type="button" data-a="saveas">다른 이름으로 저장...</button><button type="button" data-a="copy">복사본으로 저장...</button><button type="button" data-a="">저장 안 함</button><button type="button" data-a="all">모두 고르기</button></div>
       <div class="f" style="margin-top:8px"><label>저장 폴더</label><input type="text" readonly value="${esc(DIR ? dirName : (canDir() ? '(연결 안 함 — Product 파일 하나에 부품까지 담아 내려받음)' : '(이 화면은 폴더 연결을 지원하지 않음 — 파일 하나로 내려받음)'))}"><button type="button" id="svm-dir" ${canDir() ? '' : 'disabled'}>폴더 연결...</button></div>
@@ -1083,7 +1125,7 @@
     askSaveInfo(rows => { const items = rows.filter(r => r.kind === 'prod' || r.state === 'new' || r.state === 'modified').map(r => ({ name: r.name })); saveChecked(items, rows); }); return true; };
   const saveMgmt = () => { pull(); if (!(isProd() || inCtx())) return say('Save Management : Product(조립) 문서에서 쓰는 창입니다'); askSaveInfo(r => openSaveDlg(r)); };
   SW.onState(() => {
-    takeFiles();
+    takeFiles(); takeExtras();
     if (saveWait && A.save && A.save.seq !== saveWait[1]) { const [fn, , t] = saveWait; saveWait = null; if (performance.now() - t < 5000) fn(A.save.rows || []); }
     if (DLG && DLG.key === 'local:desk' && DLG.redraw) { const k = JSON.stringify(A.links); if (DLG.last !== k) { DLG.last = k; DLG.redraw(); } }
     if (deskAfterOpen && performance.now() - deskAfterOpen < 8000 && A.links && (A.links.rows || []).some(r => !r.ok)) { deskAfterOpen = 0; const m = (A.links.rows || []).filter(r => !r.ok).map(r => r.source);
@@ -1092,7 +1134,8 @@
   const stdSave0 = ACT.std_save, stdOpen0 = ACT.std_open;
   SW.icons({ std_save: () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), std_open: () => openMany() });
   SW.menus({ 'Save': () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), 'Open...': () => openMany(), 'Save Management...': saveMgmt, 'Desk...': () => openDesk() });
-  window.swAsmFiles = { saveMgmt, desk: openDesk, save: saveAsm, saveAll: saveAllLinked, linked: () => !!(A.links && A.links.linked), open: openMany, pickDir, relinkFrom, relinkOne };
+  window.swAsmFiles = { saveMgmt, desk: openDesk, save: saveAsm, saveAll: saveAllLinked, linked: () => !!(A.links && A.links.linked), open: openMany, pickDir, relinkFrom, relinkOne,
+    register: p => { if (p && p.id) { EXTRA = EXTRA.filter(x => x.id !== p.id); EXTRA.push(p); } }, extrasDirty: () => extraRows((A.links && A.links.product) || '').some(x => x.dirty) };
 
   /* ───── 8) 분해 장면 (대표 12/05): 조립 상태와 따로 저장하는 이름 붙은 배치 · 자동 분해 · 안내선 ─────
      계산은 asm.rs (sceneNew · sceneOn · sceneOff · sceneAuto · sceneSet · sceneMove · sceneReset · sceneDelete · sceneRename), 상태는 ext.asm.scene */
@@ -1205,7 +1248,12 @@
         if (one && !HAND.get(one.to)) { const base = one.to.split('/').pop(), ex = (base.match(/\.[^.]+$/) || ['.Product_SW'])[0];
           try { HAND.set(one.to, await window.showSaveFilePicker({ suggestedName: base, types: [{ description: 'Starworks Craft CAD', accept: { 'application/octet-stream': [ex] } }] })); }
           catch (e) { if (e && e.name === 'AbortError') return say('저장을 취소했습니다 (저장 위치를 고르지 않음)'); } } }
-      say('저장하는 중…'); asm('saveDocs', { single, pack: (single && prodIn) || undefined, items: plan.map(q => Object.assign({}, q.it, (q.it.file || lc(q.to) !== lc(q.r.file)) ? { file: q.to } : {})) }); if (after) after(); };
+      // 곁들이 파일(로봇 셀 등): Product 가 저장될 때 함께
+      const extras = [], gave = []; const pq = plan.find(q => q.r.kind === 'prod');
+      if (pq) { const stem = pq.to.split('/').pop().replace(/\.[^.]+$/, '');
+        for (const p of EXTRA) { let fs = []; try { fs = (await p.files(pq.r.name)) || []; } catch (e) { fs = []; } fs.forEach(f => extras.push({ id: p.id, file: stem + f.ext, b64: b64of(f.u8) })); if (fs.length) gave.push(p); } }
+      setTimeout(() => gave.forEach(p => { try { p.saved(pq.r.name); } catch (e) {} }), 0);
+      say('저장하는 중…'); asm('saveDocs', { single, pack: (single && prodIn) || undefined, extras: extras.length ? extras : undefined, items: plan.map(q => Object.assign({}, q.it, (q.it.file || lc(q.to) !== lc(q.r.file)) ? { file: q.to } : {})) }); if (after) after(); };
     if (!clash.length) return go();
     for (const q of clash) { const m = q.to.match(/^(.*?)(?:_(\d+))?(\.[^.\/]+)$/) || [0, q.to, '', '']; let k = +(m[2] || 1) + 1, c;
       for (; k < 500; k++) { c = `${m[1]}_${k}${m[3]}`; if (!clash.some(x => x !== q && lc(x.sug) === lc(c)) && !(await taken(c, { r: q.r, own: false }, plan.length))) break; }

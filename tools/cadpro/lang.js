@@ -28,8 +28,9 @@
     // 소재 적용·질량 측정 (측정 스레드 12/05, 대표님: "재질" 아니라 "소재")
     'Apply Material': '소재 적용',
     'Auto Colors': '색상 자동 배치',
+    'Cartesian': '직교 좌표', 'Cylindrical (R, θ, Z)': '원통 좌표 (R, θ, Z)', 'Cylindrical': '원통 좌표', 'Point coordinates': '점 좌표',
     'Measure Mass': '질량 측정',
-    'Analysis and Measure': '분석·측정',
+    'Analysis and Measure': '분석과 측정',
     'Zebra Stripes': '얼룩말 줄무늬',
     'Apply to': '적용할 곳',
     'Material now': '지금 소재',
@@ -225,6 +226,7 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    'Cartesian': '직교 좌표', 'Cylindrical (R, θ, Z)': '원통 좌표 (R, θ, Z)', 'Cylindrical': '원통 좌표', 'Point coordinates': '점 좌표',
     'Pick a point, edge or face in 3D. An edge gives its length (a circle or arc also its diameter and radius), a face gives its area. Pick several faces or edges one after another to get the total. Pick one again to take it out.': '3D 에서 점·모서리·면을 찍으세요. 모서리는 길이(원·호는 지름과 반지름도), 면은 넓이가 나옵니다. 면이나 선을 이어서 찍으면 합계가 나옵니다. 다시 찍으면 빠집니다.',
     // 소재 적용·질량 측정 (측정 스레드 12/05, 대표님: "재질" 아니라 "소재")
     'A body uses its own material first, then the material of its part, then the material of the product. Click a body or a part in 3D to choose the target. The material is saved in the file.': '바디는 자기 소재를 먼저 쓰고, 없으면 파트의 소재, 그다음 프로덕트의 소재를 씁니다. 3D 에서 바디나 파트를 찍어 대상을 고르세요. 소재는 파일에 함께 저장됩니다.',

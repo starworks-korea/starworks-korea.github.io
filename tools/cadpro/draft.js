@@ -310,6 +310,7 @@
     const d = doc(); V.fit = false; if (!d || !W) return;
     let r = d.sheet && d.sheet.has ? d.sheet.rect : d.bbox ? [d.bbox[0], d.bbox[1], d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]] : [0, 0, 420, 297];
     if (PREF.allSheets && GH && GH.length > 1) { const x0 = Math.min(r[0], ...GH.map(s => s.r[0])), y0 = Math.min(r[1], ...GH.map(s => s.r[1])), x1 = Math.max(r[0] + r[2], ...GH.map(s => s.r[2])), y1 = Math.max(r[1] + r[3], ...GH.map(s => s.r[3])); r = [x0, y0, x1 - x0, y1 - y0]; }
+    (d.frames || []).forEach(f => { const b = f.rec && f.rec._bb; if (!b) return; const x0 = Math.min(r[0], b[0]), y0 = Math.min(r[1], b[1]), x1 = Math.max(r[0] + r[2], b[2]), y1 = Math.max(r[1] + r[3], b[3]); r = [x0, y0, x1 - x0, y1 - y0]; });   // 57판: 놓은 프레임까지 보이게
     const w = Math.max(r[2], 1e-6), h = Math.max(r[3], 1e-6);
     V.s = Math.min((W - 40) / w, (H - 40) / h); V.tx = W / 2 - (r[0] + w / 2) * V.s; V.ty = H / 2 + (r[1] + h / 2) * V.s;
   }
@@ -673,6 +674,18 @@
     popMenu(ctxItems(d), e.clientX, e.clientY);
   };
   /* 54판: 오른쪽 메뉴는 고른 것에 맞는 것만. 아무것도 안 골랐을 때만 도면 전체 메뉴(자주 쓰는 것 위주) */
+  /* 58판: 맞춤 (파워포인트의 개체 맞춤처럼) — 여러 개를 고른 뒤 왼쪽·가운데·오른쪽·위·중간·아래, 가로·세로 간격 동일하게 */
+  const ALIGNS = [['l', 'Align Left (왼쪽 맞춤)'], ['c', 'Align Center (가운데 맞춤 — 좌우)'], ['r', 'Align Right (오른쪽 맞춤)'], ['t', 'Align Top (위쪽 맞춤)'], ['m', 'Align Middle (중간 맞춤 — 위아래)'], ['b', 'Align Bottom (아래쪽 맞춤)'], ['dh', 'Distribute Horizontally (가로 간격 동일하게)'], ['dv', 'Distribute Vertically (세로 간격 동일하게)']];
+  function alignSel(how) {
+    if (!live()) return tell('견본 도면입니다. 맞춤은 엔진이 연결되면 동작합니다');
+    const it = selItem(); if (!it || !(it.more && it.more.length)) return tell('맞춤 : 글·주기·표·풍선 등을 여러 개 고른 뒤 누르세요 (Ctrl + 찍기 또는 빈 곳에서 끌어 고르기)');
+    send({ c: 'align', how, ids: [it.i].concat(it.more.map(e => e.i)) }); sel = null; need();
+  }
+  const alignMenu = () => ALIGNS.map((a, q) => (q === 6 ? [{ sep: true }] : []).concat([{ label: a[1], icon: 'drw_align_' + a[0], fn: () => alignSel(a[0]) }])).flat();
+  ALIGNS.forEach(a => { ACT['drw_align_' + a[0]] = () => alignSel(a[0]); });
+  window.drwAlign = alignSel;
+  const paraMenu = (i, r) => ({ label: 'Paragraph (문단 맞춤·줄 간격)', children: [['', '앞 맞춤 (왼쪽)'], ['c', '가운데 맞춤'], ['r', '뒤 맞춤 (오른쪽)']].map(t => ({ label: ((r.al || '') === t[0] ? '✓ ' : '') + t[1], fn: () => { sel = null; send({ c: 'redim', i, set: { al: t[0] } }); need(); } }))
+    .concat([{ sep: true }], [[1.3, '줄 간격 좁게 (1.3)'], [1.7, '줄 간격 보통 (1.7)'], [2.2, '줄 간격 넓게 (2.2)'], [3, '줄 간격 아주 넓게 (3.0)']].map(t => ({ label: ((r.lsp || 1.7) === t[0] ? '✓ ' : '') + t[1], fn: () => { sel = null; send({ c: 'redim', i, set: { lsp: t[0] } }); need(); } }))) });
   function ctxItems(d) {
     const del = { label: 'Delete (지우기)', key: 'Del', fn: delSel };
     const xfm = () => ({ label: 'Move / Copy (옮기기·돌리기·대칭·배열)', children: [{ label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Translate — 두 점 바로 찍기', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg }] });
@@ -680,10 +693,11 @@
     if (sel && sel.view != null) return alignItem(sel.view).concat([{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]);
     if (sel && sel.i != null) {
       const r = sel.rec, many = sel.more && sel.more.length, isDim = (r && r.c === 'dim') || sel.layer === 'DIM', isText = sel.kind === 'text';
+      if (many) return [{ label: 'Align (맞춤·간격)', children: alignMenu() }, { sep: true }].concat(isDim ? [{ label: 'Properties (치수 속성)...', fn: selDimProps }] : [], [{ label: 'Text Height (글 높이)...', fn: sizeDlg }, { label: 'Color (색)...', fn: colorDlg }, xfm(), { label: 'Copy (복사)', key: 'Ctrl+C', fn: copySel }, { sep: true }, del]);
       const ung = { label: 'Ungroup (묶음 풀기)', fn: () => { const it = selItem(); if (it) { sel = null; send({ c: 'ungroup', i: it.i }); need(); } } };
       if (isDim) return [{ label: 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }].concat(many ? [] : dimQuick(), [{ sep: true }, { label: 'Text Height (글 높이)...', fn: sizeDlg }, { label: 'Color (색)...', fn: colorDlg }, { sep: true }, del]);
       if (r && r.c === 'sketch') return [{ label: 'Edit in Sketch (스케치로 고치기 — 구속·치수)', fn: () => ACT.drw_sketch() }, { sep: true }].concat(look(), [xfm(), ung, { label: 'Copy (복사)', key: 'Ctrl+C', fn: copySel }, { sep: true }, del]);
-      if (r) return [{ label: r.c === 'tbplace' ? 'Properties (자리·크기·글 높이)...' : 'Properties (값 고치기)...', fn: selDimProps }].concat(many ? [] : dimQuick(), [{ sep: true }, { label: 'Color (색)...', fn: colorDlg }, xfm(), ung, { sep: true }, del]);
+      if (r) return [{ label: r.c === 'tbplace' ? (r.paper ? 'Properties (프레임: 표제란 내용·용지)...' : 'Properties (자리·크기·글 높이)...') : 'Properties (값 고치기)...', fn: selDimProps }].concat(r.c === 'note' && r.kind === 'notes' ? [paraMenu(sel.i, r)] : [], many ? [] : dimQuick(), [{ sep: true }, { label: 'Color (색)...', fn: colorDlg }, xfm(), ung, { sep: true }, del]);
       if (isText) return [{ label: 'Edit Text (글 고치기)...', fn: () => retextDlg(sel) }, { label: 'Text Height (글 높이)...', fn: sizeDlg }, { label: 'Color (색)...', fn: colorDlg }, xfm(), { sep: true }, del];
       // 선·원·호·점
       return look().concat([{ label: 'Hidden / Visible (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel }, { sep: true },
@@ -1944,18 +1958,27 @@
   const tbP = xy => { const c = tbO(); return [c.o[0] + xy[0] * c.k, c.o[1] + xy[1] * c.k]; };
   function tbSnap(p) {
     const c = tbO(), q = [p[0], p[1]]; if (tbFree || !c.r) return q;
+    if (tool && tool.prev && tool.prev.frame) {   // 프레임: 아래 변을 시트·다른 프레임과 같은 높이에, 왼쪽 변을 그 오른쪽 옆(붙여서 / 20 mm 띄워)에
+      const t = 12 / V.s, R = [[c.r[0], c.r[1], c.r[2], c.r[3]]].concat(((doc() && doc().frames) || []).map(f => { const b = f.rec && f.rec._bb; return b ? [b[0], b[1], b[2] - b[0], b[3] - b[1]] : null; }).filter(Boolean));
+      let bx = t, by = t;
+      R.forEach(r => { [r[0] + r[2], r[0] + r[2] + 20 * c.k, r[0], r[0] - tool.prev.w, r[0] - tool.prev.w - 20 * c.k].forEach(x => { if (Math.abs(p[0] - x) < bx) { bx = Math.abs(p[0] - x); q[0] = x; } }); [r[1], r[1] + r[3], r[1] + r[3] + 20 * c.k, r[1] - tool.prev.h, r[1] - tool.prev.h - 20 * c.k].forEach(y => { if (Math.abs(p[1] - y) < by) { by = Math.abs(p[1] - y); q[1] = y; } }); });
+      return q;
+    }
     const m = 10 * c.k, t = 10 / V.s, xs = [c.r[0] + c.r[2] - m, c.r[0] + m + ((tool && tool.prev && tool.prev.w) || 0)], ys = [c.r[1] + m];
     xs.forEach(x => { if (Math.abs(q[0] - x) < t) q[0] = x; }); ys.forEach(y => { if (Math.abs(q[1] - y) < t) q[1] = y; });
     return q;
   }
   function tbShow(xy) { if (!TBP) return; const a = TBP.querySelector('#tp-x'), b = TBP.querySelector('#tp-y'); if (a && document.activeElement !== a) a.value = fmt(xy[0]); if (b && document.activeElement !== b) b.value = fmt(xy[1]); }
   function tbClose() { if (TBP) { TBP.remove(); TBP = null; } if (tool && tool.k === 'tbp') { tool = null; need(); } }
-  function tbArgs() { const v = id => TBP.querySelector(id).value; return { form: v('#tp-form'), th: Math.round(+v('#tp-th')) >= 1 ? Math.round(+v('#tp-th')) : undefined, f: +v('#tp-f') > 0 ? +v('#tp-f') : 1 }; }
+  const TBTH = { A0: 7, A1: 5, A2: 4, A3: 3, A4: 3, A5: 2 };
+  function tbArgs() { const v = id => TBP.querySelector(id).value, o = { form: v('#tp-form'), th: Math.round(+v('#tp-th')) >= 1 ? Math.round(+v('#tp-th')) : undefined, f: +v('#tp-f') > 0 ? +v('#tp-f') : 1 };
+    if (v('#tp-kind') === 'frame') { o.paper = v('#tp-paper'); o.land = v('#tp-land') === '1'; if (!o.th) o.th = TBTH[o.paper] || 3; } return o; }
   function tbAsk() { if (!TBP || !tool || tool.k !== 'tbp') return; const id = ++seq, a = tbArgs(); waiting[id] = r => { if (tool && tool.k === 'tbp') { tool.prev = r; const t = TBP && TBP.querySelector('#tp-th'); if (t && !t.value) t.value = r.th; const z = TBP && TBP.querySelector('#tp-size'); if (z) { const c = tbO(); z.textContent = fmt(r.w / c.k) + ' × ' + fmt(r.h / c.k) + ' mm'; } need(); } }; send(Object.assign({ c: 'tbprev', id }, a)); }
   function tbPut(q) {
     const a = tbArgs(), hide = TBP.querySelector('#tp-hide').checked, d0 = doc();
+    if (a.paper) { send(Object.assign({ c: 'tbplace', p: q }, a)); keep({ tbForm: a.form, tbKind: 'frame', tbPaper: a.paper, tbLand: a.land }); return need(); }
     if (hide && !(d0 && d0.dprops && d0.dprops.notb)) send({ c: 'docprops', set: { notb: '1' } });
-    send(Object.assign({ c: 'tbplace', p: q }, a)); keep({ tbForm: a.form, tbF: a.f }); need();
+    send(Object.assign({ c: 'tbplace', p: q }, a)); keep({ tbForm: a.form, tbF: a.f, tbKind: 'tb' }); need();
   }
   function tbTool() {
     if (!live()) return tell('견본 도면입니다. 표제란 놓기는 엔진이 연결되면 동작합니다');
@@ -1963,16 +1986,21 @@
     closeFV(); tbClose(); sel = null; closeMenus();
     const opt = TBFORMS.map(f => '<option value="' + f[0] + '"' + (PREF.tbForm === f[0] ? ' selected' : '') + '>' + esc(f[1]) + '</option>').join('');
     const row = (label, inner) => '<div style="display:flex;align-items:center;gap:6px;margin:3px 0"><span style="flex:0 0 96px">' + label + '</span>' + inner + '</div>';
-    TBP = fvPane('<b>Title Block (표제란 놓기)</b>' +
+    const sp = (D && doc() && doc().sheet && doc().sheet.paper) || PREF.paper || 'A3', FP = PAPERS.slice(0, 6), pp = FP.includes(PREF.tbPaper) ? PREF.tbPaper : FP.includes(sp) ? sp : 'A3';
+    TBP = fvPane('<b>Frame (프레임 = 테두리 + 표제란)</b>' +
+      row('놓는 것', '<select id="tp-kind" style="flex:1"><option value="frame"' + (PREF.tbKind === 'tb' ? '' : ' selected') + '>프레임 (테두리 + 표제란 한 세트)</option><option value="tb"' + (PREF.tbKind === 'tb' ? ' selected' : '') + '>표제란만</option></select>') +
+      row('용지', '<select id="tp-paper" style="width:70px">' + FP.map(x => '<option' + (x === pp ? ' selected' : '') + '>' + x + '</option>').join('') + '</select><select id="tp-land" style="flex:1"><option value="1"' + (PREF.tbLand === false ? '' : ' selected') + '>가로</option><option value="0"' + (PREF.tbLand === false ? ' selected' : '') + '>세로</option></select>') +
       row('양식', '<select id="tp-form" style="flex:1">' + opt + '</select>') +
       row('글 높이 (mm 정수)', '<input id="tp-th" type="number" min="1" max="30" step="1" style="width:64px">') +
       row('크기 배율', '<input id="tp-f" type="number" min="0.2" max="10" step="0.1" value="' + (PREF.tbF || 1) + '" style="width:64px"><span id="tp-size" style="color:var(--ink-2)"></span>') +
       row('X (원점 기준 mm)', '<input id="tp-x" type="number" step="1" style="width:84px">') +
       row('Y (원점 기준 mm)', '<input id="tp-y" type="number" step="1" style="width:84px">') +
       '<label class="ck" style="display:block;margin:4px 0"><input type="checkbox" id="tp-hide" checked> 틀 구석의 기본 표제란은 숨기기</label>' +
-      '<p style="margin:4px 0;color:var(--ink-2)">미리보기를 옮겨 놓을 자리를 찍습니다. 자리는 표제란 오른쪽 아래 구석이고, 원점은 용지 왼쪽 아래입니다. 틀 안쪽 구석·변 가까이는 거기에 맞습니다(Ctrl = 맞춤 끔). 계속 놓을 수 있고 Esc 로 끝냅니다.</p>' +
+      '<p style="margin:4px 0;color:var(--ink-2)">미리보기를 옮겨 놓을 자리를 찍습니다. 프레임은 왼쪽 아래 구석이 자리이고(시트 옆·먼저 놓은 프레임 옆에 맞춰짐), 표제란만 놓을 때는 오른쪽 아래 구석입니다. 원점은 시트 용지 왼쪽 아래입니다(Ctrl = 맞춤 끔). 계속 놓을 수 있고 Esc 로 끝냅니다. 놓은 프레임은 테두리를 끌면 안의 내용도 같이 옮겨지고, 두 번 누르면 표제란 내용을 고칩니다.</p>' +
       '<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap"><button id="tp-put">이 X·Y 에 놓기</button><button id="tp-frame">용지·틀...</button><button id="tp-x0">닫기</button></div>');
     tool = { k: 'tbp', prev: null };
+    const kindSync = () => { const fr = TBP.querySelector('#tp-kind').value === 'frame'; TBP.querySelector('#tp-paper').disabled = TBP.querySelector('#tp-land').disabled = !fr; TBP.querySelector('#tp-hide').parentNode.style.display = fr ? 'none' : 'block'; TBP.querySelector('#tp-th').value = ''; }; kindSync();
+    ['#tp-kind', '#tp-paper', '#tp-land'].forEach(q => { TBP.querySelector(q).onchange = () => { kindSync(); tbAsk(); }; });
     ['#tp-form', '#tp-th', '#tp-f'].forEach(q => { TBP.querySelector(q).onchange = tbAsk; TBP.querySelector(q).oninput = tbAsk; });
     TBP.querySelector('#tp-put').onclick = () => { const x = +TBP.querySelector('#tp-x').value, y = +TBP.querySelector('#tp-y').value; if (!isFinite(x) || !isFinite(y)) return tell('X·Y 값을 적어 주세요'); tbPut(tbP([x, y])); };
     TBP.querySelector('#tp-frame').onclick = () => { tbClose(); frameDlg(); };
@@ -1980,7 +2008,28 @@
     tbAsk(); tell('Title Block : 표제란을 놓을 자리를 찍으세요 (오른쪽 아래 구석 기준, Esc = 끝)'); need();
   }
   /* 놓은 표제란 고치기: 자리(X·Y)·양식·글 높이·크기, 묶음 풀기 */
+  /* 57판: 프레임(테두리 + 표제란) 고치기 — 이 프레임만의 표제란 내용(전 칸), 용지·방향, 자리, 글 높이 */
+  function frameEdit(i, rec) {
+    const xy = tbXY(rec.p || [0, 0]), d0 = doc() || {}, t0 = (d0.sheet && d0.sheet.title) || {}, dp = d0.dprops || {}, fv = rec.vals || {}, FP = PAPERS.slice(0, 6);
+    const cur = k => (fv[k] != null ? fv[k] : (t0[k] != null ? t0[k] : dp[k] || ''));
+    const d = dlg(rec.name || 'Frame', F.set((rec.name || 'Frame') + ' — 표제란 내용 (이 프레임만)',
+        TBF.map(f => { const v = cur(f[0]); return '<div class="f" style="align-items:flex-start"><label for="fv-' + f[0] + '">' + esc(f[1]) + '</label><textarea id="fv-' + f[0] + '" rows="' + Math.max(1, String(v).split('\n').length) + '" style="flex:1;font:inherit;resize:vertical;min-height:22px">' + esc(v) + '</textarea></div>'; }).join('') +
+        '<p style="margin:2px 0 0;color:var(--ink-2)">프레임마다 값이 따로입니다. Enter 로 줄을 바꿀 수 있습니다.</p>') +
+      F.set('Frame (용지·자리)',
+        '<div class="f"><label for="fe-paper">Format (용지)</label><select id="fe-paper">' + FP.map(x => '<option' + (x === rec.paper ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
+        '<div class="f"><label for="fe-land">Orientation</label><select id="fe-land"><option value="1"' + (rec.land === false ? '' : ' selected') + '>Landscape (가로)</option><option value="0"' + (rec.land === false ? ' selected' : '') + '>Portrait (세로)</option></select></div>' +
+        '<div class="f"><label for="fe-form">Form (표제란 양식)</label><select id="fe-form">' + TBFORMS.map(f => '<option value="' + f[0] + '"' + (rec.form === f[0] ? ' selected' : '') + '>' + esc(f[1]) + '</option>').join('') + '</select></div>' +
+        F.text('fe-x', 'X (왼쪽 아래 구석, 원점 기준 mm)', fmt(xy[0]), 'number') + F.text('fe-y', 'Y (mm)', fmt(xy[1]), 'number') + F.text('fe-th', 'Text height (글 높이, mm 정수)', rec.th || 3, 'number')),
+      [['OK', d => { const x = +d.val('fe-x'), y = +d.val('fe-y'), th = Math.round(+d.val('fe-th')); if (!isFinite(x) || !isFinite(y) || !(th >= 1)) { tell('값을 다시 적어 주세요'); return false; }
+          const vals = {}; TBF.forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); });
+          const paper = d.val('fe-paper'), set = { p: tbP([x, y]), form: d.val('fe-form'), th: paper !== rec.paper && th === (rec.th || 3) ? (TBTH[paper] || th) : th, paper, land: d.val('fe-land') === '1', vals };
+          sel = null; send({ c: 'redim', i, set }); need(); }],
+       ['묶음 풀기', () => { sel = null; send({ c: 'ungroup', i }); need(); }], ['Cancel']]);
+    requestAnimationFrame(() => { const x = d.querySelector('#fv-title'); if (x) x.select(); });
+  }
+  window.__drwFrameEdit = frameEdit;
   function tbEdit(i, rec) {
+    if (rec.paper) return frameEdit(i, rec);
     const xy = tbXY(rec.p || [0, 0]);
     const d = dlg('Title Block', F.set('Title Block (놓은 표제란)',
       '<div class="f"><label for="te-form">Form (양식)</label><select id="te-form">' + TBFORMS.map(f => '<option value="' + f[0] + '"' + (rec.form === f[0] ? ' selected' : '') + '>' + esc(f[1]) + '</option>').join('') + '</select></div>' +
@@ -2338,8 +2387,9 @@
     sh.r.onclick = () => tell(sheetName + ' — 도형 ' + d.n + '개');
     sh.r.ondblclick = frameDlg;
     sh.r.addEventListener('click', () => { selSheet = d.page || 0; sel = null; selLayer = -1; need(); tell((pagesOf(d)[selSheet] || 'Sheet.1') + ' 시트를 골랐습니다 (Delete = 시트 지우기, 오른쪽 단추 = 메뉴)'); });
-    if (openS && d.layers.length + views.length) { const u2 = el('ul');
+    if (openS && d.layers.length + views.length + (d.frames || []).length) { const u2 = el('ul');
       views.forEach((vw, i) => { const li = row('k-sketch' + (vw.hid ? ' hid' : '') + (sel && sel.view === i ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vnm(vw.name) + (vw.hid ? '  · 숨김' : '')); li.r.title = '누르면 뷰를 고름 (Space = 숨기기/보이기, 끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.title = '누르면 뷰를 고름 (끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.onclick = () => { selLayer = -1; selView(i); }; li.r.oncontextmenu = e => { e.preventDefault(); selLayer = -1; selView(i); viewMenu(i, e.clientX, e.clientY); }; li.r.ondblclick = () => viewProps(i); u2.append(li); });
+      (d.frames || []).forEach(f => { const li = row('k-sketch', GLYPH.feat, (f.name || 'Frame') + '  (' + ((f.rec && f.rec.paper) || '') + ')'); li.r.title = '누르면 이 프레임의 표제란 내용·용지를 고칩니다 (도면에서는 테두리를 끌어 옮김)'; li.r.onclick = () => frameEdit(f.i, f.rec || {}); u2.append(li); });
       d.layers.forEach((l, i) => { if (!l.n) return; const li = row('k-feat' + (l.on ? '' : ' hid') + (selLayer === i ? ' sel' : ''), GLYPH.feat, l.name + '  (' + l.n + ')' + (l.on ? '' : '  · 숨김')); li.r.title = '누르면 고름, 오른쪽 단추 = 보이기·숨기기·속성, Space = 숨기기/보이기'; li.r.onclick = () => { selLayer = i; sel = null; tree(); need(); tell('레이어 ' + l.name + ' 고름 · 도형 ' + l.n + '개 (오른쪽 단추 = 속성, Space = ' + (l.on ? '숨기기' : '보이기') + ')'); }; li.r.ondblclick = () => layerProps(i); li.r.oncontextmenu = e => { e.preventDefault(); selLayer = i; sel = null; tree(); layerMenu(i, e.clientX, e.clientY); }; u2.append(li); }); sh.append(u2); }
     const pages = d.pages || ['Sheet.1'], pg = d.page || 0;
     sh.r.querySelector('.nm').textContent = sheetName.replace(/^Sheet\.1/, pages[pg] || 'Sheet.1');
