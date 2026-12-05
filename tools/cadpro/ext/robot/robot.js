@@ -219,7 +219,7 @@ function docWatch() { if (!started || !R || !rd || !window.SW || !SW.state) retu
   if (k) npAsked = false; else if (S.wb === 'rb' && OV && CELLDOC === '' && !npAsked) { npAsked = true; try { SW.cmd('NewProduct'); } catch (e) { } }
   lastDocs = docs; if (was !== CELLDOC) save(); showSync(); }
 function showSync() { if (S.wb !== 'rb' && !OV_WB.includes(S.wb)) document.querySelectorAll('.rbw').forEach(d => { d.hidden = true; });
-  if (!OV || !view || !started) return; const show = OV_WB.includes(S.wb) && cellHere(); if (view.hidden === show) { view.hidden = !show; if (show) { resize(); camFromEngine(); cadSoon(300); } } const nd = $id('rbnode'); if (nd) nd.hidden = !show; }
+  if (!OV || !view || !started) return; const show = OV_WB.includes(S.wb) && cellHere(); if (view.hidden === show) { view.hidden = !show; if (show) { resize(); camFromEngine(); cadSoon(300); } } mountTree(); const nd = $id('rbnode'); if (nd) nd.hidden = !show; }
 if (window.SW && SW.onState) SW.onState(() => setTimeout(() => { docWatch(); try { manipWatch(); manipGizmo(); carrSync(); cadWatch(); } catch (e) { } }, 0));
 /* 끌어 옮기기·명령이 끝난 바로 뒤에도 한 번 더 받는다 (엔진 파트의 앞뒤 가림을 맞추려고) */
 addEventListener('pointerup', () => { try { if (S.wb !== 'rb') cadLive(180); } catch (e) { } }, true); addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === 'Delete' || e.key === ' ' || ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) try { if (S.wb !== 'rb') cadLive(300); } catch (x) { } }, true);
@@ -426,7 +426,9 @@ function setOverlay(on) { OV = on; if (!view) return; view.classList.toggle('ov'
   if (on) { mountTree(); if (!treeObs && $id('tree')) { treeObs = new MutationObserver(ms => { mountTree(); const rn = $id('rbnode'); if (ms.some(m => !(rn && (m.target === rn || rn.contains(m.target))) && !(m.addedNodes.length + m.removedNodes.length === 1 && (m.addedNodes[0] || m.removedNodes[0]) === rn))) cadSoon(S.wb === 'rb' ? 2500 : 600); }); treeObs.observe($id('tree'), { childList: true, subtree: true }); } cadSoon(300); refreshTree(); }
   else { const t = treeEl; if (t && t.parentNode !== view) view.prepend(t); const n = $id('rbnode'); if (n) n.remove(); } syncWB(); }
 /** Product 트리 맨 아래에 RobotCell 줄을 붙인다 (트리가 다시 그려질 때마다) */
-function mountTree() { if (!OV || !started) return; const box = $id('tree'), t = treeEl; if (!box || !t) return; const host = box.querySelector(':scope>ul>li>ul') || box.querySelector(':scope>ul'); if (!host) return;
+function mountTree() { if (!OV || !started) return; const box = $id('tree'), t = treeEl; if (!box || !t) return;
+  /* RobotCell 줄은 그 셀의 Product 트리에만 붙인다. 도면 등 다른 문서·작업대에서는 붙이지 않는다 (대표님 12/06: 도면 트리 아래에서 깜빡임) */
+  if (!(OV_WB.includes(S.wb) && cellHere())) { const n0 = $id('rbnode'); if (n0) { if (t.parentNode === n0 && view) view.prepend(t); n0.remove(); } return; } const host = box.querySelector(':scope>ul>li>ul') || box.querySelector(':scope>ul'); if (!host) return;
   let n = $id('rbnode'); if (n && n.parentNode === host && host.lastElementChild === n && t.parentNode === n) return; if (!n) { n = document.createElement('li'); n.id = 'rbnode'; } n.append(t); host.append(n); }
 function cadSig(p) { let a = 0, b = 0; for (let i = 0; i < p.length; i++) { const v = p[i]; a += v * ((i % 7) + 1); b += v * ((i % 13) + 1); } return a.toFixed(2) + '/' + b.toFixed(2); }
 /** 엔진 쪽 파트가 옮겨지거나 바뀌면 깊이(가림) 메쉬를 곧 다시 받는다. 몰아서 한 번씩만 */
