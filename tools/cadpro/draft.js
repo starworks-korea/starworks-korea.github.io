@@ -389,7 +389,7 @@
       if (sel.kind === 'line') line(q.a, q.b);
       else if (sel.kind === 'circle') { g.beginPath(); g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, 0, 7); g.stroke(); }
       else if (sel.kind === 'arc') { let a1 = q.a1; if (a1 <= q.a0) a1 += 360; g.beginPath(); g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, -q.a0 * RAD, -a1 * RAD, true); g.stroke(); }
-      else if (sel.kind === 'text') { const h = q.h * V.s; g.strokeRect(sx(q.pos[0]) - 2, sy(q.pos[1]) - h - 2, Math.max(8, h * .7 * q.text.length) + 4, h + 6); }
+      else if (sel.kind === 'text') { const h = q.h * V.s; g.save(); g.font = h / .72 + 'px ' + UIFONT; const w = Math.max(8, g.measureText(q.text).width); g.translate(sx(q.pos[0]), sy(q.pos[1])); g.rotate(-(q.ang || 0) * RAD); g.strokeRect(-2, -h - 2, w + 4, h + 6); g.restore(); }   // 63판: 돌린 글은 네모도 돌림
       else if (sel.kind === 'point') dot(q.p);
       else if (sel.at) dot(sel.at);
     });
