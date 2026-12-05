@@ -139,7 +139,7 @@
   let lastMsg = '';
   const saveFile = ext => { say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
   window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
-  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks Craft CAD (.Part_SW / .Product_SW)', fn: () => saveFile('native') }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }, { label: 'CATIA Macro (.catvbs) — Test', fn: () => saveFile('catvbs') }], innerWidth / 2 - 80, 120) : saveFile('native');
+  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks Craft CAD (.Part_SW / .Product_SW)', fn: () => saveFile('native') }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => saveFile('stp') }, { label: 'STL (.stl)', fn: () => saveFile('stl') }], innerWidth / 2 - 80, 120) : saveFile('native');
   const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
     'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
     'Profile': 'sk_profile', 'Rectangle': 'sk_rectangle', 'Oriented Rectangle': 'Oriented Rectangle',
@@ -391,8 +391,18 @@
   const tileWrap = document.createElement('div'); tileWrap.id = 'tilewrap';
   const tileDocs = () => { if (!N || !N.docs) return []; const ctx = N.ext && N.ext.asm && N.ext.asm.ctx, own = N.docOwner || [];
     const act = ctx ? N.docs.indexOf(ctx.product) : N.active;
-    return N.docs.map((name, i) => ({ name, i, on: i === act })).filter(d => d.on || own[d.i] == null || (d.i === N.active && !ctx)); };
-  const goDoc = i => { const tab = [...document.querySelectorAll('#tabbar .doctab.ntab:not(.asmfocus)')][i]; if (tab) tab.click(); else cmd('ActivateDocument', i); };
+    // 나란히 보기에서는 Product 안 파트도 칸 하나씩 (대표 12/05: 파트마다 창이 따로 떠야 한다). 탭 방식에서는 따로 연 것만
+    return N.docs.map((name, i) => ({ name, i, on: i === act, part: own[i] != null })).filter(d => TILE.mode || d.on || own[d.i] == null || (d.i === N.active && !ctx)); };
+  const goDoc = i => { const ctx = N && N.ext && N.ext.asm && N.ext.asm.ctx;
+    if (ctx && N && i === N.active) { const pi = N.docs.indexOf(ctx.product); if (pi >= 0) cmd('ActivateDocument', pi); return setTimeout(() => cmd('ActivateDocument', i), 120); }   // 제자리 편집 중인 파트를 따로 연다
+    const tab = [...document.querySelectorAll('#tabbar .doctab.ntab:not(.asmfocus)')][i]; if (tab) tab.click(); else cmd('ActivateDocument', i); };
+  // 나란히 보기를 켜면 아직 그림이 없는 문서를 한 번씩 돌아 그림을 받아 둔다 (끝나면 처음 문서로)
+  const tilePrime = async () => { if (TILE.priming || !TILE.mode || !N) return; TILE.priming = true;
+    try { const home = tileDocs().find(d => d.on), wait = ms => new Promise(r => setTimeout(r, ms));
+      for (const d of tileDocs()) { if (!TILE.mode) break; if (TILE.snaps[d.name] || d.on) continue; goDoc(d.i);
+        for (let k = 0; k < 14 && !TILE.snaps[d.name]; k++) await wait(150); }
+      if (home && TILE.mode) { const cur = tileDocs().find(d => d.on); if (!cur || cur.i !== home.i) goDoc(home.i); }
+    } finally { TILE.priming = false; } };
   const tileRender = () => {
     const main = $('#main'), view = $('#view'); if (!main || !view) return;
     const docs = TILE.mode ? tileDocs() : [];
@@ -428,13 +438,14 @@
     const view = $('#view'), r = view.getBoundingClientRect(), d = tileDocs().find(d => d.on); if (!d || r.width < 40 || r.height < 40) return;
     const w = 480, h = Math.max(40, Math.round(w * r.height / r.width)); snapCv.width = w; snapCv.height = h;
     const gl = $('#gl'), cv = $('#cv'), two = WB[S.wb] && WB[S.wb].mode !== '3d';
-    const a = !!(gl && gl.width && hasInk(gl)), b = !!(cv && cv.width && hasInk(cv)); if (!(a || (two && b))) return;
+    const a = !!(gl && gl.width && hasInk(gl)), b = !!(cv && cv.width && hasInk(cv));
+    if (!(a || (two && b))) { if (!TILE.snaps[d.name] && now > (TILE.kick || 0)) { TILE.kick = now + 300; send({ t: 'drag', dx: 0, dy: 0, buttons: 1, ts: performance.now() }); } return; }   // 엔진은 바뀔 때만 그리므로, 그림이 아직 없으면 한 번 더 그리게 한다
     snapG.fillStyle = getComputedStyle(view).backgroundColor || '#6f86b5'; snapG.fillRect(0, 0, w, h); if (a) snapG.drawImage(gl, 0, 0, w, h); if (b) snapG.drawImage(cv, 0, 0, w, h);
     try { TILE.snaps[d.name] = snapCv.toDataURL('image/jpeg', .72); TILE.next = now + 700; } catch (e) {}
   };
   // 엔진의 그리기 고리보다 뒤에 돌아야 그 프레임의 그림을 읽는다: 엔진이 준비된 뒤에 고리를 건다
   { const go = () => (window.SWWEB && SWWEB.ready ? requestAnimationFrame(tileSnap) : setTimeout(go, 400)); go(); }
-  window.SWTile = { set: m => { TILE.mode = m || null; TILE.sig = ''; tileRender(); }, mode: () => TILE.mode, docs: tileDocs, snaps: () => Object.keys(TILE.snaps) };
+  window.SWTile = { set: m => { TILE.mode = m || null; TILE.sig = ''; tabs(); if (TILE.mode) setTimeout(tilePrime, 500); }, priming: () => !!TILE.priming, mode: () => TILE.mode, docs: tileDocs, snaps: () => Object.keys(TILE.snaps) };
   { const mi0 = window.menuItems;
     if (typeof mi0 === 'function') window.menuItems = n => { const items = mi0(n); if (n !== 'Window') return items;
       const docs = tileDocs(), set = m => () => SWTile.set(m);
@@ -848,7 +859,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=152';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=153';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);
