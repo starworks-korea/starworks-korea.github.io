@@ -308,7 +308,8 @@
   window.drwXY = p => [sx(p[0]), sy(p[1])];   // 도면 좌표 → 캔버스 화면 좌표 (시험·다른 창이 씀)
   function fitView() {
     const d = doc(); V.fit = false; if (!d || !W) return;
-    let r = d.sheet && d.sheet.has ? d.sheet.rect : d.bbox ? [d.bbox[0], d.bbox[1], d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]] : [0, 0, 420, 297];
+    let r = d.sheet && d.sheet.rect ? d.sheet.rect.slice() : d.bbox ? [d.bbox[0], d.bbox[1], d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]] : [0, 0, 420, 297];
+    if (d.sheet && !d.sheet.has && d.bbox) { const b = d.bbox, x0 = Math.min(r[0], b[0]), y0 = Math.min(r[1], b[1]), x1 = Math.max(r[0] + r[2], b[2]), y1 = Math.max(r[1] + r[3], b[3]); r = [x0, y0, x1 - x0, y1 - y0]; }   // 64판: 테두리 없는 빈 시트도 용지 자리를 기준으로
     if (PREF.allSheets && GH && GH.length > 1) { const x0 = Math.min(r[0], ...GH.map(s => s.r[0])), y0 = Math.min(r[1], ...GH.map(s => s.r[1])), x1 = Math.max(r[0] + r[2], ...GH.map(s => s.r[2])), y1 = Math.max(r[1] + r[3], ...GH.map(s => s.r[3])); r = [x0, y0, x1 - x0, y1 - y0]; }
     (d.frames || []).forEach(f => { const b = f.rec && f.rec._bb; if (!b) return; const x0 = Math.min(r[0], b[0]), y0 = Math.min(r[1], b[1]), x1 = Math.max(r[0] + r[2], b[2]), y1 = Math.max(r[1] + r[3], b[3]); r = [x0, y0, x1 - x0, y1 - y0]; });   // 57판: 놓은 프레임까지 보이게
     const w = Math.max(r[2], 1e-6), h = Math.max(r[3], 1e-6);
@@ -377,6 +378,7 @@
       });
     });
     g.globalAlpha = 1;
+    if (d.sheet && !d.sheet.has && d.sheet.rect) { const r = d.sheet.rect; g.save(); g.strokeStyle = 'rgba(203,213,225,.35)'; g.lineWidth = 1; g.setLineDash([2, 6]); g.strokeRect(sx(r[0]), sy(r[1] + r[3]), r[2] * V.s, r[3] * V.s); g.restore(); }   // 64판: 테두리 없는 시트는 용지 자리만 옅은 점선(화면 안내, 저장·인쇄 안 됨)
     overlay();
     g.restore();
   }
@@ -2054,8 +2056,9 @@
     if (d0.sheet) { const f = SCALES.find(s => s[1] && Math.abs(s[1] - d0.k) < 1e-9); kName = f ? f[0] : (d0.k >= 1 ? '1:' + fmt(d0.k) : fmt(1 / d0.k) + ':1'); if (!f) extra = [kName, d0.k]; }
     if (extra) SCALES.splice(1, 0, extra);
     const fields = sheetFields(sh, kName), back = () => { if (extra) SCALES.splice(SCALES.indexOf(extra), 1); };
-    dlg('Frame and Title Block', F.set('Sheet', fields) + F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField(),
-      [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = readTitle(d), dp = readProps(d); if (extra && kv === extra[0]) o.k = extra[1]; keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company }); V.fit = true; send(Object.assign(o, tplOpts(d), { c: 'frame', title: t })); send({ c: 'docprops', set: dp }); }],
+    const hasF = (d0.layers || []).some(l => l.name === 'FRAME' && l.n > 0);   // 64판: 구석 고정 틀·표제란은 원할 때만
+    dlg('Frame and Title Block', F.set('Sheet', fields + '<div class="f"><label><input type="checkbox" id="fd-draw"' + (hasF ? ' checked' : '') + '> 이 시트에 고정 테두리·표제란 그리기 (끄면 Frame 단추로 따로 놓는 방식만)</label></div>') + F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField(),
+      [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = readTitle(d), dp = readProps(d); if (extra && kv === extra[0]) o.k = extra[1]; keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company }); V.fit = true; const dr = !!(d.querySelector('#fd-draw') || {}).checked; send(Object.assign(o, tplOpts(d), { c: 'frame', title: t, draw: dr })); send({ c: 'docprops', set: dp }); }],
        ['Drawing Properties (그 밖의 속성)...', () => { setTimeout(docPropsDlg, 0); }], ['Cancel'], ['Delete', () => { send({ c: 'frame', del: true }); }]], true);
     back();
   }
