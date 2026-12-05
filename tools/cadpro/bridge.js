@@ -730,6 +730,23 @@
     if (!put) out.push({ sep: true }, { label: en() ? 'Precision...' : '정밀도...', en: 'Precision...', fn: () => dlg(false) });
     return out;
   };
+  // CATPart 에서 읽은 구멍·탭 목록 창 (101번 인계). 탭 여부는 파일에 적힌 규격과 드릴 지름이 맞는지로 미루어 본 것
+  const holesDlg = () => {
+    const H = window.SW && SW.state && SW.state().ext && SW.state().ext.catiaHoles;
+    if (!H || !(H.holes || []).length) return window.notice ? notice(en() ? 'No holes were read. Open a CATPart first.' : '읽은 구멍이 없습니다. CATPart 를 먼저 여세요') : null;
+    if (typeof win !== 'function') return;
+    const d = win((en() ? 'CATIA Holes — ' : 'CATIA 구멍 — ') + H.file, true), f = v => (Math.round(v * 100) / 100).toString();
+    const tr = H.holes.map((h, i) => `<tr><td>${i + 1}</td><td>${h.thread ? esc(h.thread) + '×' + h.pitch + (en() ? ' tap (est.)' : ' 탭(추정)') : (en() ? 'Hole' : '홀')}</td><td>Ø${f(h.d)}</td><td>${f(h.depth)}</td><td>${h.start.map(f).join(', ')}</td><td>${h.dir.map(f).join(', ')}</td></tr>`).join('');
+    const body = el('div', 'db', `<div style="max-height:50vh;overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:12px"><thead><tr style="text-align:left"><th>#</th><th>${en() ? 'Type' : '종류'}</th><th>${en() ? 'Drill dia.' : '구멍 지름'}</th><th>${en() ? 'Depth' : '깊이'}</th><th>${en() ? 'Start (mm)' : '시작점 (mm)'}</th><th>${en() ? 'Direction' : '방향'}</th></tr></thead><tbody>${tr}</tbody></table></div>
+      <small style="display:block;margin-top:6px;color:var(--ink-2)">${en() ? 'Taps are estimated: a thread size written in the file whose drill diameter matches the hole. Depth is the length of the cylinder part.' : '탭은 추정입니다: 파일에 적힌 나사 규격의 드릴 지름과 구멍 지름이 같을 때 탭으로 봅니다. 깊이는 원통부 길이입니다.'}</small>`);
+    const bt = el('div', 'bt'), ok = el('button', '', '<i style="background:var(--ok)"></i>Close'); ok.onclick = () => d.remove(); bt.append(ok); d.append(body, bt);
+  };
+  window.SWCatiaHoles = { dialog: holesDlg };
+  const mi1 = window.menuItems;
+  if (typeof mi1 === 'function') window.menuItems = n => {
+    const items = mi1(n); if (n !== 'Tools' || !Array.isArray(items)) return items;
+    return items.concat([{ label: 'CATIA Holes...', en: 'CATIA Holes...', fn: holesDlg }]);
+  };
   // 시작: 엔진이 준비되면 기억한 값을 적용하고, '묻지 않기'가 아니면 창을 띄움 (자동 시험 브라우저에서는 띄우지 않음)
   const t0 = Date.now(), wait = () => {
     if (!(window.SWWEB && SWWEB.ready)) { if (Date.now() - t0 < 120000) setTimeout(wait, 300); return; }
@@ -759,7 +776,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=146';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=147';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);
