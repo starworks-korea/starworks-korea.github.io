@@ -221,7 +221,8 @@
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
         more: [compMenu(), ...tailMenu(), ...(part ? matItem('inst:' + id) : []), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
-          ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []), ...(n.broken ? [{ sep: true }, { label: 'Relink File...', fn: () => relinkOne(n.src) }, { label: 'Desk...', fn: () => openDesk() }] : []), ...mv] });
+          ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []),
+          ...(n.k !== 'part' ? [{ label: '이것만 따로 저장', children: [['STEP (.stp)', 'stp'], ['STL (.stl)', 'stl']].map(([l, e]) => ({ label: l, fn: () => exportSel(e, [id]) })) }] : []), ...(n.broken ? [{ sep: true }, { label: 'Relink File...', fn: () => relinkOne(n.src) }, { label: 'Desk...', fn: () => openDesk() }] : []), ...mv] });
     }
     if (typeof n.id === 'number') {                // 지금 고치는 부품의 피처 (공용 트리와 같은 뼈대)
       cmd('SelectFeature', n.id);
@@ -237,8 +238,21 @@
     if (/^g:/.test(String(n.id))) return show({ hide: hideRow(n), work: n.id === 'g:PartBody' ? () => cmd('DefineInWorkObject', 0) : null, object: [off('Definition...')] });   // 지금 고치는 파트의 PartBody
     show({ hide: fid(n.id) ? hideRow(n) : null, object: [off('Definition...')] });   // 다른 부품의 기준 평면·피처 줄
   };
+  // 처음 보는 조립(파일에서 연 것 등, 부품이 여럿)은 트리를 닫힌 채로 (대표 12/06 00:13 "모든 파일을 다 열어서 하지 말고 아래 트리가 닫힌 상태로")
+  // 부품을 고르면 그 부품이 든 줄들을 펼치고 붉은 글씨로, 고른 줄이 보이게 굴림 (같은 말씀 "어느 트리에 있는지")
+  const seenProd = new Set(); let pathKey = '', pathIds = new Set(), pathScroll = false;
+  let foldMsg = '';
+  const treeFold = () => { const t = A.tree; if (!t || t.k !== 'prod' || inCtx()) return; const nm = (N && N.docs && N.docs[N.active]) || t.label, m = (N && N.msg) || '';
+    // 파일에서 막 연 조립(열기 알림이 새로 뜸)이거나, 처음 보는 조립에 부품이 여럿이면
+    const justOpened = /^(열기|읽|불러|Open)/.test(m) && m + '|' + nm !== foldMsg, fresh = !seenProd.has(nm) && (A.comps || []).length > 1;
+    seenProd.add(nm); if (!justOpened && !fresh) return; foldMsg = m + '|' + nm;
+    const fold = n => (n.c || []).forEach(k => { if ((k.c || []).length) S.closed[k.id] = true; fold(k); }); fold(t); };
+  const treePath = () => { const t = A.tree, sid = A.sel && A.sel.id; const k = sid == null ? '' : String(sid); if (k === pathKey) return; pathKey = k; pathIds = new Set(); if (!t || sid == null) return;
+    const find = (n, up) => { if ((n.k === 'inst' || n.k === 'grp') && +n.comp === +sid) return up; for (const c of n.c || []) { const r = find(c, up.concat([n])); if (r) return r; } return null; };
+    const up = find(t, []); if (!up) return; up.forEach(n => { pathIds.add(n.id); delete S.closed[n.id]; }); pathScroll = true; };
+  { const st = document.createElement('style'); st.textContent = '#tree .row.onpath>.nm{color:#ff4d4d!important;font-weight:600}'; document.head.append(st); }
   const drawTree = () => {
-    const boxEl = $('#tree'); boxEl.hidden = !S.treeOn; boxEl.innerHTML = '';
+    const boxEl = $('#tree'); boxEl.hidden = !S.treeOn; boxEl.innerHTML = ''; treeFold(); treePath();
     const ctxMode = inCtx(), picked = SW.selection ? SW.selection() : [];
     // 지금 고치는 부품의 안쪽은 공용 트리의 자료(N.tree)를 그대로 그린다 — 불리언 아래의 바디, Boolean 메뉴, 여러 개 고르기가 단독 파트와 같아짐 (파트 검수 16판)
     const walk = (n, common) => {
@@ -258,6 +272,7 @@
         r.ondragleave = () => r.classList.remove('dropok');
         r.ondrop = e => { if (!dragComp || dragComp.id === gid) return; e.preventDefault(); r.classList.remove('dropok'); const d = dragComp; dragComp = null; asm('moveInto', { comp: d.id, group: gid }); }; }
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
+      if (pathIds.has(n.id) && n.k !== 'prod') r.classList.add('onpath');
       r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
         if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) return pickProd(n);
         if (ctxMode && n.k === 'prod') { prodPick = true; asm('pickProduct'); drawTree(); return say(n.label + ' 선택 — 조립 전체 (두 번 누르면 조립으로 돌아갑니다)'); }   // 부품을 제자리에서 고치는 중에도 Product 줄이 선택 색으로 (대표 12/02)
@@ -287,6 +302,7 @@
       return li;
     };
     const ul = el('ul'); ul.append(walk(A.tree)); boxEl.append(ul);
+    if (pathScroll) { pathScroll = false; const r = boxEl.querySelector('.row.sel'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' }); }
   };
   // 따로 연 부품(자기만 보임): 트리 맨 위에 그 Product 로 돌아가는 줄
   const parentRow = () => {
@@ -787,9 +803,18 @@
   const manipOn = () => isProd() && A.dlg && A.dlg.kind === 'AsmManipulation' && is3d();
   let drag = null;
   const geo = e => { const r = cvEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; };
+  // 방향 화살표(gizmo)를 눌렀는지: 화살표 선·판·고리 가까이(화면 픽셀)면 그 대상 번호
+  const gizmoHit = g => { const z = A.gizmo; if (!z || !Array.isArray(z.vp) || z.vp.length !== 16 || z.id == null) return null;
+    const vp = z.vp, P = q => { const cx = vp[0] * q[0] + vp[4] * q[1] + vp[8] * q[2] + vp[12], cy = vp[1] * q[0] + vp[5] * q[1] + vp[9] * q[2] + vp[13], cw = vp[3] * q[0] + vp[7] * q[1] + vp[11] * q[2] + vp[15]; return cw > 1e-6 ? [(cx / cw / (g.w / g.h) + 1) * 0.5 * g.w, (1 - cy / cw) * 0.5 * g.h] : null; };
+    const c = z.at, p0 = P(c); if (!p0) return null; const R = Math.max(z.r || 20, 1), L = 120, dseg = (a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((g.x - a[0]) * vx + (g.y - a[1]) * vy) / l2)); return Math.hypot(g.x - a[0] - vx * t, g.y - a[1] - vy * t); };
+    const axs = z.kind === 'along' ? [z.axis] : z.kind === 'plane' ? [0, 1, 2].filter(j => !z.axis[j]).map(j => [0, 1, 2].map(k => +(k === j))) : [];
+    for (const a of axs) { const p1 = P([c[0] + a[0] * R, c[1] + a[1] * R, c[2] + a[2] * R]); if (!p1) continue; const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy); if (l < 8) { if (Math.hypot(g.x - p0[0], g.y - p0[1]) < 18) return z.id; continue; }
+      const u = [dx / l, dy / l]; if (dseg([p0[0] - u[0] * L, p0[1] - u[1] * L], [p0[0] + u[0] * L, p0[1] + u[1] * L]) < 16) return z.id; }
+    if ((z.kind === 'rot' || z.kind === 'plane') && Math.hypot(g.x - p0[0], g.y - p0[1]) < 40) return z.id;
+    return null; };
   cvEl.onpointerdown = e => {
     if (!(manipOn() && e.button === 0 && !e.shiftKey)) return dn && dn(e);
-    cvEl.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; asm('manip', Object.assign({ ph: 'down', one: manipOne }, geo(e)));
+    cvEl.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; const g = geo(e), on = gizmoHit(g); asm('manip', Object.assign({ ph: 'down', one: manipOne }, on != null ? { on } : {}, g));
   };
   cvEl.onpointermove = e => {
     if (!drag) return mv && mv(e);
@@ -968,7 +993,7 @@
       if (HAND.get(key)) { try { await writeHandle(HAND.get(key), u8); toFile++; continue; } catch (e) { HAND.del(key); } }
       if (canFile() && !toFile && !down) {
         try { const ext = (base.match(/\.[^.]+$/) || ['.Product_SW'])[0];
-          const h = await window.showSaveFilePicker({ suggestedName: base });
+          const h = await (window.SW && SW.savePicker ? SW.savePicker(base) : window.showSaveFilePicker({ suggestedName: base }));
           await writeHandle(h, u8); HAND.set(key, h); toFile++; continue; }
         catch (e) { if (e && e.name === 'AbortError') { stop++; continue; } /* 이 화면에서 못 쓰면 내려받기로 */ } }
       { const r = SW.download(base, 'application/octet-stream', u8); if (r && typeof r.then === 'function') { try { await r; } catch (e) {} } else if (list.length > 1) await new Promise(z => setTimeout(z, 350)); } down++;   // 여러 파일을 잇달아 내려받을 때 브라우저가 막지 않게
@@ -1140,7 +1165,7 @@
       for (const x of own) { const p = EXTRA.find(e => e.id === x.id); let fs = []; try { fs = (await p.files(PR.name)) || []; } catch (e) {}
         const f = fs.find(q => (q.key || q.ext) === (x.key || x.ext)); if (!f) continue; let to = x.to || xfile(x); if (!lc(to).endsWith(lc(x.ext))) to += x.ext; const base = to.split('/').pop();
         try { if (DIR) await writeToDir(to, f.u8);
-          else if (canFile()) { let h = null; try { h = await window.showSaveFilePicker({ suggestedName: base }); } catch (e) { if (e && e.name === 'AbortError') continue; } if (h) await writeHandle(h, f.u8); else await SW.download(base, 'application/octet-stream', f.u8); }
+          else if (canFile()) { let h = null; try { h = await (window.SW && SW.savePicker ? SW.savePicker(base) : window.showSaveFilePicker({ suggestedName: base })); } catch (e) { if (e && e.name === 'AbortError') continue; } if (h) await writeHandle(h, f.u8); else await SW.download(base, 'application/octet-stream', f.u8); }
           else await SW.download(base, 'application/octet-stream', f.u8);
           wrote.push(base); if (x.act === 'saveas' && !items.length) { try { p.saved(PR.name); } catch (e) {} } } catch (e) { say('로봇 셀 파일을 쓰지 못했습니다: ' + base); } }
       if (wrote.length) say('로봇 셀 저장: ' + wrote.join(', '));
@@ -1301,7 +1326,7 @@
       // 폴더 연결 없이 파일 하나로 나갈 때: 처음이면 저장 위치를 먼저 고르게 함(고르지 않으면 저장 자체를 그만둠). 고른 파일은 기억해 다음부터 덮어씀
       if (single && canFile()) { const one = prodIn ? plan.find(q => q.r.kind === 'prod') : (plan.length === 1 ? plan[0] : null);
         if (one && !HAND.get(one.to)) { const base = one.to.split('/').pop(), ex = (base.match(/\.[^.]+$/) || ['.Product_SW'])[0];
-          try { HAND.set(one.to, await window.showSaveFilePicker({ suggestedName: base })); }
+          try { HAND.set(one.to, await (window.SW && SW.savePicker ? SW.savePicker(base) : window.showSaveFilePicker({ suggestedName: base }))); }
           catch (e) { if (e && e.name === 'AbortError') { if (fail) fail(); return say('저장을 취소했습니다 (저장 위치를 고르지 않음)'); } } } }
       // 곁들이 파일(로봇 셀 등): Product 가 저장될 때 함께
       const extras = [], gave = []; const pq = plan.find(q => q.r.kind === 'prod');
@@ -1336,6 +1361,22 @@
     d.querySelectorAll('[data-man]').forEach(i => { i.onfocus = () => { d.querySelector(`input[name="cl${i.dataset.man}"][value="man"]`).checked = true; }; i.onkeydown = e => e.stopPropagation(); });
   }
   window.swAsmFiles.saveChecked = saveChecked;
+  /* 고른 것만(없으면 보이는 것만) STEP·STL 등으로 저장 (대표 12/06 00:17 "트리에서 고르고 저장하면 그 부품만", 00:19 "다른 파트를 가리고 저장하면 보이는 것만").
+     자체 포맷(.Product_SW)은 전체 그대로. 공용 Save As 가 Product 에서 STEP·STL 을 고르면 swAsmFiles.exportSel(ext) 를 먼저 부름 → true 면 여기서 처리함 */
+  const selComps = () => { pull(); const ok = i => (A.comps || []).some(c => +c[0] === +i);
+    const ids = (A.selIds || []).filter(ok); if (ids.length) return ids; return A.sel && ok(A.sel.id) ? [A.sel.id] : []; };
+  function exportSel(ext, ids) {
+    pull(); if (!isProd() || inCtx()) return false; ext = String(ext || 'stp').replace(/^\./, '').toLowerCase(); if (!/^(stp|step|stl)$/.test(ext)) return false;
+    ids = ids || selComps(); const label = id => { const c = (A.comps || []).find(c => +c[0] === +id); return c ? c[1] : String(id); };
+    if (!ids.length) { asm('exportSel', { ext }); return true; }
+    closeDlg();
+    const d = frame('고른 것만 저장', 'local:exportsel', `<div style="font:13px var(--ui);margin-bottom:6px">${esc(ids.map(label).join(', '))} 만 ${ext.toUpperCase()} 로 저장합니다 (하위 조립이면 그 안의 부품 모두).</div>
+      <fieldset><legend>위치</legend><label class="ck"><input type="radio" name="xsown" value="0" checked>조립 좌표 그대로</label><label class="ck"><input type="radio" name="xsown" value="1">자기 좌표 (고른 것의 자리를 원점으로)</label></fieldset>
+      <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">아무것도 고르지 않고 저장하면 지금 보이는 부품만 저장됩니다. 자체 파일(.Product_SW)은 늘 전체를 저장합니다.</p>`,
+      [['저장', () => { const own = (d.querySelector('input[name=xsown]:checked') || {}).value === '1'; closeDlg(); asm('exportSel', { ext, ids, own }); }, 'ok'], ['취소', closeDlg, 'cancel']]);
+    d.querySelector('.dt button').onclick = closeDlg; return true;
+  }
+  window.swAsmFiles.exportSel = exportSel;
   // 창 없이 한 번에: 바뀐 부품 + Product(+ 로봇 셀)를 저장하고, 파일이 다 나간 뒤 true (취소·실패면 false). 닫기 전 저장에서 공용 화면이 부름
   window.swAsmFiles.saveQuiet = () => new Promise(res => { pull(); if (!(isProd() || inCtx())) return res(false);
     let done = false; const fin = v => { if (!done) { done = true; res(v); } }; setTimeout(() => fin(false), 120000);
