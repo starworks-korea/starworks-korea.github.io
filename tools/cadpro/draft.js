@@ -222,15 +222,16 @@
   }
   const tplOpts = d => { const sl = d.querySelector('#tb-tpl'); if (!sl) return {}; if (sl.value === 'keep') return {}; const t = TBL[+sl.value]; keep({ useTpl: t ? t.name : '' }); const md = d.querySelector('#tb-mode'); return t ? { tpl_b64: t.b64, tpl_name: t.name, tpl_file: tFile(t), tpl_mode: (md && md.value) || t.mode || '' } : { tpl_off: true }; };
   /* 도면 속성: 표제란 양식의 자리 글에 모든 시트에서 같은 값. [scale] [sheet] [sheets] [paper] 는 시트마다 자동 */
-  const DPROPS = [['agency', '기관 (Agency)'], ['approve_dept', '승인 부서'], ['partno', '부품 번호 (Part No.)'], ['designer', '설계'], ['check1', '검토 1'], ['check2', '검토 2'], ['check3', '검토 3'], ['approver', '승인'], ['alt_material', '대체 재질'], ['heat', '열처리'], ['coat', '표면 처리·도장'], ['tol_dec', '일반 공차 (소수)'], ['tol_ang', '일반 공차 (각도)'], ['weight', '중량']];
+  const DPROPS = [['agency', '기관 (Agency)'], ['approve_dept', '승인 부서'], ['partno', '부품 번호 (Part No.)'], ['designer', '설계'], ['check1', '검토 1'], ['check2', '검토 2'], ['check3', '검토 3'], ['approver', '승인'], ['alt_material', '대체 재질'], ['heat', '열처리'], ['coat', '표면처리'], ['post', '후처리'], ['qty', '수량'], ['maker', '제작업체'], ['tol_dec', '일반 공차 (소수)'], ['tol_ang', '일반 공차 (각도)'], ['weight', '중량']];
   function docPropsDlg() {
     const d0 = doc(); if (!d0) return tell('도면 문서가 없습니다');
     if (!live()) return tell('견본 도면입니다. 도면 속성은 엔진이 연결되면 동작합니다');
-    const cur = d0.dprops || {}, more = Object.keys(cur).filter(k => !DPROPS.some(p => p[0] === k));
+    const cur = d0.dprops || {}, more = Object.keys(cur).filter(k => k !== 'history' && !DPROPS.some(p => p[0] === k));
     dlg('Drawing Properties', F.set('도면 속성 (모든 시트의 표제란 양식에 같은 값)', DPROPS.map(p => F.text('dq-' + p[0], p[1] + '  [' + p[0] + ']', cur[p[0]] || '')).join('') + more.map(k => F.text('dq-' + k, '[' + k + ']', cur[k])).join('') +
+        '<div class="f" style="align-items:flex-start"><label for="dq-history">수정 이력 [history]<br><span style="color:var(--ink-2)">한 줄에 하나:<br>기호 | 날짜 | 내용 | 작성 | 승인</span></label><textarea id="dq-history" rows="4" style="flex:1;font:inherit" placeholder="A | 2026-12-05 | 최초 작성 | 홍길동 | 김승인">' + esc(cur.history || '') + '</textarea></div>' +
         '<div class="f"><label for="dq-newk">새 자리 글</label><input id="dq-newk" type="text" placeholder="이름 (영문 소문자·숫자·_)" style="width:40%"> <input id="dq-newv" type="text" placeholder="값" style="width:40%"></div>' +
-        '<p style="margin:4px 0 0;color:var(--ink-2)">척도 [scale], 시트 번호 [sheet]/[sheets], 용지 [paper] 는 시트마다 자동으로 들어갑니다. 도명·도번·재질·작성·날짜·회사는 Frame and Title Block 창에서 시트별로 적습니다.</p>'),
-      [['OK', d => { const set = {}; DPROPS.map(p => p[0]).concat(more).forEach(k => { set[k] = d.val('dq-' + k); }); const nk = String(d.val('dq-newk') || '').trim().toLowerCase(); if (nk) { if (!/^[a-z0-9_]+$/.test(nk)) { tell('자리 글 이름은 영문 소문자·숫자·_ 만 됩니다'); return false; } set[nk] = d.val('dq-newv'); } send({ c: 'docprops', set }); }], ['Cancel']], true);
+        '<p style="margin:4px 0 0;color:var(--ink-2)">척도 [scale], 시트 번호 [sheet]/[sheets], 용지 [paper] 는 시트마다 자동으로 들어갑니다. 도명·도번·재질·작성·날짜·회사는 Frame and Title Block 창에서 시트별로 적습니다. 기본 표제란에는 표면처리·후처리·수량·제작업체·검토 1·승인이 들어가고, 수정 이력을 적으면 표제란 위에 이력 표가 줄 수만큼 생깁니다(부품표는 그 위).</p>'),
+      [['OK', d => { const set = {}; DPROPS.map(p => p[0]).concat(more).forEach(k => { set[k] = d.val('dq-' + k); }); set.history = d.querySelector('#dq-history').value; const nk = String(d.val('dq-newk') || '').trim().toLowerCase(); if (nk) { if (!/^[a-z0-9_]+$/.test(nk)) { tell('자리 글 이름은 영문 소문자·숫자·_ 만 됩니다'); return false; } set[nk] = d.val('dq-newv'); } send({ c: 'docprops', set }); }], ['Cancel']], true);
   }
 
   /* ───── 글·치수 크기: 고른 것 또는 모두. 시트 기본으로 정하면 새로 넣는 치수·글도 그 크기 (화살표도 같은 비율). 글꼴은 하나로 통일 ───── */
@@ -287,6 +288,8 @@
   /* ───── 보기 ───── */
   const sx = x => V.tx + x * V.s, sy = y => V.ty - y * V.s;
   const wx = x => (x - V.tx) / V.s, wy = y => (V.ty - y) / V.s;
+  window.__drwPick = p => new Promise(res => pick(p, res));   // 시험용: 그 자리의 도형·치수 기록
+  window.__drwTool = () => tool && { k: tool.k, cut: tool.cut || null };   // 시험용: 켜진 도구
   window.drwXY = p => [sx(p[0]), sy(p[1])];   // 도면 좌표 → 캔버스 화면 좌표 (시험·다른 창이 씀)
   function fitView() {
     const d = doc(); V.fit = false; if (!d || !W) return;
@@ -295,7 +298,18 @@
     const w = Math.max(r[2], 1e-6), h = Math.max(r[3], 1e-6);
     V.s = Math.min((W - 40) / w, (H - 40) / h); V.tx = W / 2 - (r[0] + w / 2) * V.s; V.ty = H / 2 + (r[1] + h / 2) * V.s;
   }
-  const need = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+  /* 46판: 켜져 있는 도구의 단추에 불 (스케치 작업대와 같은 모양 — .ib.on) */
+  const TBTN = { trim: 'drw_trim', corner: 'drw_corner', chamfer: 'drw_chamfer', off: 'drw_offset', sym: 'drw_symmetry', xf: 'drw_translate', det: 'drw_detail_view', fill: 'drw_area_fill', cutl: 'drw_section_view', brk: 'drw_broken_view', aux: 'drw_auxiliary_view' };
+  const GBTN = { point: 'drw_point', line: 'drw_line', profile: 'drw_profile', rect: 'drw_rectangle', circle: 'drw_circle', arc: 'drw_arc' };
+  let LIT = '';
+  function lit() {
+    const n = !tool ? '' : tool.k === 'geo' ? (GBTN[tool.kind] || '') : (TBTN[tool.k] || '');
+    if (n === LIT && (!n || document.querySelector('.ib.drwtool'))) return;
+    document.querySelectorAll('.ib.drwtool').forEach(b => b.classList.remove('on', 'drwtool'));
+    LIT = n; if (!n) return;
+    const b = document.querySelector('.ib[data-n="' + n + '"]'); if (b) b.classList.add('on', 'drwtool');
+  }
+  const need = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; lit(); draw(); }); };
   function tone(c) { const n = parseInt(c.slice(1), 16), l = .299 * (n >> 16) + .587 * (n >> 8 & 255) + .114 * (n & 255); return l < 70 ? '#f1f5f9' : c; }
   const dash = (name, k) => { const u = name.toUpperCase(); return /HIDDEN|DASH/.test(u) ? [3 * k, 1.5 * k] : /CENTER|CHAIN/.test(u) ? [8 * k, 1.5 * k, 1.5 * k, 1.5 * k] : /PHANTOM/.test(u) ? [8 * k, 1.5 * k, 1.5 * k, 1.5 * k, 1.5 * k, 1.5 * k] : u === 'REF' ? [1 * k, 1.5 * k] : []; };
   const thick = name => { const u = name.toUpperCase(); return !/THIN/.test(u) && (u === 'OUTLINE' || /THICK|CUT/.test(u)); };   // 계산부 저장 규칙과 같게
@@ -452,7 +466,26 @@
       if (tool.step === 2) { ring(tool.cen, tool.r); ring(cur, tool.r * tool.scale); }
       g.setLineDash([]); g.lineWidth = 2; return;
     }
-    if (tool.k === 'corner' || tool.k === 'chamfer' || tool.k === 'off' || tool.k === 'sym' || tool.k === 'trim' || tool.k === 'fill') { if (tool.at) dot(tool.at); return; }
+    if (tool.k === 'trim') {   // 46판: 마우스 밑의 잘려 나갈 토막을 빨갛게 (누르기 전에 잘릴지 보임)
+      const now = Date.now();
+      if (cur && live() && !tool.busy && (!tool.asked || Math.hypot(cur[0] - tool.asked[0], cur[1] - tool.asked[1]) * V.s > 1.5) && now - (tool.t0 || 0) > 40) {
+        const t = tool, id = ++seq; t.busy = true; t.t0 = now; t.asked = cur.slice();
+        waiting[id] = r => { t.busy = false; if (tool !== t) return; t.cut = r.ent && /^(line|circle|arc)$/.test(r.ent.kind) ? (r.cut || []) : null; t.whole = !!(t.cut && r.cut && r.cut.length === 1 && r.cut[0].kind === r.ent.kind && JSON.stringify(r.cut[0].a || r.cut[0].r) === JSON.stringify(r.ent.g.a || r.ent.g.r) && (r.ent.kind !== 'line' || JSON.stringify(r.cut[0].b) === JSON.stringify(r.ent.g.b))); need(); };
+        send({ c: 'pick', p: cur, tol: 8 / V.s, id, trim: true });
+      }
+      else if (cur && live() && tool.asked && Math.hypot(cur[0] - tool.asked[0], cur[1] - tool.asked[1]) * V.s > 1.5 && !tool.again) { const t = tool; t.again = setTimeout(() => { t.again = 0; if (tool === t) need(); }, 50); }
+      if (tool.cut) {
+        g.save(); g.setLineDash([]); g.strokeStyle = '#ff3b30'; g.lineWidth = 4; g.shadowColor = '#ff3b30'; g.shadowBlur = 8;
+        tool.cut.forEach(q => {
+          if (q.kind === 'line') line(q.a, q.b);
+          else if (q.kind === 'circle') { g.beginPath(); g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, 0, 7); g.stroke(); }
+          else if (q.kind === 'arc') { let a1 = q.a1; if (a1 <= q.a0) a1 += 360; g.beginPath(); g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, -q.a0 * RAD, -a1 * RAD, true); g.stroke(); }
+        });
+        g.restore();
+      }
+      return;
+    }
+    if (tool.k === 'corner' || tool.k === 'chamfer' || tool.k === 'off' || tool.k === 'sym' || tool.k === 'fill') { if (tool.at) dot(tool.at); return; }
     if (tool.k === 'geo') {
       const q = tool.pts, c = snapCur();
       g.setLineDash(LT === 'solid' || LT === 'thin' ? [] : LT === 'center' ? [10, 3, 2, 3] : LT === 'phantom' ? [10, 3, 2, 3, 2, 3] : LT === 'ref' ? [2, 4] : [6, 4]); g.lineWidth = LT === 'solid' ? 2 : 1;
@@ -481,7 +514,7 @@
       else if (!tool.a) { g.beginPath(); g.moveTo(sx(c[0]) - 8, sy(c[1])); g.lineTo(sx(c[0]) + 8, sy(c[1])); g.moveTo(sx(c[0]), sy(c[1]) - 8); g.lineTo(sx(c[0]), sy(c[1]) + 8); g.stroke(); }
       return;
     }
-    if (tool.k === 'xf') { if (tool.p1) { dot(tool.p1); line(tool.p1, cur); g.setLineDash([]); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText('X ' + fmt(cur[0] - tool.p1[0]) + '  Y ' + fmt(cur[1] - tool.p1[1]), sx(cur[0]) + 10, sy(cur[1]) - 8); } g.setLineDash([]); return; }
+    if (tool.k === 'xf') { if (tool.p1) { const c2 = xfLock(tool, cur); dot(tool.p1); line(tool.p1, c2); g.setLineDash([]); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText('X ' + fmt(c2[0] - tool.p1[0]) + '  Y ' + fmt(c2[1] - tool.p1[1]), sx(c2[0]) + 10, sy(c2[1]) - 8); } g.setLineDash([]); return; }
     if (tool.k === 'sec') { g.setLineDash([]); g.beginPath(); g.moveTo(sx(cur[0]) - 10, sy(cur[1])); g.lineTo(sx(cur[0]) + 10, sy(cur[1])); g.moveTo(sx(cur[0]), sy(cur[1]) - 10); g.lineTo(sx(cur[0]), sy(cur[1]) + 10); g.stroke(); return; }
     if (tool.k === 'cl') { if (tool.p1) { dot(tool.p1); line(tool.p1, cur); } g.setLineDash([]); return; }
     if (tool.k === 'dim' && tool.mode === 'aligned' && tool.step === 2) {
@@ -535,7 +568,8 @@
       const m = at(e), p = [wx(m[0]), wy(m[1])], pid = e.pointerId; box = { a: p, b: p, add: e.ctrlKey || e.metaKey };   // 빈 곳에서 끌면 상자로 여러 개 고름
       // 치수·주석(DIM 레이어) 위에서 누르면 끌어서 옮김: 치수는 치수선 자리만 바뀌고 값·보조선은 그대로 따라옴
       if (!(e.ctrlKey || e.metaKey)) pick(p, r => {
-        if (!pts.has(pid) || drag || !r.ent || r.ent.layer !== 'DIM' || !r.gbox) return;
+        // 47판: 뷰 이름표·척도 글 같은 글(TEXT 레이어)도 끌어서 옮김
+        if (!pts.has(pid) || drag || !r.ent || !(r.ent.layer === 'DIM' || (r.ent.layer === 'TEXT' && r.ent.kind === 'text')) || !r.gbox) return;
         box = null; drag = { dim: r.ent.i, x: p[0], y: p[1], dx: cur ? cur[0] - p[0] : 0, dy: cur ? cur[1] - p[1] : 0, gb: r.gbox, rec: !!r.rec }; need();
       });
     }   // 빈 곳에서 끌면 상자로 여러 개 고름
@@ -624,8 +658,8 @@
     ].concat(sel && sel.view != null ? [{ sep: true }].concat(alignItem(sel.view), [{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }])
       : sel ? [{ sep: true }, { label: 'Hidden / Visible Line (숨은선 ↔ 보이는 선)', key: 'H', fn: hidSel },
         { label: 'Line Type (고른 선의 종류 바꾸기)', children: ltMenu() }, { label: 'Line Thickness (선 굵기)', children: widthMenu() }, { label: 'Line Color (선 색)...', fn: colorDlg },
-        { label: 'Translate (옮기기)', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동)', fn: symTool },
-        { label: 'Copy (복사 → 스케치에 붙여넣기)', key: 'Ctrl+C', fn: copySel }].concat(sel.rec ? [{ label: sel.rec.c === 'note' ? 'Properties (값 고치기)...' : 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : (sel.more && sel.more.length ? [{ label: 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : []), [{ label: 'Delete', key: 'D', fn: delSel }]) : []), e.clientX, e.clientY);
+        { label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Translate — 두 점 바로 찍기', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg },
+        { label: 'Copy (복사 → 스케치에 붙여넣기)', key: 'Ctrl+C', fn: copySel }].concat(sel.rec ? [{ label: sel.rec.c === 'note' ? 'Properties (값 고치기)...' : 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : (sel.more && sel.more.length ? [{ label: 'Properties (치수 속성: 값·공차·글·화살·보조선)...', fn: selDimProps }] : []), dimQuick(), [{ label: 'Delete', key: 'D', fn: delSel }]) : []), e.clientX, e.clientY);
   };
   $('#view').addEventListener('dragover', e => { if (isDraft()) e.preventDefault(); });
   $('#view').addEventListener('drop', e => { if (!isDraft()) return; e.preventDefault(); openFile(e.dataTransfer.files[0], !!(D && D.n)); });
@@ -688,6 +722,7 @@
     send({ c: 'box', lo: bx.a, hi: bx.b, id });
   }
   function click(p, add) {
+    selSheet = -1;
     if (!tool && add && sel && sel.i != null) return pick(p, r => {   // Ctrl + 찍기: 더하거나 뺌
       if (!r.ent || !sel || sel.i == null) return;
       const more = sel.more || [], j = more.findIndex(e => e.i === r.ent.i);
@@ -698,6 +733,7 @@
     });
     if (!tool) return pick(p, r => {
       const hadView = sel && sel.view != null;
+      if (sel && sel.rec && sel.rec.c === 'dim' && r.ent && r.ent.kind === 'polyline' && r.rec && JSON.stringify(r.rec._bb) === JSON.stringify(sel.rec._bb)) return dimFlip(r.ent.i, r.rec);   // 고른 치수의 화살을 한 번 더 찍으면 뒤집음
       sel = r.ent ? Object.assign({ at: r.snap || r.p, grp: r.grp || 0, rec: r.rec || null }, r.ent) : null;
       if (hadView) tree();
       if (!sel && live()) { const vi = viewAt(p); if (vi >= 0) return selView(vi); }
@@ -706,7 +742,7 @@
     if (tool.k === 'trim') return pick(p, r => {
       if (!tool || tool.k !== 'trim') return;
       if (!r.ent || !/^(line|circle|arc)$/.test(r.ent.kind)) return tell('Trim : 잘라 낼 선·원·호의 토막을 찍으세요');
-      send({ c: 'trim', i: r.ent.i, n: r.n, p: r.p || p }); need();
+      tool.cut = null; tool.asked = null; send({ c: 'trim', i: r.ent.i, n: r.n, p: r.p || p }); need();
     });
     if (tool.k === 'fill') return pick(p, r => {
       if (!tool || tool.k !== 'fill') return;
@@ -739,7 +775,11 @@
     if (tool.k === 'sym') return pick(p, r => {
       const t = tool; if (!t || t.k !== 'sym') return;
       if (!r.ent || r.ent.kind !== 'line') return tell('Symmetry : 대칭 축이 될 곧은 선을 찍으세요');
-      tool = null; send(Object.assign({ c: 'xf', kind: 'mirror', i: t.i, n: t.n, a: r.ent.g.a, b: r.ent.g.b }, t.ids)); need();
+      tool = null; symAsk(t, r.ent.g.a, r.ent.g.b); need();
+    });
+    if (tool.k === 'atp') return pick(p, r => {
+      const t = tool; if (!t || t.k !== 'atp') return;
+      tool = null; send(Object.assign({}, t.msg, { at: r.snap || p }, t.ids)); sel = null; need();
     });
     if (tool.k === 'poly') { tool.pts.push(p); tell((tool.label || 'Breakout View') + ' : 점 ' + tool.pts.length + '개' + (tool.pts.length >= (tool.min || 3) ? ' (Enter 나 오른쪽 단추 = 점 찍기 끝)' : '. 다음 점을 찍으세요')); return need(); }
     if (tool.k === 'brk') {
@@ -812,10 +852,11 @@
     }
     if (tool.k === 'xf') return pick(p, r => {
       const t = tool; if (!t || t.k !== 'xf') return;
-      const q = r.snap || p;
-      if (!t.p1) { t.p1 = q; tell('Translate : 옮겨 갈 점을 찍으세요'); return need(); }
+      let q = r.snap || p;
+      if (!t.p1) { t.p1 = q; tell('Translate : 옮겨 갈 점을 찍으세요' + (t.lock === 'h' ? ' (수평으로만 움직임)' : t.lock === 'v' ? ' (수직으로만 움직임)' : ' (끝점·중심 가까이 찍으면 거기에 맞춤)')); return need(); }
+      q = xfLock(t, q);
       if (Math.hypot(q[0] - t.p1[0], q[1] - t.p1[1]) < 1e-9) return tell('Translate : 다른 자리를 찍으세요');
-      tool = null; send(Object.assign({ c: 'xf', kind: 'move', i: t.i, n: t.n, d: [q[0] - t.p1[0], q[1] - t.p1[1]] }, t.ids)); need();
+      tool = null; send(Object.assign({ c: 'xf', kind: 'move', i: t.i, n: t.n, d: [q[0] - t.p1[0], q[1] - t.p1[1]], copy: !!t.copy, count: t.count || 1 }, t.ids)); if (t.copy) sel = null; need();
     });
     if (tool.k === 'text') { const t = tool; tool = null; send({ c: 'text', p, s: t.s, h: t.h, ang: t.ang }); return need(); }
     if (tool.k === 'sec') { const t = tool; tool = null; tell('단면도를 만드는 중…'); send(Object.assign({ c: 'section', p }, t.o)); return need(); }
@@ -977,10 +1018,54 @@
   /* 옮기기·돌리기·크기 조절 (Geometry Modification): 묶음은 통째로 */
   const needSel = name => { if (!live()) { tell('견본 도면입니다. 엔진이 연결되면 동작합니다'); return null; } if (sel && sel.view != null) { tell(name + ' : 뷰는 끌어서 옮깁니다. 선·글·기호를 골라 주세요'); return null; } const it = selItem(); if (!it) tell(name + ' : 먼저 옮길 선·글·기호를 고르세요'); return it; };
   function moveTool() { const it = needSel('Translate'); if (!it) return; tool = { k: 'xf', i: it.i, n: D.n, ids: idsOf(it) }; tell('Translate : 기준 점을 찍으세요 (Esc = 그만)'); need(); }
+  /* 50판: 옮기기·돌리기·대칭에 "원본 남기기(복사)", 정확한 거리, 수평·수직만, 점 → 점 맞춤, 중심 점 찍기, 배열(Pattern) */
+  const xfLock = (t, q) => !t.p1 ? q : t.lock === 'h' ? [q[0], t.p1[1]] : t.lock === 'v' ? [t.p1[0], q[1]] : q;
+  const MOVES = ['두 점 찍기 (끝점·중심에 맞춤)', '두 점 찍기 — 수평으로만', '두 점 찍기 — 수직으로만', '거리 값 (X · Y mm)'];
+  const CENS = ['점 찍기 (끝점·중심에 맞춤)', '고른 것의 가운데'];
+  const cntOf = (d, id) => Math.max(1, Math.min(200, Math.round(+d.val(id)) || 1));
+  const COPYROW = (id, on) => F.chk(id + '-copy', '원본 남기기 (복사)', on) + F.text(id + '-n', '복사 개수', 1, 'number');
+  function moveDlg() {
+    const it = needSel('Translate'); if (!it) return; const i = it.i, n = D.n, ids = idsOf(it);
+    const d = dlg('Translate', F.set('Translate (옮기기)', F.sel('dm-mode', 'Mode (방식)', MOVES, MOVES[PREF.mvMode || 0]) + F.text('dm-x', 'X 거리 (mm, 오른쪽 +)', PREF.mvX == null ? 10 : PREF.mvX, 'number') + F.text('dm-y', 'Y 거리 (mm, 위 +)', PREF.mvY == null ? 0 : PREF.mvY, 'number') + COPYROW('dm', !!PREF.mvCopy)
+      + '<p style="margin:0;color:var(--ink-2)">두 점 찍기: 기준 점과 옮겨 갈 점을 차례로 찍습니다. 끝점·중심 가까이 찍으면 거기에 정확히 맞습니다. 거리 값: X·Y 를 적은 만큼 옮깁니다(수평만이면 Y 를 0).</p>'),
+      [['OK', d => {
+        const m = Math.max(0, MOVES.indexOf(d.val('dm-mode'))), copy = d.querySelector('#dm-copy').checked, count = copy ? cntOf(d, 'dm-n') : 1;
+        if (m === 3) { const x = +d.val('dm-x') || 0, y = +d.val('dm-y') || 0; if (!x && !y) { tell('옮길 거리를 적어 주세요'); return false; } keep({ mvMode: m, mvX: x, mvY: y, mvCopy: copy }); send(Object.assign({ c: 'xf', kind: 'move', i, n, d: [x, y], copy, count }, ids)); if (copy) sel = null; return need(); }
+        keep({ mvMode: m, mvCopy: copy }); tool = { k: 'xf', i, n, ids, lock: ['', 'h', 'v'][m], copy, count }; tell('Translate : 기준 점을 찍으세요 (Esc = 그만)'); need();
+      }], ['Cancel']]);
+    requestAnimationFrame(() => { const x = d.querySelector('#dm-mode'); if (x) x.focus(); });
+  }
+  function symAsk(t, a, b) {
+    const go = copy => { send(Object.assign({ c: 'xf', kind: 'mirror', i: t.i, n: t.n, a, b, copy }, t.ids)); if (copy) sel = null; need(); };
+    dlg('Symmetry', F.set('Symmetry (대칭)', '<p style="margin:0">원본을 남길까요?</p><p style="margin:0;color:var(--ink-2)">남기면 대칭 복사, 지우면 대칭 이동입니다.</p>'), [['원본 남기기 (복사)', () => go(true)], ['원본 지우기 (옮기기)', () => go(false)], ['Cancel']]);
+  }
+  function patternDlg() {
+    const it = needSel('Pattern'); if (!it) return; const i = it.i, n = D.n, ids = idsOf(it);
+    const KINDS = ['Rectangular (직선·사각 배열)', 'Circular (원형 배열)'];
+    const d = dlg('Pattern', F.sel('dn-kind', 'Type (종류)', KINDS, KINDS[PREF.ptKind || 0])
+      + F.set('Rectangular (직선·사각)', F.text('dn-n1', 'X 방향 개수 (원본 포함)', 3, 'number') + F.text('dn-dx', 'X 간격 (mm)', 20, 'number') + F.text('dn-n2', 'Y 방향 개수 (원본 포함)', 1, 'number') + F.text('dn-dy', 'Y 간격 (mm)', 20, 'number'))
+      + F.set('Circular (원형)', F.text('dn-cn', '개수 (원본 포함)', 6, 'number') + F.text('dn-ca', '전체 각도 (deg, 360 = 한 바퀴 고르게)', 360, 'number') + F.sel('dn-cc', 'Center (중심)', CENS, CENS[0])),
+      [['OK', d => {
+        const k = Math.max(0, KINDS.indexOf(d.val('dn-kind'))); keep({ ptKind: k });
+        if (k === 0) {
+          const n1 = cntOf(d, 'dn-n1'), n2 = cntOf(d, 'dn-n2'), dx = +d.val('dn-dx') || 0, dy = +d.val('dn-dy') || 0;
+          if (n1 * n2 < 2 || (n1 > 1 && !dx) || (n2 > 1 && !dy)) { tell('Pattern : 개수와 간격을 적어 주세요'); return false; }
+          send(Object.assign({ c: 'xf', kind: 'pattern', i, n, n1, n2, d: [dx, 0], d2: [0, dy] }, ids)); sel = null; return need();
+        }
+        const cn = cntOf(d, 'dn-cn'), tot = +d.val('dn-ca') || 0; if (cn < 2 || !tot) { tell('Pattern : 개수(2 이상)와 각도를 적어 주세요'); return false; }
+        const ang = Math.abs(Math.abs(tot) - 360) < 1e-9 ? tot / cn : tot / (cn - 1), msg = { c: 'xf', kind: 'cpattern', i, n, n1: cn, ang };
+        if (d.val('dn-cc') === CENS[1]) { send(Object.assign(msg, ids)); sel = null; return need(); }
+        tool = { k: 'atp', ids, msg }; tell('Pattern : 배열 중심이 될 점을 찍으세요 (끝점·중심 가까이 찍으면 맞춤, Esc = 그만)'); need();
+      }], ['Cancel']]);
+    requestAnimationFrame(() => { const x = d.querySelector('#dn-kind'); if (x) x.focus(); });
+  }
   function rotDlg() {
     const it = needSel('Rotate'); if (!it) return; const i = it.i, n = D.n, ids = idsOf(it);
-    const d = dlg('Rotate', F.set('Rotate', F.text('dr-a', 'Angle (deg, 시계 반대 방향 +)', 90, 'number') + '<p style="margin:0;color:var(--ink-2)">고른 것의 가운데를 중심으로 돌립니다.</p>'),
-      [['OK', d => { const a = +d.val('dr-a'); if (!isFinite(a) || !a) { tell('각도를 적어 주세요'); return false; } send(Object.assign({ c: 'xf', kind: 'rot', i, n, ang: a }, ids)); sel = null; need(); }], ['Cancel']]);
+    const d = dlg('Rotate', F.set('Rotate (돌리기)', F.text('dr-a', 'Angle (deg, 시계 반대 방향 +)', 90, 'number') + F.sel('dr-c', 'Center (중심)', CENS, CENS[PREF.rtCen || 0]) + COPYROW('dr', false) + '<p style="margin:0;color:var(--ink-2)">점 찍기: OK 뒤에 중심이 될 점을 찍습니다. 끝점·원 중심 가까이 찍으면 거기에 맞습니다.</p>'),
+      [['OK', d => { const a = +d.val('dr-a'); if (!isFinite(a) || !a) { tell('각도를 적어 주세요'); return false; }
+        const copy = d.querySelector('#dr-copy').checked, count = copy ? cntOf(d, 'dr-n') : 1, cen = Math.max(0, CENS.indexOf(d.val('dr-c'))), msg = { c: 'xf', kind: 'rot', i, n, ang: a, copy, count }; keep({ rtCen: cen });
+        if (cen === 0) { tool = { k: 'atp', ids, msg }; tell('Rotate : 중심이 될 점을 찍으세요 (끝점·중심 가까이 찍으면 맞춤, Esc = 그만)'); return need(); }
+        send(Object.assign(msg, ids)); sel = null; need(); }], ['Cancel']]);
     requestAnimationFrame(() => { const x = d.querySelector('#dr-a'); if (x) x.select(); });
   }
   function scaleDlg() {
@@ -1056,8 +1141,20 @@
   }
   /* New Sheet = 지금 도면에 Sheet.2, Sheet.3 … 더함 (CATIA 와 같음). New Drawing = 새 도면 문서 */
   function newDrawingDlg() { newSheetDlg(true); }
+  /* 48판: 시트 지우기 — 트리에서 시트 줄을 누른 뒤 Delete 키, 또는 오른쪽 메뉴. 늘 한 번 묻고, 뷰·치수가 있으면 개수를 알려 줌 */
+  let selSheet = -1;
+  const pagesOf = d0 => (d0 && d0.pages) || ['Sheet.1'];
+  function sheetDelAsk(j) {
+    const d0 = doc(), pages = (d0 && d0.pages) || ['Sheet.1'], nm = pages[j] || 'Sheet.' + (j + 1);
+    if (!live() || !d0) return;
+    if (pages.length < 2) return tell('시트가 하나뿐이라 지울 수 없습니다 (도면을 닫으려면 탭의 × 를 누르세요)');
+    const cur = (d0.page || 0) === j, nv = cur ? (d0.views || []).length : 0, ni = (d0.layers || []).filter(l => l.name !== 'FRAME').reduce((a, l) => a + (l.n || 0), 0);
+    dlg('Delete Sheet', `<p style="margin:0">${esc(nm)} 시트를 지웁니다.${cur ? (nv || ni > 0 ? ` 이 시트에는 뷰 ${nv}개, 도형·치수 ${ni}개가 있습니다.` : ' 틀만 있는 빈 시트입니다.') : ' 그 안의 뷰·치수도 같이 지워집니다.'}<br>되돌릴 수 없습니다. 지울까요?</p>`,
+      [['OK', () => { V.fit = true; selSheet = -1; send({ c: 'sheet_del', i: j }); }], ['Cancel']]);
+  }
   /* 트리의 시트 줄 오른쪽 단추 (CATIA: 시트 탭의 메뉴) */
   function sheetMenu(j, pages, x, y) {
+    selSheet = j;
     const nm = pages[j] || 'Sheet.' + (j + 1), d0 = doc(), cur = (d0 && d0.page || 0) === j;
     popMenu([{ label: 'Update (원본 3D 에 맞춰 도면 갱신)', key: 'Ctrl+U', fn: updateNow }, { label: 'New Sheet (새 시트 추가)...', fn: () => newSheetDlg() },
       { label: 'Activate Sheet (이 시트 열기)', dis: cur, fn: () => { V.fit = true; GHfit = !!PREF.allSheets; send({ c: 'sheet_go', i: j }); } },
@@ -1066,7 +1163,7 @@
       { label: 'Frame and Title Block (용지·틀·표제란)...', dis: !cur, fn: frameDlg },
       { label: 'Drawing Properties (도면 속성: 설계·검토·승인 등)...', dis: !cur, fn: docPropsDlg },
       { label: 'Rename Sheet (시트 이름)...', fn: () => { const d = dlg('Rename Sheet', F.set('Sheet', F.text('sr-n', 'Name (이름)', nm)), [['OK', d => { const v = d.val('sr-n').trim(); if (!v) return false; send({ c: 'sheet_ren', i: j, name: v }); }], ['Cancel']]); requestAnimationFrame(() => { const i = d.querySelector('#sr-n'); if (i) { i.focus(); i.select(); } }); } },
-      { label: 'Delete Sheet (시트 지우기)', dis: pages.length < 2, fn: () => { dlg('Delete Sheet', `<p style="margin:0">${esc(nm)} 시트와 그 안의 뷰·치수를 지웁니다. 되돌릴 수 없습니다.</p>`, [['OK', () => { V.fit = true; send({ c: 'sheet_del', i: j }); }], ['Cancel']]); } }], x, y);
+      { label: 'Delete Sheet (시트 지우기)', key: 'Delete', dis: pages.length < 2, fn: () => sheetDelAsk(j) }], x, y);
   }
   function newSheetDlg(newDoc) {
     if (!live()) return tell('견본 도면입니다. 새 시트 만들기는 엔진이 연결되면 동작합니다');
@@ -1152,33 +1249,61 @@
     ['Parallelism (평행도)', 'parallelism'], ['Perpendicularity (직각도)', 'perpendicularity'], ['Angularity (경사도)', 'angularity'], ['Concentricity (동심도)', 'concentricity'], ['Symmetry (대칭도)', 'symmetry'],
     ['Profile of a line (선의 윤곽도)', 'line_profile'], ['Profile of a surface (면의 윤곽도)', 'surface_profile'], ['Circular run-out (원주 흔들림)', 'circular_runout'], ['Total run-out (온 흔들림)', 'total_runout']];
   /* 기하 공차: 여러 줄(복합 공차)을 아래로 쌓음. 줄마다 기호 · 공차 값 · Ø · 데이텀(최대 3개: A · A-B · A B C) */
-  let gdtLast = { rows: [{ sym: 0, tol: '0.05', dia: false, refs: '' }] };
-  const gdtRowHtml = r => `<div class="gdr" style="display:grid;grid-template-columns:1fr 70px auto 90px auto;gap:4px;align-items:center;margin:3px 0">
-    <select class="g-sym">${GDT.map((g, i) => `<option value="${i}" ${i === r.sym ? 'selected' : ''}>${esc(g[0])}</option>`).join('')}</select>
+  let gdtLast = { rows: [{ sym: 0, tol: '0.05', pre: '', refs: '' }], lead: '' };
+  /* 49판: 기호 그림 (엔진이 도면에 그리는 모양과 같게, 글꼴에 기대지 않음) · 값 앞 기호 · 지시선 꼴 */
+  const GL = (a, b, c, d) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`, GC = r => `<circle cx="0" cy="0" r="${r}"/>`;
+  const GSVG = {
+    position: GC(6) + GL(-11, 0, 11, 0) + GL(0, -11, 0, 11), flatness: '<polygon points="-10,6 5,6 10,-6 -5,-6"/>', straightness: GL(-10, 0, 10, 0), circularity: GC(8.5),
+    cylindricity: GC(5.5) + GL(-11, 9, -3.5, -9) + GL(3.5, 9, 11, -9), parallelism: GL(-9, 9, -1, -9) + GL(1, 9, 9, -9), perpendicularity: GL(-10, 8, 10, 8) + GL(0, 8, 0, -9),
+    angularity: GL(10, 7, -10, 7) + GL(-10, 7, 7, -8), concentricity: GC(9) + GC(4.5), symmetry: GL(-10, 0, 10, 0) + GL(-6, -5.5, 6, -5.5) + GL(-6, 5.5, 6, 5.5),
+    line_profile: '<path d="M -9.5 4.5 A 9.5 9.5 0 0 1 9.5 4.5"/>', surface_profile: '<path d="M -9.5 4.5 A 9.5 9.5 0 0 1 9.5 4.5 Z"/>',
+    circular_runout: GL(-8, 8, 7, -7) + '<polygon points="9,-9 3,-7 7,-3" fill="currentColor"/>',
+    total_runout: GL(-10, 8, -1, 8) + GL(-10, 8, 0, -7) + GL(-1, 8, 9, -7) + '<polygon points="1,-9 -3,-4 1,-4" fill="currentColor"/><polygon points="10,-9 6,-4 10,-4" fill="currentColor"/>' };
+  const gsvg = key => `<svg width="20" height="20" viewBox="-12 -12 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" style="vertical-align:middle;flex:none">${GSVG[key] || ''}</svg>`;
+  const symBtn = i => gsvg(GDT[i][1]) + '<span style="margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(GDT[i][0]) + '</span><span style="margin-left:auto">▾</span>';
+  const GPRE = [['', '없음'], ['Ø', 'Ø'], ['R', 'R'], ['SØ', 'SØ'], ['SR', 'SR']];
+  const LEADS = [['', '직선'], ['h', '수평 꺾임 (옆으로 들어감)'], ['v', '수직 꺾임 (위·아래로 들어감)']];
+  function symWire(row) {
+    const b = row.querySelector('.g-symb'), inp = row.querySelector('.g-sym'); if (!b || b.dataset.w) return; b.dataset.w = '1';
+    b.onclick = e => {
+      e.preventDefault(); document.querySelectorAll('.g-pop').forEach(x => x.remove());
+      const pop = el('div'); pop.className = 'g-pop';
+      const r = b.getBoundingClientRect();
+      pop.style.cssText = 'position:fixed;z-index:9999;left:' + r.left + 'px;top:' + Math.min(r.bottom, innerHeight - 330) + 'px;background:var(--chrome-2,#eef2f7);color:var(--ink,#0f172a);border:1px solid var(--line,#94a3b8);border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:3px;display:grid;grid-template-columns:1fr 1fr;gap:1px;max-height:320px;overflow:auto;font:12px ' + UIFONT;
+      GDT.forEach((gd, i) => { const it = el('button'); it.type = 'button'; it.style.cssText = 'display:flex;align-items:center;gap:6px;padding:3px 8px;border:0;background:' + (i === +inp.value ? 'var(--sel-bg,#cfe3ff)' : 'transparent') + ';text-align:left;cursor:pointer;color:inherit;white-space:nowrap'; it.innerHTML = gsvg(gd[1]) + esc(gd[0]);
+        it.onclick = ev => { ev.preventDefault(); inp.value = i; b.innerHTML = symBtn(i); pop.remove(); }; pop.append(it); });
+      document.body.append(pop);
+      setTimeout(() => { const off = ev => { if (!pop.contains(ev.target)) { pop.remove(); removeEventListener('pointerdown', off, true); } }; addEventListener('pointerdown', off, true); }, 0);
+    };
+  }
+  const gdtRowHtml = r => `<div class="gdr" style="display:grid;grid-template-columns:minmax(150px,1fr) 58px 70px 90px auto;gap:4px;align-items:center;margin:3px 0">
+    <span><button type="button" class="g-symb" title="기하 공차 종류 (기호 그림에서 고르기)" style="display:flex;align-items:center;width:100%;padding:2px 6px">${symBtn(r.sym)}</button><input type="hidden" class="g-sym" value="${r.sym}"></span>
+    <select class="g-pre" title="값 앞 기호 (Ø = 원통 공차역, R, 없음)">${GPRE.map(t => `<option value="${t[0]}" ${t[0] === (r.pre || '') ? 'selected' : ''}>${t[1]}</option>`).join('')}</select>
     <input class="g-tol" value="${esc(r.tol)}" title="공차 값">
-    <label class="ck" title="원통 공차역"><input type="checkbox" class="g-dia" ${r.dia ? 'checked' : ''}>Ø</label>
     <input class="g-ref" value="${esc(r.refs)}" placeholder="A B C" title="데이텀 (최대 3개)">
     <button class="g-del" title="이 줄 지우기">✕</button></div>`;
   function gdtDlg(ed) {
     if (!ed || !ed.rec) ed = null;
     if (!ed && !ready('Geometrical Tolerance :')) return;
-    const fromRec = rec => (rec.rows && rec.rows.length ? rec.rows : [{ sym: rec.sym, s: rec.s, refs: rec.refs }]).map(r => { const s0 = String(r.s || ''); return { sym: Math.max(0, GDT.findIndex(g => g[1] === r.sym)), tol: s0.replace(/^Ø/, ''), dia: /^Ø/.test(s0), refs: r.refs || '' }; });
+    const fromRec = rec => (rec.rows && rec.rows.length ? rec.rows : [{ sym: rec.sym, s: rec.s, refs: rec.refs }]).map(r => { const s0 = String(r.s || ''); const m = /^(SØ|SR|Ø|R)/.exec(s0); return { sym: Math.max(0, GDT.findIndex(g => g[1] === r.sym)), tol: m ? s0.slice(m[1].length) : s0, pre: m ? m[1] : '', refs: r.refs || '' }; });
     const rows0 = ed ? fromRec(ed.rec) : gdtLast.rows;
-    const d = dlg(ed ? 'Geometrical Tolerance 고치기' : 'Geometrical Tolerance', F.set('Geometrical Tolerance (기하 공차 · 줄마다 기호 | 공차 | Ø | 데이텀)', `<div id="dg-rows">${rows0.map(gdtRowHtml).join('')}</div>
+    const d = dlg(ed ? 'Geometrical Tolerance 고치기' : 'Geometrical Tolerance', F.set('Geometrical Tolerance (기하 공차 · 줄마다 기호 | 앞 기호 | 공차 | 데이텀)', `<div id="dg-rows">${rows0.map(gdtRowHtml).join('')}</div>
       <button id="dg-add" style="margin-top:4px">+ 줄 추가 (Add row)</button>
+      <div class="f" style="margin-top:6px"><label for="dg-lead">지시선 꼴</label><select id="dg-lead">${LEADS.map(t => `<option value="${t[0]}" ${t[0] === ((ed ? ed.rec.lead : gdtLast.lead) || '') ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></div>
       <p style="margin:4px 0 0;color:var(--ink-2)">줄은 아래로 쌓입니다(복합 공차). 데이텀 예: A · A-B · A B C. 공차를 줄 곳과 틀을 둘 자리를 차례로 찍습니다.</p>`),
       [['OK', d => {
-        const rows = [...d.querySelectorAll('.gdr')].map(r => ({ sym: +r.querySelector('.g-sym').value || 0, tol: r.querySelector('.g-tol').value.trim(), dia: r.querySelector('.g-dia').checked, refs: r.querySelector('.g-ref').value.trim().toUpperCase() })).filter(r => r.tol);
+        const rows = [...d.querySelectorAll('.gdr')].map(r => ({ sym: +r.querySelector('.g-sym').value || 0, tol: r.querySelector('.g-tol').value.trim(), pre: r.querySelector('.g-pre').value, refs: r.querySelector('.g-ref').value.trim().toUpperCase() })).filter(r => r.tol);
         if (!rows.length) { tell('공차 값을 적어 주세요'); return false; }
-        gdtLast = { rows };
-        const out = rows.map(r => ({ sym: GDT[r.sym][1], s: (r.dia ? 'Ø' : '') + r.tol, refs: r.refs }));
-        if (ed) { sel = null; send({ c: 'redim', i: ed.i, set: { rows: out, s: out[0].s, sym: out[0].sym, refs: out[0].refs } }); return; }
-        sel = null; tool = { k: 'note', kind: 'gdt', s: out[0].s, o: { sym: out[0].sym, refs: out[0].refs, rows: out } }; tell(NOTE.gdt[0]); need();
+        const lead = d.querySelector('#dg-lead').value;
+        gdtLast = { rows, lead };
+        const out = rows.map(r => ({ sym: GDT[r.sym][1], s: (r.pre || '') + r.tol, refs: r.refs }));
+        if (ed) { sel = null; send({ c: 'redim', i: ed.i, set: { rows: out, s: out[0].s, sym: out[0].sym, refs: out[0].refs, lead } }); return; }
+        sel = null; tool = { k: 'note', kind: 'gdt', s: out[0].s, o: { sym: out[0].sym, refs: out[0].refs, rows: out, lead } }; tell(NOTE.gdt[0]); need();
       }], ['Cancel']], true);
     const box = d.querySelector('#dg-rows');
     const wireDel = () => box.querySelectorAll('.g-del').forEach(b => { b.onclick = e => { e.preventDefault(); if (box.children.length > 1) b.closest('.gdr').remove(); }; });
-    d.querySelector('#dg-add').onclick = e => { e.preventDefault(); if (box.children.length >= 6) return tell('기하 공차는 6줄까지 쌓을 수 있습니다'); box.insertAdjacentHTML('beforeend', gdtRowHtml({ sym: 0, tol: '', dia: false, refs: '' })); wireDel(); const t = box.lastElementChild.querySelector('.g-tol'); if (t) t.focus(); };
-    wireDel();
+    d.querySelector('#dg-add').onclick = e => { e.preventDefault(); if (box.children.length >= 6) return tell('기하 공차는 6줄까지 쌓을 수 있습니다'); box.insertAdjacentHTML('beforeend', gdtRowHtml({ sym: 0, tol: '', pre: '', refs: '' })); wireDel(); symWire(box.lastElementChild); const t = box.lastElementChild.querySelector('.g-tol'); if (t) t.focus(); };
+    wireDel(); box.querySelectorAll('.gdr').forEach(symWire);
     requestAnimationFrame(() => { const x = d.querySelector('.g-tol'); if (x) x.select(); });
   }
   function chamferDlg() {
@@ -1277,7 +1402,7 @@
   const MDIM = { chained: 'Chained Dimensions (연속 치수)', stacked: 'Stacked Dimensions (병렬 치수)', cumulated: 'Cumulated Dimensions (누진 치수)' };
   function mdimTool(kind) { if (!ready(MDIM[kind] + ' :')) return; sel = null; tool = { k: 'mdim', kind, pts: [], step: 0 }; tell(MDIM[kind] + ' : 잴 점들을 차례로 찍으세요 (끝점·중점·중심, Esc = 그만)'); need(); }
   function mdimNext() { tool.step = 1; tell(MDIM[tool.kind] + ' : 치수선을 둘 자리를 찍으세요 (옆이면 세로 치수, 위아래면 가로 치수)'); need(); }
-  function trimTool() { if (!ready('Trim :')) return; sel = null; tool = { k: 'trim' }; tell('Trim : 잘라 낼 토막을 찍으세요. 다른 선과 만나는 점 사이가 지워집니다 (Esc = 끝)'); need(); }
+  function trimTool() { if (!ready('Trim :')) return; sel = null; tool = { k: 'trim' }; tell('Trim 켜짐 : 선 위에 마우스를 올리면 잘려 나갈 토막이 빨갛게 보입니다. 누르면 그 토막을 지웁니다 (Esc = 끝)'); need(); }
   function numDlg(title, label, def, hint, min, go) {
     if (!ready(title + ' :')) return;
     const d = dlg(title, F.set(title, F.text('dm-v', label, def, 'number') + (hint ? '<p style="margin:0;color:var(--ink-2)">' + esc(hint) + '</p>' : '')),
@@ -1382,7 +1507,7 @@
     requestAnimationFrame(() => { const x = d.querySelector('#df-a'); if (x) x.select(); });
   }
   const modMenu = () => [{ label: 'Trim (잘라 내기)', fn: trimTool }, { label: 'Corner (모서리 둥글게)...', fn: cornerDlg }, { label: 'Chamfer (모따기)...', fn: chamferDlg }, { label: 'Offset (띄운 선)...', fn: offsetDlg }, { label: 'Area Fill (영역 빗금)...', fn: fillDlg },
-    { sep: true }, { label: 'Translate (옮기기)', fn: moveTool }, { label: 'Rotate (돌리기)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동)', fn: symTool }];
+    { sep: true }, { label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg }];
   const later = (name, why) => () => tell(name + ' : ' + (why || '계산부가 준비되면 연결됩니다'));
   /* 뷰: 빈 곳을 찍으면 그 뷰를 고름. 고른 뷰는 끌어 옮기고 Delete 로 지움 */
   function viewAt(p) { const d = doc(), vs = d && d.views || [], m = 4 * ((d || {}).k || 1); for (let i = 0; i < vs.length; i++) { const r = vs[i].r; if (p[0] >= r[0] - m && p[0] <= r[2] + m && p[1] >= r[1] - m && p[1] <= r[3] + m) return i; } return -1; }
@@ -1863,17 +1988,24 @@
   function tbCellAt(p) {
     const d0 = doc(), sh = d0 && d0.sheet; if (!sh || !sh.rect || !sh.has) return null;
     const k = d0.k || 1, r = sh.rect, pw = (r[2] - r[0]) / k, ph = (r[3] - r[1]) / k;
-    const tbw = Math.min(170, (pw - 20) * 0.62), tbh = ph >= 290 ? 40 : ph >= 200 ? 32 : 26, f = tbw / 170;
+    const tbw = Math.min(170, (pw - 20) * 0.62), tbh = 8 * (ph >= 290 ? 7 : ph >= 200 ? 5.6 : 4.6), f = tbw / 170;   // 48판: 8줄 표제란
     const x0 = r[2] - 10 * k - tbw * k, y0 = r[1] + 10 * k, x1 = r[2] - 10 * k, y1 = y0 + tbh * k;
     if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1) return null;
-    const row = Math.min(4, Math.floor((y1 - p[1]) / (tbh * k / 5))), cx = (p[0] - x0) / (f * k), col = cx < 20 ? 0 : cx < 85 ? 1 : cx < 105 ? 2 : 3;
-    const F2 = [[['title', '도명 (Title)'], ['no', '도번 (Drawing No.)']], [['material', '재질 (Material)'], null], [['author', '작성 (Author)'], ['date', '날짜 (Date)']], [null, null], [['company', '회사 (Company)'], null]];
+    const row = Math.min(7, Math.floor((y1 - p[1]) / (tbh * k / 8))), cx = (p[0] - x0) / (f * k), col = cx < 20 ? 0 : cx < 85 ? 1 : cx < 105 ? 2 : 3;
+    const F2 = [[['title', '도명 (Title)'], ['no', '도번 (Drawing No.)']], [['material', '재질 (Material)'], null], [['dp:coat', '표면처리'], ['dp:post', '후처리']], [['dp:qty', '수량'], ['dp:maker', '제작업체']],
+      [['author', '작성 (Author)'], ['date', '날짜 (Date)']], [['dp:check1', '검토'], ['dp:approver', '승인']], [null, null], [['company', '회사 (Company)'], null]];
     return { row, col, f: F2[row][col < 2 ? 0 : 1] };
   }
   function titleCell(p) {
     const c = tbCellAt(p), d0 = doc();
     if (!c || !c.f || !live()) return frameDlg();   // 척도·투상·용지 칸이나 표제란 밖 → 전체 창
     const [key, label] = c.f, t = (d0.sheet && d0.sheet.title) || {};
+    if (key.startsWith('dp:')) {   // 도면 속성 칸 (모든 시트 같은 값)
+      const dk = key.slice(3), dd = dlg('표제란 고치기 — ' + label, F.set('Title Block', F.text('tc-v', label + ' (도면 속성, 모든 시트)', (d0.dprops || {})[dk] || '')),
+        [['OK', d => { const set = {}; set[dk] = d.val('tc-v'); send({ c: 'docprops', set }); }], ['도면 속성...', () => { setTimeout(docPropsDlg, 0); }], ['Cancel']], true);
+      requestAnimationFrame(() => { const i = dd.querySelector('#tc-v'); if (i) { i.focus(); i.select(); } });
+      return;
+    }
     const d = dlg('표제란 고치기 — ' + label, F.set('Title Block', F.text('tc-v', label, t[key] || '')),
       [['OK', d => { const o = {}; o[key] = d.val('tc-v'); if (key === 'author' || key === 'company') { const kp = {}; kp[key] = o[key]; keep(kp); } send({ c: 'frame', keep_k: true, title: o }); }],
        ['전체 창...', () => { setTimeout(frameDlg, 0); }], ['Cancel']], true);
@@ -1893,6 +2025,9 @@
      여러 치수를 고르면 바꾼 칸만 모두에 적용 (CATIA 와 같음). 글꼴은 하나로 통일, 치수선 굵기는 KS 대로 가는 실선 고정 */
   const ARROWS = [['closed', '닫힌 세모 (Filled/Closed, 기계 도면 기본)'], ['open', '열린 화살 (Open)'], ['dot', '점 (Dot)'], ['slash', '빗금 (Slash, 건축)'], ['none', '없음 (None)']];
   const ASIDE = [['', '자동 (좁으면 밖)'], ['in', '안쪽 (Inside)'], ['out', '바깥쪽 (Outside: 보조선 밖에서 안으로)']];
+  const SYMBS = [['', '치수 종류대로 (자동)'], ['none', '없음'], ['Ø', 'Ø (지름)'], ['R', 'R (반지름)'], ['SØ', 'SØ (구 지름)'], ['SR', 'SR (구 반지름)'], ['□', '□ (정사각형)'], ['M', 'M (미터 나사)']];
+  const TOLPOS = [['', '가운데 (기본)'], ['sup', '위첨자 (위로 올림)'], ['sub', '아래첨자 (아래로 내림)']];
+  const BENDS = [['', '직선 (글이 선을 따라감)'], ['r', '꺾은 선 — 오른쪽으로 수평'], ['l', '꺾은 선 — 왼쪽으로 수평']];
   const FRAMES = [['', '없음'], ['box', '상자 (이론적으로 정확한 치수 □)'], ['under', '밑줄 (비례가 아닌 치수)'], ['paren', '괄호 (참고 치수)']];
   const hex = c => '#' + (c || [0, 255, 255]).map(x => ('0' + (+x).toString(16)).slice(-2)).join('');
   const unhex = h => [1, 3, 5].map(j => parseInt(h.slice(j, j + 2), 16));
@@ -1901,6 +2036,7 @@
     const tv = TOLS.find(t => t[0] === (pr.tol || 'none')) || TOLS[0], pv = PRECS.find(t => +t[0] === (pr.prec == null ? -1 : pr.prec)) || PRECS[0];
     const KN = { dia: '지름', rad: '반지름', angle: '각도', aligned: '기울어진', chained: '연속(직렬)', stacked: '병렬', cumulated: '누진' };
     const pick = (L, v) => (L.find(t => t[0] === (v || '')) || L[0])[1];
+    const round1 = !many && !norec && (kind === 'dia' || kind === 'rad');
     const TABS = [['v', 'Value (값)'], ['t', 'Tolerance (공차)'], ['f', 'Font (글)'], ['l', 'Dimension Line (치수선·화살)'], ['e', 'Extension Line (보조선)'], ['x', 'Dimension Texts (글 위치·틀)']];
     const pane = (k, html) => `<div class="dp-pane" data-p="${k}" style="${k === 'v' ? '' : 'display:none'}">${html}</div>`;
     const head = (many ? `<p style="margin:0 0 6px;color:var(--ink-2)">치수 ${ids.length}개를 골랐습니다. 바꾼 칸만 모두에 적용합니다.</p>` : '') +
@@ -1908,22 +2044,25 @@
       `<div class="dp-tabs" style="display:flex;flex-wrap:wrap;gap:2px;margin:0 0 6px;border-bottom:1px solid var(--line,#888)">${TABS.map((t, j) => `<button type="button" data-t="${t[0]}" style="padding:3px 8px;${j ? 'opacity:.6' : 'font-weight:600'}">${esc(t[1])}</button>`).join('')}</div>`;
     const html = head +
       pane('v', F.set('Value (값)', F.sel('dp-prec', '자릿수 (Precision)', PRECS.map(t => t[1]), pv[1]) +
+        F.sel('dp-symb', '앞 기호 (Ø · R · 없음)', SYMBS.map(t => t[1]), pick(SYMBS, pr.symb)) +
         F.text('dp-txt', '가짜 치수 (Fake dimension: 값 대신 쓸 글, 비우면 실제 값)', pr.txt || '') +
         F.text('dp-pre', '앞 글 (Prefix, 예: 2×)', pr.prefix || '') + F.text('dp-suf', '뒤 글 (Suffix, 예: (참고), TYP)', pr.suffix || ''))) +
-      pane('t', F.set('Tolerance (공차)', F.sel('dp-tol', '공차 종류', TOLS.map(t => t[1]), tv[1]) + F.text('dp-up', '위 공차 (+, 대칭 공차는 이 값)', pr.up != null ? pr.up : 0.1, 'number') + F.text('dp-lo', '아래 공차 (−0.05 처럼 부호까지)', pr.lo != null ? pr.lo : -0.1, 'number'))) +
+      pane('t', F.set('Tolerance (공차)', F.sel('dp-tol', '공차 종류', TOLS.map(t => t[1]), tv[1]) + F.text('dp-up', '위 공차 (+, 대칭 공차는 이 값)', pr.up != null ? pr.up : 0.1, 'number') + F.text('dp-lo', '아래 공차 (−0.05 처럼 부호까지)', pr.lo != null ? pr.lo : -0.1, 'number') +
+        F.text('dp-tolh', '공차 글 크기 (본 치수의 배, 0.3 ~ 1.0)', pr.tolh || 0.6, 'number') + F.sel('dp-tolpos', '공차 글 자리', TOLPOS.map(t => t[1]), pick(TOLPOS, pr.tolpos)))) +
       pane('f', F.set('Font (글)', `<div class="f"><label>글꼴</label><span>${esc(fontText())} (도면 전체 하나)</span></div>` + F.text('dp-h', '글 높이 (mm, 0 = 시트 기본)', pr.h || 0, 'number') +
         `<div class="f"><label for="dp-tcol">글 색 (Color)</label><input type="color" id="dp-tcol" value="${hex(pr.tcol)}"></div>`)) +
       pane('l', F.set('Dimension Line (치수선·화살)', `<div class="f"><label for="dp-lcol">선·화살 색 (Color)</label><input type="color" id="dp-lcol" value="${hex(pr.lcol)}"></div>` +
         `<div class="f"><label>굵기 (Thickness)</label><span>가는 실선 (KS: 치수선·보조선은 가는 실선)</span></div>` +
         F.sel('dp-arrow', '화살 모양 (Symbol shape)', ARROWS.map(t => t[1]), pick(ARROWS, pr.arrow)) + F.text('dp-alen', '화살 길이 (mm, 0 = 기본 3.5)', pr.alen || 0, 'number') +
-        F.sel('dp-aside', '화살 자리 (Inside / Outside)', ASIDE.map(t => t[1]), pick(ASIDE, pr.aside)))) +
+        F.sel('dp-aside', '화살 자리 (Inside / Outside)', ASIDE.map(t => t[1]), pick(ASIDE, pr.aside)) +
+        (round1 ? F.sel('dp-kind', '치수 종류 (지름 ↔ 반지름)', ['지름 (Ø)', '반지름 (R)'], kind === 'rad' ? '반지름 (R)' : '지름 (Ø)') + F.sel('dp-bend', '지시선 꼴', BENDS.map(t => t[1]), pick(BENDS, rec.bend)) + F.chk('dp-flip', '화살 뒤집기 (안쪽 ↔ 바깥쪽)', !!rec.aflip) : ''))) +
       pane('e', F.set('Extension Line (보조선)', F.chk('dp-ext1', '보조선 1 보이기', pr.ext1 !== false) + F.chk('dp-ext2', '보조선 2 보이기', pr.ext2 !== false) +
         F.text('dp-ovr', '넘김 (Overrun, 치수선 밖으로 mm)', pr.ovr != null ? pr.ovr : 1.5, 'number') + F.text('dp-gap', '띄움 (Blanking, 형상에서 mm)', pr.gap != null ? pr.gap : 0.8, 'number'))) +
       pane('x', F.set('Dimension Texts (글 위치·틀)', F.text('dp-toff', '글을 치수선 따라 옮김 (mm, + = 오른쪽/위)', pr.toff || 0, 'number') +
         F.sel('dp-frame', '틀 (Framing)', FRAMES.map(t => t[1]), pick(FRAMES, pr.frame)) +
         '<p style="margin:4px 0 0;color:var(--ink-2)">치수 전체를 끌면 치수선 자리가 바뀝니다. 앞 글·뒤 글은 Value 탭에 있습니다.</p>'));
     const KEYS = { 'dp-prec': ['prec'], 'dp-txt': ['txt'], 'dp-pre': ['prefix'], 'dp-suf': ['suffix'], 'dp-tol': ['tol', 'up', 'lo'], 'dp-up': ['tol', 'up', 'lo'], 'dp-lo': ['tol', 'up', 'lo'], 'dp-h': ['h'],
-      'dp-tcol': ['tcol'], 'dp-lcol': ['lcol'], 'dp-arrow': ['arrow'], 'dp-alen': ['alen'], 'dp-aside': ['aside'], 'dp-ext1': ['ext1'], 'dp-ext2': ['ext2'], 'dp-ovr': ['ovr'], 'dp-gap': ['gap'], 'dp-toff': ['toff'], 'dp-frame': ['frame'] };
+      'dp-tcol': ['tcol'], 'dp-lcol': ['lcol'], 'dp-arrow': ['arrow'], 'dp-alen': ['alen'], 'dp-aside': ['aside'], 'dp-ext1': ['ext1'], 'dp-ext2': ['ext2'], 'dp-ovr': ['ovr'], 'dp-gap': ['gap'], 'dp-toff': ['toff'], 'dp-frame': ['frame'], 'dp-symb': ['symb'], 'dp-tolh': ['tolh'], 'dp-tolpos': ['tolpos'] };
     const dirty = new Set(Object.keys(pr).filter(k => !many));
     const d = dlg('Dimension Properties (치수 속성) — ' + (many ? '치수 ' + ids.length + '개' : (KN[kind] || (rec && rec.vertical ? '세로' : '가로')) + ' 치수'), html,
       [['OK', d => {
@@ -1931,12 +2070,15 @@
           tol: (TOLS.find(t => t[1] === d.val('dp-tol')) || TOLS[0])[0], up: +d.val('dp-up') || 0, lo: +d.val('dp-lo') || 0, h: Math.max(0, +d.val('dp-h') || 0),
           tcol: unhex(d.val('dp-tcol')), lcol: unhex(d.val('dp-lcol')), arrow: (ARROWS.find(t => t[1] === d.val('dp-arrow')) || ARROWS[0])[0], alen: Math.max(0, +d.val('dp-alen') || 0),
           aside: (ASIDE.find(t => t[1] === d.val('dp-aside')) || ASIDE[0])[0], ext1: d.on('dp-ext1'), ext2: d.on('dp-ext2'), ovr: Math.max(0, +d.val('dp-ovr')), gap: Math.max(0, +d.val('dp-gap')),
-          toff: +d.val('dp-toff') || 0, frame: (FRAMES.find(t => t[1] === d.val('dp-frame')) || FRAMES[0])[0] };
+          toff: +d.val('dp-toff') || 0, frame: (FRAMES.find(t => t[1] === d.val('dp-frame')) || FRAMES[0])[0],
+          symb: (SYMBS.find(t => t[1] === d.val('dp-symb')) || SYMBS[0])[0], tolh: Math.min(1, Math.max(0.3, +d.val('dp-tolh') || 0.6)), tolpos: (TOLPOS.find(t => t[1] === d.val('dp-tolpos')) || TOLPOS[0])[0] };
         const props = {};
         if (many || norec) { dirty.forEach(k => { if (k in all) props[k] = all[k]; }); if (!Object.keys(props).length) { tell('바꾼 칸이 없습니다'); return false; } }
         else { ['prefix', 'txt', 'suffix', 'prec', 'tol', 'up', 'lo', 'h'].forEach(k => props[k] = all[k]); dirty.forEach(k => { if (k in all) props[k] = all[k]; }); }
         sel = null;
-        if (many || norec) send({ c: 'dprops', ids, props }); else send({ c: 'redim', i, props });
+        if (many || norec) send({ c: 'dprops', ids, props });
+        else if (round1) send({ c: 'redim', i, props, set: { kind: d.val('dp-kind').startsWith('반지름') ? 'rad' : 'dia', bend: (BENDS.find(t => t[1] === d.val('dp-bend')) || BENDS[0])[0], aflip: d.on('dp-flip') } });
+        else send({ c: 'redim', i, props });
       }], ['Cancel']], true);
     d.querySelectorAll('.dp-tabs button').forEach(b => b.onclick = e => { e.preventDefault();
       d.querySelectorAll('.dp-tabs button').forEach(x => { x.style.opacity = x === b ? '1' : '.6'; x.style.fontWeight = x === b ? '600' : ''; });
@@ -1944,6 +2086,23 @@
     Object.keys(KEYS).forEach(id => { const x = d.querySelector('#' + id); if (x) { const f = () => KEYS[id].forEach(k => dirty.add(k)); x.addEventListener('input', f); x.addEventListener('change', f); } });
     return d;
   }
+  /* 47판: 치수 바로 바꾸기 — Ø ↔ R, 화살 뒤집기, 지시선 꺾기 (오른쪽 메뉴, 고른 치수의 화살을 한 번 더 찍기) */
+  const isRound = rec => rec && rec.c === 'dim' && (rec.kind === 'dia' || rec.kind === 'rad');
+  function dimSet(i, rec, set, say) { sel = null; send({ c: 'redim', i, props: rec.props || {}, set }); need(); if (say) tell(say); }
+  function dimFlip(i, rec) {
+    if (isRound(rec)) return dimSet(i, rec, { aflip: !rec.aflip });
+    const pr = Object.assign({}, rec.props || {}); pr.aside = pr.aside === 'out' ? 'in' : 'out';
+    sel = null; send({ c: 'redim', i, props: pr }); need();
+  }
+  const dimQuick = () => {
+    const r = sel && sel.rec;
+    if (r && r.c === 'note' && (r.kind === 'gdt' || r.kind === 'datum')) { const i = sel.i; return [{ sep: true }].concat(LEADS.map(t => ({ label: (((r.lead || '') === t[0]) ? '✓ ' : '') + '지시선: ' + t[1], fn: () => { sel = null; send({ c: 'redim', i, set: { lead: t[0] } }); need(); } }))); }
+    if (!r || r.c !== 'dim') return [];
+    const i = sel.i, L = [{ sep: true }, { label: '화살 뒤집기 (안쪽 ↔ 바깥쪽)', fn: () => dimFlip(i, r) }];
+    if (isRound(r)) L.push({ label: r.kind === 'dia' ? '반지름(R) 치수로 바꾸기' : '지름(Ø) 치수로 바꾸기', fn: () => dimSet(i, r, { kind: r.kind === 'dia' ? 'rad' : 'dia' }) },
+      { label: '지시선: 직선', fn: () => dimSet(i, r, { bend: '' }) }, { label: '지시선: 꺾어서 오른쪽', fn: () => dimSet(i, r, { bend: 'r' }) }, { label: '지시선: 꺾어서 왼쪽', fn: () => dimSet(i, r, { bend: 'l' }) });
+    return L;
+  };
   function selDimProps() {
     if (!sel || sel.i == null || sel.view != null) return tell('치수 속성: 치수를 먼저 고르세요 (Ctrl 로 여러 개)');
     const list = [sel].concat(sel.more || []).filter(x => x.rec || x.layer === 'DIM'), ids = list.map(x => x.i);
@@ -1979,6 +2138,7 @@
     sh.r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed['drw:sheet'] = openS; tree(); };
     sh.r.onclick = () => tell(sheetName + ' — 도형 ' + d.n + '개');
     sh.r.ondblclick = frameDlg;
+    sh.r.addEventListener('click', () => { selSheet = d.page || 0; sel = null; selLayer = -1; need(); tell((pagesOf(d)[selSheet] || 'Sheet.1') + ' 시트를 골랐습니다 (Delete = 시트 지우기, 오른쪽 단추 = 메뉴)'); });
     if (openS && d.layers.length + views.length) { const u2 = el('ul');
       views.forEach((vw, i) => { const li = row('k-sketch' + (vw.hid ? ' hid' : '') + (sel && sel.view === i ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vnm(vw.name) + (vw.hid ? '  · 숨김' : '')); li.r.title = '누르면 뷰를 고름 (Space = 숨기기/보이기, 끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.title = '누르면 뷰를 고름 (끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.onclick = () => { selLayer = -1; selView(i); }; li.r.oncontextmenu = e => { e.preventDefault(); selLayer = -1; selView(i); viewMenu(i, e.clientX, e.clientY); }; li.r.ondblclick = () => viewProps(i); u2.append(li); });
       d.layers.forEach((l, i) => { if (!l.n) return; const li = row('k-feat' + (l.on ? '' : ' hid') + (selLayer === i ? ' sel' : ''), GLYPH.feat, l.name + '  (' + l.n + ')' + (l.on ? '' : '  · 숨김')); li.r.title = '누르면 고름, 오른쪽 단추 = 보이기·숨기기·속성, Space = 숨기기/보이기'; li.r.onclick = () => { selLayer = i; sel = null; tree(); need(); tell('레이어 ' + l.name + ' 고름 · 도형 ' + l.n + '개 (오른쪽 단추 = 속성, Space = ' + (l.on ? '숨기기' : '보이기') + ')'); }; li.r.ondblclick = () => layerProps(i); li.r.oncontextmenu = e => { e.preventDefault(); selLayer = i; sel = null; tree(); layerMenu(i, e.clientX, e.clientY); }; u2.append(li); }); sh.append(u2); }
@@ -1989,7 +2149,7 @@
     pages.forEach((nm, j) => {
       if (j === pg) { u1.append(sh); return; }
       const li = row('k-body', GLYPH.body, nm); li.r.title = '누르면 이 시트로 바꿈 (오른쪽 단추 = 새 시트·이름·지우기)';
-      li.r.onclick = () => { V.fit = true; send({ c: 'sheet_go', i: j }); chkSrc(); };
+      li.r.onclick = () => { V.fit = true; selSheet = j; sel = null; send({ c: 'sheet_go', i: j }); chkSrc(); };
       li.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(j, pages, e.clientX, e.clientY); };
       u1.append(li);
     });
@@ -2008,7 +2168,7 @@
   ACT.drw_clipping_view = clipTool; ACT.drw_broken_view = brokenTool; ACT.drw_breakout_view = breakoutDlg; ACT.drw_auxiliary_view = auxTool;
   ACT.drw_view_scale = viewScaleDlg;
   ACT.drw_point = () => geoTool('point'); ACT.drw_line = () => geoTool('line'); ACT.drw_profile = () => geoTool('profile'); ACT.drw_rectangle = () => geoTool('rect'); ACT.drw_circle = () => geoTool('circle'); ACT.drw_arc = () => geoTool('arc');
-  ACT.drw_translate = moveTool; ACT.drw_rotate = rotDlg; ACT.drw_scale = scaleDlg;
+  ACT.drw_translate = moveDlg; ACT.drw_pattern = patternDlg; ACT.drw_rotate = rotDlg; ACT.drw_scale = scaleDlg;
   ACT.drw_symmetry = symTool; ACT.drw_trim = trimTool; ACT.drw_corner = cornerDlg; ACT.drw_chamfer = chamferDlg; ACT.drw_offset = offsetDlg;
   ACT.drw_dim_chained = () => mdimTool('chained'); ACT.drw_dim_stacked = () => mdimTool('stacked'); ACT.drw_dim_cumulated = () => mdimTool('cumulated'); ACT.drw_gdt = gdtDlg; ACT.drw_datum_feature = datumDlg;
   ACT.drw_text = textDlg; ACT.drw_text_leader = leaderDlg; ACT.drw_balloon = balloonDlg; ACT.drw_roughness = roughDlg; ACT.drw_table = tableDlg;
@@ -2153,6 +2313,7 @@
     else if (e.code === 'Space' && e.shiftKey && !tool && !e.ctrlKey && !e.altKey) { mine(); allLayers(true); send({ c: 'vhide', name: '' }); }
     else if ((e.key === 'h' || e.key === 'H') && selLayer >= 0 && !sel && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); closeMenus(); toggleLayer(selLayer); }
     else if (e.key === 'Delete' && sel) { mine(); delSel(); }
+    else if (e.key === 'Delete' && !sel && !tool && selSheet >= 0) { mine(); sheetDelAsk(selSheet); }
     else if ((e.key === 'h' || e.key === 'H') && sel && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); hidSel(); }
     else if ((e.key === 'm' || e.key === 'M') && selItem() && !tool && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); moveTool(); }
     else if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ') { mine(); send({ c: 'undo' }); }

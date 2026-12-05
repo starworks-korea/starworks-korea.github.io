@@ -1,6 +1,6 @@
 /* lang.js — 메뉴 한글·영어 전환 (Starworks Craft CAD 웹 화면)
    PC 프로그램(crates/cad-ui/src/catia_menu.rs)과 같은 방식:
-     · Help 옆 단추 "EN → 한" / "한 → EN" 으로 바꿈
+     · Help 옆 큰 단추 "🌐 Language 한국어 English" 로 바꿈 (처음은 한국어)
      · 한국어일 때 메뉴 제목은 시작(S) 파일(F) 편집(E) 보기(V) 삽입(I) 도구(T) 분석(A) 창(W) 도움말(H)
      · 설정 값 이름도 PC 와 같음: "English" / "Korean" (CatiaSettings.customize.ui_language)
    PC 에서 "남은 일"이던 메뉴 안 명령 이름 번역은 아래 KO 표로 더했다.
@@ -602,7 +602,7 @@
   const norm = v => (/^ko/i.test(String(v)) ? 'ko' : 'en');           // 'Korean'·'ko' → ko, 'English'·'Default' → en
 
   const L = {
-    lang: norm(read(STORE, 'en')),
+    lang: norm(read(STORE, 'ko')),                                  // 처음 열면 한국어 (대표님 12/05). 고른 언어는 기억한다
     scope: ['titles', 'menus', 'all'].includes(read(STORE_SCOPE, 'all')) ? read(STORE_SCOPE, 'all') : 'all',
     TITLES, KO, DK,
     get ko() { return L.lang === 'ko'; },
@@ -781,10 +781,18 @@
       sw = document.createElement('button'); sw.id = 'langsw'; sw.className = 'mbtn tool';
       sw.onclick = e => { e.stopPropagation(); L.toggle(); };
     }
-    sw.textContent = L.ko ? '한 → EN' : 'EN → 한';                   // PC 프로그램과 같은 글자
-    sw.title = '메뉴 언어: English / 한국어';
+    // 언어 단추: 크게, 지구본 + 'Language 한국어 | English' (대표님 12/05 "아이콘을 최대한 키워, 다른 사람도 잘 보게"). 지금 언어를 진하게
+    sw.textContent = '';
+    sw.style.cssText = 'display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:600;padding:5px 12px;margin-left:10px;border:2px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1e3a8a;line-height:1.2';
+    const mk = (t, css) => { const x = document.createElement('span'); x.textContent = t; if (css) x.style.cssText = css; return x; };
+    const on = 'background:#2563eb;color:#fff;border-radius:4px;padding:1px 7px', off = 'opacity:.6;padding:1px 3px';
+    const narrow = innerWidth < 700;                                // 휴대폰: 메뉴 막대가 옆으로 밀리므로 맨 앞에 둔다
+    sw.append(mk('\uD83C\uDF10', 'font-size:20px;line-height:1'), ...(narrow ? [] : [mk('Language')]), mk('한국어', L.ko ? on : off), mk('English', L.ko ? off : on));
+    if (narrow) { sw.style.marginLeft = '0'; sw.style.marginRight = '6px'; sw.style.flex = 'none'; }
+    sw.title = 'Language / 언어: 한국어 ↔ English';
     sw.setAttribute('aria-label', sw.title);
-    if (last && sw.previousElementSibling !== last) last.after(sw);   // Help 바로 옆 (PC 와 같은 자리)
+    if (narrow) { if (mb.firstElementChild !== sw) mb.prepend(sw); }
+    else if (last && sw.previousElementSibling !== last) last.after(sw);   // Help 바로 옆 (PC 와 같은 자리)
     // 도구 묶음 손잡이: 풍선말 '이름 — 끌어서 옮기기…' 와 떼어 놓았을 때의 제목. 영어 원문은 data-en 에 둔다(index.html 이 달아 주면 그것을 쓴다)
     document.querySelectorAll('.tg > .grip').forEach(gp => {
       const cut = gp.title.indexOf(' — '), en = gp.dataset.en || (cut > 0 ? gp.title.slice(0, cut) : gp.textContent.trim()); if (!en) return;

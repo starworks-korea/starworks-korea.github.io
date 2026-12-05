@@ -209,7 +209,7 @@
       }
       cmd('SelectFeature', id);
       const part = n.k !== 'grp';
-      return show({ hide: () => cmd('ToggleFeatureVisibility', id), del: n.k === 'part' ? null : () => cmd('DeleteFeature', id),
+      return show({ hide: () => cmd('ToggleFeatureVisibility', id), del: n.k === 'part' ? null : () => askDelete(id),
         object: part ? [{ label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }]
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
         more: [compMenu(), ...tailMenu(), { sep: true },
@@ -790,8 +790,15 @@
     if (e.key === 'Escape') { if (A.cmd) { e.preventDefault(); return asm('cancel'); } if (DLG) { e.preventDefault(); if (!/^local:/.test(DLG.key)) cmd('AsmDlgCancel'); closeDlg(); } return; }
     if (typing || !isProd()) return;
     if (e.ctrlKey && (e.key === 'u' || e.key === 'U')) { e.preventDefault(); cmd('AsmUpdate'); }
-    else if (e.key === 'Delete' && A.sel) { e.preventDefault(); cmd('DeleteSelected'); }
+    else if (e.key === 'Delete' && A.sel && inCtx()) { e.preventDefault(); cmd('DeleteSelected'); }
   });
+  // 조립에서 고른 부품 줄의 Delete: 다른 글쇠 처리(바로 지움)보다 먼저 받아, 저장할지 묻는 창을 띄움 (대표 12/05)
+  addEventListener('keydown', e => {
+    if (e.key !== 'Delete' || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+    if (!isProd() || inCtx() || !A.sel) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (!(DLG && DLG.key === 'local:delask')) askDelete(A.sel.id);
+  }, true);
   // 트리에서 부품·묶음 줄을 누른 뒤 ↑ ↓ = 트리 안 순서를 한 칸 옮김, Home·End 가 아니라 Shift+↑ ↓ = 맨 위·맨 아래 (대표 12/03)
   // 마지막에 누른 것이 트리의 부품 줄일 때만(gRow — 3D 에서 무엇을 찍으면 비워짐). 창이 떠 있거나 글자를 치는 중이면 하지 않음
   addEventListener('keydown', e => {
@@ -1043,6 +1050,9 @@
       openSaveDlg(rows, `저장 안 된 부품이 있습니다: ${need.map(r => r.name).join(', ')} — 저장할 문서를 고르고 OK 를 누르세요`);
     });
   };
+  // 창 없이 한꺼번에: 바뀐 부품 파일 + Product 를 저장 관리 방식(부품 따로·상대 경로 링크)으로 냄. 닫기·Save All 에서 부름
+  const saveAllLinked = () => { pull(); if (!(isProd() || inCtx())) return false;
+    askSaveInfo(rows => { const items = rows.filter(r => r.kind === 'prod' || r.state === 'new' || r.state === 'modified').map(r => ({ name: r.name })); say('저장하는 중…'); asm('saveDocs', { items }); }); return true; };
   const saveMgmt = () => { pull(); if (!(isProd() || inCtx())) return say('Save Management : Product(조립) 문서에서 쓰는 창입니다'); askSaveInfo(r => openSaveDlg(r)); };
   SW.onState(() => {
     takeFiles();
@@ -1054,7 +1064,7 @@
   const stdSave0 = ACT.std_save, stdOpen0 = ACT.std_open;
   SW.icons({ std_save: () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), std_open: () => openMany() });
   SW.menus({ 'Save': () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), 'Open...': () => openMany(), 'Save Management...': saveMgmt, 'Desk...': () => openDesk() });
-  window.swAsmFiles = { saveMgmt, desk: openDesk, save: saveAsm, open: openMany, pickDir, relinkFrom, relinkOne };
+  window.swAsmFiles = { saveMgmt, desk: openDesk, save: saveAsm, saveAll: saveAllLinked, linked: () => !!(A.links && A.links.linked), open: openMany, pickDir, relinkFrom, relinkOne };
 
   /* ───── 8) 분해 장면 (대표 12/05): 조립 상태와 따로 저장하는 이름 붙은 배치 · 자동 분해 · 안내선 ─────
      계산은 asm.rs (sceneNew · sceneOn · sceneOff · sceneAuto · sceneSet · sceneMove · sceneReset · sceneDelete · sceneRename), 상태는 ext.asm.scene */
@@ -1113,5 +1123,33 @@
     DLG.redraw = () => { if (selScene === '__new' || !cur()) selScene = (A.scene && (A.scene.active || ((A.scene.list || [])[0] || {}).name)) || ''; if (performance.now() - holdDraw < 400) return; redraw(); };
   }
   SW.onState(() => { if (DLG && DLG.key === 'local:scenes' && DLG.redraw) { const k = JSON.stringify(A.scene ? [A.scene.active, A.scene.list] : 0); if (DLG.lastS !== k) { DLG.lastS = k; DLG.redraw(); } } });
+
+  /* ───── 9) 부품 줄 지우기 전에 묻기 (대표 12/05): Delete 키·오른쪽 메뉴 Delete 가 바로 지우지 않고, 저장 안 된 부품이면 저장할지 먼저 물음 ───── */
+  function askDelete(id, opt) {
+    pull(); opt = opt || {};
+    const find = () => { let r = null; const w = n => { if (r) return; if ((n.k === 'inst' || n.k === 'grp') && (n.comp === id || n.id === id)) r = n; else (n.c || []).forEach(w); }; if (A.tree) w(A.tree); return r; };
+    const n = find(), label = opt.label || (n && n.label) || '고른 부품';
+    const doDel = () => { closeDlg(); if (opt.onDelete) opt.onDelete(); else cmd('DeleteFeature', id); };
+    const srcs = []; if (n) { const w = m => { if (m.k === 'inst' && m.src && !srcs.includes(m.src)) srcs.push(m.src); (m.c || []).forEach(w); }; w(n); }
+    askSaveInfo(rows => {
+      // 지우면 작업을 잃는 부품: 저장 안 됐거나 고친 뒤 저장 안 한 것. 같은 부품을 다른 줄이 아직 쓰면 잃지 않음
+      const inside = src => { let k = 0; const w = m => { if (m.k === 'inst' && m.src === src) k++; (m.c || []).forEach(w); }; if (n) w(n); return k; };
+      const lose = rows.filter(r => r.kind === 'part' && srcs.includes(r.name) && (r.state === 'new' || r.state === 'modified') && r.n <= inside(r.name));
+      closeDlg();
+      const one = lose.length === 1 ? lose[0] : null;
+      const body = lose.length
+        ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ 저장 안 된 부품이 있습니다: ${lose.map(r => esc(r.name) + ' (' + (ST[r.state] || [r.state])[0] + ')').join(', ')}</div>
+           <p style="font:13px var(--ui);margin:4px 2px">${esc(label)} 을(를) 지우면 이 부품의 작업도 함께 사라집니다. 저장한 뒤 지울까요?</p>
+           ${one ? `<div style="display:flex;gap:6px;align-items:center;font:13px var(--ui);margin-top:6px"><span style="white-space:nowrap">다른 이름</span><input type="text" id="dl-to" value="${esc(one.file.replace(/(\.[^.\/]+)$/, '_2$1'))}" style="flex:1"></div>` : ''}`
+        : `<p style="font:13px var(--ui);margin:4px 2px">${esc(label)} 을(를) 조립에서 지울까요?${srcs.length ? ' (부품은 저장되어 있거나 다른 줄에서 쓰고 있어 잃는 작업은 없습니다)' : ''}</p>`;
+      const save = as => { const items = lose.map(r => (as && one) ? { name: r.name, file: (d.querySelector('#dl-to').value.trim() || r.file) } : { name: r.name }); say('저장하는 중…'); asm('saveDocs', { items }); setTimeout(doDel, 150); };
+      const btns = lose.length
+        ? [...(one ? [['다른 이름으로 저장 후 지우기', () => save(true)]] : []), ['지금 이름으로 저장 후 지우기', () => save(false), 'ok'], ['저장하지 않고 지우기', doDel], ['취소', closeDlg, 'cancel']]
+        : [['지우기', doDel, 'ok'], ['취소', closeDlg, 'cancel']];
+      const d = frame('지우기 (Delete)', 'local:delask', body, btns);
+      d.querySelector('.dt button').onclick = closeDlg;
+    });
+  }
+  window.swAsmFiles.askDelete = askDelete;
   window.swAsmScenes = { open: () => openExplodeDlg(), old: () => openExplodeOld() };
 })();

@@ -383,7 +383,13 @@
   const saveOne = async name => { let i = N.docs.indexOf(name); if (i < 0) return false;
     if (i !== N.active || (N.ext && N.ext.asm && N.ext.asm.ctx)) { cmd('ActivateDocument', i); if (!await waitFor(() => N.docs[N.active] === name && !(N.ext && N.ext.asm && N.ext.asm.ctx), 4000)) return false; await new Promise(r => setTimeout(r, 250)); }
     i = N.docs.indexOf(name);
-    if ((N.docKinds || [])[i] === 'drw') send({ t: 'draft', c: 'export', fmt: 'swd' }); else send({ t: 'save', ext: 'native' });
+    const kd = (N.docKinds || [])[i], AF = window.swAsmFiles;
+    if (kd === 'drw') send({ t: 'draft', c: 'export', fmt: 'swd' });
+    else if (kd === 'prod') {   // 부품 파일을 따로 둔(링크) 조립은 바뀐 부품 파일 + Product 로, 아니면 한 파일에 묶어서 (어셈블리 창구)
+      let linked = false; try { linked = !!(AF && AF.linked && AF.linked()); } catch (e) {}
+      let done = false; if (linked) { try { done = AF.saveAll() !== false; } catch (e) {} }
+      if (!done) send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true }); }
+    else send({ t: 'save', ext: 'native' });
     return waitFor(() => { const k = N.docs.indexOf(name); return k >= 0 && !dirtyIn(k).length; }, 15000); };
   const saveAll = async () => { if (!N || !N.docs || !N.docs.length) return say(enS() ? 'Save All: no document' : 'Save All: 열린 문서가 없습니다');
     const home = N.docs[N.active], names = N.docs.filter((_, i) => (N.docOwner || [])[i] == null && dirtyIn(i).length);
@@ -911,7 +917,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=158';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=159';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);
