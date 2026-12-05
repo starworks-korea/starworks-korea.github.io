@@ -211,13 +211,13 @@
       const mv = id != null ? [{ sep: true }, { label: 'Move Up in Tree', shortcut: '↑', fn: () => asm('moveRow', { inst: id, dir: -1 }) }, { label: 'Move Down in Tree', shortcut: '↓', fn: () => asm('moveRow', { inst: id, dir: 1 }) }] : [];   // 대표 12/03
       if (inCtx()) {                               // 부품을 고치는 중: 다른 부품은 옮겨 가거나, 그 바디를 당겨 와 Boolean
         const part = n.k !== 'grp';
-        return show({ hide: part && !n.act ? () => asm('hideComp', { inst: id }) : null, object: part ? [n.act ? off('Edit') : { label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }] : [off('Edit')],
+        return show({ hide: part && !n.act ? () => asm('hideComp', { inst: id }) : null, object: part ? [n.act ? off('Edit') : { label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => asm('openNew', { inst: +id }) }] : [off('Edit')],
           more: (part && !n.act ? [boolFrom(id, null, n.label), ...tailMenu()] : tailMenu()).concat(mv) });
       }
       cmd('SelectFeature', id);
       const part = n.k !== 'grp';
       return show({ hide: () => cmd('ToggleFeatureVisibility', id), del: n.k === 'part' ? null : () => askDelete(id),
-        object: part ? [{ label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => cmd('OpenInNewWindow', id) }]
+        object: part ? [{ label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => asm('openNew', { inst: +id }) }]
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
         more: [compMenu(), ...tailMenu(), ...(part ? matItem('inst:' + id) : []), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
