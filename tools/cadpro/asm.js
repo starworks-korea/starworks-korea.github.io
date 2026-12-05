@@ -115,7 +115,7 @@
 
   /* ───── 4) 트리: Product 를 보고 있을 때와, 조립 안에서 부품을 고칠 때(트리 전체가 그대로 보임) ───── */
   const G = { grp: '▣', con: '⚓', inst: '⬡', part: '⬡', prod: '⬢' };
-  const moveMenu = id => [{ label: 'Product 바로 아래', fn: () => cmd('AsmMoveToGroup', { comp: id, group: 0 }) }, ...(A.groups || []).filter(g => g[0] !== id).map(g => ({ label: g[1], fn: () => cmd('AsmMoveToGroup', { comp: id, group: g[0] }) }))];
+  const moveMenu = id => [{ label: 'Product 바로 아래', fn: () => asm('moveInto', { comp: id, group: 0 }) }, ...(A.groups || []).filter(g => g[0] !== id).map(g => ({ label: g[1], fn: () => asm('moveInto', { comp: id, group: g[0] }) }))];
   // 제자리 편집 중 다른 부품의 바디를 지금 고치는 부품에 더하거나 뺌 (대표 11/30). 엔진 명령이 정해질 때까지는 asm.rs 가 안내만 한다
   const pid = id => { const m = /^p(\d+):(.+)$/.exec(String(id)); return m ? [+m[1], /^\d+$/.test(m[2]) ? +m[2] : 0] : null; };
   const partOf = inst => { let r = ''; const w = n => { if (n.comp === inst && n.k === 'part') r = n.label; (n.c || []).forEach(w); }; if (A.tree) w(A.tree); return r; };
@@ -154,6 +154,8 @@
   //   Center graph · Reframe On · Hide/Show · Properties · Open Sub-Tree · Selection Sets… | Cut · Copy · Paste · Paste Special… · Delete | "X object ▸" · (종류별)
   const off = (label, shortcut) => ({ label, dis: true, shortcut });
   // 그래픽 속성(Properties·Reset Properties): 조립 트리의 줄 id 를 그대로 파트 웹 창구에 넘김 (part.rs 가 c:N·pN:part·pN:PartBody·pN:번호 꼴을 받음)
+  let dragComp = null;
+  { const st = document.createElement('style'); st.textContent = '#tree .row.dropok{outline:2px dashed #facc15;outline-offset:-2px;background:rgba(250,204,21,.22)}'; document.head.append(st); }
   // Constraints 줄 옆의 현황: 구속 수, 안 맞는 수 (없으면 안내)
   const conNote = n => { const L = n.c || [], bad = L.filter(x => x.bad).length;
     return ` <small style="opacity:.75;font-weight:normal">${L.length ? `${L.length}개${bad ? ` · <span style="color:#fca5a5">안 맞음 ${bad}</span>` : ' · 모두 맞음'}` : '없음'}</small>`; };
@@ -247,6 +249,14 @@
       const r = el('div', `row k-${n.k}${sel ? ' sel' : ''}${n.hid ? ' hid' : ''}${inwork ? ' inwork' : ''}${n.act ? ' act' : ''}${n.bad ? ' bad' : ''}`,
         `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.id === 'g:Constraints' ? conNote(n) : ''}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; drawTree(); };
+      // 끌어서 구조 바꾸기 (대표 12/06 00:01 "드래그로 Part1 을 Component1 으로"): 부품·묶음 줄을 묶음 줄이나 Product 줄에 놓으면 그 아래로 옮김. 자리·구속은 그대로, Undo 됨
+      if (!ctxMode && (n.k === 'inst' || n.k === 'grp') && n.comp != null) { r.draggable = true;
+        r.ondragstart = e => { dragComp = { id: +n.comp, label: n.label }; try { e.dataTransfer.setData('text/plain', String(n.comp)); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} };
+        r.ondragend = () => { dragComp = null; document.querySelectorAll('#tree .row.dropok').forEach(x => x.classList.remove('dropok')); }; }
+      if (!ctxMode && (n.k === 'grp' || n.k === 'prod')) { const gid = n.k === 'prod' ? 0 : +n.comp;
+        r.ondragover = e => { if (!dragComp || dragComp.id === gid) return; e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch (x) {} r.classList.add('dropok'); };
+        r.ondragleave = () => r.classList.remove('dropok');
+        r.ondrop = e => { if (!dragComp || dragComp.id === gid) return; e.preventDefault(); r.classList.remove('dropok'); const d = dragComp; dragComp = null; asm('moveInto', { comp: d.id, group: gid }); }; }
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
       r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
         if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) return pickProd(n);
@@ -979,7 +989,7 @@
   const pickInput = (accept, folder) => new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (folder) i.webkitdirectory = true; else if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
     let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
-    i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw|robotcell_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
+    i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw|robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
     i.addEventListener('cancel', () => fin([])); window.swAsmPick = i;   // 시험에서 파일을 넣을 수 있게 이름을 남김
     i.click();
   });
@@ -992,7 +1002,7 @@
     say('읽는 중: ' + prod.name);
     const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)));
     deskAfterOpen = performance.now();
-    const cf = picked.find(f => /\.robotcell_sw$/i.test(f.name)); cellPicked = cf ? { name: cf.name, u8: new Uint8Array(await cf.file.arrayBuffer()), t: performance.now() } : null;
+    const cf = picked.find(f => /\.robotcell_sw$/i.test(f.name)); cellPicked = cf ? { name: cf.name, u8: new Uint8Array(await cf.file.arrayBuffer()), t: performance.now(), all: files.filter(f => XEXT.test(f.name)).map(f => ({ file: f.name, u8: u8of(f.b64) })) } : null;
     asm('openSet', { files }); if (cellPicked) [900, 2000, 4000].forEach(t => setTimeout(takeExtras, t));
     for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name) && !XEXT.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); SW.send({ t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); }
   };
@@ -1037,25 +1047,39 @@
   }
   /* 곁들이 파일 (대표 12/05 "저장될 때 로봇이 저장 안 된다"): 로봇 셀처럼 다른 모듈이 가진 것을 Product 와 함께 저장하고 함께 엶.
      폴더를 연결했으면 Product 옆에 "<Product 파일 이름>.RobotCell_SW", 아니면 Product 파일 묶음 안 extras/ 에 담김 (asm.rs saveDocs extras · openSet → ext.asm.extrasIn)
-     모듈 쪽 약속: { id, rows(product) → [{label, ext, dirty, sub[]}], files(product) → [{ext, u8}], saved(product), load(file, u8, product) → true·false·null(아직 준비 안 됨) } */
+     모듈 쪽 약속: { id, rows(product) → [{key?, label, ext, file?, dirty, sub[], indent?}], files(product) → [{key?, ext, file?, u8}], saved(product),
+       load(file, u8, product) → true·false·null(아직 준비 안 됨)  또는  loadAll([{file, u8}], product) (파일이 여럿이면 한 번에) }
+     file 을 주면 그 이름으로(예: Robot.1.Robot_SW), 없으면 "<Product 파일 이름>" + ext. 줄마다 체크 상자로 저장·다른 이름·복사본 */
   let EXTRA = [];
   const robotCell = () => { const c = window.SWRobotWB && window.SWRobotWB.cell; return c && typeof c.has === 'function' ? c : null; };
   const cellOf = prod => { const c = robotCell(); if (!c) return null; try { if (!c.has()) return null; const i = c.info() || {}; const other = i.doc && prod && i.doc !== prod && ((SW.state() || {}).docs || []).includes(i.doc);   // 열려 있는 다른 문서의 셀이면 건너뜀. 이름을 막 바꾼 직후(옛 이름)는 통과
       return other ? null : [c, i]; } catch (e) { return null; } };
+  // robot.js 17차부터: 셀 파일(링크만) + 로봇마다 모델(.Robot_SW·.Machine_SW)·프로그램(.RobotProg_SW) 파일로 나눔 (대표 12/05 23:57 "로봇 셀은 별도의 파일로, 로봇 모델과 궤적도")
+  const cellSet = (x, keep, stem) => { try { return x[0].exportSet ? x[0].exportSet(keep, stem ? stem + '.RobotCell_SW' : undefined) : null; } catch (e) { return null; } };
+  const u8t = f => f.bytes || new TextEncoder().encode(f.text || '');
   EXTRA.push({ id: 'robot',
-    rows: prod => { const x = cellOf(prod); return x ? [{ label: 'RobotCell', ext: '.RobotCell_SW', dirty: !!x[1].dirty, sub: (x[1].robots || []).map(r => `${r.name} · ${r.model} · 티칭 ${r.points}점`) }] : []; },
-    files: prod => { const x = cellOf(prod); if (!x) return []; const e = x[0].export(true); return [{ ext: '.RobotCell_SW', u8: e.bytes || new TextEncoder().encode(e.text || '') }]; },
+    rows: prod => { const x = cellOf(prod); if (!x) return []; const d = !!x[1].dirty, set = cellSet(x, true);
+      const top = { key: 'cell', label: 'RobotCell', ext: '.RobotCell_SW', dirty: d, sub: set ? [] : (x[1].robots || []).map(r => `${r.name} · ${r.model} · 티칭 ${r.points}점`) };
+      return [top].concat(set ? (set.files || []).map(f => ({ key: f.name, label: `${f.robot || ''} ${f.kind === 'program' ? '프로그램' + (f.points != null ? ` (${f.points}점)` : '') : '모델' + (f.model ? ` (${f.model})` : '')}`.trim(), ext: (f.name.match(/\.[^.]+$/) || [''])[0], file: f.name, dirty: d, indent: 1 })) : []); },
+    files: (prod, stem) => { const x = cellOf(prod); if (!x) return []; const set = cellSet(x, true, stem);
+      if (set && set.cell) return [{ key: 'cell', ext: '.RobotCell_SW', file: stem ? set.cell.name : undefined, u8: u8t(set.cell) }].concat((set.files || []).map(f => ({ key: f.name, ext: (f.name.match(/\.[^.]+$/) || [''])[0], file: f.name, u8: u8t(f) })));
+      const e = x[0].export(true); return [{ key: 'cell', ext: '.RobotCell_SW', u8: u8t(e) }]; },
     saved: () => { const c = robotCell(); if (c && c.markSaved) c.markSaved(); },
-    load: async (file, u8) => { const c = robotCell(); return c && c.import ? !!(await c.import(u8)) : null; } });
+    loadAll: async L => { const c = robotCell(); if (!c || !c.import) return null; const cell = L.find(f => /\.robotcell_sw$/i.test(f.file)); if (!cell) return false;
+      if (!c.importSet) return !!(await c.import(cell.u8));
+      const bn = n => String(n).replace(/\\/g, '/').split('/').pop().toLowerCase();
+      const r = await c.importSet(cell.u8, async name => { const f = L.find(q => bn(q.file) === bn(name)); return f ? f.u8 : null; });
+      if (r && r.missing && r.missing.length) say('로봇 파일을 찾지 못했습니다: ' + r.missing.join(', ') + ' — 로봇과 위치만 열렸습니다');
+      return !!(r && (r.ok || r === true)); } });
   const extraRows = prod => { const out = []; for (const p of EXTRA) { try { (p.rows(prod) || []).forEach(r => out.push(Object.assign({ id: p.id }, r))); } catch (e) {} } return out; };
-  const XEXT = /\.(robotcell_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
+  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
   let exSeq = 0, exBusy = false, exT0 = 0, cellPicked = null;
   const readDir = async path => { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); return new Uint8Array(await (await (await d.getFileHandle(segs[segs.length - 1])).getFile()).arrayBuffer()); };
   const takeExtras = async () => {
     const X = A.extrasIn;
     if (!X || X.seq === exSeq) { // 곁들이 목록이 없는 옛 Product 를 RobotCell 파일과 함께 고른 경우: 그 파일로 되살림
       if (cellPicked && !exBusy && isProd() && performance.now() - cellPicked.t > 700) { const cp = cellPicked; if (performance.now() - cp.t > 9000) { cellPicked = null; return; }
-        const p = EXTRA.find(x => x.id === 'robot'); exBusy = true; let r = null; try { r = await p.load(cp.name, cp.u8, ''); } catch (e) { r = false; } exBusy = false;
+        const p = EXTRA.find(x => x.id === 'robot'); exBusy = true; let r = null; try { r = p.loadAll ? await p.loadAll(cp.all, '') : await p.load(cp.name, cp.u8, ''); } catch (e) { r = false; } exBusy = false;
         if (r !== null) { cellPicked = null; say(r ? `로봇 셀을 함께 열었습니다: ${cp.name}` : `로봇 셀 파일을 읽지 못했습니다: ${cp.name}`); } }
       return; }
     if (exBusy || !isProd()) return; exBusy = true; if (!exT0) exT0 = performance.now(); cellPicked = null;
@@ -1063,8 +1087,13 @@
     for (const m of (X.missing || [])) { let u8 = null; if (DIR) { const dir = String((A.links && A.links.file) || '').replace(/\\/g, '/').replace(/[^\/]*$/, ''); try { u8 = await readDir(dir + m.file); } catch (e) { try { u8 = await readDir(m.file); } catch (e2) {} } }
       if (u8) list.push({ id: m.id, file: m.file, u8 }); else lost.push(m.file); }
     let ok = 0, bad = [], wait = false;
-    for (const f of list) { const p = EXTRA.find(x => x.id === f.id); let r = null; try { r = p ? await p.load(f.file, f.u8, X.product) : null; } catch (e) { r = false; }
-      if (r === null && performance.now() - exT0 < 8000) { wait = true; break; } if (r) ok++; else bad.push(f.file); }
+    const ids = [...new Set(list.map(f => f.id))];
+    for (const id of ids) { const p = EXTRA.find(x => x.id === id), mine = list.filter(f => f.id === id);
+      if (p && p.loadAll) { let r = null; try { r = await p.loadAll(mine.map(f => ({ file: f.file, u8: f.u8 })), X.product); } catch (e) { r = false; }
+        if (r === null && performance.now() - exT0 < 8000) { wait = true; break; } if (r) ok += mine.length; else bad.push(...mine.map(f => f.file)); continue; }
+      for (const f of mine) { let r = null; try { r = p ? await p.load(f.file, f.u8, X.product) : null; } catch (e) { r = false; }
+        if (r === null && performance.now() - exT0 < 8000) { wait = true; break; } if (r) ok++; else bad.push(f.file); }
+      if (wait) break; }
     exBusy = false;
     if (wait) return void setTimeout(takeExtras, 500);   // 그 모듈이 아직 안 떴으면 조금 뒤 다시
     exSeq = X.seq; exT0 = 0; asm('extrasAck', { seq: X.seq });
@@ -1078,35 +1107,58 @@
     closeDlg();
     const R = rows.map(r => Object.assign({}, r, { act: (r.state === 'new' || r.state === 'modified') ? 'save' : '', to: r.file, on: false }));
     const actName = { '': '—', save: '저장', saveas: '다른 이름으로 저장', copy: '복사본으로 저장' };
-    const PR = R.find(r => r.kind === 'prod'), XR = PR ? extraRows(PR.name) : [];
-    if (PR && XR.some(x => x.dirty) && !PR.act) PR.act = 'save';   // 로봇만 바뀌었어도 Product 저장으로 함께 나가게
+    const PR = R.find(r => r.kind === 'prod'), pstem = () => (PR && (PR.to || PR.file) || 'Product').split('/').pop().replace(/\.[^.]+$/, '');
+    // 로봇 셀 같은 곁들이 줄도 골라서 저장·다른 이름·복사본 (대표 12/05 23:56 "로봇 저장이 되게 선택이 안 된다"). '저장' = Product 와 함께, 다른 이름·복사본 = 따로 파일
+    const xfile = x => x.file || pstem() + x.ext;
+    const XR = (PR ? extraRows(PR.name) : []).map(x => Object.assign(x, { on: false, act: x.dirty ? 'save' : '', to: '' }));
+    if (PR && XR.some(x => x.act === 'save') && !PR.act) PR.act = 'save';   // 로봇만 바뀌었어도 Product 저장으로 함께 나가게
     const body = () => (typeof warn === 'string' ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset><legend>문서 (${R.length + XR.length})</legend><div style="max-height:260px;overflow:auto"><table class="svm" style="width:100%;border-collapse:collapse;font:13px var(--ui)">
-      <tr style="text-align:left;color:#64748b"><th style="width:22px"></th><th>상태</th><th>이름</th><th>파일 (저장 폴더 기준)</th><th>할 일</th></tr>
+      <tr style="text-align:left;color:#64748b"><th style="width:22px"><input type="checkbox" id="svm-all" title="모두 고르기 / 모두 풀기" ${allOn() ? 'checked' : ''}></th><th>상태</th><th>이름</th><th>파일 (저장 폴더 기준)</th><th>할 일</th></tr>
       ${R.map((r, i) => { const st = ST[r.state] || [r.state, '#64748b'], fix = r.state === 'broken' || r.state === 'embedded';
         return `<tr data-i="${i}" style="border-top:1px solid #e2e8f0;${r.on ? 'background:var(--sel-bg)' : ''}"><td><input type="checkbox" data-ck="${i}" ${r.on ? 'checked' : ''} ${fix ? 'disabled' : ''}></td>
           <td style="color:${st[1]};white-space:nowrap">${st[0]}</td><td style="white-space:nowrap">${r.kind === 'prod' ? '⬢' : '⬡'} ${esc(r.name)}</td>
           <td>${(r.act === 'saveas' || r.act === 'copy') ? `<input type="text" data-to="${i}" value="${esc(r.to)}" style="width:100%">` : `<small style="color:#64748b">${esc(r.to || '')}</small>`}</td>
           <td style="white-space:nowrap">${fix ? '<small style="color:#64748b">—</small>' : actName[r.act]}</td></tr>`; }).join('')}
-      ${XR.map(x => { const st = ST[x.dirty ? 'modified' : 'saved'] || ['', '#64748b'], pf = (PR && (PR.to || PR.file) || 'Product').split('/').pop().replace(/\.[^.]+$/, '');
-        return `<tr data-x="${esc(x.id)}" style="border-top:1px solid #e2e8f0"><td></td><td style="color:${st[1]};white-space:nowrap">${st[0]}</td><td style="white-space:nowrap">🤖 ${esc(x.label)}${(x.sub || []).map(t => `<br><small style="color:#64748b;padding-left:18px">└ ${esc(t)}</small>`).join('')}</td>
-          <td><small style="color:#64748b">${esc(DIR ? pf + x.ext : '(Product 파일 안에 담김)')}</small></td><td style="white-space:nowrap"><small style="color:#64748b">${PR && PR.act ? 'Product 와 함께 저장' : 'Product 를 저장하면 함께'}</small></td></tr>`; }).join('')}
+      ${XR.map((x, k) => { const st = ST[x.dirty ? 'modified' : 'saved'] || ['', '#64748b'], own = x.act === 'saveas' || x.act === 'copy';
+        return `<tr data-x="${k}" style="border-top:1px solid #e2e8f0;${x.on ? 'background:var(--sel-bg)' : ''}"><td><input type="checkbox" data-xk="${k}" ${x.on ? 'checked' : ''}></td><td style="color:${st[1]};white-space:nowrap">${st[0]}</td><td style="white-space:nowrap;padding-left:${(x.indent || 0) * 16}px">${x.indent ? '└ ' : '🤖 '}${esc(x.label)}${(x.sub || []).map(t => `<br><small style="color:#64748b;padding-left:18px">└ ${esc(t)}</small>`).join('')}</td>
+          <td>${own ? `<input type="text" data-xto="${k}" value="${esc(x.to)}" style="width:100%">` : `<small style="color:#64748b">${esc(xfile(x))}${DIR ? '' : ' <i>(Product 파일 안에 담김)</i>'}</small>`}</td>
+          <td style="white-space:nowrap">${own ? actName[x.act] : (x.act === 'save' || (PR && PR.act) ? `<span title="Product 를 저장할 때 함께 저장됩니다">저장</span>` : '<small style="color:#64748b">—</small>')}</td></tr>`; }).join('')}
       </table></div></fieldset>
       <div class="seg" style="margin-top:6px"><button type="button" data-a="save">저장</button><button type="button" data-a="saveas">다른 이름으로 저장...</button><button type="button" data-a="copy">복사본으로 저장...</button><button type="button" data-a="">저장 안 함</button><button type="button" data-a="all">모두 고르기</button></div>
       <div class="f" style="margin-top:8px"><label>저장 폴더</label><input type="text" readonly value="${esc(DIR ? dirName : (canDir() ? '(연결 안 함 — Product 파일 하나에 부품까지 담아 내려받음)' : '(이 화면은 폴더 연결을 지원하지 않음 — 파일 하나로 내려받음)'))}"><button type="button" id="svm-dir" ${canDir() ? '' : 'disabled'}>폴더 연결...</button></div>
       ${canDir() && !DIR ? `<div style="font:12px var(--ui);margin:4px 2px 0;padding:5px 7px;border-radius:3px;${dirFail ? 'background:#fee2e2;border:1px solid #ef4444;color:#991b1b' : 'background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a'}">${dirFail ? '⚠ 폴더를 연결하지 못했습니다. ' : 'ⓘ '}${esc(DIRTIP)}</div>` : ''}
       <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">줄을 고르고 위 단추로 할 일을 정한 뒤 OK 를 누르세요. ${DIR ? '부품은 파일로 따로 저장되고, Product 파일은 부품 파일을 같은 폴더 기준 상대 경로로 기억합니다 — 폴더를 통째로 옮겨도 다시 찾습니다.' : '저장 폴더를 연결하지 않으면 브라우저가 여러 파일 내려받기를 막을 수 있어, Product 파일 하나에 모든 부품을 담아 저장합니다(다시 열면 부품까지 그대로 열립니다). 부품 파일을 따로 두려면 저장 폴더를 연결하세요.'}</p>`;
-    const run = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); });
+    const pickable = () => R.filter(r => r.state !== 'broken' && r.state !== 'embedded').concat(XR), allOn = () => { const L = pickable(); return L.length > 0 && L.every(q => q.on); };
+    const keep = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); }); d.querySelectorAll('[data-xto]').forEach(i => { XR[+i.dataset.xto].to = i.value.trim(); }); };
+    const run = async () => { keep();
       const items = R.filter(r => r.act).map(r => ({ name: r.name, file: r.act === 'save' ? null : r.to, copy: r.act === 'copy' }));
-      if (!items.length) return say('저장 관리: 할 일이 정해진 줄이 없습니다 (줄을 고르고 "저장"을 누르세요)');
-      closeDlg(); saveChecked(items); };
+      const own = XR.filter(x => x.act === 'saveas' || x.act === 'copy');
+      if (!items.length && !own.length) return say('저장 관리: 할 일이 정해진 줄이 없습니다 (줄을 고르고 "저장"을 누르세요)');
+      closeDlg();
+      // 로봇 셀을 따로 파일로: 폴더를 연결했으면 그 폴더에, 아니면 저장 위치를 묻거나 내려받음
+      const wrote = [];
+      for (const x of own) { const p = EXTRA.find(e => e.id === x.id); let fs = []; try { fs = (await p.files(PR.name)) || []; } catch (e) {}
+        const f = fs.find(q => (q.key || q.ext) === (x.key || x.ext)); if (!f) continue; let to = x.to || xfile(x); if (!lc(to).endsWith(lc(x.ext))) to += x.ext; const base = to.split('/').pop();
+        try { if (DIR) await writeToDir(to, f.u8);
+          else if (canFile()) { let h = null; try { h = await window.showSaveFilePicker({ suggestedName: base }); } catch (e) { if (e && e.name === 'AbortError') continue; } if (h) await writeHandle(h, f.u8); else await SW.download(base, 'application/octet-stream', f.u8); }
+          else await SW.download(base, 'application/octet-stream', f.u8);
+          wrote.push(base); if (x.act === 'saveas' && !items.length) { try { p.saved(PR.name); } catch (e) {} } } catch (e) { say('로봇 셀 파일을 쓰지 못했습니다: ' + base); } }
+      if (wrote.length) say('로봇 셀 저장: ' + wrote.join(', '));
+      if (items.length) saveChecked(items); };
     const d = frame('저장 관리 (Save Management)', 'local:savemgmt', body(), [['OK', run, 'ok'], ['Cancel', closeDlg, 'cancel']]);
     d.querySelector('.dt button').onclick = closeDlg;
-    const redraw = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); }); d.querySelector('.db').innerHTML = body(); wire(); };
+    const redraw = () => { keep(); d.querySelector('.db').innerHTML = body(); wire(); };
     const wire = () => {
       d.querySelectorAll('[data-ck]').forEach(c => c.onchange = () => { R[+c.dataset.ck].on = c.checked; redraw(); });
-      d.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = e => { if (/^(INPUT|BUTTON)$/.test(e.target.tagName)) return; const r = R[+tr.dataset.i]; if (r.state === 'broken' || r.state === 'embedded') return; if (!e.ctrlKey && !e.metaKey) R.forEach(x => { x.on = false; }); r.on = !r.on || !(e.ctrlKey || e.metaKey); redraw(); });
-      d.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a; if (a === 'all') { R.forEach(r => { if (r.state !== 'broken' && r.state !== 'embedded') r.on = true; }); return redraw(); }
-        const S2 = R.filter(r => r.on); if (!S2.length) return say('저장 관리: 먼저 줄을 고르세요');
+      d.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = e => { if (/^(INPUT|BUTTON)$/.test(e.target.tagName)) return; const r = R[+tr.dataset.i]; if (r.state === 'broken' || r.state === 'embedded') return; if (!e.ctrlKey && !e.metaKey) { R.forEach(x => { x.on = false; }); XR.forEach(x => { x.on = false; }); } r.on = !r.on || !(e.ctrlKey || e.metaKey); redraw(); });
+      { const ca = d.querySelector('#svm-all'); if (ca) ca.onchange = () => { pickable().forEach(q => { q.on = ca.checked; }); redraw(); }; }
+      d.querySelectorAll('[data-xk]').forEach(c => c.onchange = () => { XR[+c.dataset.xk].on = c.checked; redraw(); });
+      d.querySelectorAll('tr[data-x]').forEach(tr => tr.onclick = e => { if (/^(INPUT|BUTTON)$/.test(e.target.tagName)) return; const x = XR[+tr.dataset.x]; if (!e.ctrlKey && !e.metaKey) { R.forEach(q => { q.on = false; }); XR.forEach(q => { if (q !== x) q.on = false; }); } x.on = !x.on || !(e.ctrlKey || e.metaKey); redraw(); });
+      d.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a; if (a === 'all') { R.forEach(r => { if (r.state !== 'broken' && r.state !== 'embedded') r.on = true; }); XR.forEach(x => { x.on = true; }); return redraw(); }
+        const X2 = XR.filter(x => x.on);
+        X2.forEach(x => { x.act = a; if (a === 'save' && PR && !PR.act) PR.act = 'save';   // 로봇 셀 "저장" = Product 파일과 함께 → Product 도 저장으로
+          if (a === 'saveas') x.to = x.to || xfile(x); if (a === 'copy') x.to = xfile(x).replace(/(\.[^.\/]+)$/, '_copy$1'); if (a === 'save' || a === '') x.to = ''; });
+        const S2 = R.filter(r => r.on); if (!S2.length && X2.length) return redraw(); if (!S2.length) return say('저장 관리: 먼저 줄을 고르세요');
         S2.forEach(r => { r.act = a; if (a === 'copy' && r.to === r.file) r.to = r.file.replace(/(\.[^.\/]+)$/, '_copy$1'); if (a === 'save' || a === '') r.to = r.file; }); redraw(); });
       const bd = d.querySelector('#svm-dir'); if (bd) bd.onclick = async () => { await pickDir(); redraw(); };
     };
@@ -1254,7 +1306,7 @@
       // 곁들이 파일(로봇 셀 등): Product 가 저장될 때 함께
       const extras = [], gave = []; const pq = plan.find(q => q.r.kind === 'prod');
       if (pq) { const stem = pq.to.split('/').pop().replace(/\.[^.]+$/, '');
-        for (const p of EXTRA) { let fs = []; try { fs = (await p.files(pq.r.name)) || []; } catch (e) { fs = []; } fs.forEach(f => extras.push({ id: p.id, file: stem + f.ext, b64: b64of(f.u8) })); if (fs.length) gave.push(p); } }
+        for (const p of EXTRA) { let fs = []; try { fs = (await p.files(pq.r.name, stem)) || []; } catch (e) { fs = []; } fs.forEach(f => extras.push({ id: p.id, file: f.file || stem + f.ext, b64: b64of(f.u8) })); if (fs.length) gave.push(p); } }
       setTimeout(() => gave.forEach(p => { try { p.saved(pq.r.name); } catch (e) {} }), 0);
       say('저장하는 중…'); asm('saveDocs', { single, pack: (single && prodIn) || undefined, extras: extras.length ? extras : undefined, items: plan.map(q => Object.assign({}, q.it, (q.it.file || lc(q.to) !== lc(q.r.file)) ? { file: q.to } : {})) }); if (after) after(); };
     if (!clash.length) return go();
