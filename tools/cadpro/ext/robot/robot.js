@@ -387,6 +387,7 @@ function geomOf(l, scale) { const q = dec(l.p, Int16Array), p = new Float32Array
 const mat = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
 function buildRobot(material) { const g = new THREE.Group(), L = []; const zero = chain(R.joints.map(() => 0)), base0 = R.mesh.frame === 'base0';
   R.mesh.links.forEach((l, idx) => { const m = new THREE.Mesh(geomOf(l, R.mesh.scale || 20), material || mat(isMachine() ? [0x8f9aa6, 0xd9dee4, 0x3f6fb5, 0xe9edf0, 0xb9c0c8][l.link] || 0xdfe4e8 : isScara() ? [0xe9edf0, 0xdfe4e8, 0xdfe4e8, 0, 0x9aa3ab][l.link] || 0xdfe4e8 : (idx % 2 ? 0xdfe5ec : 0xeef1f5)));
+    if (!material && isMachine() && l.link === 0) { m.material.transparent = true; m.material.opacity = 0.5; }      /* 기계 베드·테이블은 반투명: 그 속·뒤의 제품이 늘 비쳐 보이게 (대표님 12/06) */
     m.matrixAutoUpdate = false; m.userData = { link: l.link, pre: l.link > 0 && base0 ? zero[l.link - 1].clone().invert() : M4() }; g.add(m); L.push(m); });
   return { g, L }; }
 function poseSet(L, q) { const c = chain(q); L.forEach(m => { const k = m.userData.link; m.matrix.copy(k > 0 ? c[k - 1].clone().multiply(m.userData.pre) : M4()); m.matrixWorldNeedsUpdate = true; }); }
