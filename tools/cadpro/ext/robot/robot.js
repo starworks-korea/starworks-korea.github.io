@@ -54,8 +54,8 @@ const css = document.createElement('style');
 css.textContent = `
 #rbview{position:absolute;inset:0;z-index:5;background:linear-gradient(var(--view-top),var(--view-bot));touch-action:none;overflow:hidden}
 #view.rbmode:not(.rbov)>#tree{display:none!important}
-#rbview.ov{background:none;pointer-events:none}#rbview.ov canvas{pointer-events:none}#rbview.ov #rbhint{display:none}#rbview.idle #rbread,#rbview.idle #rbpill{display:none}
-#tree #rbtree{position:static;max-height:none;overflow:visible;text-shadow:none;font-size:inherit}#tree #rbnode{list-style:none}#tree #rbtree>ul{padding-left:0}
+#rbview.ov{background:none;pointer-events:none;z-index:1}#rbview.ov canvas{pointer-events:none}#rbview.ov #rbhint{display:none}#rbview.idle #rbread,#rbview.idle #rbpill{display:none}
+#tree #rbtree{position:static;max-height:none;overflow:visible;text-shadow:none;font-size:inherit}#tree #rbnode{list-style:none}#tree #rbtree .r.k2{color:inherit}#tree #rbtree .r i{opacity:.8}#tree #rbtree>ul{padding-left:0}
 #rbview canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #rbtree{position:absolute;left:max(8px,env(safe-area-inset-left,0px));top:8px;color:var(--tree);font-size:13px;text-shadow:0 1px 2px rgba(15,23,42,.6);max-height:calc(100% - 16px);overflow:auto;z-index:2}
 #rbtree ul{list-style:none;margin:0;padding:0 0 0 16px}#rbtree>ul{padding-left:2px}
@@ -340,7 +340,7 @@ function useCad(u8, name, quiet) { const drop = () => { const o = objs.find(x =>
   catch (e) { if (!quiet) tell(T('Product 형상을 읽지 못했습니다', 'Could not read the Product geometry')); } }
 const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
 /** 엔진이 내주는 조립 메쉬 (STL 바이트 base64). m = {name, b64} 또는 base64 글 */
-window.nativeRobotMesh = m => { clearTimeout(meshWait); meshOp = true; cadBusy = false; if (!OV || !R) return; const b = typeof m === 'string' ? m : m && (m.b64 || m.stl); useCad(b ? b64u8(b) : null, m && m.name, meshQuiet); };
+window.nativeRobotMesh = m => { clearTimeout(meshWait); meshOp = true; cadBusy = false; if (!OV || !R || (m && m.err)) return; const b = typeof m === 'string' ? m : m && (m.b64 || m.stl); useCad(b ? b64u8(b) : null, m && m.name, meshQuiet); };
 function syncCadStl(quiet) { const old = window.nativeFile; let done = false; const back = () => { if (window.nativeFile === hook) window.nativeFile = old; cadBusy = false; };
   const hook = f => { if (done) return old && old(f); if (!/\.stl$/i.test((f && f.name) || '')) return old && old(f); done = true; back(); useCad(b64u8(f.b64), f.name, quiet); };
   window.nativeFile = hook; try { SW.send({ t: 'save', ext: 'stl', quiet: true }); } catch (e) { back(); return; } setTimeout(() => { if (!done) { done = true; back(); } }, 6000); }
@@ -806,7 +806,7 @@ defWin('cellprog', ['통합 제어 (Cell Program)', 'Cell Program'], body => {
 }, true);
 /* ───── 들어오기·나가기 ───── */
 let started = false, threeP = null;
-function enter() {
+function enter() { try { if (window.SW && SW.send) SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
   document.querySelectorAll('.rbw').forEach(d => { d.hidden = false; }); if (view) view.hidden = false; const vw = $id('view'); if (vw) vw.classList.add('rbmode'); markBars();
   const dn = $id('docname'); if (dn && !OV) dn.textContent = WB.rb.doc;
   if (started) { resize(); return; } started = true;
