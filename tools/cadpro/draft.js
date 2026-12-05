@@ -27,7 +27,7 @@
   /* ───── 엔진과 주고받기 ───── */
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
-  const VIEWCMD = { views: 1, wizard: 1, view1: 1, views3d: 1, update: 1, section: 1, isosec: 1, aux: 1 };
+  const VIEWCMD = { views: 1, wizard: 1, view1: 1, views3d: 1, update: 1, section: 1, isosec: 1, aux: 1, explode: 1 };
   const CHANGES = { update: 1, sheet_del: 1, sheet_ren: 1, vprops: 1, dprops: 1, resize: 1, retext: 1, dim: 1, cline: 1, text: 1, del: 1, hid: 1, undo: 1, vmove: 1, vdel: 1, vfree: 1, frame: 1, views: 1, section: 1, geo: 1, lt: 1, xf: 1, note: 1, trim: 1, corner: 1, offset: 1, fill: 1, detail: 1, vscale: 1, aux: 1, breakout: 1, broken: 1, thread_dress: 1, bom: 1, gen_balloons: 1, gen_dims: 1, stitle: 1 };
   // 뷰 이름 한영 전환: 엔진이 붙인 한글 이름을 영어 화면에서는 CATIA 이름으로 보여 줌(도면 안의 글은 그대로)
   const VN_EN = [['보조 투상도', 'Auxiliary view'], ['우측면도', 'Right view'], ['좌측면도', 'Left view'], ['정면도', 'Front view'], ['배면도', 'Rear view'], ['평면도', 'Top view'], ['저면도', 'Bottom view'], ['등각도', 'Isometric view'], ['단면도', 'Section view'], ['상세도', 'Detail view'], ['부분도', 'Clipping view'], ['투영도', 'Projection view']];
@@ -52,8 +52,8 @@
   const doc = () => D || (live() ? null : SAMPLE);
   /* 자동 갱신: 도면 탭으로 돌아오거나 시트를 바꿀 때 원본 3D 가 바뀌었는지 엔진에 물음 → 바뀌었으면 엔진이 뷰·치수를 다시 만듦. PREF.autoUpd 로 끔 */
   let chkT = 0;
-  function chkSrc() { if (!SWp || PREF.autoUpd === false) return; clearTimeout(chkT); chkT = setTimeout(() => { if (isDraft() && D && !tool) { fresh = true; SWp.send({ t: 'draft', c: 'chk' }); } }, 60); }
-  function updateNow() { if (!ready('Update :')) return; sel = null; send({ c: 'update' }); }
+  function chkSrc() { tplCheck(false); if (!SWp || PREF.autoUpd === false) return; clearTimeout(chkT); chkT = setTimeout(() => { if (isDraft() && D && !tool) { fresh = true; SWp.send({ t: 'draft', c: 'chk' }); } }, 60); }
+  function updateNow() { if (!ready('Update :')) return; sel = null; send({ c: 'update' }); tplCheck(true); }
   window.drwUpdate = updateNow;
 
   function onDrawing(d) {
@@ -144,25 +144,83 @@
   const tblSave = () => idb('readwrite', st => st.put(TBL, 'tbtpls')).catch(() => { /* 이번에만 */ });
   idb('readonly', st => st.get('tbtpls')).then(v => { if (Array.isArray(v)) TBL = v.filter(x => x && x.b64); }).catch(() => { /* 저장소를 못 쓰면 없이 */ })
     .then(() => idb('readonly', st => st.get('tbtpl'))).then(v => { if (v && v.b64 && !TBL.some(x => x.name === v.name)) { TBL.push({ name: v.name, b64: v.b64, mode: '' }); tblSave(); } }).catch(() => { /* 옛 양식 없음 */ });
-  const tplOptsHtml = () => { const d0 = doc(), cur = d0 && d0.tpl; let h = '<option value="off">Built-in (기본 표제란)</option>'; if (cur) h += '<option value="keep" selected>' + esc('이 도면의 양식: ' + cur + (d0.tplfull ? '  [시트 전체]' : '')) + '</option>'; TBL.forEach((t, k) => { h += '<option value="' + k + '"' + (!cur && PREF.useTpl === t.name ? ' selected' : '') + '>' + esc(t.name + (t.mode === 'full' ? '  [시트 전체]' : '')) + '</option>'; }); return h; };
+  /* ───── 표제란 양식 파일 연동: 도면은 양식 파일 이름과 내용 서명을 기억함(d.tplfile·d.tplsig). 이 기기 목록(TBL)에 같은 파일 이름의 양식이
+     다른 내용으로 있으면 도면의 양식을 새 것으로 바꿈 (도면 탭으로 올 때·Update 때). 파일을 직접 다시 읽을 수 있는 브라우저(파일 핸들)에서는
+     Update 때 양식 파일을 다시 읽어 목록도 고침. 양식 파일이 없으면 도면에 담아 둔 사본을 그대로 씀 ───── */
+  const sigOf = b => { const s = atob(b); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return s.length + ':' + ('0000000' + (h >>> 0).toString(16)).slice(-8); };
+  const tFile = t => t.file || t.name + '.dxf', tSig = t => t.sig || (t.sig = sigOf(t.b64));
+  const tFind = f => TBL.find(t => tFile(t).toLowerCase() === String(f || '').toLowerCase());
+  const tplBad = {};   // 못 읽은 양식(서명)은 다시 보내지 않음
+  /* 양식 파일을 목록에 넣음: 같은 파일 이름이 있으면 그 양식의 내용을 새 것으로 바꿈 */
+  function tplPut(fname, u8, handle) {
+    const data = b64(u8); let t = tFind(fname), fresh = !t;
+    if (t) { t.b64 = data; t.sig = sigOf(data); }
+    else { let name = fname.replace(/\.dxf$/i, ''), k = 2; while (TBL.some(x => x.name === name)) name = fname.replace(/\.dxf$/i, '') + ' ' + k++; t = { name, b64: data, mode: '', file: fname, sig: sigOf(data) }; TBL.push(t); }
+    tblSave();
+    if (handle) idb('readwrite', st => st.put(handle, 'tplh:' + fname.toLowerCase())).catch(() => { /* 핸들을 못 두면 목록만 */ });
+    return { t, fresh };
+  }
+  /* 양식 파일 고르기: 될 때는 파일 핸들까지 받아 둠(다음부터 Update 때 다시 읽음) */
+  async function tplPick() {
+    if (window.showOpenFilePicker) {
+      try { const hs = await window.showOpenFilePicker({ types: [{ description: 'DXF', accept: { 'application/dxf': ['.dxf'] } }] }); const f = await hs[0].getFile(); return { name: f.name, u8: new Uint8Array(await f.arrayBuffer()), handle: hs[0] }; }
+      catch (e) { if (e && e.name === 'AbortError') return null; /* 막혀 있으면 아래 방식으로 */ }
+    }
+    return new Promise(ok => { const i = el('input'); i.type = 'file'; i.accept = '.dxf'; i.onchange = async () => { const f = i.files[0]; ok(f ? { name: f.name, u8: new Uint8Array(await f.arrayBuffer()) } : null); }; i.click(); });
+  }
+  /* 양식 파일을 다시 읽음 (핸들이 있고 허락된 때만. ask = 사용자가 누른 때라 허락을 물어도 됨) */
+  async function tplReread(fname, ask) {
+    try {
+      const h = await idb('readonly', st => st.get('tplh:' + String(fname).toLowerCase())); if (!h || !h.getFile) return;
+      let pm = h.queryPermission ? await h.queryPermission({ mode: 'read' }) : 'granted';
+      if (pm !== 'granted' && ask && h.requestPermission) pm = await h.requestPermission({ mode: 'read' });
+      if (pm !== 'granted') return;
+      const f = await h.getFile(); tplPut(fname, new Uint8Array(await f.arrayBuffer()));
+    } catch (e) { /* 파일이 없어졌거나 못 읽으면 담아 둔 양식 그대로 */ }
+  }
+  let tplBusy = false;
+  async function tplCheck(ask) {
+    const d0 = doc(); if (tplBusy || !d0 || !d0.tplfile || !live() || !isDraft()) return;
+    tplBusy = true;
+    try {
+      await tplReread(d0.tplfile, ask);
+      const d1 = doc(), t = d1 && d1.tplfile ? tFind(d1.tplfile) : null;
+      if (t && tSig(t) !== d1.tplsig && !tplBad[tSig(t)]) { tplBad[tSig(t)] = 1; SWp.send({ t: 'draft', c: 'tpl_sync', file: d1.tplfile, b64: t.b64 }); setTimeout(() => { const d2 = doc(); if (d2 && d2.tplsig === tSig(t)) delete tplBad[tSig(t)]; }, 1500); }
+    } finally { tplBusy = false; }
+  }
+  /* 양식 다시 잇기: 파일을 골라 이 도면의 양식 파일로 삼음 (이름이 달라도 됨) */
+  async function tplRelink() {
+    const d0 = doc(); if (!d0) return tell('도면 문서가 없습니다'); if (!live()) return tell('엔진이 연결되면 동작합니다');
+    const f = await tplPick(); if (!f) return;
+    const r = tplPut(f.name, f.u8, f.handle);
+    send({ c: 'tpl_sync', file: f.name, b64: r.t.b64, relink: true, mode: r.t.mode || '' });
+  }
+  const tplLinkText = () => { const d0 = doc(); if (!d0 || !d0.tplfile) return '연동된 양식 파일 없음 — 목록의 양식을 골라 OK 하면 그 양식 파일과 연동됩니다'; const t = tFind(d0.tplfile); return '연동: ' + d0.tplfile + (t ? (tSig(t) === d0.tplsig ? '  (같음)' : '  (양식 파일이 바뀜 — Update 때 새 것으로)') : '  (이 기기에 양식 파일 없음 — 도면에 담아 둔 양식을 씀)'); };
+  const tplOptsHtml = () => { const d0 = doc(), cur = d0 && d0.tpl; let h = '<option value="off">기본 표제란 (내장 · A0~A5 용지 크기에 자동으로 맞춤)</option>'; if (cur) h += '<option value="keep" selected>' + esc('이 도면의 양식: ' + cur + (d0.tplfull ? '  [시트 전체]' : '')) + '</option>'; TBL.forEach((t, k) => { h += '<option value="' + k + '"' + (!cur && PREF.useTpl === t.name ? ' selected' : '') + '>' + esc(t.name + (t.mode === 'full' ? '  [시트 전체]' : '')) + '</option>'; }); return h; };
   const tplField = () => F.set('Title Block Template (표제란 양식)', `<div class="f"><label for="tb-tpl">양식</label><select id="tb-tpl">${tplOptsHtml()}</select></div>
     <div class="f"><label for="tb-name">이름</label><input id="tb-name" type="text" placeholder="양식 이름 (예: 기관 납품용)"></div>
     <div class="f"><label for="tb-mode">종류</label><select id="tb-mode"><option value="">자동 (크기로 판단)</option><option value="tb">표제란만 (오른쪽 아래 모서리 = 원점)</option><option value="full">시트 전체 (테두리·구역·수정 표 포함, 용지 왼쪽 아래 = 원점)</option></select></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="tb-load">양식 DXF 읽어 목록에 넣기...</button><button id="tb-ren">이름·종류 저장</button><button id="tb-del">목록에서 지우기</button><button id="tb-export">지금 표제란을 양식 DXF 로 저장</button><button id="tb-props">Drawing Properties (도면 속성)...</button></div>
-    <p style="margin:4px 0 0;color:var(--ink-2)">양식은 이름을 붙여 여러 개 둘 수 있고, 쓴 양식은 도면 파일(.Drawing_SW)에 함께 저장됩니다. 값 칸은 [title]·[no]·[designer]·[partno]·[sheet]/[sheets] 같은 자리 글로 적습니다. 모르는 자리 글은 빈칸이 됩니다.</p>`);
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button id="tb-load"><b>표제란 파일(DXF) 고르기...</b></button><button id="tb-builtin">기본 양식 DXF 받기 (지금 용지 크기)</button><button id="tb-ren">이름·종류 저장</button><button id="tb-del">목록에서 지우기</button><button id="tb-export">지금 표제란을 양식 DXF 로 저장</button><button id="tb-props">Drawing Properties (도면 속성)...</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><span id="tb-link" style="color:var(--ink-2)">${esc(tplLinkText())}</span><button id="tb-relink">양식 다시 잇기...</button><button id="tb-unlink">연동 끊기</button></div>
+    <p style="margin:4px 0 0;color:var(--ink-2)">양식은 이름을 붙여 여러 개 둘 수 있고, 쓴 양식은 도면 파일(.Drawing_SW)에 함께 저장됩니다. 도면은 양식 파일 이름도 기억합니다: 같은 이름의 양식 DXF 를 고쳐 다시 읽어 넣으면 그 양식을 쓰는 도면이 열 때·Update 때 따라 바뀝니다. 값 칸은 [title]·[no]·[designer]·[partno]·[sheet]/[sheets] 같은 자리 글로 적습니다. 모르는 자리 글은 빈칸이 됩니다.</p>`);
   function tplWire(d) {
     const sl = d.querySelector('#tb-tpl'); if (!sl) return;
     const ld = d.querySelector('#tb-load'), ex = d.querySelector('#tb-export'), nm = d.querySelector('#tb-name'), md = d.querySelector('#tb-mode'), rn = d.querySelector('#tb-ren'), dl = d.querySelector('#tb-del'), pr = d.querySelector('#tb-props');
     const curT = () => TBL[+sl.value], refill = v => { sl.innerHTML = tplOptsHtml(); if (v != null) sl.value = String(v); sync(); };
     const sync = () => { const t = curT(); nm.value = t ? t.name : ''; md.value = t ? t.mode || '' : ''; nm.disabled = md.disabled = rn.disabled = dl.disabled = !t; };
     sl.onchange = sync; sync();
-    if (ld) ld.onclick = e => { e.preventDefault(); const i = el('input'); i.type = 'file'; i.accept = '.dxf'; i.onchange = async () => { const f = i.files[0]; if (!f) return; const u8 = new Uint8Array(await f.arrayBuffer()); let name = f.name.replace(/\.dxf$/i, ''), k = 2; while (TBL.some(x => x.name === name)) name = f.name.replace(/\.dxf$/i, '') + ' ' + k++; TBL.push({ name, b64: b64(u8), mode: '' }); tblSave(); refill(TBL.length - 1); tell('표제란 양식을 목록에 넣었습니다: ' + name + ' — 이름·종류를 고친 뒤 OK 를 누르면 시트에 놓습니다'); }; i.click(); };
+    if (ld) ld.onclick = async e => { e.preventDefault(); const f = await tplPick(); if (!f) return; const r = tplPut(f.name, f.u8, f.handle); refill(TBL.indexOf(r.t)); tell(r.fresh ? '표제란 파일을 골랐습니다: ' + r.t.name + ' — OK 를 누르면 시트에 놓습니다 (시트 전체 양식이면 용지도 양식 크기에 맞춤)' : '같은 파일 이름의 양식 "' + r.t.name + '" 을 새 내용으로 바꿨습니다 — 이 양식 파일과 연동된 도면은 열 때·Update 때 따라 바뀝니다'); if (!r.fresh) tplCheck(false); };
+    const bi = d.querySelector('#tb-builtin');
+    if (bi) bi.onclick = e => { e.preventDefault(); if (!live()) return tell('엔진이 연결되면 동작합니다'); let o = {}; try { o = readSheet(d); } catch (_) { /* 용지 칸이 없는 창 */ } send({ c: 'tb_export', builtin: true, paper: o.paper || (doc() && doc().sheet && doc().sheet.paper) || PREF.paper || 'A3', landscape: o.landscape !== false }); };
+    const lk = d.querySelector('#tb-link'), rl = d.querySelector('#tb-relink'), ul = d.querySelector('#tb-unlink');
+    if (rl) rl.onclick = async e => { e.preventDefault(); await tplRelink(); setTimeout(() => { if (lk) lk.textContent = tplLinkText(); refill('keep'); }, 400); };
+    if (ul) ul.onclick = e => { e.preventDefault(); if (!live()) return tell('엔진이 연결되면 동작합니다'); send({ c: 'tpl_unlink' }); setTimeout(() => { if (lk) lk.textContent = tplLinkText(); }, 400); };
     if (rn) rn.onclick = e => { e.preventDefault(); const t = curT(); if (!t) return; const v = nm.value.trim(); if (!v || TBL.some(x => x !== t && x.name === v)) return tell('양식 이름이 비었거나 같은 이름이 있습니다'); t.name = v; t.mode = md.value; tblSave(); refill(TBL.indexOf(t)); tell('양식 이름·종류를 저장했습니다: ' + v); };
     if (dl) dl.onclick = e => { e.preventDefault(); const t = curT(); if (!t) return; TBL.splice(TBL.indexOf(t), 1); tblSave(); refill(doc() && doc().tpl ? 'keep' : 'off'); tell('양식을 목록에서 지웠습니다: ' + t.name + ' (이미 그 양식을 쓴 도면은 그대로)'); };
     if (ex) ex.onclick = e => { e.preventDefault(); if (!live()) return tell('엔진이 연결되면 동작합니다'); send({ c: 'tb_export' }); };
     if (pr) pr.onclick = e => { e.preventDefault(); docPropsDlg(); };
   }
-  const tplOpts = d => { const sl = d.querySelector('#tb-tpl'); if (!sl) return {}; if (sl.value === 'keep') return {}; const t = TBL[+sl.value]; keep({ useTpl: t ? t.name : '' }); const md = d.querySelector('#tb-mode'); return t ? { tpl_b64: t.b64, tpl_name: t.name, tpl_mode: (md && md.value) || t.mode || '' } : { tpl_off: true }; };
+  const tplOpts = d => { const sl = d.querySelector('#tb-tpl'); if (!sl) return {}; if (sl.value === 'keep') return {}; const t = TBL[+sl.value]; keep({ useTpl: t ? t.name : '' }); const md = d.querySelector('#tb-mode'); return t ? { tpl_b64: t.b64, tpl_name: t.name, tpl_file: tFile(t), tpl_mode: (md && md.value) || t.mode || '' } : { tpl_off: true }; };
   /* 도면 속성: 표제란 양식의 자리 글에 모든 시트에서 같은 값. [scale] [sheet] [sheets] [paper] 는 시트마다 자동 */
   const DPROPS = [['agency', '기관 (Agency)'], ['approve_dept', '승인 부서'], ['partno', '부품 번호 (Part No.)'], ['designer', '설계'], ['check1', '검토 1'], ['check2', '검토 2'], ['check3', '검토 3'], ['approver', '승인'], ['alt_material', '대체 재질'], ['heat', '열처리'], ['coat', '표면 처리·도장'], ['tol_dec', '일반 공차 (소수)'], ['tol_ang', '일반 공차 (각도)'], ['weight', '중량']];
   function docPropsDlg() {
@@ -547,6 +605,7 @@
       { label: 'Dimensions', icon: 'drw_dimension', children: dimMenu() },
       { label: 'Section View (단면도: 뷰 위에 절단선 긋기)', icon: 'drw_section_view', fn: sectionTool },
       { label: 'Isometric Section View (등각 단면도: 단면도와 같은 자리에서 잘라 등각으로)', fn: () => isoSection() },
+      { label: 'Exploded View (분해도 만들기: 분해 장면 + 안내선 + 풍선 + 부품표)...', fn: explodeDlg },
       { label: 'Detail View (상세도)...', icon: 'drw_detail_view', fn: detailDlg },
       { label: 'More Views (부분도·부분 단면·보조 투상도)', children: [{ label: 'Clipping View (부분도)', fn: clipTool }, { label: 'Breakout View (부분 단면)...', fn: breakoutDlg }, { label: 'Auxiliary View (보조 투상도)', fn: auxTool }, { label: 'Broken View (파단도)', fn: brokenTool }] },
       { label: 'Geometry (선·원·호 그리기)', children: geoMenu() },
@@ -556,7 +615,6 @@
       { label: 'New Sheet (새 시트)...', fn: () => newSheetDlg() },
       { label: (PREF.allSheets ? '✓ ' : '') + 'All Sheets Side by Side (모든 시트 나란히 보기)', fn: () => allSheetsToggle() },
       { label: 'Frame and Title Block...', icon: 'drw_sheet_background', fn: frameDlg },
-      { label: bgm ? 'Working Views 로 돌아가기' : 'Sheet Background', fn: () => ACT.drw_sheet_background() },
       { sep: true },
       { label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', icon: 'std_open', fn: () => importFile(false) },
       { label: 'Import into this drawing...', fn: () => importFile(true) },
@@ -1345,9 +1403,31 @@
     const vw = sel && sel.view != null ? (doc().views || [])[sel.view] : null;
     send({ c: 'isosec', view: name || (vw && /^단면도/.test(vw.name || '') ? vw.name : '') });
   }
+  /* ───── 분해도: 어셈블리의 분해 장면(Scene) 배치로 등각도 + 안내선(CENTER) + 풍선 + 부품표를 한 번에. 뷰마다 배치(조립 상태 / 장면)를 바꿀 수도 있음 ───── */
+  const scenesPeek = f => { const id = ++seq; waiting[id] = f; send({ c: 'scenes_peek', id }); };
+  function explodeDlg() {
+    if (!ready('분해도 만들기 :')) return;
+    scenesPeek(r => {
+      if (!r.product) return tell('분해도 만들기 : 원본이 조립(Product) 문서여야 합니다 — Product 를 열고 그 문서로 도면을 만들어 주세요');
+      if (!r.scenes || !r.scenes.length) return tell('분해도 만들기 : ' + r.product + ' 에 분해 장면이 없습니다 — 어셈블리에서 분해 장면(Scene)을 먼저 만들어 주세요');
+      dlg('Exploded View (분해도 만들기)', F.set('Scene (분해 장면)', F.sel('ex-scene', '장면 (' + r.product + ')', r.scenes, r.active && r.scenes.includes(r.active) ? r.active : r.scenes[0]) +
+        F.chk('ex-trail', '안내선 넣기 (중심선 레이어, 장면에서 꺾은 대로)', true) + F.chk('ex-bal', '풍선 넣기 (부품표와 같은 번호)', true) + (r.has_bom ? '' : F.chk('ex-bom', '부품표 넣기 (표제란 위)', true)) +
+        '<p style="margin:4px 0 0;color:var(--ink-2)">등각 분해도를 시트에 놓습니다. 놓은 뒤 끌어 옮길 수 있고, 어셈블리에서 장면을 고친 뒤에는 Update 를 누르면 따라 바뀝니다.</p>'),
+        [['OK', d => { const q = id => { const e = d.querySelector('#' + id); return e ? e.checked : false; }; V.fit = true; send({ c: 'explode', scene: d.val('ex-scene'), trails: q('ex-trail'), balloons: q('ex-bal'), bom: q('ex-bom') }); }], ['Cancel']], true);
+    });
+  }
+  function viewSceneDlg(i) {
+    const vw = (doc().views || [])[i]; if (!vw || !live()) return;
+    scenesPeek(r => {
+      if (!r.product || !r.scenes || !r.scenes.length) return tell('뷰 배치 : 원본 조립(Product)에 분해 장면이 없습니다 — 어셈블리에서 분해 장면(Scene)을 먼저 만들어 주세요');
+      const AS = '조립 상태', cur = vw.mk && vw.mk.kind === 'scene' && r.scenes.includes(vw.mk.scene) ? vw.mk.scene : AS;
+      dlg('View Placement (뷰 배치)', F.set(vnm(vw.name), F.sel('vs-scene', '배치', [AS].concat(r.scenes), cur) + F.chk('vs-trail', '안내선 넣기 (중심선 레이어)', !(vw.mk && vw.mk.trails === false))),
+        [['OK', d => { const v = d.val('vs-scene'); send({ c: 'vscene', view: vw.name, scene: v === AS ? '' : v, trails: d.querySelector('#vs-trail').checked }); }], ['Cancel']], true);
+    });
+  }
   function viewMenu(i, x, y) {
     const vw = (doc().views || [])[i] || {};
-    popMenu(alignItem(i).concat(/^단면도/.test(vw.name || '') ? [{ label: 'Isometric Section View (이 단면의 등각 단면도)', fn: () => isoSection(vw.name) }, { sep: true }] : []).concat([{ label: vw.hid ? 'Show (보이기)' : 'Hide (숨기기)', key: 'Space', fn: () => toggleView(i) }, { label: 'Show All Views (뷰 모두 보이기)', key: 'Shift+Space', fn: () => send({ c: 'vhide', name: '' }) }, { sep: true }, { label: 'Properties (뷰 속성: 이름·척도·각도)...', fn: () => viewProps(i) }, { label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { sep: true }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]), x, y);
+    popMenu(alignItem(i).concat(/^단면도/.test(vw.name || '') ? [{ label: 'Isometric Section View (이 단면의 등각 단면도)', fn: () => isoSection(vw.name) }, { sep: true }] : []).concat([{ label: vw.hid ? 'Show (보이기)' : 'Hide (숨기기)', key: 'Space', fn: () => toggleView(i) }, { label: 'Show All Views (뷰 모두 보이기)', key: 'Shift+Space', fn: () => send({ c: 'vhide', name: '' }) }, { sep: true }, { label: 'Properties (뷰 속성: 이름·척도·각도)...', fn: () => viewProps(i) }, { label: 'Placement (배치: 조립 상태 / 분해 장면)...', fn: () => viewSceneDlg(i) }, { label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { sep: true }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]), x, y);
   }
   /* View Properties (CATIA: Scale and Orientation · View Name · Visualization). 바꾼 것만 vprops 로 보냄 */
   const VSCALES = ['1:1', '1:1.5', '1:2', '1:2.5', '1:5', '1:10', '1:20', '1.5:1', '2:1', '2.5:1', '5:1', '10:1'];
@@ -1502,8 +1582,12 @@
       F.text('dw-gap', 'Spacing between views (뷰 사이 간격, 용지 mm · 비우면 자동)', PREF.wizGap || '') +
       '<p style="margin:2px 0 0;color:var(--ink-2)">투영 뷰는 정면도와 줄이 맞게 놓입니다. 제1각법이면 위·아래, 왼쪽·오른쪽에 들어가는 모양이 서로 바뀝니다.</p>';
   }
+  /* 로봇 등 바깥 메쉬: 창을 열 때 지금 자세를 먼저 보내 두고, 조금 뒤 그 문서에 바깥 메쉬가 생겼으면 범위를 "전체"로 (손대지 않았을 때만) */
+  function poseFirst() { if (window.SWRobotWB && typeof window.SWRobotWB.sendPoseMesh === 'function') { try { window.SWRobotWB.sendPoseMesh(); } catch (_) { /* 로봇 쪽 오류는 무시 */ } } }
+  function scopeAll(sc, srcI) { if (!sc) return; let touched = false; sc.addEventListener('change', () => { touched = true; }); setTimeout(() => { const sv = SRC.srcs.find(s => s.i === srcI()); if (!touched && sc.isConnected && sv && sv.extra && sc.selectedIndex !== 0) { sc.selectedIndex = 0; sc.dispatchEvent(new Event('change')); tell('이 문서에는 로봇 등 바깥 형상이 있어 범위를 "전체"로 맞췄습니다 (바디 하나만 고르면 로봇이 빠집니다)'); } }, 350); }
   function viewsDlg() {
     if (!live()) return tell('견본 도면입니다. 뷰 만들기는 엔진이 연결되면 동작합니다');
+    poseFirst();
     if (S.wb === 'bg') setWB('drw');
     const srcs = SRC.srcs.filter(s => !s.empty);
     if (!srcs.length) return tell('뷰를 만들 3D 문서가 없습니다. 먼저 Part 나 Product 를 열어 주세요');
@@ -1532,6 +1616,7 @@
     document.querySelectorAll('.wzp').forEach(b => b.onclick = () => { const v = b.dataset.v.split(',').filter(Boolean); WIZ_POS.forEach(p => { const c = document.querySelector('#dw-' + p); if (c) c.checked = v.includes(p); }); });
     const src = document.querySelector('#dv-src'), tt = document.querySelector('#dt-title');
     const scp = document.querySelector('#dv-scope');
+    scopeAll(scp, () => srcs[Math.max(0, names.indexOf(src.value))].i);
     const fillScope = sv => { if (!scp) return; scp.innerHTML = ''; scopeOpts(sv).forEach(t => { const op = document.createElement('option'); op.textContent = t; scp.append(op); }); scp.value = scopeDef(sv); };
     const scopeTitle = () => { const sv = srcs[Math.max(0, names.indexOf(src.value))], si = scp ? scopeOpts(sv).indexOf(scp.value) : 0; tt.value = sv.name.replace(/\.[^.]+$/, '') + (si > 0 ? '_' + sv.parts[si - 1][1] : ''); };
     if (src && tt) src.onchange = () => { fillScope(srcs[Math.max(0, names.indexOf(src.value))]); scopeTitle(); };
@@ -1611,6 +1696,7 @@
     q('#fv-src').onchange = () => { cur0 = q('#fv-src').selectedIndex; fill(); SWp.cmd('ActivateDocument', srcs[cur0].i); };
     q('#fv-x').onclick = () => { closeFV(); tell(TT + ' 를 그만두었습니다'); };
     if (q('#fv-go')) q('#fv-go').onclick = () => SWp.cmd('ActivateDocument', srcs[cur0].i);
+    poseFirst(); scopeAll(q('#fv-scope'), () => srcs[cur0].i);
     const scopeId = () => { const sv = srcs[cur0], j = q('#fv-scope').selectedIndex; return j > 0 && sv.parts[j - 1] ? sv.parts[j - 1][0] : null; };
     const got = (r, u, raw) => {
       const src = srcs[cur0].i, scope = scopeId();
@@ -1897,7 +1983,7 @@
   ACT.drw_front_view = frontView; ACT.drw_projection_view = projView; ACT.drw_view_wizard = viewsDlg; ACT.drw_dimension = () => dimTool();
   ACT.drw_hidden_toggle = hidSel; ACT.drw_update = updateNow;
   ACT.drw_dim_aligned = () => dimTool('aligned'); ACT.drw_dim_angle = () => dimTool('angle'); ACT.drw_pdf_font = pickFont; ACT.drw_center_line = clTool;
-  ACT.drw_section_view = sectionTool; ACT.drw_iso_section = () => isoSection();
+  ACT.drw_exploded_view = explodeDlg; ACT.drw_tpl_relink = tplRelink; ACT.drw_section_view = sectionTool; ACT.drw_iso_section = () => isoSection();
   ACT.drw_detail_view = detailDlg;
   ACT.drw_clipping_view = clipTool; ACT.drw_broken_view = brokenTool; ACT.drw_breakout_view = breakoutDlg; ACT.drw_auxiliary_view = auxTool;
   ACT.drw_view_scale = viewScaleDlg;
@@ -1910,7 +1996,7 @@
   LTS.forEach(x => { ACT['drw_lt_' + x[0]] = () => setLT(x[0]); });
   ACT.drw_line_color = colorDlg;
   ACT.drw_line_width = widthDlg;
-  ACT.drw_sheet_background = () => { const to = S.wb === 'bg' ? 'drw' : 'bg'; setWB(to, to === 'bg' ? 'Sheet Background : 틀·표제란을 고칩니다. 화면을 두 번 누르면 창이 열립니다' : 'Working Views 로 돌아왔습니다'); const d = doc(); if (to === 'bg' && live() && d && !(d.sheet && d.sheet.has)) frameDlg(); };
+  ACT.drw_sheet_background = frameDlg;   // 배경 편집 방식은 없앰(대표님 12/05): 단추를 누르면 표제란 창 — 표제란 파일(DXF)을 골라 씀
   ACT['Auxiliary View'] = auxTool;
   ACT['Offset Section Cut'] = sectionDlg;
   ACT['Aligned Section View'] = sectionDlg;

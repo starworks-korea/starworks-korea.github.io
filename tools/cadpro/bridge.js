@@ -368,6 +368,12 @@
   };
 
   // 7) 문서 탭
+  // 탭·칸의 × : Product 부품 Part 는 탭만 접고(부품은 그대로), 그 밖의 문서는 닫는다
+  const closeDocTab = i => { if (!N || !N.docs || N.docs[i] == null) return; const name = N.docs[i], own = N.docOwner && N.docOwner[i] != null;
+    delete TILE.snaps[name];
+    if (own) { OPENED.delete(name); if (i === N.active && !(N.ext && N.ext.asm && N.ext.asm.ctx)) cmd('ActivateDocument', N.docOwner[i]); else { TILE.sig = ''; tabs(); } }
+    else cmd('CloseDocument', i); };
+  const OPENED = new Set();   // 탭으로 올라와 있는 Product 부품 Part 이름
   const tabs = () => {
     const bar = $('#tabbar'); bar.querySelectorAll('.doctab.ntab').forEach(x => x.remove()); const o = $('#docname'); if (o) o.parentNode.style.display = 'none';
     const first = bar.firstChild, docs = N && N.docs.length ? N.docs : ['(문서 없음)'];
@@ -375,9 +381,11 @@
       const on = !N || i === N.active, t = el('div', 'doctab ntab' + (on ? '' : ' off'),
         `<img alt="" src="icons/${WB[S.wb].icon}.svg"><span>${esc(name)}</span>` + (N && N.docs.length ? '<span class="x">×</span>' : ''));
       t.onclick = () => { if (N && !on) cmd('ActivateDocument', i); };
-      const x = t.querySelector('.x'); if (x) x.onclick = e => { e.stopPropagation(); cmd('CloseDocument', i); };
-      // Product 의 부품인 Part 는 탭을 내지 않는다 (대표 12/05: 직접 열지 않으면 안 열리게). Open in New Window 로 따로 연 동안만 보인다
-      if (N && N.docOwner && N.docOwner[i] != null && !(i === N.active && !(N.ext && N.ext.asm && N.ext.asm.ctx))) t.classList.add('owned');
+      const own = N && N.docOwner && N.docOwner[i] != null;
+      // Product 의 부품인 Part: 한 번도 연 적이 없으면 탭을 내지 않는다(대표 12/05). 한 번 열거나 고친 것은 탭이 계속 남는다(대표 12/05 "지우지 말고 옆에 탭으로 계속") — × 는 탭만 접고 부품은 그대로
+      if (own && i === N.active && !(N.ext && N.ext.asm && N.ext.asm.ctx)) OPENED.add(name);
+      const x = t.querySelector('.x'); if (x) x.onclick = e => { e.stopPropagation(); closeDocTab(i); };
+      if (own) t.classList.add(OPENED.has(name) ? 'kept' : 'owned');   // kept: 어셈블리 쪽이 줄 모양으로 감춰도 보이게
       bar.insertBefore(t, first);
     });
     tileRender();
@@ -386,17 +394,17 @@
   // 7b) Window 메뉴: 여러 문서를 가로·세로로 나란히, 또는 겹쳐 보기 (대표 12/05). 엔진 화면은 하나라 지금 문서의 칸만 살아 있고, 나머지 칸은 마지막으로 본 그림이다. 칸을 누르면 그 문서로 간다
   const TILE = { mode: null, snaps: {}, hold: 0, sig: '', act: -1, next: 0 };
   const enT = () => !!(window.SWLang && SWLang.lang === 'en');
-  { const c = document.createElement('style'); c.textContent = '.doctab.owned{display:none!important}' +
+  { const c = document.createElement('style'); c.textContent = '.doctab.owned{display:none!important}.doctab.kept{display:flex!important}' +
     '#tilewrap{flex:1;min-width:0;min-height:0;position:relative;display:none;background:#56607a;overflow:hidden}#main.tiled{position:relative}#main.tiled #tilewrap{display:block}#main.tiled #view{position:absolute;flex:none}' +
     '.swtile{position:absolute;box-sizing:border-box;border:1px solid #2b3a67;background:#6f86b5;overflow:hidden;display:flex;flex-direction:column}' +
-    '.swtile .th{height:22px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:12px;background:#dfe5ef;color:#34405a;cursor:pointer;white-space:nowrap;overflow:hidden}.swtile.on .th{background:#1e3a8a;color:#fff;cursor:default}' +
+    '.swtile .th{height:22px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:12px;background:#dfe5ef;color:#34405a;cursor:pointer;white-space:nowrap;overflow:hidden}.swtile.on .th{background:#1e3a8a;color:#fff;cursor:default}.swtile .th .x{margin-left:auto;padding:0 4px;cursor:pointer;font-size:14px;opacity:.75}.swtile .th .x:hover{opacity:1}' +
     '.swtile .tb{flex:1;min-height:0;position:relative;cursor:pointer}.swtile .tb img{width:100%;height:100%;object-fit:cover;display:block}.swtile .tb .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;opacity:.9;text-align:center;line-height:1.6}';
     document.head.append(c); }
   const tileWrap = document.createElement('div'); tileWrap.id = 'tilewrap';
   const tileDocs = () => { if (!N || !N.docs) return []; const ctx = N.ext && N.ext.asm && N.ext.asm.ctx, own = N.docOwner || [];
     const act = ctx ? N.docs.indexOf(ctx.product) : N.active;
-    // 나란히 보기에서는 Product 안 파트도 칸 하나씩 (대표 12/05: 파트마다 창이 따로 떠야 한다). 탭 방식에서는 따로 연 것만
-    return N.docs.map((name, i) => ({ name, i, on: i === act, part: own[i] != null })).filter(d => TILE.mode || d.on || own[d.i] == null || (d.i === N.active && !ctx)); };
+    // 나란히 보기의 칸 = 위 탭 줄에 보이는 문서만 (대표 12/05: 숨은 Product 부품을 칸으로 만들지 말 것)
+    return N.docs.map((name, i) => ({ name, i, on: i === act, part: own[i] != null })).filter(d => d.on || own[d.i] == null || OPENED.has(d.name)); };
   const goDoc = i => { const ctx = N && N.ext && N.ext.asm && N.ext.asm.ctx;
     if (ctx && N && i === N.active) { const pi = N.docs.indexOf(ctx.product); if (pi >= 0) cmd('ActivateDocument', pi); return setTimeout(() => cmd('ActivateDocument', i), 120); }   // 제자리 편집 중인 파트를 따로 연다
     const tab = [...document.querySelectorAll('#tabbar .doctab.ntab:not(.asmfocus)')][i]; if (tab) tab.click(); else cmd('ActivateDocument', i); };
@@ -421,11 +429,16 @@
     if (sig === TILE.sig || W < 60 || H < 60) return; TILE.sig = sig;
     const rect = new Map();
     if (TILE.mode === 'c') { const k = 26, w = Math.max(160, W - k * (n - 1)), h = Math.max(120, H - k * (n - 1)); docs.filter(d => !d.on).concat(docs.filter(d => d.on)).forEach((d, j) => rect.set(d.i, [j * k, j * k, w, h, j + 1])); }
+    else if (n > 1 && N.docKinds && docs.filter(d => N.docKinds[d.i] === 'drw').length === 1) {   // 도면 하나 + 3D: 도면 칸은 넓게, 3D 칸은 옆(아래)에 나란히 (대표 12/05)
+      const dr = docs.find(d => N.docKinds[d.i] === 'drw'), rest = docs.filter(d => d !== dr), m = rest.length, f = .64;
+      if (TILE.mode === 'v') { rect.set(dr.i, [W * (1 - f), 0, W * f, H, 1]); rest.forEach((d, j) => rect.set(d.i, [0, j * H / m, W * (1 - f), H / m, 1])); }
+      else { rect.set(dr.i, [0, 0, W, H * f, 1]); rest.forEach((d, j) => rect.set(d.i, [j * W / m, H * f, W / m, H * (1 - f), 1])); } }
     else { const a = n > 3 ? Math.ceil(Math.sqrt(n)) : n, b = n > 3 ? Math.ceil(n / a) : 1;
       docs.forEach((d, j) => { const u = j % a, v = Math.floor(j / a); rect.set(d.i, TILE.mode === 'h' ? [v * W / b, u * H / a, W / b, H / a, 1] : [u * W / a, v * H / b, W / a, H / b, 1]); }); }
     tileWrap.innerHTML = '';
     docs.forEach(d => { const [x, y, w, h, z] = rect.get(d.i);
-      const t = el('div', 'swtile' + (d.on ? ' on' : ''), `<div class="th"><span>${esc(d.name)}</span></div><div class="tb"></div>`);
+      const t = el('div', 'swtile' + (d.on ? ' on' : ''), `<div class="th"><span>${esc(d.name)}</span><span class="x" title="${enT() ? 'Close this window' : '이 창 닫기'}">×</span></div><div class="tb"></div>`);
+      t.querySelector('.th .x').onclick = e => { e.stopPropagation(); closeDocTab(d.i); };
       t.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z}`;
       if (d.on) { view.style.left = (R.left - M.left + x + 1) + 'px'; view.style.top = (R.top - M.top + y + 23) + 'px'; view.style.width = Math.max(40, w - 2) + 'px'; view.style.height = Math.max(40, h - 24) + 'px'; view.style.zIndex = n + 2; }
       else { const sn = TILE.snaps[d.name]; t.querySelector('.tb').innerHTML = sn ? `<img alt="" src="${sn}">` : `<div class="ph">${esc(d.name)}<br>${enT() ? 'Click to work in this document' : '누르면 이 문서로 갑니다'}</div>`;
@@ -435,13 +448,14 @@
   };
   // 지금 문서의 화면을 작게 찍어 둔다. 캔버스는 그린 그 프레임에만 읽히므로, 빈 그림이면 버리고 앞의 것을 둔다
   const snapCv = document.createElement('canvas'), snapG = snapCv.getContext('2d', { willReadFrequently: true });
-  const hasInk = c => { try { snapG.clearRect(0, 0, snapCv.width, snapCv.height); snapG.drawImage(c, 0, 0, snapCv.width, snapCv.height); const d = snapG.getImageData(0, 0, snapCv.width, snapCv.height).data; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]) return true; } catch (e) {} return false; };
+  const hasInk = c => { try { snapG.clearRect(0, 0, snapCv.width, snapCv.height); snapG.drawImage(c, 0, 0, snapCv.width, snapCv.height); const d = snapG.getImageData(0, 0, snapCv.width, snapCv.height).data; for (let i = 0; i < d.length; i += 4 * 97) if (d[i + 3] && d[i] + d[i + 1] + d[i + 2] > 24) return true; } catch (e) {} return false; };   // 투명하거나 온통 검은 그림은 빈 것으로 본다 (WebGPU 는 그린 프레임 밖에서 검게 읽힘)
   const tileSnap = () => {
     requestAnimationFrame(tileSnap);
     const now = Date.now(); if (!TILE.mode || !N || now < TILE.hold || now < TILE.next) return;
     const view = $('#view'), r = view.getBoundingClientRect(), d = tileDocs().find(d => d.on); if (!d || r.width < 40 || r.height < 40) return;
     const w = 480, h = Math.max(40, Math.round(w * r.height / r.width)); snapCv.width = w; snapCv.height = h;
     const gl = $('#gl'), cv = $('#cv'), two = WB[S.wb] && WB[S.wb].mode !== '3d';
+    const kd = N.docKinds && N.docKinds[d.i]; if (kd && (kd === 'drw') !== !!two && S.wb !== 'rb') return;   // 문서와 화면이 아직 안 맞는 순간(3D 문서인데 도면 화면)은 찍지 않는다
     const a = !!(gl && gl.width && hasInk(gl)), b = !!(cv && cv.width && hasInk(cv));
     if (!(a || (two && b))) { if (!TILE.snaps[d.name] && now > (TILE.kick || 0)) { TILE.kick = now + 300; send({ t: 'drag', dx: 0, dy: 0, buttons: 1, ts: performance.now() }); } return; }   // 엔진은 바뀔 때만 그리므로, 그림이 아직 없으면 한 번 더 그리게 한다
     snapG.fillStyle = getComputedStyle(view).backgroundColor || '#6f86b5'; snapG.fillRect(0, 0, w, h); if (a) snapG.drawImage(gl, 0, 0, w, h); if (b) snapG.drawImage(cv, 0, 0, w, h);
@@ -863,7 +877,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=156';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=157';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);
