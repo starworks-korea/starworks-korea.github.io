@@ -51,17 +51,27 @@ def page_url(lang, file):
 def hreflang(file):
     return (f'<link rel="alternate" hreflang="en" href="{page_url("en", file)}">\n'
             f'<link rel="alternate" hreflang="ko" href="{page_url("ko", file)}">\n'
-            f'<link rel="alternate" hreflang="x-default" href="{page_url("en", file)}">')
+            f'<link rel="alternate" hreflang="x-default" href="{page_url("ko", file)}">')
 
 def switch_link(lang, file):
-    """같은 페이지의 다른 언어로 가는 버튼"""
+    """언어 고르기: 🌐 Language [한국어][English] — 지금 언어는 흰 칸, 다른 언어는 링크(?lang= 으로 고른 언어를 기억).
+    대표 2026-12-05: 처음 들어오면 한국어, 단추는 크게. 영어 페이지 head 의 LANG_JS_EN 이 한국어로 넘김"""
+    box = ('margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; font-size: 17px; '
+           'font-weight: 800; color: #FFFFFF; border: 2px solid #FFFFFF; border-radius: 999px; background: rgba(255,255,255,0.10); white-space: nowrap')
+    on = 'padding: 8px 14px; border-radius: 999px; background: #FFFFFF; color: #0B2545'
+    off = 'padding: 8px 14px; border-radius: 999px; color: #FFFFFF; text-decoration: underline'
     if lang == "en":
-        href, label, code = "ko/" + file, "한국어", "ko"
+        ko = f'<a href="ko/{file}?lang=ko" hreflang="ko" lang="ko" title="Korean version" style="{off}">한국어</a>'
+        en = f'<span aria-current="true" style="{on}">English</span>'
     else:
-        href, label, code = "../" + file, "English", "en"
-    return (f'<a href="{href}" hreflang="{code}" lang="{code}" title="{t(lang, "영어 페이지", "Korean version")}" '
-            f'style="margin-left: 4px; padding: 8px 12px; font-size: 13px; font-weight: 700; color: #FFFFFF; '
-            f'border: 1px solid rgba(255,255,255,0.45); border-radius: 999px">🌐 {label}</a>')
+        ko = f'<span aria-current="true" style="{on}">한국어</span>'
+        en = f'<a href="../{file}?lang=en" hreflang="en" lang="en" title="영어 페이지" style="{off}">English</a>'
+    return (f'<span class="swlang" style="{box}"><span aria-hidden="true" style="font-size: 22px">🌐</span>'
+            f'<span>Language</span>{ko}{en}</span>')
+
+# 페이지 head 의 <meta charset> 바로 다음 줄에 넣는 스크립트 (영어 페이지 / 한국어 페이지). 지금은 HTML 에 직접 들어가 있음 — 페이지를 다시 만들면 꼭 넣을 것
+LANG_JS_EN = """<script>/* first visit opens the Korean page; a chosen language is remembered (sw.lang) */(function(){try{var p=new URLSearchParams(location.search),q=p.get('lang'),s=localStorage;if(q==='en'||q==='ko')s.setItem('sw.lang',q);if(/bot|crawl|spider|slurp|yeti|preview|facebookexternalhit|scrap/i.test(navigator.userAgent))return;if((q==='en'||q==='ko'?q:s.getItem('sw.lang'))!=='en'){p.delete('lang');var f=location.pathname.split('/').pop()||'index.html',r=p.toString();location.replace('ko/'+f+(r?'?'+r:'')+location.hash)}}catch(e){}})();</script>"""
+LANG_JS_KO = """<script>(function(){try{var q=new URLSearchParams(location.search).get('lang');if(q==='en'||q==='ko')localStorage.setItem('sw.lang',q)}catch(e){}})();</script>"""
 
 def nav(lang, active, file=None):
     """active: 메뉴에서 굵게 보일 항목, file: 이 페이지 파일(언어 버튼용 — 없으면 active)"""

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* first visit opens the Korean page; a chosen language is remembered (sw.lang) */(function(){try{var p=new URLSearchParams(location.search),q=p.get('lang'),s=localStorage;if(q==='en'||q==='ko')s.setItem('sw.lang',q);if(/bot|crawl|spider|slurp|yeti|preview|facebookexternalhit|scrap/i.test(navigator.userAgent))return;if((q==='en'||q==='ko'?q:s.getItem('sw.lang'))!=='en'){p.delete('lang');var f=location.pathname.split('/').pop()||'index.html',r=p.toString();location.replace('ko/'+f+(r?'?'+r:'')+location.hash)}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Starworks Craft — STAR Works</title>
 <meta name="description" content="Starworks Craft — CAD: 2D/3D viewer (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), router CAM / OFFICE: HWP · Word · Excel · PPT · PDF viewer, Word → HWP converter / Specimens: design, quote &amp; order — right in your browser, no install">
@@ -19,7 +20,7 @@
 <meta name="theme-color" content="#1E3252">
 <link rel="alternate" hreflang="en" href="https://starworks-korea.github.io/tools.html">
 <link rel="alternate" hreflang="ko" href="https://starworks-korea.github.io/ko/tools.html">
-<link rel="alternate" hreflang="x-default" href="https://starworks-korea.github.io/tools.html">
+<link rel="alternate" hreflang="x-default" href="https://starworks-korea.github.io/ko/tools.html">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&amp;display=swap">
 <style>
 body{margin:0;background:#F4F6F9;word-break:keep-all;overflow-wrap:anywhere}
@@ -151,7 +152,7 @@ a.tcard:hover{border-color:#0EA5E9}
 <a href="tools.html" aria-current="page" style="padding: 12px 14px; font-size: 15px; font-weight: 700; color: #FFFFFF; border-bottom: 2px solid #FFFFFF">StarworksCraft</a>
 <a href="contact.html" style="padding: 12px 14px; font-size: 15px; color: #C9D3E0">Contact</a>
 <a href="contact.html" style="margin-left: 8px; padding: 12px 18px; font-size: 14px; font-weight: 700; color: #FFFFFF; background: #0070C0; border-radius: 4px">Request a Quote</a>
-<a href="ko/tools.html" hreflang="ko" lang="ko" title="Korean version" style="margin-left: 4px; padding: 8px 12px; font-size: 13px; font-weight: 700; color: #FFFFFF; border: 1px solid rgba(255,255,255,0.45); border-radius: 999px">🌐 한국어</a>
+<span class="swlang" style="margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; font-size: 17px; font-weight: 800; color: #FFFFFF; border: 2px solid #FFFFFF; border-radius: 999px; background: rgba(255,255,255,0.10); white-space: nowrap"><span aria-hidden="true" style="font-size: 22px">🌐</span><span>Language</span><a href="ko/tools.html?lang=ko" hreflang="ko" lang="ko" title="Korean version" style="padding: 8px 14px; border-radius: 999px; color: #FFFFFF; text-decoration: underline">한국어</a><span aria-current="true" style="padding: 8px 14px; border-radius: 999px; background: #FFFFFF; color: #0B2545">English</span></span>
 </nav>
 </div>
 </header>
