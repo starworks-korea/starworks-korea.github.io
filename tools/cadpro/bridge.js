@@ -130,7 +130,7 @@
   // 메뉴 항목 → 엔진 (없으면 false 를 돌려 원래 동작)
   // 파일 창구(브라우저): 파일을 골라 바이트로 읽고, 엔진에 넘기거나 내려받게 한다. 파일은 이 기기 안에서만 다뤄진다
   const b64 = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
-  /* V188 파일 다시 쓰기: Chrome·Edge(맨 위 창)에서는 연 파일·처음 저장한 파일의 핸들을 기억해 Save 가 같은 파일을 덮어쓴다. 핸들이 없을 때와 Save As 때만 자리를 묻는다.
+  /* V189 파일 다시 쓰기: Chrome·Edge(맨 위 창)에서는 연 파일·처음 저장한 파일의 핸들을 기억해 Save 가 같은 파일을 덮어쓴다. 핸들이 없을 때와 Save As 때만 자리를 묻는다.
      그 밖(아티팩트 틀 안, Firefox·Safari)은 예전처럼 내려받기 — 이때는 브라우저가 같은 이름에 (1) 을 붙인다 */
   const FS_OK = (() => { try { return typeof window.showSaveFilePicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
   const HANDLES = new Map();   // 파일 이름(소문자) → FileSystemFileHandle
@@ -143,7 +143,7 @@
     catch (e) { if (e && e.name === 'AbortError') return null; return pickInput(accept); } };
   const dlAnchor = (name, mime, u8) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
   const writeTo = async (h, u8) => { if (h.queryPermission && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission'); const w = await h.createWritable(); await w.write(u8); await w.close(); };
-  // V188: 저장 창의 "파일 형식" 칸에 형식 이름이 나오게 (대표 12/05 "stp 로 저장하는데 속성에 아무것도 안 나온다").
+  // V189: 저장 창의 "파일 형식" 칸에 형식 이름이 나오게 (대표 12/05 "stp 로 저장하는데 속성에 아무것도 안 나온다").
   //   확장자에 밑줄이 있으면(.Part_SW) 브라우저가 types 를 거절(TypeError) → 설명만 넣어 보고, 그것도 안 되면 형식 없이 연다
   const FTYPES = { stp: ['STEP', 'model/step', ['.stp', '.step']], step: ['STEP', 'model/step', ['.stp', '.step']], igs: ['IGES', 'model/iges', ['.igs', '.iges']], iges: ['IGES', 'model/iges', ['.igs', '.iges']],
     stl: ['STL', 'model/stl', ['.stl']], obj: ['Wavefront OBJ', 'model/obj', ['.obj']], dxf: ['AutoCAD DXF', 'image/vnd.dxf', ['.dxf']], dwg: ['AutoCAD DWG', 'image/vnd.dwg', ['.dwg']], svg: ['SVG', 'image/svg+xml', ['.svg']],
@@ -169,7 +169,7 @@
     return saveQ; };
   const saveAsk = () => { ASKNEXT = Date.now() + 15000; };   // 다음 저장 한 번은 자리·이름을 다시 묻는다 (Save As)
   const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing';
-  // V188: 파일을 화면에 끌어다 놓아 열기. Product 가 있으면 어셈블리 열기 길(asm openSet)로 넘겨 링크 부품·로봇 셀까지 되살림
+  // V189: 파일을 화면에 끌어다 놓아 열기. Product 가 있으면 어셈블리 열기 길(asm openSet)로 넘겨 링크 부품·로봇 셀까지 되살림
   const openDropped = async list => {
     const ok = new RegExp('\\.(' + CAD3D.split(',').map(x => x.slice(1)).join('|') + ')$', 'i');
     const fs = list.filter(f => ok.test(f.name)); if (!fs.length) return say('열 수 없는 파일입니다: ' + (list[0] ? list[0].name : ''));
@@ -185,7 +185,7 @@
   const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
-  const saveFile = ext => { if (/^(stp|step|stl)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V188: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
+  const saveFile = ext => { if (/^(stp|step|stl)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V189: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
     say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
   window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); if (!FS_OK) say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
   // Product 를 한 파일로 저장할 때는 어셈블리의 저장 길로 넘긴다 — 분해 장면(scenes)이 같이 실리고, 장면을 켠 채여도 조립 자리로 저장된다
@@ -340,7 +340,7 @@
   const gpTarget = () => { if (LASTPICK && LASTPICK.kind === 'face' && LASTPICK.feature != null) return { feature: LASTPICK.feature, face: LASTPICK.face != null ? LASTPICK.face : LASTPICK.name };
     if (MULTI.length > 1) return MULTI.map(m => ({ id: m.id, k: m.k })); if (MULTI.length === 1) return { id: MULTI[0].id, k: MULTI[0].k }; if (ONE) return { id: ONE.id, k: ONE.k };
     const sid = N && N.sel; return sid != null ? { id: sid, k: 'feat' } : null; };
-  const GPP = {};   // V188 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
+  const GPP = {};   // V189 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
   window.swGraphic = { provide: (wb, p) => { GPP[wb] = p; if (typeof gpDim === 'function') gpDim(); }, provider: wb => GPP[wb] || null, ok: gpOk, target: gpTarget, props: () => gpProps(gpTarget()), reset: () => { if (window.PartDesign && PartDesign.graphicReset) PartDesign.graphicReset(gpTarget()); },
     apply: a => { if (window.PartDesign && PartDesign.graphic) PartDesign.graphic(Object.assign({ target: gpTarget() }, a)); } };
   document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'Enter' && gpOk() && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); e.stopPropagation(); window.swGraphic.props(); } }, true);
@@ -351,7 +351,7 @@
     state: () => N,                                  // 엔진이 마지막으로 보낸 상태 (N.ext.asm 처럼 모듈 상태 포함)
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
-    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V188: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V189: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')
@@ -405,7 +405,7 @@
           { sep: true }, { label: 'Cut', shortcut: 'Ctrl+X', dis: true }, { label: 'Copy', shortcut: 'Ctrl+C', dis: true }, { label: 'Paste', shortcut: 'Ctrl+V', dis: true }, { label: 'Paste Special...', dis: true },
           { label: 'Delete', key: 'D', shortcut: 'Del', fn: () => cmd('DeleteFeature', n.id) },
           ...(n.k === 'body' && window.PartDesign && PartDesign.moveBody ? [{ sep: true }, { label: 'Move Up in Tree', shortcut: '↑', fn: () => send({ t: 'part', op: 'moveBody', body: typeof n.id === 'number' ? n.id : 0, dir: -1, end: false }) }, { label: 'Move Down in Tree', shortcut: '↓', fn: () => send({ t: 'part', op: 'moveBody', body: typeof n.id === 'number' ? n.id : 0, dir: 1, end: false }) }] : []),
-          ...(window.SWMaterial && SWMaterial.dialog ? [{ sep: true }, { label: 'Apply Material...', fn: () => SWMaterial.dialog(n.k === 'body' && typeof n.id === 'number' ? 'body:' + n.id : 'doc') }] : []),   // V188 소재 적용: 바디 줄이면 그 바디, 아니면 문서
+          ...(window.SWMaterial && SWMaterial.dialog ? [{ sep: true }, { label: 'Apply Material...', fn: () => SWMaterial.dialog(n.k === 'body' && typeof n.id === 'number' ? 'body:' + n.id : 'doc') }] : []),   // V189 소재 적용: 바디 줄이면 그 바디, 아니면 문서
           // 링크 달린 붙여넣기 사본(Solid.N, 기획서 111): 원본과의 링크를 끊는다
           ...((L => (L && window.PartDesign && PartDesign.isolateLink ? [{ sep: true }, { label: 'Isolate', fn: () => PartDesign.isolateLink(L.feature) }] : []))(((N && N.ext && N.ext.part && N.ext.part.bodyLinks) || []).find(l => l.feature === n.id || l.body === n.id))),
           { sep: true }, { label: n.label + ' object', children: [{ label: 'Definition...', key: 'E', fn: () => {
@@ -443,9 +443,9 @@
     if (kd === 'drw') send({ t: 'draft', c: 'export', fmt: 'swd' });
     else if (kd === 'prod') {   // 부품 파일을 따로 둔(링크) 조립은 바뀐 부품 파일 + Product 로, 아니면 한 파일에 묶어서 (어셈블리 창구)
       let linked = false; try { linked = !!(AF && AF.linked && AF.linked()); } catch (e) {}
-      let done = false; if (AF && AF.saveQuiet) { try { done = !!(await AF.saveQuiet()); } catch (e) {} }   // V188: 닫기 전 저장은 창 없이 (바뀐 부품 + Product + 로봇 셀)
+      let done = false; if (AF && AF.saveQuiet) { try { done = !!(await AF.saveQuiet()); } catch (e) {} }   // V189: 닫기 전 저장은 창 없이 (바뀐 부품 + Product + 로봇 셀)
       if (!done && linked) { try { done = AF.saveAll() !== false; } catch (e) {} }
-      if (!done && AF && AF.save) { try { done = AF.save() !== false; } catch (e) {} }   // V188: 어셈블리 저장 길(로봇 셀 extras 까지 같이)
+      if (!done && AF && AF.save) { try { done = AF.save() !== false; } catch (e) {} }   // V189: 어셈블리 저장 길(로봇 셀 extras 까지 같이)
       if (!done) send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true, single: true }); }
     else send({ t: 'save', ext: 'native' });
     return waitFor(() => { const k = N.docs.indexOf(name); return k >= 0 && !dirtyIn(k).length; }, 15000); };
@@ -975,7 +975,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=188';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=189';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);

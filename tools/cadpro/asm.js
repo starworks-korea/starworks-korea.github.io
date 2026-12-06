@@ -1051,7 +1051,7 @@
     }
     setTimeout(() => say(`다시 연결: ${n}개 이음` + (miss.length ? ` — 못 찾음: ${miss.join(', ')}` : '')), 400);
   };
-  const ST = { new: ['새 문서', '#b45309'], modified: ['수정됨', '#b45309'], saved: ['저장됨', '#15803d'], broken: ['링크 끊김', '#b91c1c'], embedded: ['Product 안에 담김', '#64748b'] };
+  const ST = { new: ['새 문서', '#b45309'], modified: ['수정됨', '#b45309'], saved: ['저장됨', '#15803d'], broken: ['링크 끊김', '#b91c1c'], embedded: ['Product 안에 담김', '#64748b'], missing: ['파일 없음', '#b91c1c'] };
   // Desk: 조립이 가리키는 파일들을 트리로 보이고 끊긴 것을 다시 이음 (CATIA File > Desk)
   function openDesk(warn) {
     closeDlg(); pull();
@@ -1129,16 +1129,23 @@
   // 저장 관리: 조립과 그 부품 문서를 줄마다 보이고, 고른 줄을 저장 / 다른 이름으로 저장 / 복사본으로 저장 (CATIA File > Save Management)
   let saveWait = null;
   const askSaveInfo = fn => { saveWait = [fn, (A.save && A.save.seq) || 0, performance.now()]; asm('saveInfo'); };
-  function openSaveDlg(rows, warn) {
+  // 대표 12/06: 저장(Ctrl+S)은 늘 이 창을 거침, 저장 폴더를 반드시 골라야 저장됨(폴더 줄은 맨 위), 창 폭·길이는 오른쪽 아래 모서리를 끌어 조절
+  let SVMSZ = null;   // 끌어 바꾼 창 크기 [폭, 높이] — 다음에 열 때도 그대로
+  async function openSaveDlg(rows, warn, opt = {}) {
     closeDlg();
-    const R = rows.map(r => Object.assign({}, r, { act: (r.state === 'new' || r.state === 'modified') ? 'save' : '', to: r.file, on: false }));
+    // 폴더를 연결했으면 '저장됨'인데 폴더에 파일이 없는 문서(지웠거나 새 폴더)를 '파일 없음'으로 보이고 저장할 일로 정함
+    if (DIR) { rows = rows.map(r => Object.assign({}, r)); for (const r of rows) if ((r.kind === 'part' || r.kind === 'prod') && r.state === 'saved' && r.file && !(await inDir(r.file))) r.state = 'missing'; }
+    const R = rows.map(r => Object.assign({}, r, { act: (r.state === 'new' || r.state === 'modified' || r.state === 'missing' || (opt.pre || []).some(it => it.name === r.name)) ? 'save' : '', to: r.file, on: false }));
+    if (opt.fromSave) { const pr = R.find(r => r.kind === 'prod'); if (pr && !pr.act) pr.act = 'save'; }
     const actName = { '': '—', save: '저장', saveas: '다른 이름으로 저장', copy: '복사본으로 저장' };
     const PR = R.find(r => r.kind === 'prod'), pstem = () => (PR && (PR.to || PR.file) || 'Product').split('/').pop().replace(/\.[^.]+$/, '');
     // 로봇 셀 같은 곁들이 줄도 골라서 저장·다른 이름·복사본 (대표 12/05 23:56 "로봇 저장이 되게 선택이 안 된다"). '저장' = Product 와 함께, 다른 이름·복사본 = 따로 파일
     const xfile = x => x.file || pstem() + x.ext;
     const XR = (PR ? extraRows(PR.name) : []).map(x => Object.assign(x, { on: false, act: x.dirty ? 'save' : '', to: '' }));
     if (PR && XR.some(x => x.act === 'save') && !PR.act) PR.act = 'save';   // 로봇만 바뀌었어도 Product 저장으로 함께 나가게
-    const body = () => (typeof warn === 'string' ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset><legend>문서 (${R.length + XR.length})</legend><div style="max-height:260px;overflow:auto"><table class="svm" style="width:100%;border-collapse:collapse;font:13px var(--ui)">
+    const folderTop = () => `<div class="f" style="margin:0 0 6px;flex:none"><label style="font-weight:700">저장 폴더</label><input type="text" readonly style="${DIR ? '' : 'border-color:#ef4444;color:#991b1b'}" value="${esc(DIR ? dirName : (canDir() ? '(아직 고르지 않음 — 저장하려면 폴더를 골라야 합니다)' : '(이 화면은 폴더 연결을 지원하지 않음 — Product 파일 하나로 내려받음)'))}"><button type="button" id="svm-dir" ${canDir() ? '' : 'disabled'} style="${DIR ? '' : 'font-weight:700'}">${DIR ? '폴더 바꾸기...' : '폴더 연결...'}</button></div>
+      ${canDir() && !DIR ? `<div style="flex:none;font:12px var(--ui);margin:0 2px 6px;padding:5px 7px;border-radius:3px;${dirFail ? 'background:#fee2e2;border:1px solid #ef4444;color:#991b1b' : 'background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a'}">${dirFail ? '⚠ 폴더를 연결하지 못했습니다. ' : 'ⓘ '}${esc(DIRTIP)}</div>` : ''}`;
+    const body = () => folderTop() + (typeof warn === 'string' ? `<div style="flex:none;font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column"><legend>문서 (${R.length + XR.length})</legend><div class="svm-list" style="flex:1 1 auto;min-height:60px;overflow:auto"><table class="svm" style="width:100%;border-collapse:collapse;font:13px var(--ui)">
       <tr style="text-align:left;color:#64748b"><th style="width:22px"><input type="checkbox" id="svm-all" title="모두 고르기 / 모두 풀기" ${allOn() ? 'checked' : ''}></th><th>상태</th><th>이름</th><th>파일 (저장 폴더 기준)</th><th>할 일</th></tr>
       ${R.map((r, i) => { const st = ST[r.state] || [r.state, '#64748b'], fix = r.state === 'broken' || r.state === 'embedded';
         return `<tr data-i="${i}" style="border-top:1px solid #e2e8f0;${r.on ? 'background:var(--sel-bg)' : ''}"><td><input type="checkbox" data-ck="${i}" ${r.on ? 'checked' : ''} ${fix ? 'disabled' : ''}></td>
@@ -1150,13 +1157,13 @@
           <td>${own ? `<input type="text" data-xto="${k}" value="${esc(x.to)}" style="width:100%">` : `<small style="color:#64748b">${esc(xfile(x))}${DIR ? '' : ' <i>(Product 파일 안에 담김)</i>'}</small>`}</td>
           <td style="white-space:nowrap">${own ? actName[x.act] : (x.act === 'save' || (PR && PR.act) ? `<span title="Product 를 저장할 때 함께 저장됩니다">저장</span>` : '<small style="color:#64748b">—</small>')}</td></tr>`; }).join('')}
       </table></div></fieldset>
-      <div class="seg" style="margin-top:6px"><button type="button" data-a="save">저장</button><button type="button" data-a="saveas">다른 이름으로 저장...</button><button type="button" data-a="copy">복사본으로 저장...</button><button type="button" data-a="">저장 안 함</button><button type="button" data-a="all">모두 고르기</button></div>
-      <div class="f" style="margin-top:8px"><label>저장 폴더</label><input type="text" readonly value="${esc(DIR ? dirName : (canDir() ? '(연결 안 함 — Product 파일 하나에 부품까지 담아 내려받음)' : '(이 화면은 폴더 연결을 지원하지 않음 — 파일 하나로 내려받음)'))}"><button type="button" id="svm-dir" ${canDir() ? '' : 'disabled'}>폴더 연결...</button></div>
-      ${canDir() && !DIR ? `<div style="font:12px var(--ui);margin:4px 2px 0;padding:5px 7px;border-radius:3px;${dirFail ? 'background:#fee2e2;border:1px solid #ef4444;color:#991b1b' : 'background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a'}">${dirFail ? '⚠ 폴더를 연결하지 못했습니다. ' : 'ⓘ '}${esc(DIRTIP)}</div>` : ''}
-      <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">줄을 고르고 위 단추로 할 일을 정한 뒤 OK 를 누르세요. ${DIR ? '부품은 파일로 따로 저장되고, Product 파일은 부품 파일을 같은 폴더 기준 상대 경로로 기억합니다 — 폴더를 통째로 옮겨도 다시 찾습니다.' : '저장 폴더를 연결하지 않으면 브라우저가 여러 파일 내려받기를 막을 수 있어, Product 파일 하나에 모든 부품을 담아 저장합니다(다시 열면 부품까지 그대로 열립니다). 부품 파일을 따로 두려면 저장 폴더를 연결하세요.'}</p>`;
+      <div class="seg" style="margin-top:6px;flex:none"><button type="button" data-a="save">저장</button><button type="button" data-a="saveas">다른 이름으로 저장...</button><button type="button" data-a="copy">복사본으로 저장...</button><button type="button" data-a="">저장 안 함</button><button type="button" data-a="all">모두 고르기</button></div>
+      <p style="flex:none;font:12px var(--ui);color:#64748b;margin:6px 2px 0">줄을 고르고 위 단추로 할 일을 정한 뒤 OK 를 누르세요. ${DIR ? 'Product·부품·로봇 셀 파일이 이 폴더에 각각 저장되고, Product 파일은 부품 파일을 폴더 기준 상대 경로로 기억합니다 — 폴더를 통째로 옮겨도 다시 찾습니다. 폴더에 없는 파일은 "파일 없음"으로 보이고 함께 저장됩니다.' : canDir() ? '저장 폴더를 고르지 않으면 저장하지 않습니다. OK 를 누르면 폴더를 고르는 창이 먼저 뜹니다.' : '이 화면은 폴더에 바로 쓰지 못해 Product 파일 하나에 모든 부품을 담아 저장합니다.'} 창 크기는 오른쪽 아래 모서리를 끌어 바꿉니다.</p>`;
     const pickable = () => R.filter(r => r.state !== 'broken' && r.state !== 'embedded').concat(XR), allOn = () => { const L = pickable(); return L.length > 0 && L.every(q => q.on); };
     const keep = () => { d.querySelectorAll('[data-to]').forEach(i => { R[+i.dataset.to].to = i.value.trim(); }); d.querySelectorAll('[data-xto]').forEach(i => { XR[+i.dataset.xto].to = i.value.trim(); }); };
     const run = async () => { keep();
+      if (!DIR && canDir()) { await pickDir(); if (!DIR) { redraw(); return say('저장 폴더를 고르지 않아 저장하지 않았습니다 — 저장 관리 창 맨 위 "폴더 연결..."로 작업 폴더를 고르세요'); }
+        for (const r of R) if (r.state === 'saved' && (r.kind === 'part' || r.kind === 'prod') && !r.act) r.act = 'save'; }   // 새 폴더에는 아직 아무 파일도 없으므로 모두 저장
       const items = R.filter(r => r.act).map(r => ({ name: r.name, file: r.act === 'save' ? null : r.to, copy: r.act === 'copy' }));
       const own = XR.filter(x => x.act === 'saveas' || x.act === 'copy');
       if (!items.length && !own.length) return say('저장 관리: 할 일이 정해진 줄이 없습니다 (줄을 고르고 "저장"을 누르세요)');
@@ -1170,9 +1177,14 @@
           else await SW.download(base, 'application/octet-stream', f.u8);
           wrote.push(base); if (x.act === 'saveas' && !items.length) { try { p.saved(PR.name); } catch (e) {} } } catch (e) { say('로봇 셀 파일을 쓰지 못했습니다: ' + base); } }
       if (wrote.length) say('로봇 셀 저장: ' + wrote.join(', '));
-      if (items.length) saveChecked(items); };
-    const d = frame('저장 관리 (Save Management)', 'local:savemgmt', body(), [['OK', run, 'ok'], ['Cancel', closeDlg, 'cancel']]);
-    d.querySelector('.dt button').onclick = closeDlg;
+      if (items.length) saveChecked(items, null, opt.after, opt.fail); else if (opt.after) opt.after(); };
+    const d = frame('저장 관리 (Save Management)', 'local:savemgmt', body(), [['OK', run, 'ok'], ['Cancel', () => { closeDlg(); if (opt.fail) opt.fail(); }, 'cancel']]);
+    d.querySelector('.dt button').onclick = () => { closeDlg(); if (opt.fail) opt.fail(); };
+    // 끌어서 크기 조절: 창 = 세로 띠(제목·내용·단추), 내용 가운데 문서 목록만 늘고 줆
+    Object.assign(d.style, { resize: 'both', overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: '420px', minHeight: '320px', maxWidth: '96vw', maxHeight: '94vh',
+      width: (SVMSZ ? SVMSZ[0] : Math.min(760, innerWidth - 24)) + 'px', height: (SVMSZ ? SVMSZ[1] : Math.min(560, innerHeight - 120)) + 'px' });
+    { const db = d.querySelector('.db'); Object.assign(db.style, { flex: '1 1 auto', minHeight: '0', display: 'flex', flexDirection: 'column', overflow: 'auto' }); const bt = d.querySelector('.bt'); if (bt) bt.style.flex = 'none'; }
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (!d.isConnected) return ro.disconnect(); SVMSZ = [d.offsetWidth, d.offsetHeight]; }); ro.observe(d); }
     const redraw = () => { keep(); d.querySelector('.db').innerHTML = body(); wire(); };
     const wire = () => {
       d.querySelectorAll('[data-ck]').forEach(c => c.onchange = () => { R[+c.dataset.ck].on = c.checked; redraw(); });
@@ -1193,12 +1205,11 @@
   // File > Save (조립): Product 를 저장하되, 저장 안 된 부품이 있으면 알리고 저장 관리 창을 엶. 부품을 고치는 중이면 그 부품 파일만 저장
   const saveAsm = () => {
     pull();
-    if (inCtx()) return saveChecked([{ name: A.ctx.part }]);
+    // 대표 12/06: 저장은 늘 저장 관리 창으로 (폴더를 비우고 저장했더니 Product 만 나간 일이 있었음). 고치는 부품이 있으면 그것도 저장할 일로
+    const pre = inCtx() ? [{ name: A.ctx.part }] : [];
     askSaveInfo(rows => {
       const need = rows.filter(r => r.kind === 'part' && (r.state === 'new' || r.state === 'modified'));
-      if (!need.length) { const p = rows.find(r => r.kind === 'prod'); return saveChecked([{ name: p.name }], rows); }
-      say('저장 안 된 부품이 있습니다: ' + need.map(r => r.name).join(', '));
-      openSaveDlg(rows, `저장 안 된 부품이 있습니다: ${need.map(r => r.name).join(', ')} — 저장할 문서를 고르고 OK 를 누르세요`);
+      openSaveDlg(rows, need.length ? `저장 안 된 부품이 있습니다: ${need.map(r => r.name).join(', ')}` : null, { fromSave: true, pre });
     });
   };
   // 창 없이 한꺼번에: 바뀐 부품 파일 + Product 를 저장 관리 방식(부품 따로·상대 경로 링크)으로 냄. 닫기·Save All 에서 부름
@@ -1312,6 +1323,11 @@
   const inDir = async path => { if (!DIR) return false; try { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); await d.getFileHandle(segs[segs.length - 1]); return true; } catch (e) { return false; } };
   async function saveChecked(items, rows, after, fail) {
     if (!rows) return askSaveInfo(r => saveChecked(items, r, after, fail));
+    // 폴더를 고르지 않았으면 저장하지 않고 저장 관리 창으로 (대표 12/06 "반드시 폴더를 지정하고 저장")
+    if (!DIR && canDir()) { say('저장 폴더를 먼저 고르세요 — 저장 관리 창 맨 위 "폴더 연결..."'); return openSaveDlg(rows, '저장 폴더를 고른 뒤 OK 를 누르세요', { pre: items, after, fail }); }
+    // Product 를 저장할 때 폴더에 없는 부품 파일(지웠거나 새 폴더)은 함께 저장
+    if (DIR && items.some(it => (rows.find(x => x.name === it.name) || {}).kind === 'prod')) { items = items.slice();
+      for (const r of rows) if (r.kind === 'part' && r.file && r.state !== 'broken' && r.state !== 'embedded' && !items.some(it => it.name === r.name) && !(await inDir(r.file))) items.push({ name: r.name }); }
     // 폴더를 연결하지 않은 내려받기 방식: 브라우저가 여러 파일 내려받기를 막아 부품이 빠지므로 파일 하나만 나가게 함 (Product 가 있으면 부품을 그 안에 담음)
     const single = !DIR, prodIn = items.some(it => (rows.find(x => x.name === it.name) || {}).kind === 'prod');
     if (single && prodIn) items = items.filter(it => it.file || it.copy || (rows.find(x => x.name === it.name) || {}).kind !== 'part');

@@ -1321,8 +1321,7 @@
       { label: 'Activate Sheet (이 시트 열기)', dis: cur, fn: () => { V.fit = true; GHfit = !!PREF.allSheets; send({ c: 'sheet_go', i: j }); } },
       { label: (PREF.allSheets ? '✓ ' : '') + 'All Sheets Side by Side (모든 시트 나란히 보기)', fn: () => allSheetsToggle() },
       { sep: true },
-      { label: 'Frame and Title Block (용지·틀·표제란)...', dis: !cur, fn: frameDlg },
-      { label: 'Drawing Properties (도면 속성: 설계·검토·승인 등)...', dis: !cur, fn: docPropsDlg },
+      { label: 'Sheet Setup (용지·방향·글 크기 배율)...', dis: !cur, fn: frameDlg },
       { label: 'Rename Sheet (시트 이름)...', fn: () => { const d = dlg('Rename Sheet', F.set('Sheet', F.text('sr-n', 'Name (이름)', nm)), [['OK', d => { const v = d.val('sr-n').trim(); if (!v) return false; send({ c: 'sheet_ren', i: j, name: v }); }], ['Cancel']]); requestAnimationFrame(() => { const i = d.querySelector('#sr-n'); if (i) { i.focus(); i.select(); } }); } },
       { label: 'Delete Sheet (시트 지우기)', key: 'Delete', fn: () => sheetDelAsk(j) }], x, y);
   }
@@ -1740,7 +1739,9 @@
   }
   function viewMenu(i, x, y) {
     const vw = (doc().views || [])[i] || {};
-    popMenu(alignItem(i).concat(/^단면도/.test(vw.name || '') ? [{ label: 'Isometric Section View (이 단면의 등각 단면도)', fn: () => isoSection(vw.name) }, { sep: true }] : []).concat([{ label: vw.hid ? 'Show (보이기)' : 'Hide (숨기기)', key: 'Space', fn: () => toggleView(i) }, { label: 'Show All Views (뷰 모두 보이기)', key: 'Shift+Space', fn: () => send({ c: 'vhide', name: '' }) }, { sep: true }, { label: 'Properties (뷰 속성: 이름·척도·각도)...', fn: () => viewProps(i) }, { label: 'Placement (배치: 조립 상태 / 분해 장면)...', fn: () => viewSceneDlg(i) }, { label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { sep: true }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]), x, y);
+    // 68판 (대표님 12/06): 숨기기·보이기·속성·복사·붙여넣기·지우기만. 정렬·배치(장면)·척도·등각 단면은 속성 창에
+    const paste = () => { const go = t => { if (!pasteText(t || '')) tell('붙여넣을 것이 없습니다 (먼저 Ctrl+C 로 복사)'); }; try { navigator.clipboard.readText().then(go, () => go('')); } catch (_) { go(''); } };
+    popMenu([{ label: vw.hid ? 'Show (보이기)' : 'Hide (숨기기)', key: 'Space', fn: () => toggleView(i) }, { label: 'Show All Views (뷰 모두 보이기)', key: 'Shift+Space', fn: () => send({ c: 'vhide', name: '' }) }, { sep: true }, { label: 'Properties (속성)...', fn: () => viewProps(i) }, { sep: true }, { label: 'Copy (복사)', key: 'Ctrl+C', fn: copySel }, { label: 'Paste (붙여넣기)', key: 'Ctrl+V', fn: paste }, { sep: true }, { label: 'Delete (지우기)', key: 'D', fn: delSel }], x, y);
   }
   /* View Properties (CATIA: Scale and Orientation · View Name · Visualization). 바꾼 것만 vprops 로 보냄 */
   const VSCALES = ['1:1', '1:1.5', '1:2', '1:2.5', '1:5', '1:10', '1:20', '1.5:1', '2:1', '2.5:1', '5:1', '10:1'];
@@ -1752,15 +1753,11 @@
     const r = vw.r, f = v => (Math.round(v * 10) / 10).toFixed(1), cur = ratioOf(vw.real || 1), fl = vw.fl || 0;
     const opts = VSCALES.includes(cur) ? VSCALES : [cur].concat(VSCALES);
     const d = dlg('Properties (뷰 속성) — ' + vnm(vw.name),
-      F.set('View Name (뷰 이름)', F.text('vp-name', 'Name (이름)', vw.name) + F.chk('vp-sn', 'Display view name (이름 보이기)', !(fl & 1)) + F.chk('vp-ss', 'Display scaling factor (이름 아래 척도 보이기)', !(fl & 2))) +
-      F.set('Scale and Orientation (척도·각도)', F.sel('vp-sc', 'Scale (척도)', opts.concat(['사용자 (직접 적기)']), cur) +
+      // 68판 (대표님 12/06): 간략하게 — 이름·척도·정렬만 (각도·자리 설명 줄 뺌)
+      F.set('View (뷰)', F.text('vp-name', 'Name (이름)', vw.name) + F.sel('vp-sc', 'Scale (척도)', opts.concat(['사용자 (직접 적기)']), cur) +
         `<div class="f" id="vp-cu" style="display:none"><label for="vp-sct">Scale (예: 3:1, 1:4)</label><input id="vp-sct" value="${esc(cur)}"></div>` +
-        F.text('vp-rot', 'Angle (각도, deg)', Math.round((vw.rot || 0) * 1000) / 1000, 'number') +
-        `<div class="f"><label>도면 척도</label><span>${esc(doc().sheet ? '시트 ' + ratioOf(1 / (doc().k || 1)) : '-')} · 치수 값은 늘 실제 치수</span></div>`) +
-      F.set('Position (자리)', `<div class="f"><label>Type</label><span>${esc(KIND[vw.kind] || '')}</span></div>` +
-        `<div class="f"><label>Position</label><span>X ${f((r[0] + r[2]) / 2)} · Y ${f((r[1] + r[3]) / 2)} mm · ${f(r[2] - r[0])} × ${f(r[3] - r[1])} mm</span></div>` +
-        ((vw.kind === 1 || vw.kind === 2) ? F.chk('vp-al', 'Aligned to reference view (정면도에 정렬 — 끄면 따로 놓기)', !vw.free) : '') +
-        '<p style="margin:4px 0 0;color:var(--ink-2)">뷰는 점선 틀을 잡고 끌어 옮깁니다. 이름 글은 따로 고르고, 두 번 누르면 고칩니다.</p>'),
+        F.chk('vp-sn', '이름 보이기', !(fl & 1)) + F.chk('vp-ss', '척도 보이기 (1:1 이 아닐 때)', !(fl & 2)) +
+        ((vw.kind === 1 || vw.kind === 2) ? F.chk('vp-al', '정면도에 정렬', !vw.free) : '')),
       [['OK', d => {
         const o = { c: 'vprops', v: i }, nm = d.val('vp-name').trim();
         if (nm && nm !== vw.name) o.name = nm;
@@ -1769,12 +1766,10 @@
         const sv = d.val('vp-sc'), real = ratioRead(/^사용자/.test(sv) ? d.val('vp-sct') : sv);
         if (real == null) { tell('척도를 3:1 처럼 적어 주세요'); return false; }
         if (Math.abs(real - (vw.real || 1)) > 1e-6) o.real = real;
-        const rot = +d.val('vp-rot'); if (!isFinite(rot)) { tell('각도를 다시 적어 주세요'); return false; }
-        if (Math.abs(rot - (vw.rot || 0)) > 1e-6) o.rot = rot;
         const c = d.querySelector('#vp-al'); if (c && c.checked === !!vw.free) o.free = !c.checked;
         if (Object.keys(o).length === 2) return;
         sel = null; send(o); need();
-      }], ['Cancel']], true);
+      }], ['배치 (조립 / 분해)...', () => { setTimeout(() => viewSceneDlg(i), 0); }]].concat(/^단면도/.test(vw.name || '') ? [['등각 단면도', () => { setTimeout(() => isoSection(vw.name), 0); }]] : []).concat([['Cancel']]), true);
     const sc = d.querySelector('#vp-sc'); sc.addEventListener('change', () => { d.querySelector('#vp-cu').style.display = /^사용자/.test(sc.value) ? '' : 'none'; });
     return d;
   }
@@ -1886,7 +1881,7 @@
   const readTitle = d => ({ title: d.val('dt-title'), no: d.val('dt-no'), material: d.val('dt-mat'), author: d.val('dt-author'), date: d.val('dt-date'), company: d.val('dt-co') });
   const today = () => { const n = new Date(), z = v => String(v).padStart(2, '0'); return n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate()); };
   const sheetFields = (sh, k) => paperField('dv-paper', sh.paper) + F.radio('dv-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], sh.landscape ? 0 : 1) +
-    F.sel('dv-scale', 'Scale', SCALES.map(s => s[0]), k) + F.radio('dv-proj', 'Projection', ['Third angle (제3각법)', 'First angle (제1각법)'], sh.third ? 0 : 1);
+    F.sel('dv-scale', 'Scale K (글·화살 크기 = 출력 배율)', SCALES.map(s => s[0]), k) + F.radio('dv-proj', 'Projection', ['Third angle (제3각법)', 'First angle (제1각법)'], sh.third ? 0 : 1);
   const readSheet = d => { const o = { paper: paperRead(d, 'dv-paper'), landscape: d.pick('dv-or') === 0, third: d.pick('dv-proj') === 0 }, k = (SCALES.find(s => s[0] === d.val('dv-scale')) || [])[1]; if (k) o.k = k; return o; };
 
   /* Insert > Front View : 3D 문서에서 정면·평면·측면·등각 도면 한 장 */
@@ -2033,6 +2028,7 @@
   /* 57판: 프레임(테두리 + 표제란) 고치기 — 이 프레임만의 표제란 내용(전 칸), 용지·방향, 자리, 글 높이 */
   const tbLangSel = (id, L) => '<div class="f"><label for="' + id + '">항목 이름 말 (Language)</label><select id="' + id + '" style="flex:1">' + '<option value=""' + (L ? '' : ' selected') + '>양식 기본 (SW = 한글, KDF = 영어)</option><option value="ko"' + (L === 'ko' ? ' selected' : '') + '>한글</option><option value="en"' + (L === 'en' ? ' selected' : '') + '>English</option>' + '</select></div>';   // 62판
   const TBK = [['contract', 'CONTRACT NO (계약 번호)'], ['cage', 'CAGE (업체 코드, NCAGE)', '국방 납품 업체 식별 코드 5자리'], ['rev', 'REV (개정 기호)', 'A, B, C …'], ['weight', 'WEIGHT (무게)', '예: 1.25 kg'], ['sheet', 'SHEET (페이지)', '비우면 자동 — 예: 2 OF 5']];
+  const FMORE = DPROPS.filter(p => !TBF.some(f => f[0] === p[0]) && !TBK.some(f => f[0] === p[0]));
   function frameEdit(i, rec) {
     const xy = tbXY(rec.p || [0, 0]), d0 = doc() || {}, t0 = (d0.sheet && d0.sheet.title) || {}, dp = d0.dprops || {}, fv = rec.vals || {}, FP = PAPERS.slice(0, 6);
     const cur = k => (fv[k] != null ? fv[k] : (t0[k] != null ? t0[k] : dp[k] || ''));
@@ -2041,6 +2037,9 @@
         '<p style="margin:2px 0 0;color:var(--ink-2)">프레임마다 값이 따로입니다. Enter 로 줄을 바꿀 수 있습니다.</p>') +
       F.set('KDF 양식 칸 (영문 납품 도면 꼴에만 나옴)',   // 61판
         TBK.map(f => '<div class="f"><label for="fv-' + f[0] + '">' + esc(f[1]) + '</label><input id="fv-' + f[0] + '" value="' + esc(f[0] === 'sheet' ? (fv.sheet || '') : cur(f[0])) + '" placeholder="' + esc(f[2] || '') + '" style="flex:1"></div>').join('')) +
+      F.set('그 밖의 속성 (기관·설계·검토·승인·열처리·공차 등 — 양식에 그 자리가 있을 때 나옴)',   // 68판: 시트의 Drawing Properties 창에서 옮겨 옴
+        FMORE.map(f => '<div class="f"><label for="fv-' + f[0] + '">' + esc(f[1]) + '</label><input id="fv-' + f[0] + '" value="' + esc(cur(f[0])) + '" style="flex:1"></div>').join('') +
+        '<div class="f" style="align-items:flex-start"><label for="fv-history">수정 이력<br><span style="color:var(--ink-2)">한 줄에 하나:<br>기호 | 날짜 | 내용 | 작성 | 승인</span></label><textarea id="fv-history" rows="3" style="flex:1;font:inherit" placeholder="A | 2026-12-06 | 최초 작성 | 홍길동 | 김승인">' + esc(cur('history')) + '</textarea></div>') +
       F.set('Frame (용지·자리)',
         '<div class="f"><label for="fe-paper">Format (용지)</label><select id="fe-paper">' + FP.map(x => '<option' + (x === rec.paper ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
         '<div class="f"><label for="fe-land">Orientation</label><select id="fe-land"><option value="1"' + (rec.land === false ? '' : ' selected') + '>Landscape (가로)</option><option value="0"' + (rec.land === false ? ' selected' : '') + '>Portrait (세로)</option></select></div>' +
@@ -2048,13 +2047,25 @@
         tbLangSel('fv-tblang', fv.tblang != null ? fv.tblang : (dp.tblang || '')) +
         F.text('fe-x', 'X (왼쪽 아래 구석, 원점 기준 mm)', fmt(xy[0]), 'number') + F.text('fe-y', 'Y (mm)', fmt(xy[1]), 'number') + F.text('fe-th', 'Text height (글 높이, mm 정수)', rec.th || 3, 'number')),
       [['OK', d => { const x = +d.val('fe-x'), y = +d.val('fe-y'), th = Math.round(+d.val('fe-th')); if (!isFinite(x) || !isFinite(y) || !(th >= 1)) { tell('값을 다시 적어 주세요'); return false; }
-          const vals = {}; TBF.concat(TBK).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet;
+          const vals = {}; TBF.concat(TBK).concat(FMORE).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.history = d.querySelector('#fv-history').value; vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet;
           const paper = d.val('fe-paper'), set = { p: tbP([x, y]), form: d.val('fe-form'), th: paper !== rec.paper && th === (rec.th || 3) ? (TBTH[paper] || th) : th, paper, land: d.val('fe-land') === '1', vals };
           sel = null; send({ c: 'redim', i, set }); need(); }],
        ['묶음 풀기', () => { sel = null; send({ c: 'ungroup', i }); need(); }], ['Cancel']]);
     requestAnimationFrame(() => { const x = d.querySelector('#fv-title'); if (x) x.select(); });
   }
+  /* 68판 (대표님 12/06): 도면 속성은 시트가 아니라 프레임(테두리+표제란)의 값 — 프레임이 있으면 그 값 창, 구석 고정 틀만 있으면 옛 창, 둘 다 없으면 안내 */
+  function docPropsGo() {
+    const d0 = doc(); if (!d0) return tell('도면 문서가 없습니다');
+    const fr = (d0.frames || []).filter(f => f && f.rec);
+    const pick = fr.find(f => sel && sel.i != null && f.i === sel.i) || fr[0];
+    if (pick) return frameEdit(pick.i, pick.rec);
+    if ((d0.layers || []).some(l => l.name === 'FRAME' && l.n > 0)) return docPropsDlg();
+    tell('도면 속성(설계·검토·승인·수정 이력 등)은 Frame 세트의 값입니다 — Frame 단추로 테두리·표제란을 먼저 놓아 주세요');
+  }
+  window.__drwDocProps = docPropsGo;
+  window.__drwViewMenu = (i, x, y) => viewMenu(i, x, y); window.__drwViewProps = i => viewProps(i);   // 시험용
   window.__drwFrameEdit = frameEdit;
+  window.__drwNewSheet = () => newSheetDlg();   // 시험용
   function tbEdit(i, rec) {
     if (rec.paper) return frameEdit(i, rec);
     const xy = tbXY(rec.p || [0, 0]);
@@ -2077,9 +2088,8 @@
     if (extra) SCALES.splice(1, 0, extra);
     const fields = sheetFields(sh, kName), back = () => { if (extra) SCALES.splice(SCALES.indexOf(extra), 1); };
     const hasF = (d0.layers || []).some(l => l.name === 'FRAME' && l.n > 0);   // 64판: 구석 고정 틀·표제란은 원할 때만
-    dlg('Frame and Title Block', F.set('Sheet', fields + '<div class="f"><label><input type="checkbox" id="fd-draw"' + (hasF ? ' checked' : '') + '> 이 시트에 고정 테두리·표제란 그리기 (끄면 Frame 단추로 따로 놓는 방식만)</label></div>') + F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField(),
-      [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = readTitle(d), dp = readProps(d); if (extra && kv === extra[0]) o.k = extra[1]; keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company }); V.fit = true; const dr = !!(d.querySelector('#fd-draw') || {}).checked; send(Object.assign(o, tplOpts(d), { c: 'frame', title: t, draw: dr })); send({ c: 'docprops', set: dp }); }],
-       ['Drawing Properties (그 밖의 속성)...', () => { setTimeout(docPropsDlg, 0); }], ['Cancel'], ['Delete', () => { send({ c: 'frame', del: true }); }]], true);
+    dlg(hasF ? 'Frame and Title Block' : 'Sheet Setup (시트 설정)', F.set('Sheet', fields + '<div class="f"><label><input type="checkbox" id="fd-draw"' + (hasF ? ' checked' : '') + '> 이 시트에 고정 테두리·표제란 그리기 (끄면 Frame 단추로 따로 놓는 방식만)</label></div><div class="f"><label><input type="checkbox" id="fd-scl"' + ((d0.dprops || {}).scl === 'paper' ? ' checked' : '') + '> 뷰 척도를 용지 기준으로 적기 (K 가 5 면 "척도 1:5". 끄면 그린 그대로 1:1 이고 K 는 글 크기만 정함)</label></div>') + (hasF ? F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField() : '<p style="margin:4px 0 0;color:var(--ink-2)">표제란·테두리 값(도명·설계·검토·승인·수정 이력 등)은 시트가 아니라 Frame 세트에 적습니다 — Frame 단추로 놓고, 놓은 프레임을 두 번 누르면 값 창이 열립니다.</p>'),
+      [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = hasF ? readTitle(d) : null, dp = hasF ? readProps(d) : {}; if (extra && kv === extra[0]) o.k = extra[1]; keep(Object.assign({ paper: o.paper, landscape: o.landscape, third: o.third }, t ? { author: t.author, company: t.company } : {})); V.fit = true; const dr = !!(d.querySelector('#fd-draw') || {}).checked; dp.scl = (d.querySelector('#fd-scl') || {}).checked ? 'paper' : ''; send(Object.assign(o, hasF ? tplOpts(d) : {}, t ? { title: t } : {}, { c: 'frame', draw: dr })); if (hasF || dp.scl !== ((d0.dprops || {}).scl || '')) send({ c: 'docprops', set: dp }); }]].concat(hasF ? [['Drawing Properties (그 밖의 속성)...', () => { setTimeout(docPropsDlg, 0); }]] : []).concat([['Cancel']]).concat(hasF ? [['Delete', () => { send({ c: 'frame', del: true }); }]] : []), true);
     back();
   }
   /* ───── Front View (CATIA 식): 3D 창에서 면·기준 평면을 고름 → 도면으로 돌아와 미리보기를 돌려 보며 자리를 찍음 ─────
@@ -2408,7 +2418,7 @@
     const ul = el('ul');
     if (!d) { ul.append(row('k-part', GLYPH.part, '(도면 없음)')); box.append(ul); return; }
     const openS = !S.closed['drw:sheet'], root = row('k-part', GLYPH.part, d.name, true, true), u1 = el('ul');
-    const sheetName = 'Sheet.1' + (d.sheet ? '  (' + d.sheet.paper + (d.sheet.landscape ? (vnm('정면도') === '정면도' ? ' 가로' : ' landscape') : (vnm('정면도') === '정면도' ? ' 세로' : ' portrait')) + ' · ' + (d.k >= 1 ? '1:' + fmt(d.k) : fmt(1 / d.k) + ':1') + ')' : '');
+    const sheetName = 'Sheet.1' + (d.sheet ? '  (' + d.sheet.paper + (d.sheet.landscape ? (vnm('정면도') === '정면도' ? ' 가로' : ' landscape') : (vnm('정면도') === '정면도' ? ' 세로' : ' portrait')) + ((d.dprops || {}).scl === 'paper' ? ' · ' + (d.k >= 1 ? '1:' + fmt(d.k) : fmt(1 / d.k) + ':1') : (Math.abs(d.k - 1) > 1e-9 ? ' · K ' + fmt(d.k) : '')) + ')' : '');
     const views = d.views || [];
     const sh = row('k-body' + (S.wb === 'bg' ? ' inwork' : ''), GLYPH.body, sheetName, d.layers.length + views.length > 0, openS);
     sh.r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed['drw:sheet'] = openS; tree(); };
@@ -2490,7 +2500,7 @@
   ACT['Aligned Section Cut'] = sectionDlg;
   ACT['Unfolded View'] = viewsDlg;
   const view3d = () => frontView('3d'), isoView = () => frontView('iso');
-  ACT.drw_notes = () => notesDlg(); ACT.drw_bom = () => bomDlg(); ACT.drw_gen_balloons = () => genBalloonsRun(); ACT.drw_sheet_title = () => sheetTitleDlg(); ACT.drw_doc_props = docPropsDlg; ACT.drw_frame = frameDlg; ACT.drw_all_sheets = () => allSheetsToggle();
+  ACT.drw_notes = () => notesDlg(); ACT.drw_bom = () => bomDlg(); ACT.drw_gen_balloons = () => genBalloonsRun(); ACT.drw_sheet_title = () => sheetTitleDlg(); ACT.drw_doc_props = docPropsGo; ACT.drw_frame = frameDlg; ACT.drw_all_sheets = () => allSheetsToggle();
   ACT.drw_view_from_3d = view3d; ACT.drw_isometric_view = isoView;   // 아이콘 단추 이름 (공통 화면이 아이콘을 넣으면 이 이름으로 부름)
   ACT['View From 3D'] = view3d;
   ACT['View from 3D'] = view3d;
@@ -2502,7 +2512,7 @@
   ACT['Clipping View Profile'] = clipTool;
   if (SWp && SWp.menus) SWp.menus({
     'Frame and Title Block...': frameDlg,
-    'Drawing Properties...': docPropsDlg,
+    'Drawing Properties...': docPropsGo,
     'New Sheet': newSheetDlg,
     'New Detail Sheet': newSheetDlg,
     'New View': viewsDlg,

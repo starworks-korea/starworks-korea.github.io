@@ -449,7 +449,8 @@ function useCad(u8, name, quiet) { const drop = () => { const o = objs.find(x =>
   catch (e) { if (!quiet) tell(T('Product 형상을 읽지 못했습니다', 'Could not read the Product geometry')); } }
 const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
 /** 엔진이 내주는 조립 메쉬 (STL 바이트 base64). m = {name, b64} 또는 base64 글 */
-window.nativeRobotMesh = m => { clearTimeout(meshWait); meshOp = true; cadBusy = false; if (!OV || !R || (m && m.err) || !cellHere()) return; let b = typeof m === 'string' ? m : m && (m.b64 || m.stl);
+window.nativeRobotMesh = m => { clearTimeout(meshWait); meshOp = true; cadBusy = false; if (!OV || !R || !cellHere()) return; if (m && m.err) { useCad(null, '', true); return; }      /* 형상이 없다는 답이면 옛 가림 형상을 지운다 (지운 파트가 회색으로 남아 보이던 것) */
+  let b = typeof m === 'string' ? m : m && (m.b64 || m.stl);
   /* 조립 안에서 파트를 고치는 중(제자리 편집)에는 엔진이 파트 자기 좌표의 형상만 내준다. 조립 좌표라고 밝힌 것(frame 'asm')이 아니면 가림에 쓰지 않는다 — 엉뚱한 자리에 구멍이 뚫려 보이지 않게 */
   let ctx = null; try { const e = (SW.state() || {}).ext || {}; ctx = e.asm && e.asm.ctx; } catch (e) { } if (ctx && !(m && m.frame === 'asm')) b = null;
   { let M = null; const a = ctx && m && m.frame === 'asm' && m.inst; if (a && a.length === 16 && a.every(isFinite)) { M = new THREE.Matrix4().fromArray(a); const I = new THREE.Matrix4(); if (M.elements.every((v, i) => Math.abs(v - I.elements[i]) < 1e-6)) M = null; } const ch = !!M !== !!CTXM || (M && !M.equals(CTXM)); CTXM = M; if (ch) camFromEngine(); }
@@ -583,7 +584,10 @@ function manipStep(mode, r0, r1, dx) { const B = new THREE.Vector3(st.base[0], s
   st.base = [B.x, B.y, B.z].map(v => +v.toFixed(3)); }
 function bindPick() { const vw = $id('view'); if (!vw || vw.rbPick) return; vw.rbPick = true; let dn = null, md = null;
   vw.addEventListener('pointerdown', e => { if (e.button !== 0 || e.shiftKey || !OV || !started || !R || EMPTY || playing || !cellHere() || !e.target || e.target.tagName !== 'CANVAS') return; const dl = manipDlg(); if (!dl) return; if (pickOff) disarm();      /* 찍기 대기가 남아 있으면 조작이 먹지 않던 것을 푼다 */
-    const b = vw.getBoundingClientRect(), fx = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height; let r = pickRobot(fx, fy);
+    const b = vw.getBoundingClientRect(), fx = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height;
+    /* 누른 자리에 제품(파트)이 있으면 — 기계 뒤나 속에 있어도 — 파트를 잡은 것으로 본다. 로봇은 가로채지 않는다 (대표님 12/06: 파트를 잡았는데 로봇이 돎) */
+    { const cad = objs.find(o => o.cad); if (cad) { const rc0 = new THREE.Raycaster(); rc0.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); scene.updateMatrixWorld(true); if (rc0.intersectObject(cad.group, true).length) { if (MANIPR) { MANIPR = false; manipGizmo(); } return; } } }
+    let r = pickRobot(fx, fy);
     if (!r && manipG && manipG.visible && MANIPR) { const rc = new THREE.Raycaster(); rc.params.Line.threshold = 9 * manipG.scale.x; rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); manipG.updateMatrixWorld(true); if (rc.intersectObject(manipG, true).length) r = CUR; }      /* 화살표·평면·원호를 잡아도 옮긴다 */
     if (!r) return; e.stopPropagation(); e.preventDefault(); if (r !== CUR) activate(r, true); selectNode('robot', 0); MANIPR = true; manipGizmo();
     md = { ray: manipRay(e, vw), x: e.clientX, id: e.pointerId, moved: false }; try { e.target.setPointerCapture(e.pointerId); } catch (x) { } }, true);
