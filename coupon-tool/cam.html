@@ -69,6 +69,7 @@ button.on{background:#14245a;color:#fff}
  <div class="card pre"><h3>1. 시편 A</h3>
   <div class="row"><label>규격</label><select id="preset"></select></div>
   <div class="row"><label>수량</label><input type="number" id="qty" value="3" min="1"></div>
+  <div class="row"><label>90° 돌림 허용</label><input type="checkbox" id="rot" title="판에 자리가 모자라면 이 시편을 세로(90°)로 돌려 빈자리에 채웁니다. 등방성 소재에만 쓰세요."></div>
   <div class="row"><label>형상</label><select id="shape"><option value="dumb">덤벨</option><option value="bar">직사각</option></select></div>
   <div class="row"><label>전체 길이 LO</label><input type="number" id="LO" step="0.1"></div>
   <div class="row"><label>전체 폭 WO</label><input type="number" id="WO" step="0.1"></div>
@@ -80,23 +81,27 @@ button.on{background:#14245a;color:#fff}
  <div class="card pre"><h3>1-2. 시편 B (같은 판에 추가)</h3>
   <div class="row"><label>규격</label><select id="preset2"></select></div>
   <div class="row"><label>수량</label><input type="number" id="qty2" value="3" min="1"></div>
+  <div class="row"><label>90° 돌림 허용</label><input type="checkbox" id="rot2" title="판에 자리가 모자라면 이 시편을 세로(90°)로 돌려 빈자리에 채웁니다. 등방성 소재에만 쓰세요."></div>
   <p class="hint" id="specnote2"></p>
  </div>
  <div class="card pre xg" id="xg3"><h3>1-3. 시편 C (같은 판에 추가)</h3>
   <div class="row"><label>규격</label><select id="preset3"></select></div>
   <div class="row"><label>수량</label><input type="number" id="qty3" value="3" min="1"></div>
+  <div class="row"><label>90° 돌림 허용</label><input type="checkbox" id="rot3" title="판에 자리가 모자라면 이 시편을 세로(90°)로 돌려 빈자리에 채웁니다. 등방성 소재에만 쓰세요."></div>
   <p class="hint" id="specnote3"></p>
   <div class="tb" style="margin:6px 0 0"><button class="sub" type="button" data-xdel="3">이 시편 빼기</button></div>
  </div>
  <div class="card pre xg" id="xg4"><h3>1-4. 시편 D (같은 판에 추가)</h3>
   <div class="row"><label>규격</label><select id="preset4"></select></div>
   <div class="row"><label>수량</label><input type="number" id="qty4" value="3" min="1"></div>
+  <div class="row"><label>90° 돌림 허용</label><input type="checkbox" id="rot4" title="판에 자리가 모자라면 이 시편을 세로(90°)로 돌려 빈자리에 채웁니다. 등방성 소재에만 쓰세요."></div>
   <p class="hint" id="specnote4"></p>
   <div class="tb" style="margin:6px 0 0"><button class="sub" type="button" data-xdel="4">이 시편 빼기</button></div>
  </div>
  <div class="card pre xg" id="xg5"><h3>1-5. 시편 E (같은 판에 추가)</h3>
   <div class="row"><label>규격</label><select id="preset5"></select></div>
   <div class="row"><label>수량</label><input type="number" id="qty5" value="3" min="1"></div>
+  <div class="row"><label>90° 돌림 허용</label><input type="checkbox" id="rot5" title="판에 자리가 모자라면 이 시편을 세로(90°)로 돌려 빈자리에 채웁니다. 등방성 소재에만 쓰세요."></div>
   <p class="hint" id="specnote5"></p>
   <div class="tb" style="margin:6px 0 0"><button class="sub" type="button" data-xdel="5">이 시편 빼기</button></div>
  </div>
@@ -107,6 +112,7 @@ button.on{background:#14245a;color:#fff}
   <div class="row pre"><label>시편 간격</label><input type="number" id="gap" value="8" step="0.5"></div>
   <div class="row"><label>가장자리 여유</label><input type="number" id="mg" value="5" step="0.5"></div>
   <div class="row pre"><label>시편 길이 방향</label><select id="orient"><option value="x">가로 (X 방향)</option><option value="y">세로 (Y 방향)</option></select></div>
+  <p class="hint pre">90° 돌림 허용: 체크한 시편은 판에 자리가 모자랄 때 길이 방향을 90° 돌려 빈자리에 채웁니다. 금속·플라스틱처럼 등방성 소재에만 쓰고, 복합소재는 섬유 방향이 바뀌므로 끄세요.</p>
  </div>
  <div class="card"><h3>3. 소재·공구·부하</h3>
   <div class="row"><label>소재</label><select id="mat"></select></div>
@@ -162,6 +168,9 @@ button.on{background:#14245a;color:#fff}
    <button class="sub" id="bFit">화면 맞춤</button>
    <span class="hint" id="vhint" style="margin:0"></span>
   </div>
+  <div class="tb v2only" id="skipBar" style="display:none"><span class="hint" style="margin:0">시편 골라 빼기: 2D 평면에서 시편을 누르면 선택(파랑), 다시 누르면 해제</span>
+   <button class="sub" id="bSkip">선택한 시편 빼기</button><button class="sub" id="bUnskip">선택한 시편 다시 넣기</button><button class="sub" id="bSkipAll">모두 다시 넣기</button>
+   <span class="hint" id="skipInfo" style="margin:0"></span></div>
   <canvas id="cv"></canvas><canvas id="c3"></canvas>
   <div class="leg"><span><i style="background:#b9d3ee"></i>얕은 절삭</span><span><i style="background:#1f4f8f"></i>깊은 절삭</span><span><i style="background:#c2410c"></i>깔판 침투</span><span><i style="background:#0a7a3b;height:2px"></i>시편 외형</span><span><i style="background:#999;height:1px"></i>급속 이동</span></div>
   <canvas id="zp"></canvas>
@@ -7955,16 +7964,20 @@ function toPDF(outlines,sx,sy,title){var K=72/25.4,M=10,TB=8,W=sx+2*M,H=sy+2*M+T
  objs.forEach(function(o,i){off.push(out.length);out+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});
  var xr=out.length;out+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n';off.forEach(function(v){out+=('0000000000'+v).slice(-10)+' 00000 n \n';});
  return out+'trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF\n';}
-function layout(P){var rot=P.orient==='y',out=[],warn=[],E=1e-6,cLim=(rot?P.sy:P.sx)-P.mg,uLim=(rot?P.sx:P.sy)-P.mg,pl=[],miss=0;
+function layout(P){var rot=P.orient==='y',out=[],warn=[],E=1e-6,cLim=(rot?P.sy:P.sx)-P.mg,uLim=(rot?P.sx:P.sy)-P.mg,pl=[],miss=0,nTurn=0;
  /* 빈틈 채움 배치: c = 시편 길이 방향, u = 쌓는 방향. 각도는 바꾸지 않고, 판 안 빈자리 가운데 가장 앞 열·가장 아래를 고름. 판 밖으로는 놓지 않음 */
  function free(c,u,L,W){if(c<P.mg-E||u<P.mg-E||c+L>cLim+E||u+W>uLim+E)return false;
   for(var k=0;k<pl.length;k++){var r=pl[k];if(c<r.c1+P.gap-E&&r.c0<c+L+P.gap-E&&u<r.u1+P.gap-E&&r.u0<u+W+P.gap-E)return false;}return true;}
  P.groups.forEach(function(G,gi){for(var i=0;i<G.qty;i++){
-  var cand=[[P.mg,P.mg]],best=null;pl.forEach(function(r){cand.push([r.c0,r.u1+P.gap],[r.c1+P.gap,r.u0],[r.c1+P.gap,P.mg],[P.mg,r.u1+P.gap]);});
-  cand.forEach(function(q){if(!free(q[0],q[1],G.LO,G.WO))return;if(!best||q[0]<best[0]-E||(Math.abs(q[0]-best[0])<=E&&q[1]<best[1]-E))best=q;});
+  var cand=[[P.mg,P.mg]],best=null,turn=false,Lc=G.LO,Lu=G.WO;pl.forEach(function(r){cand.push([r.c0,r.u1+P.gap],[r.c1+P.gap,r.u0],[r.c1+P.gap,P.mg],[P.mg,r.u1+P.gap]);});
+  function pick(Lc,Lu){var b=null;cand.forEach(function(q){if(!free(q[0],q[1],Lc,Lu))return;if(!b||q[0]<b[0]-E||(Math.abs(q[0]-b[0])<=E&&q[1]<b[1]-E))b=q;});return b;}
+  best=pick(Lc,Lu);
+  /* 90° 돌림 허용(등방성): 그대로는 자리가 없을 때만 돌려서 빈자리를 찾음 */
+  if(!best&&G.turn&&Math.abs(G.LO-G.WO)>E){best=pick(G.WO,G.LO);if(best){turn=true;Lc=G.WO;Lu=G.LO;nTurn++;}}
   if(!best){miss++;continue;}
-  pl.push({c0:best[0],c1:best[0]+G.LO,u0:best[1],u1:best[1]+G.WO});
-  out.push({tx:rot?best[1]:best[0],ty:rot?best[0]:best[1],rot:rot,g:gi});}});
+  pl.push({c0:best[0],c1:best[0]+Lc,u0:best[1],u1:best[1]+Lu});
+  out.push({tx:rot?best[1]:best[0],ty:rot?best[0]:best[1],rot:rot!==turn,g:gi});}});
+ if(nTurn)warn.push('시편 '+nTurn+'개는 90° 돌려 빈자리에 놓았습니다 (90° 돌림 허용).');
  if(miss)warn.push('시편 '+miss+'개가 판에 들어가지 않아 배치에서 뺐습니다. 판 크기·수량·간격을 확인하세요.');
  var need=2*(P.tool/2+(P.finish?P.allow:0))+1;
  if(P.gap<need)warn.push('시편 간격 '+P.gap+' < '+need.toFixed(1)+' : 시편 사이 살이 1 mm 미만입니다.');
@@ -7975,19 +7988,26 @@ function header(w,P){w.lines.push('%','( '+(P.name||'SPECIMEN')+' )','( RichAuto
   '( TOOL D'+f3(P.tool)+' - SET INVERTER BY HAND TO '+Math.round(P.rpm/60)+'HZ '+P.rpm+'RPM )',
   'G90 G94','G17','G21','S'+P.rpm+'M03','G00Z'+f3(P.homeZ),'G00X0.000Y0.000');}
 function footer(w,P){w.lines.push('G00Z'+f3(P.homeZ),'G00 X0.000 Y0.000','M05','M30','%');}
-function generate(P){var w=new Writer(),outlines=[],warn=[],i;header(w,P);
+function generate(P){var w=new Writer(),outlines=[],warn=[],i,sk=P.skip||{},nSk=0;header(w,P);
  if(P.svg){var loops=P.svg.map(function(l){return{pts:l.pts,closed:l.closed,depth:0};});
   loops.forEach(function(a,ai){if(!a.closed)return;loops.forEach(function(b,bi){if(ai!==bi&&b.closed&&inPoly(a.pts[0],b.pts))a.depth++;});a.hole=a.depth%2===1;});
   loops.sort(function(a,b){return b.depth-a.depth;});
+  /* 2D 평면에서 뺀 도형(P.skip, 외형 순번): 그 안에 든 도형도 함께 뺌 */
+  var oi=0;loops.forEach(function(l){l.oi=l.pts.length<2?-1:oi++;});
+  loops.forEach(function(l){l.off=l.oi>=0&&!!sk[l.oi];});
+  loops.forEach(function(a){if(a.off||a.oi<0)return;loops.forEach(function(b){if(b.off&&b.closed&&b!==a&&inPoly(a.pts[0],b.pts))a.off=true;});});
   loops.forEach(function(l,k){if(l.pts.length<2)return;outlines.push(polySegs(l.pts,l.closed));
+   if(l.off){nSk++;w.lines.push('( SHAPE '+(k+1)+' SKIPPED )');return;}
    w.lines.push('( SHAPE '+(k+1)+(l.closed?(l.hole?' INSIDE':' OUTSIDE'):' ON LINE')+' )');
    if(l.closed&&l.pts.length>=3)genLoop(w,l,P,warn);else{var sg=polySegs(l.pts,false);if(sg.length)genOpen(w,sg,P);}});
   if(loops.some(function(l){return!l.closed;}))warn.push('열린 선은 선 위를 따라 전체 깊이로 가공합니다.');}
  else{var lay=layout(P),bases=P.groups.map(contour);warn=lay.warn;
   for(i=0;i<lay.items.length;i++){var it=lay.items[i],G=P.groups[it.g],ct=place(bases[it.g],it.rot,it.tx,it.ty,G.WO/2);outlines.push(ct);
+   if(sk[i]){nSk++;w.lines.push('( PART '+(i+1)+' '+G.name+' SKIPPED )');continue;}
    w.lines.push('( PART '+(i+1)+' '+G.name+' )');genPart(w,ct,P);}}
+ if(nSk)warn.unshift('시편 '+nSk+'개를 가공에서 뺐습니다 (2D 평면에서 골라 뺌). NC에는 나머지만 들어갑니다.');
  footer(w,P);
- return{nc:w.lines.join('\r\n')+'\r\n',outlines:outlines,warn:warn};}
+ return{nc:w.lines.join('\r\n')+'\r\n',outlines:outlines,warn:warn,nSkip:nSk};}
 function segPts(s,z0,z1){var pts=[];if(s.t==='L'){pts.push([s.x0,s.y0,z0],[s.x1,s.y1,z1]);return pts;}
  var r=rad(s),sw=sweep(s),n=Math.max(4,Math.ceil(sw*r/0.5)),a0=Math.atan2(s.y0-s.cy,s.x0-s.cx);
  for(var i=0;i<=n;i++){var a=a0+(s.cw?-1:1)*sw*i/n;pts.push([s.cx+r*Math.cos(a),s.cy+r*Math.sin(a),z0+(z1-z0)*i/n]);}
@@ -8033,7 +8053,7 @@ function analyze(R,C){var b={x0:1e9,x1:-1e9,y0:1e9,y1:-1e9,z0:1e9,z1:-1e9},cut=0
  if(plunge>0)ck.push({lv:'warn',msg:'수직 진입 '+plunge+'회 : 진입 자리에 자국이 남을 수 있습니다.'});
  if(!ck.some(function(c){return c.lv==='err';}))ck.unshift({lv:'ok',msg:'좌표·원호·급속 이동 검사 통과'});
  return{b:b,cb:cb,cut:cut,rap:rap,cutTime:ct,plunge:plunge,checks:ck};}
-return{generate:generate,parse:parse,analyze:analyze,contour:contour,offset:offset,segPts:segPts,len:len,pathLen:pathLen,toSVG:toSVG,toDXF:toDXF,toPDF:toPDF,offsetPoly:offsetPoly};
+return{generate:generate,parse:parse,analyze:analyze,contour:contour,offset:offset,segPts:segPts,len:len,pathLen:pathLen,toSVG:toSVG,toDXF:toDXF,toPDF:toPDF,offsetPoly:offsetPoly,inPoly:inPoly,area:area};
 })();
 if(typeof module!=='undefined')module.exports=CAM;
 </script>
@@ -8069,7 +8089,7 @@ var HEAT={ts:'날이 깎지 않고 문지릅니다 → 수지가 타서 가장�
 var OVER={ts:'회전당 이송이 큽니다 → 공구 파손, 거친 면, 층간 박리 위험.',tp:'회전당 이송이 큽니다 → 공구 파손, 뜯김 위험.',wd:'회전당 이송이 큽니다 → 뜯김, 공구 파손 위험.',al:'회전당 이송이 큽니다 → 공구 파손 위험.'};
 var $=function(id){return document.getElementById(id);};
 var num=function(id){return parseFloat($(id).value)||0;};
-var S={nx:0,mode:'gen',nc:'',R:null,A:null,outlines:[],sheet:null,T:4.5,simT:0,playing:false,view:null,genWarn:[],name:'SPECIMEN',svg:null,svgRaw:null,svgName:'',v3:false,rot:false,mouse:null,pick:false};
+var S={nx:0,mode:'gen',nc:'',R:null,A:null,outlines:[],sheet:null,T:4.5,simT:0,playing:false,view:null,genWarn:[],name:'SPECIMEN',svg:null,svgRaw:null,svgName:'',v3:false,rot:false,mouse:null,pick:false,skip:{},sel:{},skipSig:''};
 
 (function(){var gs={},h='';Object.keys(PRE).forEach(function(k){var p=PRE[k];(gs[p.g]=gs[p.g]||[]).push('<option value="'+k+'">'+p.label+'</option>');});
  Object.keys(gs).forEach(function(g){h+='<optgroup label="'+g+'">'+gs[g].join('')+'</optgroup>';});
@@ -8133,9 +8153,9 @@ function params(){var T=num('T'),P={sx:num('sx'),sy:num('sy'),T:T,gap:num('gap')
   fz:num('fz'),climb:$('climb').value==='1',safeZ:num('safeZ'),homeZ:num('homeZ'),rskin:num('rskin')};
  if($('src').value==='svg'){P.svg=S.svg||[];P.name=(S.svgName||'SVG').replace(/\.[^.]*$/,'').replace(/[^\x21-\x7e]/g,'').replace(/^_+/,'')+'_T'+T;return P;}
  var p=PRE[$('preset').value],q=Math.max(1,Math.round(num('qty'))),p2=PRE[$('preset2').value],q2=Math.max(1,Math.round(num('qty2')));
- P.groups=[{shape:$('shape').value,LO:num('LO'),WO:num('WO'),W:num('W'),L:num('L'),R:num('R'),qty:q,name:p.name}];P.name=p.name+'x'+q;
- if(p2){var d=dims(p2,T);d.qty=q2;d.name=p2.name;P.groups.push(d);P.name+='_'+p2.name+'x'+q2;}
- for(var xi=3;xi<3+S.nx;xi++){var px=PRE[$('preset'+xi).value];if(!px)continue;var qx=Math.max(1,Math.round(num('qty'+xi))),dx=dims(px,T);dx.qty=qx;dx.name=px.name;P.groups.push(dx);P.name+='_'+px.name+'x'+qx;}
+ P.groups=[{shape:$('shape').value,LO:num('LO'),WO:num('WO'),W:num('W'),L:num('L'),R:num('R'),qty:q,name:p.name,turn:$('rot').checked}];P.name=p.name+'x'+q;
+ if(p2){var d=dims(p2,T);d.qty=q2;d.name=p2.name;d.turn=$('rot2').checked;P.groups.push(d);P.name+='_'+p2.name+'x'+q2;}
+ for(var xi=3;xi<3+S.nx;xi++){var px=PRE[$('preset'+xi).value];if(!px)continue;var qx=Math.max(1,Math.round(num('qty'+xi))),dx=dims(px,T);dx.qty=qx;dx.name=px.name;dx.turn=$('rot'+xi).checked;P.groups.push(dx);P.name+='_'+px.name+'x'+qx;}
  P.name+='_T'+T+'_L'+Math.round(+$('lvl').value*100);return P;}
 function uiState(){var svg=$('src').value==='svg';
  document.querySelectorAll('.pre').forEach(function(e){e.style.display=svg?'none':'';});
@@ -8248,18 +8268,23 @@ function importDXF(text){
  $('svginfo').textContent=S.svgName+' — 도형 '+loops.length+'개 (닫힘 '+nc+', 열림 '+no+'), 크기 '+(B[2]-B[0]).toFixed(2)+' × '+(B[3]-B[1]).toFixed(2)+' mm, 1단위 = '+(+ks.toFixed(5))+' mm'+(page?', DXF의 PANEL 층을 판으로 사용':', 가장자리 여유 위치에 배치')+(sk.length?', 가공에서 뺀 층: '+sk.join('·'):'')+(bd.length?', 읽지 못한 도형: '+bd.map(function(k){return k+' '+bad[k]+'개';}).join('·')+' (선·호로 바꿔 저장해 주세요)':'')+'. 크기가 실제와 같은지 확인하세요.';}
 
 /* ---------- 생성·불러오기 ---------- */
-function regen(){S.mode='gen';uiState();
+function olSig(o){return o.length+':'+o.map(function(q){return q.length?q[0].x0.toFixed(2)+','+q[0].y0.toFixed(2):'';}).join(';');}
+function regen(keep){S.mode='gen';uiState();
  if($('src').value==='svg'&&S.svgRaw){try{if(isDXF(S.svgRaw,S.svgName))importDXF(S.svgRaw);else importSVG(S.svgRaw);}catch(e){S.svg=[];$('svginfo').textContent='불러오기 실패: '+e.message;}}
- var P=params();
- try{var g=CAM.generate(P);S.nc=g.nc;S.outlines=g.outlines;S.genWarn=g.warn;}
+ var P=params();P.skip=S.skip;
+ try{var g=CAM.generate(P),sig=olSig(g.outlines);
+  /* 배치가 바뀌면(수량·판·도면 변경) 골라 뺀 것·선택을 비움 */
+  if(sig!==S.skipSig){S.skipSig=sig;S.sel={};if(Object.keys(S.skip).length){S.skip={};P.skip={};g=CAM.generate(P);}}
+  S.nc=g.nc;S.outlines=g.outlines;S.genWarn=g.warn;}
  catch(e){S.nc='';S.outlines=[];S.genWarn=['생성 실패: '+e.message];}
+ skipUI();
  S.sheet={x:P.sx,y:P.sy};S.T=P.T;S.name=P.name;load();}
-function load(){var C={tool:num('tool'),mxX:num('mxX'),mxY:num('mxY'),sheet:S.sheet,T:S.T,ox:num('orgX'),oy:num('orgY')};
+function load(nofit){var C={tool:num('tool'),mxX:num('mxX'),mxY:num('mxY'),sheet:S.sheet,T:S.T,ox:num('orgX'),oy:num('orgY')};
  S.R=CAM.parse(S.nc,Math.max(100,num('rapid')));
  if(S.mode==='file'&&S.R.mat){S.sheet={x:S.R.mat.x,y:S.R.mat.y};S.T=S.R.mat.z;C.sheet=S.sheet;C.T=S.T;}
  S.A=CAM.analyze(S.R,C);S.simT=S.R.total;S.playing=false;$('bPlay').textContent='▶ 재생';$('seek').value=1000;
  $('nc').value=S.nc;$('mode').textContent=S.mode==='gen'?'생성 NC':'불러온 NC: '+S.name;
- fit();stats();build3();draw();}
+ if(!nofit)fit();stats();build3();draw();}
 function stats(){renderLoad();var A=S.A,R=S.R,fmt=function(s){var m=Math.floor(s/60);return m+'분 '+Math.round(s-m*60)+'초';};
  var rpm=S.mode==='gen'?+$('rpm').value:(R.rpm||+$('rpm').value),fmax=0;R.moves.forEach(function(m){if(m.g>0&&Math.min(m.z0,m.z1)<0&&Math.hypot(m.x1-m.x0,m.y1-m.y0)>0.01)fmax=Math.max(fmax,m.f);});
  var no=A.cb.x1<-1e8,it=[['예상 가공 시간',fmt(R.total)],['절삭 길이',(A.cut/1000).toFixed(2)+' m'],['급속 이동',(A.rap/1000).toFixed(2)+' m'],['최저 Z',A.b.z0>1e8?'-':A.b.z0.toFixed(3)],
@@ -8286,8 +8311,24 @@ function paint(c,mp,sc,F,air){var D=Math.max(0.1,S.T),tool=num('tool');c.lineCap
   c.beginPath();var p=mp(m.pts[0][0],m.pts[0][1]);c.moveTo(p[0],p[1]);for(var i=1;i<it.n;i++){p=mp(m.pts[i][0],m.pts[i][1]);c.lineTo(p[0],p[1]);}
   if(it.last){p=mp(it.last[0],it.last[1]);c.lineTo(p[0],p[1]);}c.stroke();});
  c.setLineDash([]);c.strokeStyle='#0a7a3b';c.lineWidth=Math.max(1.2,sc*0.25);
- S.outlines.forEach(function(o){if(!o.length)return;c.beginPath();var closed=Math.hypot(o[0].x0-o[o.length-1].x1,o[0].y0-o[o.length-1].y1)<1e-3;
-  o.forEach(function(s,j){var q=CAM.segPts(s,0,0),p=mp(q[0][0],q[0][1]);if(j===0)c.moveTo(p[0],p[1]);for(var i=1;i<q.length;i++){p=mp(q[i][0],q[i][1]);c.lineTo(p[0],p[1]);}});if(closed)c.closePath();c.stroke();});}
+ var gen=S.mode==='gen';
+ S.outlines.forEach(function(o,k){if(!o.length)return;var off=gen&&S.skip[k],on=gen&&S.sel[k];c.beginPath();var closed=Math.hypot(o[0].x0-o[o.length-1].x1,o[0].y0-o[o.length-1].y1)<1e-3;
+  o.forEach(function(s,j){var q=CAM.segPts(s,0,0),p=mp(q[0][0],q[0][1]);if(j===0)c.moveTo(p[0],p[1]);for(var i=1;i<q.length;i++){p=mp(q[i][0],q[i][1]);c.lineTo(p[0],p[1]);}});if(closed)c.closePath();
+  if(off){c.save();c.fillStyle='rgba(120,120,120,.28)';if(closed)c.fill();c.setLineDash([5,4]);c.strokeStyle='#8a8f99';c.lineWidth=1.2;c.stroke();c.restore();}
+  if(on){c.save();c.fillStyle='rgba(37,99,235,.22)';if(closed)c.fill();c.strokeStyle='#2563eb';c.lineWidth=Math.max(2.5,sc*0.5);c.stroke();c.restore();}
+  else if(!off)c.stroke();
+  if(off){var b=olBox(o),a=mp(b[0],b[1]),e=mp(b[2],b[3]);c.save();c.strokeStyle='rgba(180,30,30,.75)';c.lineWidth=1.5;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(e[0],e[1]);var a2=mp(b[0],b[3]),e2=mp(b[2],b[1]);c.moveTo(a2[0],a2[1]);c.lineTo(e2[0],e2[1]);c.stroke();c.restore();}
+  c.setLineDash([]);c.strokeStyle='#0a7a3b';c.lineWidth=Math.max(1.2,sc*0.25);});}
+/* ---------- 시편 골라 빼기 (2D 평면) ---------- */
+function olPts(o){var pts=[];o.forEach(function(s){CAM.segPts(s,0,0).forEach(function(q){pts.push([q[0],q[1]]);});});return pts;}
+function olBox(o){var b=[1e9,1e9,-1e9,-1e9];olPts(o).forEach(function(p){b[0]=Math.min(b[0],p[0]);b[1]=Math.min(b[1],p[1]);b[2]=Math.max(b[2],p[0]);b[3]=Math.max(b[3],p[1]);});return b;}
+function olHit(x,y){var best=-1,ba=Infinity;S.outlines.forEach(function(o,k){if(!o.length)return;var pts=olPts(o),b=olBox(o);if(x<b[0]||x>b[2]||y<b[1]||y>b[3])return;
+  if(!CAM.inPoly([x,y],pts))return;var a=Math.abs(CAM.area(pts));if(a<ba){ba=a;best=k;}});return best;}
+function skipUI(){var e=$('skipBar');if(!e)return;var gen=S.mode==='gen'&&S.outlines.length>0,ns=Object.keys(S.sel).length,nk=Object.keys(S.skip).length;
+ e.style.display=gen?'':'none';$('skipInfo').textContent='선택 '+ns+'개 · 뺀 시편 '+nk+'개 / 전체 '+S.outlines.length+'개';
+ $('bSkip').disabled=!ns;$('bUnskip').disabled=!ns;$('bSkipAll').disabled=!nk;}
+function skipApply(v){Object.keys(S.sel).forEach(function(k){if(v)S.skip[k]=true;else delete S.skip[k];});S.sel={};regenKeep();}
+function regenKeep(){var v=S.view;regen();if(v){S.view=v;draw();}}
 
 /* ---------- 2D ---------- */
 function P2(x,y){var v=S.view;return v.rot?[v.ox+y*v.sc,v.oy+x*v.sc]:[v.ox+x*v.sc,v.oy-y*v.sc];}
@@ -8409,10 +8450,19 @@ $('bPlay').onclick=function(){if(S.playing){S.playing=false;this.textContent='�
 $('seek').oninput=function(){S.simT=S.R.total*this.value/1000;draw();};
 cv.addEventListener('wheel',function(e){e.preventDefault();var r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,k=e.deltaY<0?1.2:1/1.2,v=S.view;
  v.sc*=k;v.ox=px-(px-v.ox)*k;v.oy=py-(py-v.oy)*k;draw();},{passive:false});
-var drag=null;cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
+var drag=null;cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};cv.setPointerCapture(e.pointerId);});
 cv.addEventListener('pointermove',function(e){var r=cv.getBoundingClientRect();S.mouse=[e.clientX-r.left,e.clientY-r.top];
  if(drag){S.view.ox+=e.clientX-drag.x;S.view.oy+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};}draw();});
-cv.addEventListener('pointerup',function(){drag=null;});cv.addEventListener('pointerleave',function(){S.mouse=null;draw();});
+cv.addEventListener('pointerup',function(e){var d=drag;drag=null;
+ /* 거의 움직이지 않은 클릭 = 시편 고르기(누를 때마다 선택·해제). 빈 곳을 누르면 선택을 모두 풂 */
+ if(!d||Math.hypot(e.clientX-d.x0,e.clientY-d.y0)>4||S.mode!=='gen'||!S.outlines.length)return;
+ var r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;if(px<RL||py<RT)return;
+ var wv=W2(px,py),k=olHit(wv[0],wv[1]);if(k<0){S.sel={};}else if(S.sel[k])delete S.sel[k];else S.sel[k]=true;skipUI();draw();});
+document.addEventListener('keydown',function(e){if(S.v3||S.mode!=='gen'||/INPUT|SELECT|TEXTAREA/.test((e.target&&e.target.tagName)||''))return;
+ if(e.key==='Escape'&&Object.keys(S.sel).length){S.sel={};skipUI();draw();e.preventDefault();}
+ else if(e.key==='Delete'&&Object.keys(S.sel).length){skipApply(true);e.preventDefault();}});
+$('bSkip').onclick=function(){skipApply(true);};$('bUnskip').onclick=function(){skipApply(false);};
+$('bSkipAll').onclick=function(){S.skip={};S.sel={};regenKeep();};cv.addEventListener('pointerleave',function(){S.mouse=null;draw();});
 window.addEventListener('resize',function(){fit();draw();});
 $('bFit').onclick=function(){if(S.v3&&G){G.th=-0.55;G.ph=0.95;G.tg.set(S.sheet.x/2,0,-S.sheet.y/2);G.rad=Math.max(900,Math.max(S.sheet.x,S.sheet.y)*4.5);}else fit();draw();};
 $('bRot').onclick=function(){S.rot=!S.rot;this.textContent='화면 방향: '+(S.rot?'세로':'가로');fit();draw();};
@@ -8426,8 +8476,8 @@ document.querySelectorAll('#left input, #left select').forEach(function(e){if(['
 ['orgX','orgY','mxX','mxY'].forEach(function(id){$(id).addEventListener('change',function(){reloadKeep();if(!S.v3){fit();draw();}});});
 /* 시편 종류 추가(최대 5종): A·B 는 늘 있고 C·D·E 는 단추로 늘림 */
 $('bAddSpec').onclick=function(){if(S.nx>=3)return;S.nx++;var i=2+S.nx;if(!$('preset'+i).value)$('preset'+i).value=$('preset2').value||$('preset').value;regen();};
-document.querySelectorAll('[data-xdel]').forEach(function(b){b.onclick=function(){var k=+b.getAttribute('data-xdel');for(var i=k;i<2+S.nx;i++){$('preset'+i).value=$('preset'+(i+1)).value;$('qty'+i).value=$('qty'+(i+1)).value;}
- $('preset'+(2+S.nx)).value='';$('qty'+(2+S.nx)).value=3;S.nx--;regen();};});
+document.querySelectorAll('[data-xdel]').forEach(function(b){b.onclick=function(){var k=+b.getAttribute('data-xdel');for(var i=k;i<2+S.nx;i++){$('preset'+i).value=$('preset'+(i+1)).value;$('qty'+i).value=$('qty'+(i+1)).value;$('rot'+i).checked=$('rot'+(i+1)).checked;}
+ $('preset'+(2+S.nx)).value='';$('qty'+(2+S.nx)).value=3;$('rot'+(2+S.nx)).checked=false;S.nx--;regen();};});
 $('bGen').onclick=regen;
 $('bTest').onclick=function(){S.mode='file';S.name='TEST.nc';S.nc=TEST_NC;S.outlines=[];load();};
 $('bLoad').onclick=function(){$('file').click();};
@@ -8436,9 +8486,10 @@ $('bSvg').onclick=function(){$('svgfile').click();};
 $('svgfile').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){S.svgRaw=String(rd.result);S.svgName=f.name;$('src').value='svg';regen();};rd.readAsText(f);this.value='';};
 function saveText(text,name){var b=new Blob([text],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href);},1000);}
 $('bSave').onclick=function(){if(S.nc)saveText(S.nc,(S.mode==='gen'?S.name:S.name.replace(/\.[^.]*$/,''))+'.nc');};
-$('bSvgOut').onclick=function(){if(S.outlines.length)saveText(CAM.toSVG(S.outlines,num('sx'),num('sy')),S.name+'.svg');};
-$('bDxfOut').onclick=function(){if(S.outlines.length)saveText(CAM.toDXF(S.outlines,num('sx'),num('sy')),S.name+'.dxf');};
-$('bPdfOut').onclick=function(){if(S.outlines.length)saveText(CAM.toPDF(S.outlines,num('sx'),num('sy'),'STAR Works   '+S.name+'   sheet '+num('sx')+' x '+num('sy')+' x '+num('T')+' mm   '+S.outlines.length+' pcs   scale 1:1   unit mm'),S.name+'.pdf');};
+function liveOl(){return S.mode==='gen'?S.outlines.filter(function(o,k){return!S.skip[k];}):S.outlines;}
+$('bSvgOut').onclick=function(){if(S.outlines.length)saveText(CAM.toSVG(liveOl(),num('sx'),num('sy')),S.name+'.svg');};
+$('bDxfOut').onclick=function(){if(S.outlines.length)saveText(CAM.toDXF(liveOl(),num('sx'),num('sy')),S.name+'.dxf');};
+$('bPdfOut').onclick=function(){if(S.outlines.length)saveText(CAM.toPDF(liveOl(),num('sx'),num('sy'),'STAR Works   '+S.name+'   sheet '+num('sx')+' x '+num('sy')+' x '+num('T')+' mm   '+liveOl().length+' pcs   scale 1:1   unit mm'),S.name+'.pdf');};
 $('bCopy').onclick=function(){var b=this;try{navigator.clipboard.writeText(S.nc).then(function(){b.textContent='복사됨';setTimeout(function(){b.textContent='NC 복사';},1200);},function(){$('nc').select();document.execCommand('copy');});}catch(e){$('nc').select();document.execCommand('copy');}};
 applyPreset();applyRec();hint();regen();
 /* 시편 설계·견적 창에서 넘어온 재단 배치(주소 ?in=…, localStorage swCamIn)를 받아 엶 */
@@ -8449,7 +8500,7 @@ applyPreset();applyRec();hint();regen();
  S.svgRaw=String(p.dxf);S.svgName=p.name||'coupon-cut.dxf';$('src').value='svg';regen();
 }catch(e){}})();
 </script>
-<script>window.CAM_TR={"exact": {}, "tpl": {"RichAuto DSP A{} 시편 CAM·시뮬레이터 v{} — 단위 mm, {}:{}": "RichAuto DSP A{0} Specimen CAM · Simulator v{1} — units mm, {2}:{3}", "{}. 작업 원본": "{0}. Source", "방식": "Method", "규격 시편 선택": "Standard specimen", "SVG 파일": "SVG file", "SVG 파일 열기": "Open SVG file", "추가 배율": "Extra scale", "SVG를 열면 닫힌 도형은 바깥쪽, 안에 든 도형은 안쪽을 가공합니다.": "Closed shapes in the SVG are cut on the outside; shapes inside them on the inside.", "현재 배치를 SVG로 저장": "Save layout as SVG", "{}. 시편 A": "{0}. Specimen A", "규격": "Standard", "ASTM D{} (복합재, 폭 {})": "ASTM D{0} (composites, width {1})", "ASTM D{} 단면 전단 ({}T×{}T)": "ASTM D{0} short-beam shear ({1}T×{2}T)", "ASTM D{} 아이조드 ({}×{})": "ASTM D{0} Izod ({1}×{2})", "ISO {} 샤르피 ({}×{})": "ISO {0} Charpy ({1}×{2})", "수량": "Quantity", "형상": "Shape", "덤벨": "Dog-bone", "직사각": "Rectangle", "전체 길이 LO": "Overall length LO", "전체 폭 WO": "Overall width WO", "평행부 폭 W": "Narrow width W", "평행부 길이 L": "Narrow length L", "필렛 반경 R": "Fillet radius R", "표점거리 {}, 그립 간 {}, 두께 {} 이하. (대표 치수 — 규격 원문 확인)": "Gauge length {0}, grip distance {1}, thickness ≤ {2}. (Typical sizes — check the standard)", "{}{}. 시편 B (같은 판에 추가)": "{0}{1}. Specimen B (add to same sheet)", "{}{}. 시편 C (같은 판에 추가)": "{0}{1}. Specimen C (add to same sheet)", "{}{}. 시편 D (같은 판에 추가)": "{0}{1}. Specimen D (add to same sheet)", "{}{}. 시편 E (같은 판에 추가)": "{0}{1}. Specimen E (add to same sheet)", "이 시편 빼기": "Remove this specimen", "시편 {}개가 판에 들어가지 않아 배치에서 뺐습니다. 판 크기·수량·간격을 확인하세요.": "{0} specimen(s) do not fit on the sheet and were left out. Check sheet size, quantity and gap.", "＋ 시편 종류 추가 (최대 {}종)": "+ Add specimen type (up to {0})", "없음": "None", "지지 간격 = {} × {} = {} mm. 양 끝 돌출은 간격의 {} % 이상. (대표 치수 — 규격 원문 확인)": "Support span = {0} × {1} = {2} mm. Overhang at each end ≥ {3} % of span. (Typical sizes — check the standard)", "{}. 판·배치": "{0}. Sheet · Layout", "판 크기 X / Y": "Sheet size X / Y", "판 두께 T": "Sheet thickness T", "시편 간격": "Specimen gap", "가장자리 여유": "Edge margin", "시편 길이 방향": "Specimen direction", "가로 (X 방향)": "Horizontal (X)", "세로 (Y 방향)": "Vertical (Y)", "{}. 소재·공구·부하": "{0}. Material · Tool · Load", "소재": "Material", "유리섬유 복합소재 (GFRP)": "Glass-fiber composite (GFRP)", "탄소섬유 복합소재 (CFRP)": "Carbon-fiber composite (CFRP)", "에폭시 유리판 (FR{})": "Epoxy glass board (FR{0})", "아크릴 (PMMA)": "Acrylic (PMMA)", "합판·원목": "Plywood · solid wood", "알루미늄 {}": "Aluminum {0}", "공구 종류": "Tool type", "다이아몬드 버·콘 타입": "Diamond burr · cone type", "초경 {}날": "Carbide {0}-flute", "공구 지름 / 돌출 길이": "Tool dia. / stick-out", "목표 공구 부하": "Target tool load", "{} 매우 낮음 ({} %)": "{0} Very low ({1} %)", "{} 낮음 ({} %) 첫 가공": "{0} Low ({1} %) first cut", "{} 보통 ({} %)": "{0} Medium ({1} %)", "{} 높음 ({} %)": "{0} High ({1} %)", "{} 매우 높음 ({} %)": "{0} Very high ({1} %)", "자동 입력: {} rpm · 절입 {} · 황삭 F{} · 정삭 F{} (추정 시작값)": "Auto: {0} rpm · depth {1} · rough F{2} · finish F{3} (estimated start)", "세부 설정 (직접 입력)": "Advanced settings (manual)", "스핀들 (인버터 수동)": "Spindle (inverter, manual)", "{}회 절입": "Depth per pass ({0}×)", "황삭 이송 F": "Roughing feed F", "정삭 사용": "Use finishing", "정삭 여유": "Finishing stock", "정삭 이송 F": "Finishing feed F", "황삭 바닥 남김": "Roughing floor stock", "Z 진입 이송 F": "Z plunge feed F", "경사 진입 / 길이": "Ramp entry / length", "고정 방식": "Workholding", "관통 (양면테이프)": "Cut-through (double-sided tape)", "탭 남김": "Leave tabs", "바닥 스킨 남김": "Leave bottom skin", "깔판 파고듦": "Into spoilboard", "스킨 두께": "Skin thickness", "탭 폭 / 높이": "Tab width / height", "절삭 방향": "Cutting direction", "하향 (바깥 시계 방향)": "Climb (outside, clockwise)", "상향 (바깥 반시계)": "Conventional (outside, CCW)", "안전 Z / 대기 Z": "Safe Z / park Z", "스핀들 정격 kW / rpm": "Spindle rating kW / rpm", "최대 절삭 이송 F": "Max cutting feed F", "축 추력 한계 N": "Axis thrust limit N", "소재·공구·목표 부하를 바꾸면 위 값이 다시 자동 입력됩니다.": "Changing material, tool or target load refills these values automatically.", "{}. 장비·원점": "{0}. Machine · Origin", "이동 범위 X / Y": "Travel X / Y", "작업 원점 (장비 좌표)": "Work origin (machine coords)", "급속 속도 (시간 계산)": "Rapid speed (for time)", "작업 원점 = 판 좌측 앞 모서리, 판 윗면 Z{}. 장비에서 원점을 찍은 위치를 넣으면 이동 범위 검사와 {}D 위치에 반영됩니다. {}D 화면의 「원점 찍기」로도 지정합니다. NC 좌표는 바뀌지 않습니다.": "Work origin = front-left corner of the sheet, top surface Z{0}. Enter where you set the origin on the machine to check travel and place it in {1}D. You can also use \"Set origin\" in the {2}D view. NC coordinates do not change.", "생성 NC": "Generated NC", "NC 저장": "Save NC", "NC 복사": "Copy NC", "NC 파일 불러오기": "Load NC file", "기존 TEST.nc 보기": "View old TEST.nc", "생성 NC로 돌아가기": "Back to generated NC", "{}D 평면": "{0}D plan", "{}D 장비": "{0}D machine", "화면 방향: 가로": "View: landscape", "화면 방향: 세로": "View: portrait", "원점 찍기": "Set origin", "화면 맞춤": "Fit view", "휠: 확대 · 끌기: 이동 · 눈금자에 커서 좌표 표시": "Wheel: zoom · drag: pan · cursor coords on rulers", "얕은 절삭": "Shallow cut", "깊은 절삭": "Deep cut", "깔판 침투": "Into spoilboard", "시편 외형": "Specimen outline", "급속 이동": "Rapid move", "▶ 재생": "▶ Play", "⏸ 정지": "⏸ Pause", "줄 {}  G{}  X{} Y{} Z{}  {}:{}": "line {0}  G{1}  X{2} Y{3} Z{4}  {5}:{6}", "줄 {}  G{}  X{} Y{} Z{}  F{}  {}:{}": "line {0}  G{1}  X{2} Y{3} Z{4}  F{5}  {6}:{7}", "부하 예측 (추정식 — 실측 아님) · 열경화성 복합소재 · 다이아몬드 버·콘 타입": "Load prediction (estimate — not measured) · thermoset composite · diamond burr/cone", "부하 예측 (추정식 — 실측 아님) · 열가소성 플라스틱 · 다이아몬드 버·콘 타입": "Load prediction (estimate — not measured) · thermoplastic · diamond burr/cone", "부하 예측 (추정식 — 실측 아님) · 열가소성 플라스틱 · 초경 {}날": "Load prediction (estimate — not measured) · thermoplastic · carbide {0}-flute", "부하 예측 (추정식 — 실측 아님) · 알루미늄 · 초경 {}날": "Load prediction (estimate — not measured) · aluminum · carbide {0}-flute", "부하 예측 (추정식 — 실측 아님) · 열경화성 복합소재 · 초경 {}날": "Load prediction (estimate — not measured) · thermoset composite · carbide {0}-flute", "황삭: 절입 {} × {}회, 회전당 이송 {} mm (권장 {}~{})": "Roughing: depth {0} × {1} passes, feed/rev {2} mm (rec. {3}–{4})", "공구 부하 (시작→종료)": "Tool load (start→end)", "스핀들 부하": "Spindle load", "스테이지(축) 부하": "Stage (axis) load", "정삭: 깊이 {} × 폭 {}, 칩 두께 {} mm": "Finishing: depth {0} × width {1}, chip thickness {2} mm", "공구 휨 (치수 오차)": "Tool deflection (size error)", "▲ 슬롯 깊이가 공구 지름의 {}배 : 분진이 빠지지 않으면 부하가 올라갑니다. 에어 블로우를 권합니다.": "▲ Slot depth is {0}× the tool diameter: load rises if dust can't escape. Air blow recommended.", "예상 가공 시간": "Est. machining time", "{}분 {}초": "{0} min {1} s", "절삭 길이": "Cut length", "최저 Z": "Lowest Z", "절삭 범위 X": "Cut range X", "절삭 범위 Y": "Cut range Y", "최대 절삭 이송": "Max cutting feed", "회전당 이송": "Feed per rev", "✔ 좌표·원호·급속 이동 검사 통과": "✔ Coordinate · arc · rapid checks passed", "NC 코드": "NC code", "▲ 황삭 공구 부하가 종료 시 {} % : 마모가 쌓이면 파손될 수 있습니다. 중간에 공구를 교체하거나 조건을 낮추세요.": "▲ Roughing tool load reaches {0} % at the end: it may break as wear builds. Change the tool midway or lower the settings.", "✖ 황삭 회전당 이송이 큽니다 → 공구 파손, 거친 면, 층간 박리 위험.": "✖ Roughing feed/rev too high → risk of tool breakage, rough face, delamination.", "✖ 황삭 공구 부하가 종료 시 {} % : 공구 파손 위험. 목표 부하를 낮추거나 절입·이송을 줄이세요.": "✖ Roughing tool load reaches {0} % at the end: tool breakage risk. Lower the target load or reduce depth/feed.", "▲ 버·콘 타입 공구는 이 소재에서 막히기 쉽습니다. {}날 공구를 권합니다.": "▲ Burr/cone tools clog easily in this material. A {0}-flute tool is recommended.", "✔ 부하·열 조건이 권장 범위 안에 있습니다.": "✔ Load and heat are within the recommended range.", "▲ 알루미늄 건식 가공은 날 용착이 생깁니다. 에어 블로우나 절삭유를 쓰세요.": "▲ Dry-cutting aluminum welds onto the edge. Use air blow or coolant.", "▲ 수직 진입 {}회 : 진입 자리에 자국이 남을 수 있습니다.": "▲ {0} plunge entries: marks may remain at the entry points.", "▲ 최저 Z{} : 판 두께 {}를 관통하지 않습니다 (남는 두께 {}).": "▲ Lowest Z{0}: does not cut through sheet thickness {1} (remaining {2}).", "끌기: 회전 · Shift+끌기: 이동 · 휠: 확대 · 빨간 테두리 = 이동 범위": "Drag: rotate · Shift+drag: pan · wheel: zoom · red frame = travel range", "테이블 위에서 판 좌측 앞 모서리 위치를 클릭하세요.": "Click the front-left corner of the sheet on the table.", "복사됨": "Copied", "이 브라우저에서 {}D(WebGL)를 쓸 수 없습니다.": "3D (WebGL) is not available in this browser.", "✔ 부하·열 조건이 권장 범위 안에 있습니다": "✔ Load and heat are within the recommended range", "도면 파일 (DXF·SVG)": "Drawing file (DXF · SVG)", "DXF·SVG 파일 열기": "Open DXF or SVG file", "DXF나 SVG를 열면 닫힌 도형은 바깥쪽, 안에 든 도형은 안쪽을 가공합니다. DXF는 PANEL 층을 판으로 보고, DIM·TEXT 층은 가공하지 않습니다.": "Closed shapes in the DXF or SVG are cut on the outside; shapes inside them on the inside. In a DXF the PANEL layer is the sheet, and the DIM and TEXT layers are not cut.", "현재 배치를 DXF로 저장": "Save layout as DXF", "절입 상한 ({}회)": "Max depth per pass", "현재 배치를 PDF로 저장": "Save layout as PDF"}, "ph": [["불러온 NC", "Loaded NC"], ["생성 실패", "Generation failed"], ["불러오기 실패", "Load failed"], ["원호 시작·끝 반경 불일치", "arc start/end radius mismatch"], ["원호 중심(I·J) 없음", "no arc center (I·J)"], ["이송 F 지정 없음", "no feed F"], ["Z0 아래에서 급속 이동", "rapid move below Z0"], ["공구 중심이 장비 이동 범위를 벗어납니다", "tool center exceeds machine travel"], ["장비 좌표", "machine coords"], ["한계", "limit"], ["바닥판을", "spoilboard by"], ["파고듭니다", "cut into"], ["판 두께", "sheet thickness"], ["를 관통하지 않습니다", " not cut through"], ["남는 두께", "remaining"], ["줄", "line"], ["회전수", "rpm"], ["공구 파손", "tool breakage"], ["위험", "risk"], ["정삭", "finishing"], ["황삭", "roughing"], ["공구", "tool"], ["부하", "load"], ["소재", "material"], ["절입", "depth"], ["이송", "feed"], ["시편", "specimen"], ["판", "sheet"], ["분", " min"], ["초", " s"], ["건", ""], ["외", "more"], ["개", ""], ["회", "×"]]};</script>
+<script>window.CAM_TR={"exact": {}, "tpl": {"시편 골라 빼기: {}D 평면에서 시편을 누르면 선택(파랑), 다시 누르면 해제": "Exclude specimens: click a specimen on the {0}D plan to select it (blue), click again to clear", "선택한 시편 빼기": "Exclude selected", "선택한 시편 다시 넣기": "Put selected back", "모두 다시 넣기": "Put all back", "선택 {}개 · 뺀 시편 {}개 / 전체 {}개": "Selected {0} · excluded {1} / total {2}", "시편 {}개를 가공에서 뺐습니다 ({}D 평면에서 골라 뺌). NC에는 나머지만 들어갑니다.": "{0} specimen(s) excluded from machining (picked on the {1}D plan). The NC contains only the rest.", "{}° 돌림 허용": "Allow {0}° turn", "{}° 돌림 허용: 체크한 시편은 판에 자리가 모자랄 때 길이 방향을 {}° 돌려 빈자리에 채웁니다. 금속·플라스틱처럼 등방성 소재에만 쓰고, 복합소재는 섬유 방향이 바뀌므로 끄세요.": "Allow {0}° turn: checked specimens are turned {1}° into gaps when the sheet runs out of room. Use only for isotropic materials such as metal or plastic; turn it off for composites because the fibre direction changes.", "시편 {}개는 {}° 돌려 빈자리에 놓았습니다 ({}° 돌림 허용).": "{0} specimen(s) turned {1}° into gaps (Allow {2}° turn).", "RichAuto DSP A{} 시편 CAM·시뮬레이터 v{} — 단위 mm, {}:{}": "RichAuto DSP A{0} Specimen CAM · Simulator v{1} — units mm, {2}:{3}", "{}. 작업 원본": "{0}. Source", "방식": "Method", "규격 시편 선택": "Standard specimen", "SVG 파일": "SVG file", "SVG 파일 열기": "Open SVG file", "추가 배율": "Extra scale", "SVG를 열면 닫힌 도형은 바깥쪽, 안에 든 도형은 안쪽을 가공합니다.": "Closed shapes in the SVG are cut on the outside; shapes inside them on the inside.", "현재 배치를 SVG로 저장": "Save layout as SVG", "{}. 시편 A": "{0}. Specimen A", "규격": "Standard", "ASTM D{} (복합재, 폭 {})": "ASTM D{0} (composites, width {1})", "ASTM D{} 단면 전단 ({}T×{}T)": "ASTM D{0} short-beam shear ({1}T×{2}T)", "ASTM D{} 아이조드 ({}×{})": "ASTM D{0} Izod ({1}×{2})", "ISO {} 샤르피 ({}×{})": "ISO {0} Charpy ({1}×{2})", "수량": "Quantity", "형상": "Shape", "덤벨": "Dog-bone", "직사각": "Rectangle", "전체 길이 LO": "Overall length LO", "전체 폭 WO": "Overall width WO", "평행부 폭 W": "Narrow width W", "평행부 길이 L": "Narrow length L", "필렛 반경 R": "Fillet radius R", "표점거리 {}, 그립 간 {}, 두께 {} 이하. (대표 치수 — 규격 원문 확인)": "Gauge length {0}, grip distance {1}, thickness ≤ {2}. (Typical sizes — check the standard)", "{}{}. 시편 B (같은 판에 추가)": "{0}{1}. Specimen B (add to same sheet)", "{}{}. 시편 C (같은 판에 추가)": "{0}{1}. Specimen C (add to same sheet)", "{}{}. 시편 D (같은 판에 추가)": "{0}{1}. Specimen D (add to same sheet)", "{}{}. 시편 E (같은 판에 추가)": "{0}{1}. Specimen E (add to same sheet)", "이 시편 빼기": "Remove this specimen", "시편 {}개가 판에 들어가지 않아 배치에서 뺐습니다. 판 크기·수량·간격을 확인하세요.": "{0} specimen(s) do not fit on the sheet and were left out. Check sheet size, quantity and gap.", "＋ 시편 종류 추가 (최대 {}종)": "+ Add specimen type (up to {0})", "없음": "None", "지지 간격 = {} × {} = {} mm. 양 끝 돌출은 간격의 {} % 이상. (대표 치수 — 규격 원문 확인)": "Support span = {0} × {1} = {2} mm. Overhang at each end ≥ {3} % of span. (Typical sizes — check the standard)", "{}. 판·배치": "{0}. Sheet · Layout", "판 크기 X / Y": "Sheet size X / Y", "판 두께 T": "Sheet thickness T", "시편 간격": "Specimen gap", "가장자리 여유": "Edge margin", "시편 길이 방향": "Specimen direction", "가로 (X 방향)": "Horizontal (X)", "세로 (Y 방향)": "Vertical (Y)", "{}. 소재·공구·부하": "{0}. Material · Tool · Load", "소재": "Material", "유리섬유 복합소재 (GFRP)": "Glass-fiber composite (GFRP)", "탄소섬유 복합소재 (CFRP)": "Carbon-fiber composite (CFRP)", "에폭시 유리판 (FR{})": "Epoxy glass board (FR{0})", "아크릴 (PMMA)": "Acrylic (PMMA)", "합판·원목": "Plywood · solid wood", "알루미늄 {}": "Aluminum {0}", "공구 종류": "Tool type", "다이아몬드 버·콘 타입": "Diamond burr · cone type", "초경 {}날": "Carbide {0}-flute", "공구 지름 / 돌출 길이": "Tool dia. / stick-out", "목표 공구 부하": "Target tool load", "{} 매우 낮음 ({} %)": "{0} Very low ({1} %)", "{} 낮음 ({} %) 첫 가공": "{0} Low ({1} %) first cut", "{} 보통 ({} %)": "{0} Medium ({1} %)", "{} 높음 ({} %)": "{0} High ({1} %)", "{} 매우 높음 ({} %)": "{0} Very high ({1} %)", "자동 입력: {} rpm · 절입 {} · 황삭 F{} · 정삭 F{} (추정 시작값)": "Auto: {0} rpm · depth {1} · rough F{2} · finish F{3} (estimated start)", "세부 설정 (직접 입력)": "Advanced settings (manual)", "스핀들 (인버터 수동)": "Spindle (inverter, manual)", "{}회 절입": "Depth per pass ({0}×)", "황삭 이송 F": "Roughing feed F", "정삭 사용": "Use finishing", "정삭 여유": "Finishing stock", "정삭 이송 F": "Finishing feed F", "황삭 바닥 남김": "Roughing floor stock", "Z 진입 이송 F": "Z plunge feed F", "경사 진입 / 길이": "Ramp entry / length", "고정 방식": "Workholding", "관통 (양면테이프)": "Cut-through (double-sided tape)", "탭 남김": "Leave tabs", "바닥 스킨 남김": "Leave bottom skin", "깔판 파고듦": "Into spoilboard", "스킨 두께": "Skin thickness", "탭 폭 / 높이": "Tab width / height", "절삭 방향": "Cutting direction", "하향 (바깥 시계 방향)": "Climb (outside, clockwise)", "상향 (바깥 반시계)": "Conventional (outside, CCW)", "안전 Z / 대기 Z": "Safe Z / park Z", "스핀들 정격 kW / rpm": "Spindle rating kW / rpm", "최대 절삭 이송 F": "Max cutting feed F", "축 추력 한계 N": "Axis thrust limit N", "소재·공구·목표 부하를 바꾸면 위 값이 다시 자동 입력됩니다.": "Changing material, tool or target load refills these values automatically.", "{}. 장비·원점": "{0}. Machine · Origin", "이동 범위 X / Y": "Travel X / Y", "작업 원점 (장비 좌표)": "Work origin (machine coords)", "급속 속도 (시간 계산)": "Rapid speed (for time)", "작업 원점 = 판 좌측 앞 모서리, 판 윗면 Z{}. 장비에서 원점을 찍은 위치를 넣으면 이동 범위 검사와 {}D 위치에 반영됩니다. {}D 화면의 「원점 찍기」로도 지정합니다. NC 좌표는 바뀌지 않습니다.": "Work origin = front-left corner of the sheet, top surface Z{0}. Enter where you set the origin on the machine to check travel and place it in {1}D. You can also use \"Set origin\" in the {2}D view. NC coordinates do not change.", "생성 NC": "Generated NC", "NC 저장": "Save NC", "NC 복사": "Copy NC", "NC 파일 불러오기": "Load NC file", "기존 TEST.nc 보기": "View old TEST.nc", "생성 NC로 돌아가기": "Back to generated NC", "{}D 평면": "{0}D plan", "{}D 장비": "{0}D machine", "화면 방향: 가로": "View: landscape", "화면 방향: 세로": "View: portrait", "원점 찍기": "Set origin", "화면 맞춤": "Fit view", "휠: 확대 · 끌기: 이동 · 눈금자에 커서 좌표 표시": "Wheel: zoom · drag: pan · cursor coords on rulers", "얕은 절삭": "Shallow cut", "깊은 절삭": "Deep cut", "깔판 침투": "Into spoilboard", "시편 외형": "Specimen outline", "급속 이동": "Rapid move", "▶ 재생": "▶ Play", "⏸ 정지": "⏸ Pause", "줄 {}  G{}  X{} Y{} Z{}  {}:{}": "line {0}  G{1}  X{2} Y{3} Z{4}  {5}:{6}", "줄 {}  G{}  X{} Y{} Z{}  F{}  {}:{}": "line {0}  G{1}  X{2} Y{3} Z{4}  F{5}  {6}:{7}", "부하 예측 (추정식 — 실측 아님) · 열경화성 복합소재 · 다이아몬드 버·콘 타입": "Load prediction (estimate — not measured) · thermoset composite · diamond burr/cone", "부하 예측 (추정식 — 실측 아님) · 열가소성 플라스틱 · 다이아몬드 버·콘 타입": "Load prediction (estimate — not measured) · thermoplastic · diamond burr/cone", "부하 예측 (추정식 — 실측 아님) · 열가소성 플라스틱 · 초경 {}날": "Load prediction (estimate — not measured) · thermoplastic · carbide {0}-flute", "부하 예측 (추정식 — 실측 아님) · 알루미늄 · 초경 {}날": "Load prediction (estimate — not measured) · aluminum · carbide {0}-flute", "부하 예측 (추정식 — 실측 아님) · 열경화성 복합소재 · 초경 {}날": "Load prediction (estimate — not measured) · thermoset composite · carbide {0}-flute", "황삭: 절입 {} × {}회, 회전당 이송 {} mm (권장 {}~{})": "Roughing: depth {0} × {1} passes, feed/rev {2} mm (rec. {3}–{4})", "공구 부하 (시작→종료)": "Tool load (start→end)", "스핀들 부하": "Spindle load", "스테이지(축) 부하": "Stage (axis) load", "정삭: 깊이 {} × 폭 {}, 칩 두께 {} mm": "Finishing: depth {0} × width {1}, chip thickness {2} mm", "공구 휨 (치수 오차)": "Tool deflection (size error)", "▲ 슬롯 깊이가 공구 지름의 {}배 : 분진이 빠지지 않으면 부하가 올라갑니다. 에어 블로우를 권합니다.": "▲ Slot depth is {0}× the tool diameter: load rises if dust can't escape. Air blow recommended.", "예상 가공 시간": "Est. machining time", "{}분 {}초": "{0} min {1} s", "절삭 길이": "Cut length", "최저 Z": "Lowest Z", "절삭 범위 X": "Cut range X", "절삭 범위 Y": "Cut range Y", "최대 절삭 이송": "Max cutting feed", "회전당 이송": "Feed per rev", "✔ 좌표·원호·급속 이동 검사 통과": "✔ Coordinate · arc · rapid checks passed", "NC 코드": "NC code", "▲ 황삭 공구 부하가 종료 시 {} % : 마모가 쌓이면 파손될 수 있습니다. 중간에 공구를 교체하거나 조건을 낮추세요.": "▲ Roughing tool load reaches {0} % at the end: it may break as wear builds. Change the tool midway or lower the settings.", "✖ 황삭 회전당 이송이 큽니다 → 공구 파손, 거친 면, 층간 박리 위험.": "✖ Roughing feed/rev too high → risk of tool breakage, rough face, delamination.", "✖ 황삭 공구 부하가 종료 시 {} % : 공구 파손 위험. 목표 부하를 낮추거나 절입·이송을 줄이세요.": "✖ Roughing tool load reaches {0} % at the end: tool breakage risk. Lower the target load or reduce depth/feed.", "▲ 버·콘 타입 공구는 이 소재에서 막히기 쉽습니다. {}날 공구를 권합니다.": "▲ Burr/cone tools clog easily in this material. A {0}-flute tool is recommended.", "✔ 부하·열 조건이 권장 범위 안에 있습니다.": "✔ Load and heat are within the recommended range.", "▲ 알루미늄 건식 가공은 날 용착이 생깁니다. 에어 블로우나 절삭유를 쓰세요.": "▲ Dry-cutting aluminum welds onto the edge. Use air blow or coolant.", "▲ 수직 진입 {}회 : 진입 자리에 자국이 남을 수 있습니다.": "▲ {0} plunge entries: marks may remain at the entry points.", "▲ 최저 Z{} : 판 두께 {}를 관통하지 않습니다 (남는 두께 {}).": "▲ Lowest Z{0}: does not cut through sheet thickness {1} (remaining {2}).", "끌기: 회전 · Shift+끌기: 이동 · 휠: 확대 · 빨간 테두리 = 이동 범위": "Drag: rotate · Shift+drag: pan · wheel: zoom · red frame = travel range", "테이블 위에서 판 좌측 앞 모서리 위치를 클릭하세요.": "Click the front-left corner of the sheet on the table.", "복사됨": "Copied", "이 브라우저에서 {}D(WebGL)를 쓸 수 없습니다.": "3D (WebGL) is not available in this browser.", "✔ 부하·열 조건이 권장 범위 안에 있습니다": "✔ Load and heat are within the recommended range", "도면 파일 (DXF·SVG)": "Drawing file (DXF · SVG)", "DXF·SVG 파일 열기": "Open DXF or SVG file", "DXF나 SVG를 열면 닫힌 도형은 바깥쪽, 안에 든 도형은 안쪽을 가공합니다. DXF는 PANEL 층을 판으로 보고, DIM·TEXT 층은 가공하지 않습니다.": "Closed shapes in the DXF or SVG are cut on the outside; shapes inside them on the inside. In a DXF the PANEL layer is the sheet, and the DIM and TEXT layers are not cut.", "현재 배치를 DXF로 저장": "Save layout as DXF", "절입 상한 ({}회)": "Max depth per pass", "현재 배치를 PDF로 저장": "Save layout as PDF"}, "ph": [["불러온 NC", "Loaded NC"], ["생성 실패", "Generation failed"], ["불러오기 실패", "Load failed"], ["원호 시작·끝 반경 불일치", "arc start/end radius mismatch"], ["원호 중심(I·J) 없음", "no arc center (I·J)"], ["이송 F 지정 없음", "no feed F"], ["Z0 아래에서 급속 이동", "rapid move below Z0"], ["공구 중심이 장비 이동 범위를 벗어납니다", "tool center exceeds machine travel"], ["장비 좌표", "machine coords"], ["한계", "limit"], ["바닥판을", "spoilboard by"], ["파고듭니다", "cut into"], ["판 두께", "sheet thickness"], ["를 관통하지 않습니다", " not cut through"], ["남는 두께", "remaining"], ["줄", "line"], ["회전수", "rpm"], ["공구 파손", "tool breakage"], ["위험", "risk"], ["정삭", "finishing"], ["황삭", "roughing"], ["공구", "tool"], ["부하", "load"], ["소재", "material"], ["절입", "depth"], ["이송", "feed"], ["시편", "specimen"], ["판", "sheet"], ["분", " min"], ["초", " s"], ["건", ""], ["외", "more"], ["개", ""], ["회", "×"]]};</script>
 <script>/* 시편 CAM 화면 영어-한글 병기 (STAR Works)
    모드: both = 영어 위·한글 아래(버튼·목록은 "English / 한국어"), en = 영어만, ko = 한국어만
    번역: window.CAM_TR = {exact:{ko:en}, tpl:{ko_template:en_template}, ph:[[ko,en],...]}
