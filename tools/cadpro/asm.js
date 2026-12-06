@@ -1137,6 +1137,45 @@
   const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
   let exSeq = 0, exBusy = false, exT0 = 0, cellPicked = null;
   const readDir = async path => { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); return new Uint8Array(await (await (await d.getFileHandle(segs[segs.length - 1])).getFile()).arrayBuffer()); };
+  /* Product 를 열 때 옆의 로봇 셀 파일 자동으로 읽기 (대표 12/06 12:24 "로봇 파일이 같이 있었는데 제대로 열리지 않았다"):
+     브라우저는 고른 파일만 읽을 수 있으므로, 기억해 둔 저장 폴더(SAVEDDIR, IndexedDB swasm/h 'dir')에서 찾는다. Product 파일이 그 폴더 안 어디에 있는지(resolve)도 본다.
+     권한이 아직 없으면 "폴더 허락" 단추 한 번으로 끝. 기억한 폴더가 없거나 거기 없으면 "폴더 고르기". Product 와 여러 파일을 함께 고르라는 안내는 마지막 수단 */
+  const readExtraFiles = async (miss, prodFile) => { const got = [], lost = []; if (!DIR) return { got, lost: miss.slice() };
+    let sub = null; try { const h = HAND.get(prodFile); if (h && DIR.resolve) { const r = await DIR.resolve(h); if (r && r.length > 1) sub = r.slice(0, -1).join('/') + '/'; } } catch (e) {}
+    const base = String(prodFile || '').replace(/\\/g, '/').replace(/[^\/]*$/, '');
+    for (const m of miss) { let u8 = null; const nm = String(m.file).replace(/\\/g, '/');
+      for (const path of [sub && sub + nm.split('/').pop(), sub && sub + nm, base + nm, nm, nm.split('/').pop()].filter(Boolean)) { try { u8 = await readDir(path); break; } catch (e) {} }
+      if (u8) got.push({ id: m.id, file: m.file, u8 }); else lost.push(m); }
+    return { got, lost }; };
+  const loadExtras = async (X, list, lost, t0) => {
+    let ok = 0, bad = [], wait = false; t0 = t0 || performance.now();
+    const ids = [...new Set(list.map(f => f.id))];
+    for (const id of ids) { const p = EXTRA.find(x => x.id === id), mine = list.filter(f => f.id === id);
+      if (p && p.loadAll) { let r = null; try { r = await p.loadAll(mine.map(f => ({ file: f.file, u8: f.u8 })), X.product); } catch (e) { r = false; }
+        if (r === null && performance.now() - t0 < 8000) { wait = true; break; } if (r) ok += mine.length; else bad.push(...mine.map(f => f.file)); continue; }
+      for (const f of mine) { let r = null; try { r = p ? await p.load(f.file, f.u8, X.product) : null; } catch (e) { r = false; }
+        if (r === null && performance.now() - t0 < 8000) { wait = true; break; } if (r) ok++; else bad.push(f.file); }
+      if (wait) break; }
+    if (wait) return void setTimeout(() => loadExtras(X, list, lost, t0), 500);   // 그 모듈이 아직 안 떴으면 조금 뒤 다시
+    asm('extrasAck', { seq: X.seq });   // 다 읽은 뒤에 비움 (비우기 전에는 엔진이 로봇 자리 부품을 지우지 않음)
+    const ln = lost.map(m => m.file || m);
+    const msg = [ok ? `로봇 셀을 함께 열었습니다 (${ok}개: 로봇·위치·티칭 포인트·프로그램)` : '', bad.length && !(ln.length && !ok) ? `되살리지 못함: ${bad.join(', ')}` : '', ln.length ? `파일을 찾지 못함: ${ln.join(', ')} — Product 가 있는 폴더를 연결하거나(저장 관리 창의 폴더 줄), File > Open 에서 Product 와 함께 고르세요` : ''].filter(Boolean).join(' · ');
+    if (msg) say(msg); if ((bad.length || ln.length) && window.notice) window.notice('로봇 셀 파일', msg); else if (window.notice && document.querySelector('#notice[data-ex]')) window.notice();
+  };
+  // 폴더 권한이 없어 못 읽은 것: 단추 한 번(폴더 허락 또는 폴더 고르기)으로 마저 읽고 연다. Cancel 이면 있는 것만
+  const askExtraFolder = (X, list, lost) => {
+    const names = lost.map(m => m.file), saved = SAVEDDIR && !DIR ? SAVEDDIR.name : '';
+    if (!window.notice) return void loadExtras(X, list, lost);
+    window.notice('로봇 셀 파일', `Product 옆의 로봇 셀 파일(${names.join(', ')})을 읽으려면 ` + (saved ? `저장 폴더 '${saved}' 를 이번에도 쓰도록 허락해 주세요 (한 번만 누르면 됩니다).` : 'Product 가 있는 폴더를 한 번 골라 주세요.'), () => loadExtras(X, list, lost));
+    const n = document.getElementById('notice'); if (!n) return; n.dataset.ex = '1'; const nb = n.querySelector('.nb'), cancel = nb && nb.querySelector('button');
+    const go = async usePick => { let okd = false; if (!usePick && saved) okd = await useSaved(true); if (!okd) okd = !!(await pickDir()); if (!okd) return;
+      window.notice(); const r = await readExtraFiles(lost, A.links && A.links.file);
+      if ((A.links && A.links.rows || []).some(x => !x.ok)) { try { await relinkDir(); } catch (e) {} }   // 부품도 같은 폴더에서 함께 잇기
+      loadExtras(X, list.concat(r.got), r.lost); };
+    const mk = (t, fn, main) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (main) b.style.fontWeight = '700'; b.onclick = fn; b.dataset.exb = '1'; return b; };
+    const bs = []; if (saved) bs.push(mk(`'${saved}' 폴더 허락하고 열기`, () => go(false), true)); bs.push(mk(saved ? '다른 폴더 고르기' : '폴더 고르기', () => go(true), !saved));
+    bs.forEach(b => (cancel ? nb.insertBefore(b, cancel) : nb.append(b)));
+  };
   const takeExtras = async () => {
     const X = A.extrasIn;
     if (!X || X.seq === exSeq) { // 곁들이 목록이 없는 옛 Product 를 RobotCell 파일과 함께 고른 경우: 그 파일로 되살림
@@ -1144,23 +1183,13 @@
         const p = EXTRA.find(x => x.id === 'robot'); exBusy = true; let r = null; try { r = p.loadAll ? await p.loadAll(cp.all, '') : await p.load(cp.name, cp.u8, ''); } catch (e) { r = false; } exBusy = false;
         if (r !== null) { cellPicked = null; say(r ? `로봇 셀을 함께 열었습니다: ${cp.name}` : `로봇 셀 파일을 읽지 못했습니다: ${cp.name}`); } }
       return; }
-    if (exBusy || !isProd()) return; exBusy = true; if (!exT0) exT0 = performance.now(); cellPicked = null;
-    const list = (X.list || []).map(f => ({ id: f.id, file: f.file, u8: u8of(f.b64) })), lost = [];
-    for (const m of (X.missing || [])) { let u8 = null; if (DIR) { const dir = String((A.links && A.links.file) || '').replace(/\\/g, '/').replace(/[^\/]*$/, ''); try { u8 = await readDir(dir + m.file); } catch (e) { try { u8 = await readDir(m.file); } catch (e2) {} } }
-      if (u8) list.push({ id: m.id, file: m.file, u8 }); else lost.push(m.file); }
-    let ok = 0, bad = [], wait = false;
-    const ids = [...new Set(list.map(f => f.id))];
-    for (const id of ids) { const p = EXTRA.find(x => x.id === id), mine = list.filter(f => f.id === id);
-      if (p && p.loadAll) { let r = null; try { r = await p.loadAll(mine.map(f => ({ file: f.file, u8: f.u8 })), X.product); } catch (e) { r = false; }
-        if (r === null && performance.now() - exT0 < 8000) { wait = true; break; } if (r) ok += mine.length; else bad.push(...mine.map(f => f.file)); continue; }
-      for (const f of mine) { let r = null; try { r = p ? await p.load(f.file, f.u8, X.product) : null; } catch (e) { r = false; }
-        if (r === null && performance.now() - exT0 < 8000) { wait = true; break; } if (r) ok++; else bad.push(f.file); }
-      if (wait) break; }
+    if (exBusy || !isProd()) return; exBusy = true; exSeq = X.seq; cellPicked = null;
+    const list = (X.list || []).map(f => ({ id: f.id, file: f.file, u8: u8of(f.b64) }));
+    let lost = (X.missing || []).slice();
+    if (lost.length) { await useSaved(false); const r = await readExtraFiles(lost, A.links && A.links.file); list.push(...r.got); lost = r.lost; }
     exBusy = false;
-    if (wait) return void setTimeout(takeExtras, 500);   // 그 모듈이 아직 안 떴으면 조금 뒤 다시
-    exSeq = X.seq; exT0 = 0; asm('extrasAck', { seq: X.seq });
-    const msg = [ok ? `로봇 셀을 함께 열었습니다 (${ok}개: 로봇·위치·티칭 포인트·프로그램)` : '', bad.length ? `되살리지 못함: ${bad.join(', ')}` : '', lost.length ? `파일을 찾지 못함: ${lost.join(', ')} — File > Open 에서 Product 와 함께 고르세요` : ''].filter(Boolean).join(' · ');
-    if (msg) say(msg); if ((bad.length || lost.length) && window.notice) window.notice('로봇 셀 파일', msg);
+    if (lost.length && !DIR && ((SAVEDDIR && SAVEDDIR.requestPermission) || canDir())) return askExtraFolder(X, list, lost);
+    loadExtras(X, list, lost);
   };
   // 저장 관리: 조립과 그 부품 문서를 줄마다 보이고, 고른 줄을 저장 / 다른 이름으로 저장 / 복사본으로 저장 (CATIA File > Save Management)
   let saveWait = null;
@@ -1263,6 +1292,7 @@
   SW.icons({ std_save: () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), std_open: () => openMany() });
   SW.menus({ 'Save': () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), 'Open...': () => openMany(), 'Save Management...': saveMgmt, 'Desk...': () => openDesk() });
   window.swAsmFiles = { saveMgmt, desk: openDesk, save: saveAsm, saveAll: saveAllLinked, linked: () => !!(A.links && A.links.linked), open: openMany, pickDir, relinkFrom, relinkOne,
+    _savedDir: h => { SAVEDDIR = h; DIR = null; },   /* 시험용: 기억해 둔 저장 폴더를 바꿔 끼움 */
     register: p => { if (p && p.id) { EXTRA = EXTRA.filter(x => x.id !== p.id); EXTRA.push(p); } }, extrasDirty: () => extraRows((A.links && A.links.product) || '').some(x => x.dirty) };
 
   /* ───── 8) 분해 장면 (대표 12/05): 조립 상태와 따로 저장하는 이름 붙은 배치 · 자동 분해 · 안내선 ─────

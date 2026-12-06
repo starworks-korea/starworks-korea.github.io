@@ -1342,20 +1342,20 @@
       { label: 'Rename Sheet (시트 이름)...', fn: () => { const d = dlg('Rename Sheet', F.set('Sheet', F.text('sr-n', 'Name (이름)', nm)), [['OK', d => { const v = d.val('sr-n').trim(); if (!v) return false; send({ c: 'sheet_ren', i: j, name: v }); }], ['Cancel']]); requestAnimationFrame(() => { const i = d.querySelector('#sr-n'); if (i) { i.focus(); i.select(); } }); } },
       { label: 'Delete Sheet (시트 지우기)', key: 'Delete', fn: () => sheetDelAsk(j) }], x, y);
   }
+  /* 74판 (대표님 12/06 "새 시트에는 척도만"): 용지·방향·투상법·표제란 칸·표제란 양식은 테두리·표제란(Frame) 쪽에서 정함.
+     시트 창에는 척도(1:1)와 글·화살 크기 배율만. 용지·방향·투상법은 지금 시트(없으면 마지막에 쓴 값)를 그대로 이어받음 */
   function newSheetDlg(newDoc) {
     if (!live()) return tell('견본 도면입니다. 새 시트 만들기는 엔진이 연결되면 동작합니다');
-    const cur = doc(), addSheet = newDoc !== true && cur && !cur.none;
+    const cur = doc(), addSheet = newDoc !== true && cur && !cur.none, sh0 = (cur && cur.sheet) || {};
     dlg(addSheet ? '새 시트 (New Sheet) — ' + cur.name : '새 도면 (New Drawing)',
-      F.set('Sheet', sheetFields({ paper: PREF.paper, landscape: PREF.landscape, third: PREF.third }, '1:1')) +
-      F.set('Title Block', titleFields({ title: (cur && cur.sheet && cur.sheet.title && cur.sheet.title.title) || 'Drawing', no: '', material: (cur && cur.sheet && cur.sheet.title && cur.sheet.title.material) || '', author: PREF.author, date: today(), company: PREF.company })) + tplField(),
+      F.set('Sheet', kField('1:1') + '<p style="margin:4px 0 0;color:var(--ink-2)">용지 크기·방향·투상법·표제란은 테두리·표제란 단추로 놓을 때 정합니다.</p>'),
       [['OK', d => {
-        const o = readSheet(d), t = readTitle(d);
-        keep({ paper: o.paper, landscape: o.landscape, third: o.third, author: t.author, company: t.company });
+        const o = { paper: sh0.paper || PREF.paper || 'A3', landscape: sh0.landscape != null ? sh0.landscape : PREF.landscape !== false, third: sh0.third != null ? sh0.third : PREF.third !== false }, k = (SCALES.find(s => s[0] === d.val('dv-scale')) || [])[1]; if (k) o.k = k;
+        const t = (sh0.title && Object.assign({}, sh0.title)) || { title: 'Drawing', no: '', material: '', author: PREF.author, date: today(), company: PREF.company };
         V.fit = true;
-        const tp = tplOpts(d);
-        if (addSheet) return send(Object.assign(o, tp, { c: 'sheet_add', title: t }));
+        if (addSheet) return send(Object.assign(o, { c: 'sheet_add', title: t }));
         send({ c: 'new' });
-        send(Object.assign(o, tp, { c: 'frame', title: t }));
+        send(Object.assign(o, { c: 'frame', title: t }));
       }], ['Cancel']], true);
   }
   function stamp2dDlg() {
@@ -2073,9 +2073,10 @@
         '<div class="f"><label for="fe-land">Orientation</label><select id="fe-land"><option value="1"' + (rec.land === false ? '' : ' selected') + '>Landscape (가로)</option><option value="0"' + (rec.land === false ? ' selected' : '') + '>Portrait (세로)</option></select></div>' +
         '<div class="f"><label for="fe-form">Form (표제란 양식)</label><select id="fe-form">' + TBFORMS.map(f => '<option value="' + f[0] + '"' + (rec.form === f[0] ? ' selected' : '') + '>' + esc(f[1]) + '</option>').join('') + '</select></div>' +
         tbLangSel('fv-tblang', fv.tblang != null ? fv.tblang : (dp.tblang || '')) +
+        '<div class="f"><label for="fv-proj">투상법 (Projection)</label><select id="fv-proj" style="flex:1">' + [['', '시트 따름 (기본 제3각법)'], ['제3각법', 'Third angle (제3각법)'], ['제1각법', 'First angle (제1각법)']].map(o => '<option value="' + o[0] + '"' + ((fv.proj || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
         F.text('fe-x', 'X (왼쪽 아래 구석, 원점 기준 mm)', fmt(xy[0]), 'number') + F.text('fe-y', 'Y (mm)', fmt(xy[1]), 'number') + F.text('fe-th', 'Text height (글 높이, mm 정수)', rec.th || 3, 'number')),
       [['OK', d => { const x = +d.val('fe-x'), y = +d.val('fe-y'), th = Math.round(+d.val('fe-th')); if (!isFinite(x) || !isFinite(y) || !(th >= 1)) { tell('값을 다시 적어 주세요'); return false; }
-          const vals = {}; FKDF.concat(FEXTRA).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.history = d.querySelector('#fv-history').value; vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet;
+          const vals = {}; FKDF.concat(FEXTRA).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.history = d.querySelector('#fv-history').value; vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet; if (d.val('fv-proj')) vals.proj = d.val('fv-proj');   // 74판: 투상법은 프레임 값
           const paper = d.val('fe-paper'), set = { p: tbP([x, y]), form: d.val('fe-form'), th: paper !== rec.paper && th === (rec.th || 3) ? (TBTH[paper] || th) : th, paper, land: d.val('fe-land') === '1', vals };
           sel = null; send({ c: 'redim', i, set }); need(); }],
        ['묶음 풀기', () => { sel = null; send({ c: 'ungroup', i }); need(); }], ['Cancel']]);
@@ -2114,10 +2115,11 @@
     let kName = 'Automatic', extra = null;
     if (d0.sheet) { const f = SCALES.find(s => s[1] && Math.abs(s[1] - d0.k) < 1e-9); kName = f ? f[0] : (d0.k >= 1 ? '1:' + fmt(d0.k) : fmt(1 / d0.k) + ':1'); if (!f) extra = [kName, d0.k]; }
     if (extra) SCALES.splice(1, 0, extra);
-    const fields = sheetFields(sh, kName), back = () => { if (extra) SCALES.splice(SCALES.indexOf(extra), 1); };
+    const hasF0 = (d0.layers || []).some(l => l.name === 'FRAME' && l.n > 0);
+    const fields = hasF0 ? sheetFields(sh, kName) : kField(kName) + '<input type="hidden" id="dv-keep" value="1">', back = () => { if (extra) SCALES.splice(SCALES.indexOf(extra), 1); };
     const hasF = (d0.layers || []).some(l => l.name === 'FRAME' && l.n > 0);   // 64판: 구석 고정 틀·표제란은 원할 때만
     dlg(hasF ? 'Frame and Title Block' : 'Sheet Setup (시트 설정)', F.set('Sheet', fields + '<div class="f"><label><input type="checkbox" id="fd-draw"' + (hasF ? ' checked' : '') + '> 이 시트에 고정 테두리·표제란 그리기 (끄면 Frame 단추로 따로 놓는 방식만)</label></div><div class="f"><label><input type="checkbox" id="fd-scl"' + ((d0.dprops || {}).scl === 'paper' ? ' checked' : '') + '> 척도를 용지 기준으로 적기 (끄면 늘 1:1. 켜면 글 크기 배율이 5 일 때 "척도 1:5")</label></div>') + (hasF ? F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField() : '<p style="margin:4px 0 0;color:var(--ink-2)">표제란·테두리 값(도명·설계·검토·승인·수정 이력 등)은 시트가 아니라 Frame 세트에 적습니다 — Frame 단추로 놓고, 놓은 프레임을 두 번 누르면 값 창이 열립니다.</p>'),
-      [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = hasF ? readTitle(d) : null, dp = hasF ? readProps(d) : {}; if (extra && kv === extra[0]) o.k = extra[1]; keep(Object.assign({ paper: o.paper, landscape: o.landscape, third: o.third }, t ? { author: t.author, company: t.company } : {})); V.fit = true; const dr = !!(d.querySelector('#fd-draw') || {}).checked; dp.scl = (d.querySelector('#fd-scl') || {}).checked ? 'paper' : ''; send(Object.assign(o, hasF ? tplOpts(d) : {}, t ? { title: t } : {}, { c: 'frame', draw: dr })); if (hasF || dp.scl !== ((d0.dprops || {}).scl || '')) send({ c: 'docprops', set: dp }); }]].concat(hasF ? [['Drawing Properties (그 밖의 속성)...', () => { setTimeout(docPropsDlg, 0); }]] : []).concat([['Cancel']]).concat(hasF ? [['Delete', () => { send({ c: 'frame', del: true }); }]] : []), true);
+      [['OK', d => { const kv = d.val('dv-scale'), o = hasF0 ? readSheet(d) : Object.assign({ paper: sh.paper || PREF.paper || 'A3', landscape: sh.landscape !== false, third: sh.third !== false }, (() => { const k = (SCALES.find(s => s[0] === kv) || [])[1]; return k ? { k } : {}; })()), t = hasF ? readTitle(d) : null, dp = hasF ? readProps(d) : {}; if (extra && kv === extra[0]) o.k = extra[1]; keep(Object.assign({ paper: o.paper, landscape: o.landscape, third: o.third }, t ? { author: t.author, company: t.company } : {})); V.fit = true; const dr = !!(d.querySelector('#fd-draw') || {}).checked; dp.scl = (d.querySelector('#fd-scl') || {}).checked ? 'paper' : ''; send(Object.assign(o, hasF ? tplOpts(d) : {}, t ? { title: t } : {}, { c: 'frame', draw: dr })); if (hasF || dp.scl !== ((d0.dprops || {}).scl || '')) send({ c: 'docprops', set: dp }); }]].concat(hasF ? [['Drawing Properties (그 밖의 속성)...', () => { setTimeout(docPropsDlg, 0); }]] : []).concat([['Cancel']]).concat(hasF ? [['Delete', () => { send({ c: 'frame', del: true }); }]] : []), true);
     back();
   }
   /* ───── Front View (CATIA 식): 3D 창에서 면·기준 평면을 고름 → 도면으로 돌아와 미리보기를 돌려 보며 자리를 찍음 ─────
