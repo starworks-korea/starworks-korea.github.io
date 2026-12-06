@@ -130,7 +130,7 @@
   // 메뉴 항목 → 엔진 (없으면 false 를 돌려 원래 동작)
   // 파일 창구(브라우저): 파일을 골라 바이트로 읽고, 엔진에 넘기거나 내려받게 한다. 파일은 이 기기 안에서만 다뤄진다
   const b64 = u8 => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
-  /* V202 파일 다시 쓰기: Chrome·Edge(맨 위 창)에서는 연 파일·처음 저장한 파일의 핸들을 기억해 Save 가 같은 파일을 덮어쓴다. 핸들이 없을 때와 Save As 때만 자리를 묻는다.
+  /* V203 파일 다시 쓰기: Chrome·Edge(맨 위 창)에서는 연 파일·처음 저장한 파일의 핸들을 기억해 Save 가 같은 파일을 덮어쓴다. 핸들이 없을 때와 Save As 때만 자리를 묻는다.
      그 밖(아티팩트 틀 안, Firefox·Safari)은 예전처럼 내려받기 — 이때는 브라우저가 같은 이름에 (1) 을 붙인다 */
   const FS_OK = (() => { try { return typeof window.showSaveFilePicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
   const HANDLES = new Map();   // 파일 이름(소문자) → FileSystemFileHandle
@@ -143,7 +143,7 @@
     catch (e) { if (e && e.name === 'AbortError') return null; return pickInput(accept); } };
   const dlAnchor = (name, mime, u8) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
   const writeTo = async (h, u8) => { if (h.queryPermission && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission'); const w = await h.createWritable(); await w.write(u8); await w.close(); };
-  // V202: 저장 창의 "파일 형식" 칸에 형식 이름이 나오게 (대표 12/05 "stp 로 저장하는데 속성에 아무것도 안 나온다").
+  // V203: 저장 창의 "파일 형식" 칸에 형식 이름이 나오게 (대표 12/05 "stp 로 저장하는데 속성에 아무것도 안 나온다").
   //   확장자에 밑줄이 있으면(.Part_SW) 브라우저가 types 를 거절(TypeError) → 설명만 넣어 보고, 그것도 안 되면 형식 없이 연다
   const FTYPES = { stp: ['STEP', 'model/step', ['.stp', '.step']], step: ['STEP', 'model/step', ['.stp', '.step']], igs: ['IGES', 'model/iges', ['.igs', '.iges']], iges: ['IGES', 'model/iges', ['.igs', '.iges']],
     stl: ['STL', 'model/stl', ['.stl']], obj: ['Wavefront OBJ', 'model/obj', ['.obj']], dxf: ['AutoCAD DXF', 'image/vnd.dxf', ['.dxf']], dwg: ['AutoCAD DWG', 'image/vnd.dwg', ['.dwg']], svg: ['SVG', 'image/svg+xml', ['.svg']],
@@ -169,7 +169,7 @@
     return saveQ; };
   const saveAsk = () => { ASKNEXT = Date.now() + 15000; };   // 다음 저장 한 번은 자리·이름을 다시 묻는다 (Save As)
   const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing';
-  // V202: 파일을 화면에 끌어다 놓아 열기. Product 가 있으면 어셈블리 열기 길(asm openSet)로 넘겨 링크 부품·로봇 셀까지 되살림
+  // V203: 파일을 화면에 끌어다 놓아 열기. Product 가 있으면 어셈블리 열기 길(asm openSet)로 넘겨 링크 부품·로봇 셀까지 되살림
   const openDropped = async list => {
     const ok = new RegExp('\\.(' + CAD3D.split(',').map(x => x.slice(1)).join('|') + ')$', 'i');
     const fs = list.filter(f => ok.test(f.name)); if (!fs.length) return say('열 수 없는 파일입니다: ' + (list[0] ? list[0].name : ''));
@@ -185,7 +185,7 @@
   const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
-  const saveFile = ext => { if (/^(stp|step|stl)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V202: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
+  const saveFile = ext => { if (/^(stp|step|stl)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V203: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
     say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
   window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); if (!FS_OK) say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
   // Product 를 한 파일로 저장할 때는 어셈블리의 저장 길로 넘긴다 — 분해 장면(scenes)이 같이 실리고, 장면을 켠 채여도 조립 자리로 저장된다
@@ -340,7 +340,7 @@
   const gpTarget = () => { if (LASTPICK && LASTPICK.kind === 'face' && LASTPICK.feature != null) return { feature: LASTPICK.feature, face: LASTPICK.face != null ? LASTPICK.face : LASTPICK.name };
     if (MULTI.length > 1) return MULTI.map(m => ({ id: m.id, k: m.k })); if (MULTI.length === 1) return { id: MULTI[0].id, k: MULTI[0].k }; if (ONE) return { id: ONE.id, k: ONE.k };
     const sid = N && N.sel; return sid != null ? { id: sid, k: 'feat' } : null; };
-  const GPP = {};   // V202 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
+  const GPP = {};   // V203 작업대별 그래픽 속성 창구 (drw·sk 가 등록; 없으면 3D 파트 속성)
   window.swGraphic = { provide: (wb, p) => { GPP[wb] = p; if (typeof gpDim === 'function') gpDim(); }, provider: wb => GPP[wb] || null, ok: gpOk, target: gpTarget, props: () => gpProps(gpTarget()), reset: () => { if (window.PartDesign && PartDesign.graphicReset) PartDesign.graphicReset(gpTarget()); },
     apply: a => { if (window.PartDesign && PartDesign.graphic) PartDesign.graphic(Object.assign({ target: gpTarget() }, a)); } };
   document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'Enter' && gpOk() && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); e.stopPropagation(); window.swGraphic.props(); } }, true);
@@ -351,7 +351,7 @@
     state: () => N,                                  // 엔진이 마지막으로 보낸 상태 (N.ext.asm 처럼 모듈 상태 포함)
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
-    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V202: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V203: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')
@@ -405,7 +405,7 @@
           { sep: true }, { label: 'Cut', shortcut: 'Ctrl+X', dis: true }, { label: 'Copy', shortcut: 'Ctrl+C', dis: true }, { label: 'Paste', shortcut: 'Ctrl+V', dis: true }, { label: 'Paste Special...', dis: true },
           { label: 'Delete', key: 'D', shortcut: 'Del', fn: () => cmd('DeleteFeature', n.id) },
           ...(n.k === 'body' && window.PartDesign && PartDesign.moveBody ? [{ sep: true }, { label: 'Move Up in Tree', shortcut: '↑', fn: () => send({ t: 'part', op: 'moveBody', body: typeof n.id === 'number' ? n.id : 0, dir: -1, end: false }) }, { label: 'Move Down in Tree', shortcut: '↓', fn: () => send({ t: 'part', op: 'moveBody', body: typeof n.id === 'number' ? n.id : 0, dir: 1, end: false }) }] : []),
-          ...(window.SWMaterial && SWMaterial.dialog ? [{ sep: true }, { label: 'Apply Material...', fn: () => SWMaterial.dialog(n.k === 'body' && typeof n.id === 'number' ? 'body:' + n.id : 'doc') }] : []),   // V202 소재 적용: 바디 줄이면 그 바디, 아니면 문서
+          ...(window.SWMaterial && SWMaterial.dialog ? [{ sep: true }, { label: 'Apply Material...', fn: () => SWMaterial.dialog(n.k === 'body' && typeof n.id === 'number' ? 'body:' + n.id : 'doc') }] : []),   // V203 소재 적용: 바디 줄이면 그 바디, 아니면 문서
           // 링크 달린 붙여넣기 사본(Solid.N, 기획서 111): 원본과의 링크를 끊는다
           ...((L => (L && window.PartDesign && PartDesign.isolateLink ? [{ sep: true }, { label: 'Isolate', fn: () => PartDesign.isolateLink(L.feature) }] : []))(((N && N.ext && N.ext.part && N.ext.part.bodyLinks) || []).find(l => l.feature === n.id || l.body === n.id))),
           { sep: true }, { label: n.label + ' object', children: [{ label: 'Definition...', key: 'E', fn: () => {
@@ -443,9 +443,9 @@
     if (kd === 'drw') send({ t: 'draft', c: 'export', fmt: 'swd' });
     else if (kd === 'prod') {   // 부품 파일을 따로 둔(링크) 조립은 바뀐 부품 파일 + Product 로, 아니면 한 파일에 묶어서 (어셈블리 창구)
       let linked = false; try { linked = !!(AF && AF.linked && AF.linked()); } catch (e) {}
-      let done = false; if (AF && AF.saveQuiet) { try { done = !!(await AF.saveQuiet()); } catch (e) {} }   // V202: 닫기 전 저장은 창 없이 (바뀐 부품 + Product + 로봇 셀)
+      let done = false; if (AF && AF.saveQuiet) { try { done = !!(await AF.saveQuiet()); } catch (e) {} }   // V203: 닫기 전 저장은 창 없이 (바뀐 부품 + Product + 로봇 셀)
       if (!done && linked) { try { done = AF.saveAll() !== false; } catch (e) {} }
-      if (!done && AF && AF.save) { try { done = AF.save() !== false; } catch (e) {} }   // V202: 어셈블리 저장 길(로봇 셀 extras 까지 같이)
+      if (!done && AF && AF.save) { try { done = AF.save() !== false; } catch (e) {} }   // V203: 어셈블리 저장 길(로봇 셀 extras 까지 같이)
       if (!done) send({ t: 'asm', op: 'saveDocs', items: [{ name, file: name.replace(/\.Product_SW$/i, '') + '.Product_SW' }], pack: true, single: true }); }
     else send({ t: 'save', ext: 'native' });
     return waitFor(() => { const k = N.docs.indexOf(name); return k >= 0 && !dirtyIn(k).length; }, 15000); };
@@ -892,14 +892,17 @@
   const OPTS = [[0, '빠르게 (기본)', 'Fast (default)', '화면 확인·스케치 위주. 둥근 면은 조각으로 보입니다', 'For viewing and sketching. Round faces show facets'],
     [0.1, '3D 프린터 — 0.1 mm', '3D printing — 0.1 mm', 'FDM·SLA 출력용 STL', 'STL for FDM / SLA printing'],
     [0.01, '사출 금형 — 0.01 mm (메쉬 커널의 한계)', 'Injection mould — 0.01 mm (limit of the mesh kernel)', '금형·정밀 부품', 'Moulds and precise parts']];
-  // V202 (대표 12/06): 메쉬 커널의 정밀도 한계는 1/100 mm. 1/1000 mm 정밀 가공은 B-rep 커널(준비 중)에서. 예전에 0.001 을 골라 둔 값은 0.01 로
+  // V203 (대표 12/06): 메쉬 커널의 정밀도 한계는 1/100 mm. 1/1000 mm 정밀 가공은 B-rep 커널에서. 예전에 0.001 을 골라 둔 값은 0.01 로
+  // 96번 기획서: 커널은 시작 때 고름(localStorage swcad.kernel = mesh|brep). engine.js 가 그 값으로 엔진 묶음을 고르므로 바꾸면 페이지를 다시 연다
   const KTXT = {
     mesh: ['메쉬 커널 (지금 쓰는 방식)', 'Mesh kernel (current)',
       '정밀도 한계 0.01 mm (1/100). 원·호·원통은 정확한 값으로 다루어 도면(DXF ARC·CIRCLE)과 가공에 그대로 씁니다. 자유곡면(필렛 귀퉁이·Sweep·Loft·GSD 곡면)은 3D 프린팅 수준의 메쉬 근사입니다.',
       'Precision limit 0.01 mm (1/100). Circles, arcs and cylinders are kept exact, so drawings (DXF ARC / CIRCLE) and machining use them as they are. Free-form surfaces (fillet corners, Sweep, Loft, GSD surfaces) are mesh approximations at 3D-printing level.'],
-    brep: ['B-rep 커널 — 준비 중', 'B-rep kernel — in preparation',
-      '상용 CAD(CATIA·SolidWorks)와 같은 정밀 형상으로 0.001 mm (1/1000) 정밀 가공용입니다. 다만 자유곡면 디자인 기능은 아직 제대로 되지 않습니다.',
-      'Exact geometry like commercial CAD (CATIA, SolidWorks), for 0.001 mm (1/1000) precision machining. Free-form surface design does not work properly yet.']};
+    brep: ['B-rep 정밀 커널 (시험판)', 'B-rep precision kernel (trial)',
+      '상용 CAD 같은 정밀 형상으로 0.001 mm (1/1000) 정밀 가공용입니다. 다만 디자인 기능은 아직 부족합니다. 지금은 Pad·Pocket·Hole·불리언까지 정확하게 계산하고, 그 밖의 피처부터는 메쉬로 계산합니다. 처음 고르면 B-rep 엔진 묶음을 한 번 더 받습니다.',
+      'Exact geometry like commercial CAD, for 0.001 mm (1/1000) precision machining. The design features are not complete yet: Pad, Pocket, Hole and Booleans are exact, later features fall back to the mesh kernel. Choosing it downloads the B-rep engine bundle once.']};
+  const KKEY = 'swcad.kernel';
+  const kernel = () => { try { return localStorage.getItem(KKEY) === 'brep' ? 'brep' : 'mesh'; } catch (e) { return 'mesh'; } };
   const en = () => !!(window.SWLang && SWLang.lang === 'en');
   const apply = v => { if (window.SW && SW.cmd) SW.cmd('SetPrecision', { tol: +v.tol || 0, mult: +v.mult || 1, heal: +v.tol || 0.1 }); };  // 억지 맞춤 한도(기획서 97 E) = 고른 허용 편차, 빠르게는 0.1 mm
   const dlg = startup => {
@@ -907,8 +910,8 @@
     const cur = load() || { tol: 0, mult: 1, ask: true };
     const d = win(en() ? 'Modeling Precision' : '모델링 정밀도 (Precision)', false);
     const rows = OPTS.map(([t, k, e, h, he], i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;cursor:pointer"><input type="radio" name="swprec" value="${t}" ${(+cur.tol || 0) === t ? 'checked' : ''}><span><b>${en() ? e : k}</b><br><small style="color:var(--ink-2)">${en() ? he : h}</small></span></label>`).join('');
-    const kr = (k, on) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;${on ? 'cursor:pointer' : 'opacity:.6'}"><input type="radio" name="swkern" value="${k}" ${on ? 'checked' : 'disabled'}><span><b>${en() ? KTXT[k][1] : KTXT[k][0]}</b><br><small style="color:var(--ink-2)">${en() ? KTXT[k][3] : KTXT[k][2]}</small></span></label>`;
-    const body = el('div', 'db', `<fieldset><legend>${en() ? 'Kernel' : '커널'}</legend>${kr('mesh', true)}${kr('brep', false)}</fieldset>
+    const kr = k => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;cursor:pointer"><input type="radio" name="swkern" value="${k}" ${((window.SWWEB && SWWEB.kernel) || kernel()) === k ? 'checked' : ''}><span><b>${en() ? KTXT[k][1] : KTXT[k][0]}</b><br><small style="color:var(--ink-2)">${en() ? KTXT[k][3] : KTXT[k][2]}</small></span></label>`;
+    const body = el('div', 'db', `<fieldset><legend>${en() ? 'Kernel' : '커널'}</legend>${kr('mesh')}${kr('brep')}<small style="display:block;margin-top:4px;color:var(--ink-2)">${en() ? 'Changing the kernel reopens the page. Save your work first.' : '커널을 바꾸면 페이지를 다시 엽니다. 하던 작업은 먼저 저장하세요.'}</small></fieldset>
       <fieldset><legend>${en() ? 'Allowed deviation from the true surface (mesh kernel)' : '참 곡면과의 허용 편차 (메쉬 커널)'}</legend>${rows}</fieldset>
       <details style="margin-top:6px"><summary>${en() ? 'Advanced: circle division multiplier' : '고급: 원 나누기 배수'}</summary>
       <div style="margin:6px 0"><input id="swprec-m" type="number" min="0.25" max="500" step="0.25" value="${+cur.mult || 1}" style="width:90px"> ×
@@ -923,12 +926,18 @@
       const a = d.querySelector('#swprec-ask');
       const v = { tol: r ? +r.value : 0, mult: m, ask: a ? !a.checked : cur.ask !== false };
       save(v); d.remove();
+      const kc = d.querySelector('input[name=swkern]:checked'), k = kc ? kc.value : kernel();
+      if (k !== ((window.SWWEB && SWWEB.kernel) || kernel())) {   // 커널을 바꿈(지금 켜진 커널과 비교: B-rep 을 못 켜 메쉬로 연 창에서 다시 고를 수 있게): 고른 값을 적고 다시 연다(시작 창은 한 번 건너뜀)
+        try { localStorage.setItem(KKEY, k); sessionStorage.removeItem('swcad.brepfail'); sessionStorage.setItem('swcad.kswitch', '1'); } catch (e) {}
+        if (typeof notice === 'function') notice(en() ? 'Switching kernel' : '커널을 바꿉니다', k === 'brep' ? (en() ? 'Reopening in B-rep precision mode…' : 'B-rep 정밀 모드로 다시 엽니다…') : (en() ? 'Reopening in mesh mode…' : '메쉬 모드로 다시 엽니다…'));
+        setTimeout(() => { try { location.reload(); } catch (e) {} }, 900); return;
+      }
       if (v.tol !== (+cur.tol || 0) || v.mult !== (+cur.mult || 1) || startup) apply(v);
     };
     no.onclick = () => d.remove();
     bt.append(ok, no); d.append(body, bt);
   };
-  window.SWPrecision = { dialog: () => dlg(false), get: load };
+  window.SWPrecision = { dialog: () => dlg(false), get: load, kernel };
   // Tools 메뉴에 'Precision (정밀도)...' 를 Options 바로 아래에
   const mi0 = window.menuItems;
   if (typeof mi0 === 'function') window.menuItems = n => {
@@ -960,7 +969,8 @@
     if (!(window.SWWEB && SWWEB.ready)) { if (Date.now() - t0 < 120000) setTimeout(wait, 300); return; }
     const v = load();
     if (v && ((+v.tol || 0) !== 0 || (+v.mult || 1) !== 1)) apply(v);
-    if (!navigator.webdriver && !(v && v.ask === false)) dlg(true);
+    let sw = false; try { sw = sessionStorage.getItem('swcad.kswitch') === '1'; sessionStorage.removeItem('swcad.kswitch'); } catch (e) {}
+    if (!sw && !navigator.webdriver && !(v && v.ask === false)) dlg(true);
   };
   setTimeout(wait, 300);
 })();
@@ -984,7 +994,7 @@
     const x = document.createElement('button'); x.textContent = en() ? 'Back to CAD' : 'CAD 로 돌아가기'; x.dataset.en = 'Back to CAD';
     x.style.cssText = 'font:600 12px Ubuntu,sans-serif;padding:4px 12px;border:1px solid #fff;border-radius:4px;background:transparent;color:#fff;cursor:pointer';
     x.onclick = close;
-    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=202';
+    const f = document.createElement('iframe'); f.id = 'swrobot-frame'; f.title = b.en; f.src = b.src + '?v=203';
     f.style.cssText = 'flex:1;border:0;width:100%;min-height:0';
     f.onerror = () => fetch(b.src).then(r => r.text()).then(s => { f.removeAttribute('src'); f.srcdoc = s; }).catch(() => {});
     h.append(t, x); o.append(h, f); document.body.append(o);

@@ -37,6 +37,24 @@ let wasm_bindgen = (function(exports) {
             }
         }
         /**
+         * 지금 바디(body < 0 이면 작업 중 바디)의 정확 계산 요약 JSON. 꺼져 있거나 없으면 "null"
+         * {"exact":n,"solid":n,"volume":mm³|null,"area":mm²|null,"faces":n,"handoff":"…"|null}
+         * @param {number} body
+         * @returns {string}
+         */
+        brep_info(body) {
+            let deferred1_0;
+            let deferred1_1;
+            try {
+                const ret = wasm.app_brep_info(this.__wbg_ptr, body);
+                deferred1_0 = ret[0];
+                deferred1_1 = ret[1];
+                return getStringFromWasm0(ret[0], ret[1]);
+            } finally {
+                wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+            }
+        }
+        /**
          * 캔버스에 그리기 준비를 하고 엔진을 켠다. WebGPU 가 안 되면 WebGL2 로 내려간다
          * `gl_only` = WebGPU 를 건너뛰고 WebGL2 로만 켠다 (WebGPU 로 켰다가 멈춘 기기에서 다시 켤 때)
          * @param {HTMLCanvasElement} canvas
@@ -75,6 +93,14 @@ let wasm_bindgen = (function(exports) {
             }
         }
         /**
+         * 이 묶음에 B-rep 정밀 커널이 들어 있나 (cadpro_brep 묶음만 true)
+         * @returns {boolean}
+         */
+        has_brep() {
+            const ret = wasm.app_has_brep(this.__wbg_ptr);
+            return ret !== 0;
+        }
+        /**
          * 화면이 보낸 한 건 (window.ipc.postMessage 의 글)
          * @param {string} body
          */
@@ -82,6 +108,16 @@ let wasm_bindgen = (function(exports) {
             const ptr0 = passStringToWasm0(body, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
             wasm.app_ipc(this.__wbg_ptr, ptr0, len0);
+        }
+        /**
+         * B-rep 정밀 모드 켜기·끄기 (96번 기획서). 켜면 Pad·Pocket·Hole·불리언을 정확 커널로 다시 계산하고 화면을 새로 그린다.
+         * B-rep 이 없는 묶음에서는 false 를 돌려줌
+         * @param {boolean} on
+         * @returns {boolean}
+         */
+        set_brep(on) {
+            const ret = wasm.app_set_brep(this.__wbg_ptr, on);
+            return ret !== 0;
         }
     }
     if (Symbol.dispose) App.prototype[Symbol.dispose] = App.prototype.free;

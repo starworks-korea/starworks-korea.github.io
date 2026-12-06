@@ -24,6 +24,13 @@
   let panicText = ''; const cerr = console.error; console.error = function () { try { const t = [].map.call(arguments, String).join(' '); if (/panicked at/.test(t)) panicText = t.split('\n').slice(0, 3).join(' ').slice(0, 300); } catch (e) {} return cerr.apply(console, arguments); };
   const GLKEY = 'swcad.glonly'; const glOnly = () => { try { return localStorage.getItem(GLKEY) === '1'; } catch (e) { return false; } };
   let retried = false;
+  // 96번 기획서: 시작 때 고른 커널 (localStorage swcad.kernel = mesh|brep). brep 이면 B-rep 묶음(cadpro_brep, WebGPU·WebGL 겸용)을 화면 스레드에서 켠다.
+  // 그 묶음을 못 받거나 못 켜면 이번 창(sessionStorage)만 메쉬 모드로 다시 연다
+  const KKEY = 'swcad.kernel'; const kernelMode = () => { try { return localStorage.getItem(KKEY) === 'brep' ? 'brep' : 'mesh'; } catch (e) { return 'mesh'; } };
+  const brepFailed = () => { try { return sessionStorage.getItem('swcad.brepfail') === '1'; } catch (e) { return false; } };
+  const brepFallback = why => { try { sessionStorage.setItem('swcad.brepfail', '1'); } catch (e) {}
+    try { if (typeof notice === 'function') notice('B-rep 정밀 모드를 켜지 못했습니다', '메쉬(도메인) 모드로 다시 엽니다. 까닭: ' + why); } catch (e) {}
+    setTimeout(() => { try { location.reload(); } catch (e) {} }, 1800); };
   const fail = m => { const started = !!(window.SWWEB && window.SWWEB.ready); app = null; const why = (panicText || m || '').replace(/\/root\/\.cargo\/registry\/src\/[^/]+\//, '');
     const b = document.querySelector('#msg'); if (b) b.textContent = (started ? '엔진이 멈췄습니다: ' : '엔진을 켜지 못했습니다: ') + why; window.SWWEB_ERR = why;
     window.SWWEB.dead = true; try { if (typeof tree === 'function') tree(); } catch (e) {}
@@ -40,11 +47,13 @@
     // navigator.gpu 가 있어도 어댑터가 없는 기기(막힌 GPU·일부 리눅스·Firefox)가 있어, 어댑터를 먼저 물어보고 없으면 처음부터 WebGL 판을 읽는다(새로 고침 없이)
     let gpuOk = false; if (!glOnly() && navigator.gpu) { try { gpuOk = !!(await navigator.gpu.requestAdapter()); } catch (e) { gpuOk = false; } }
     const mod = gpuOk ? 'cadpro' : 'cadpro_gl';
+    window.SWWEB.kernel = 'mesh';
+    if (kernelMode() === 'brep' && !brepFailed()) return startMain('cadpro_brep', true);   // B-rep 은 아직 일꾼(Worker) 없이 화면 스레드에서
     // 12/06 "1+3": 엔진을 Web Worker 로 (화면이 멈추지 않게). 격리된 페이지(홈페이지판)면 여러 스레드판(cadpro_mt)
     if (workerOk()) { try { if (await startWorker(gpuOk)) return; } catch (e) { console.warn('엔진 일꾼을 켜지 못해 화면 스레드에서 켭니다', e); } }
     await startMain(mod);
   };
-  const VER = '202';
+  const VER = '203';
   const noWorker = () => { try { return localStorage.getItem('swcad.noworker') === '1'; } catch (e) { return false; } };
   const workerOk = () => !noWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.transferControlToOffscreen);
   const isolated = () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function';
@@ -75,18 +84,22 @@
     w.postMessage({ t: 'start', mod, v: VER, gl: glOnly() || !gpuOk, canvas: off, cores: window.SWWEB.cores, threads: (() => { try { return +localStorage.getItem('swcad.threads') || 0; } catch (e) { return 0; } })() }, [off]);
     setTimeout(() => { if (!settled) giveUp('90초 안에 켜지지 않음'); }, 90000);
   });
-  const startMain = async mod => {
+  const startMain = async (mod, brep) => {
     const t0 = performance.now();
     window.SWWEB.mod = mod; window.SWWEB.worker = false; window.SWWEB.threads = 1;
     try {
       // 아티팩트에서 이미 검증된 방식: script 로 읽고 전역 wasm_bindgen 을 쓴다
-      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = mod + '.js?v=' + VER; sc.onload = ok; sc.onerror = () => no(new Error('cadpro.js 를 불러오지 못했습니다')); document.head.append(sc); });
+      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = mod + '.js?v=' + VER; sc.onload = ok; sc.onerror = () => no(new Error(mod + '.js 를 불러오지 못했습니다')); document.head.append(sc); });
       const m = wasm_bindgen; await m({ module_or_path: mod + '_bg.wasm?v=' + VER });
       const old = gl(), c = document.createElement('canvas'); c.id = 'gl'; old.replaceWith(c);
       const r = document.querySelector('#view').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = Math.max(2, Math.round(r.width * d)); c.height = Math.max(2, Math.round(r.height * d));
       app = await m.App.create(c, glOnly());
+      if (brep) { if (!(typeof app.set_brep === 'function' && app.set_brep(true))) throw new Error('이 묶음에는 B-rep 커널이 없습니다'); window.SWWEB.kernel = 'brep'; }
       window.SWWEB.ready = true; window.SWWEB.backend = app.backend(); window.SWWEB.ms = performance.now() - t0;
       requestAnimationFrame(loop);
-    } catch (e) { console.error(e); fail(String(e && e.message || e)); }
+    } catch (e) { console.error(e); if (brep && !window.SWWEB.ready) { app = null; return brepFallback(String(e && e.message || e)); } fail(String(e && e.message || e)); }
   };
+  window.SWWEB.kernelMode = kernelMode;
+  // 정확 계산 요약 (body 를 안 주면 작업 중 바디). B-rep 모드가 아니면 null
+  window.SWWEB.brepInfo = body => { try { return app && typeof app.brep_info === 'function' ? JSON.parse(app.brep_info(body == null ? -1 : body)) : null; } catch (e) { return null; } };
 })();
