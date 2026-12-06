@@ -53,7 +53,7 @@
     if (workerOk()) { try { if (await startWorker(gpuOk)) return; } catch (e) { console.warn('엔진 일꾼을 켜지 못해 화면 스레드에서 켭니다', e); } }
     await startMain(mod);
   };
-  const VER = '205';
+  const VER = '206';
   const noWorker = () => { try { return localStorage.getItem('swcad.noworker') === '1'; } catch (e) { return false; } };
   const workerOk = () => !noWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.transferControlToOffscreen);
   const isolated = () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function';
