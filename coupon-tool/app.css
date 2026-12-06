@@ -392,3 +392,7 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; color:
 .psheet { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
 .psheet summary { cursor: pointer; font-weight: 700; }
 .psheet .tw { margin-top: 8px; }
+/* 90° 돌림 허용 칸 */
+.ds.spec td.rotc { text-align: center; }
+.ds.spec td.rotc input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+.note b.warn { color: var(--warn); font-weight: 600; }

@@ -1275,7 +1275,9 @@ var Spec = (function () {
   function dog(L, C, W, A, R) { return { type: 'dog', len: L, w: C, C: C, W: W, A: A, R: R }; }
 
   // 외곽 경로 (원점 x, y, 배율 k)
-  function outline(sp, x, y, k) {
+  // rot: 90° 돌려 놓은 시편(세로). 차지하는 자리는 가로 sp.w·세로 sp.len. 거울상이 아닌 회전이라 호 방향 기호는 그대로
+  function outline(sp, x, y, k, rot) {
+    if (rot && sp.type !== 'circ') return rotPath(outline(sp, 0, 0, k), x, y, sp.w * k);
     var L = sp.len * k, W = sp.w * k, r = function (v) { return +v.toFixed(3); }, c, d; // eslint-disable-line
     if (sp.type === 'dog') {
       var Wn = sp.W * k, R = sp.R * k; d = (W - Wn) / 2;
@@ -1295,6 +1297,24 @@ var Spec = (function () {
     return 'M' + r(x) + ' ' + r(y) + 'h' + r(L) + 'v' + r(W) + 'h' + r(-L) + 'Z';
   }
 
+
+  // 원점에 놓은 경로(M·H·V·L·A·Z, h·v·a 상대)를 90° 돌려 (x, y)에 놓음: (px, py) → (x + W − py, y + px)
+  function rotPath(d, x, y, W) {
+    var tk = d.match(/[MHVLAZhva]|-?[\d.]+(?:e-?\d+)?/g) || [], i = 0, o = '', cx = 0, cy = 0, sx = 0, sy = 0, c, r = function (v) { return +v.toFixed(3); }; // eslint-disable-line
+    var nx = function () { return parseFloat(tk[i++]); }, P = function (px, py) { return r(x + W - py) + ' ' + r(y + px); }; // eslint-disable-line
+    while (i < tk.length) {
+      c = tk[i++];
+      if (c === 'M') { cx = nx(); cy = nx(); sx = cx; sy = cy; o += 'M' + P(cx, cy); }
+      else if (c === 'L') { cx = nx(); cy = nx(); o += 'L' + P(cx, cy); }
+      else if (c === 'H') { cx = nx(); o += 'L' + P(cx, cy); }
+      else if (c === 'V') { cy = nx(); o += 'L' + P(cx, cy); }
+      else if (c === 'h') { cx += nx(); o += 'L' + P(cx, cy); }
+      else if (c === 'v') { cy += nx(); o += 'L' + P(cx, cy); }
+      else if (c === 'A' || c === 'a') { var rx = nx(), ry = nx(), xr = nx(), la = nx(), sw = nx(), ex = nx(), ey = nx(); if (c === 'a') { ex += cx; ey += cy; } cx = ex; cy = ey; o += 'A' + r(ry) + ' ' + r(rx) + ' ' + xr + ' ' + la + ' ' + sw + ' ' + P(cx, cy); }
+      else if (c === 'Z') { cx = sx; cy = sy; o += 'Z'; }
+    }
+    return o;
+  }
 
   // ---------- 복합소재 ----------
   function lamDims(L, sh) {
@@ -1363,13 +1383,14 @@ var Spec = (function () {
   }
 
   // ---------- 재단 배치 ----------
-  // ---------- 재단 배치: 300 × 300 판 여러 장. 빈 사각형 채우기(왼쪽 위부터). 시편은 돌리지 않음(섬유 0° 방향 유지) ----------
+  // ---------- 재단 배치: 300 × 300 판 여러 장. 빈 사각형 채우기(왼쪽 위부터). 시편은 길이 방향 그대로(섬유 0° 방향 유지)가 기본.
+  //            '90° 돌림 허용'(r.rot, 등방성 소재용)을 켠 시편만, 그대로는 들어갈 빈자리가 없을 때 세로로 돌려 빈자리에 채움 ----------
   var PANEL = { L: 300, W: 300 };
   // tol: 높이가 tol mm 안에서 비슷한 빈자리는 같은 줄로 보고 왼쪽부터 채움 (줄이 2 mm 어긋나 자리가 끊기는 것을 막음)
-  function packOnce(items, UL, UW, g, tol) {
+  function packOnce(items, UL, UW, g, tol, late) {
     var bins = [], E = 1e-6;
-    function place(bin, it) {
-      var best = null, i, fr, nf = [], w = it.l + g, h = it.w + g;
+    function place(bin, it, turn) {
+      var best = null, i, fr, nf = [], w = (turn ? it.w : it.l) + g, h = (turn ? it.l : it.w) + g;
       var ymin = Infinity;
       for (i = 0; i < bin.free.length; i++) { fr = bin.free[i]; if (fr.w + E >= w && fr.h + E >= h && fr.y < ymin) ymin = fr.y; }
       for (i = 0; i < bin.free.length; i++) { fr = bin.free[i]; if (fr.w + E >= w && fr.h + E >= h && fr.y <= ymin + tol + E && (!best || fr.x < best.x - E || (Math.abs(fr.x - best.x) <= E && fr.y < best.y))) best = fr; }
@@ -1389,12 +1410,18 @@ var Spec = (function () {
           return !same || qi < pi;
         });
       });
-      bin.put.push({ it: it, x: x, y: y });
+      bin.put.push({ it: it, x: x, y: y, rot: !!turn });
       return true;
     }
+    // 판마다: 그대로 놓아 보고, 안 되면(허용한 시편만) 돌려서 놓아 봄. 둘 다 안 되면 다음 판, 끝까지 없으면 새 판
+    // late 1: 모든 판에서 그대로 놓을 자리를 먼저 찾고, 없을 때만 돌려서 빈자리를 찾음
     items.forEach(function (it) {
-      for (var k = 0; k < bins.length; k++) if (place(bins[k], it)) return;
-      var nb = { free: [{ x: 0, y: 0, w: UL + g, h: UW + g }], put: [] }; bins.push(nb); place(nb, it);
+      var k;
+      if (late === 2) { for (k = 0; k < bins.length; k++) if (place(bins[k], it)) return; }
+      else if (late) { for (k = 0; k < bins.length; k++) if (place(bins[k], it)) return; if (it.rot) for (k = 0; k < bins.length; k++) if (place(bins[k], it, true)) return; }
+      else for (k = 0; k < bins.length; k++) if (place(bins[k], it) || (it.rot && place(bins[k], it, true))) return;
+      var nb = { free: [{ x: 0, y: 0, w: UL + g, h: UW + g }], put: [] }; bins.push(nb);
+      if (!place(nb, it) && it.rot && late !== 2) place(nb, it, true);
     });
     return bins;
   }
@@ -1403,18 +1430,24 @@ var Spec = (function () {
     var g = opt.kerf, m = opt.margin, PL = opt.L || PANEL.L, PW = opt.W || PANEL.W, UL = PL - 2 * m, UW = PW - 2 * m, items = [], over = {}, nOver = 0, best = null;
     rows.forEach(function (r, ri) {
       if (!(r.n > 0)) return;
-      if (r.shape.len > UL + 1e-6 || r.shape.w > UW + 1e-6) { over[r.key] = r.n; nOver += r.n; return; }
-      for (var i = 0; i < r.n; i++) items.push({ r: r, ri: ri, l: r.shape.len, w: r.shape.w });
+      var rot = !!r.rot && r.shape.type !== 'circ' && Math.abs(r.shape.len - r.shape.w) > 1e-6, fit0 = r.shape.len <= UL + 1e-6 && r.shape.w <= UW + 1e-6, fit1 = rot && r.shape.w <= UL + 1e-6 && r.shape.len <= UW + 1e-6;
+      if (!fit0 && !fit1) { over[r.key] = r.n; nOver += r.n; return; }
+      for (var i = 0; i < r.n; i++) items.push({ r: r, ri: ri, l: r.shape.len, w: r.shape.w, rot: rot });
     });
-    // 놓는 순서 3가지 × 줄 맞춤 2가지를 해 보고 판 수가 가장 적은 것을 씀 (같으면 긴 것부터, 줄 맞춤)
+    var anyRot = items.some(function (it) { return it.rot; });
+    // 놓는 순서 3가지 × 줄 맞춤 2가지(× 돌림 시점 2가지)를 해 보고 판 수가 가장 적은 것을 씀 (같으면 긴 것부터, 줄 맞춤)
     [function (p, q) { return q.l - p.l || q.w - p.w || p.ri - q.ri; }, function (p, q) { return q.w - p.w || q.l - p.l || p.ri - q.ri; }, function (p, q) { return q.l * q.w - p.l * p.w || p.ri - q.ri; }].forEach(function (cmp) {
       [3, 0].forEach(function (tol) {
-        var bins = packOnce(items.slice().sort(cmp), UL, UW, g, tol);
-        if (!best || bins.length < best.length) best = bins;
+        (anyRot ? [0, 1, 2] : [0]).forEach(function (late) {   // 2: 돌리지 않은 배치도 후보 (돌림을 켜도 판 수가 늘지 않게)
+          var bins = packOnce(items.slice().sort(cmp), UL, UW, g, tol, late);
+          // 점수: 판 수 → 마지막 판에 남은 시편 면적(작을수록 앞 판에 더 채움) → 돌린 개수
+          var nr = bins.reduce(function (t, b) { return t + b.put.filter(function (q) { return q.rot; }).length; }, 0), lb = bins[bins.length - 1], la = lb ? lb.put.reduce(function (t, q) { return t + q.it.l * q.it.w; }, 0) : 0;
+          if (!best || bins.length < best.length || (anyRot && bins.length === best.length && (la < best.la - 1e-6 || (Math.abs(la - best.la) <= 1e-6 && nr < best.nr)))) { best = bins; best.nr = nr; best.la = la; }
+        });
       });
     });
     var panels = (best || []).map(function (bn) {
-      var cnt = {}, rects = bn.put.map(function (q) { cnt[q.it.r.key] = (cnt[q.it.r.key] || 0) + 1; return { key: q.it.r.key, shape: q.it.r.shape, x: q.x + m, y: q.y + m }; });
+      var cnt = {}, rects = bn.put.map(function (q) { cnt[q.it.r.key] = (cnt[q.it.r.key] || 0) + 1; return { key: q.it.r.key, shape: q.it.r.shape, x: q.x + m, y: q.y + m, rot: q.rot }; });
       return { rects: rects, cnt: cnt, n: rects.length };
     });
     return { L: PL, W: PW, panels: panels, over: over, nOver: nOver };
@@ -1425,7 +1458,15 @@ var Spec = (function () {
     return { L: all.L, W: all.W, rects: q.rects, cnt: q.cnt, idx: i, N: all.panels.length, over: all.over, nOver: all.nOver, short: false };
   }
   // ---------- 도면 자료 (mm, Y 위쪽이 +). 항목: L 선, A 호(반시계, 도), C 원, T 문자 ----------
-  function prims(sp, x, y, layer) {
+  // rot: 90° 돌려 놓은 시편(도면 Y 위쪽 기준, 반시계 90°): (px, py) → (x + W − py, y + px), 호 각도 +90°
+  function prims(sp, x, y, layer, rot) {
+    if (rot && sp.type !== 'circ') return prims(sp, 0, 0, layer).map(function (e) {
+      var q = function (px, py) { return [x + sp.w - py, y + px]; }, a, b; // eslint-disable-line
+      if (e.t === 'L') { a = q(e.x1, e.y1); b = q(e.x2, e.y2); return { t: 'L', l: e.l, x1: a[0], y1: a[1], x2: b[0], y2: b[1] }; }
+      a = q(e.cx, e.cy);
+      if (e.t === 'A') return { t: 'A', l: e.l, cx: a[0], cy: a[1], r: e.r, a0: (e.a0 + 90) % 360, a1: (e.a1 + 90) % 360 };
+      return { t: e.t, l: e.l, cx: a[0], cy: a[1], r: e.r };
+    });
     var L = sp.len, W = sp.w, o = [], ln = function (a, b, c, d) { o.push({ t: 'L', l: layer, x1: x + a, y1: y + b, x2: x + c, y2: y + d }); }, i; // eslint-disable-line
     var poly = function (pts) { for (i = 0; i < pts.length; i++) { var q = pts[(i + 1) % pts.length]; ln(pts[i][0], pts[i][1], q[0], q[1]); } }; // eslint-disable-line
     if (sp.type === 'dog') {
@@ -1456,9 +1497,9 @@ var Spec = (function () {
   function cutDoc(lay, labels) {
     var Lp = Math.ceil(lay.L), Wp = Math.ceil(lay.W), it = prims({ type: 'rect', len: Lp, w: Wp }, 0, 0, 'PANEL'), cnt = {};
     lay.rects.forEach(function (r) {
-      var y = Wp - (r.y + r.shape.w); it = it.concat(prims(r.shape, r.x, y, 'OUTLINE'));
+      var bw = r.rot ? r.shape.w : r.shape.len, bh = r.rot ? r.shape.len : r.shape.w, y = Wp - (r.y + bh); it = it.concat(prims(r.shape, r.x, y, 'OUTLINE', r.rot));
       cnt[r.key] = (cnt[r.key] || 0) + 1;
-      if (labels) it.push({ t: 'T', l: 'TEXT', x: r.x + r.shape.len / 2, y: y + r.shape.w / 2 - 1.2, h: 2.5, s: (r.code || CODE[r.key] || r.key) + '-' + cnt[r.key], mid: true });
+      if (labels) it.push({ t: 'T', l: 'TEXT', x: r.x + bw / 2, y: y + bh / 2 - 1.2, h: 2.5, s: (r.code || CODE[r.key] || r.key) + '-' + cnt[r.key], mid: true });
     });
     return { items: it, W: Lp, H: Wp };
   }
@@ -1487,7 +1528,7 @@ var Spec = (function () {
     var L = Math.ceil(lay.L), W = Math.ceil(lay.W), cnt = {}, s = '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="' + L + 'mm" height="' + W + 'mm" viewBox="0 0 ' + L + ' ' + W + '">\n<title>' + xesc(title) + '</title>\n<g id="specimens" fill="none" stroke="#008000" stroke-width="0.2">\n';
     lay.rects.forEach(function (r) {
       cnt[r.key] = (cnt[r.key] || 0) + 1; var id = (r.code || CODE[r.key] || r.key) + '-' + cnt[r.key];
-      s += r.shape.type === 'circ' ? '<circle id="' + id + '" cx="' + (r.x + r.shape.len / 2).toFixed(3) + '" cy="' + (r.y + r.shape.w / 2).toFixed(3) + '" r="' + (r.shape.len / 2).toFixed(3) + '"/>\n' : '<path id="' + id + '" d="' + outline(r.shape, r.x, r.y, 1) + '"/>\n';
+      s += r.shape.type === 'circ' ? '<circle id="' + id + '" cx="' + (r.x + r.shape.len / 2).toFixed(3) + '" cy="' + (r.y + r.shape.w / 2).toFixed(3) + '" r="' + (r.shape.len / 2).toFixed(3) + '"/>\n' : '<path id="' + id + '" d="' + outline(r.shape, r.x, r.y, 1, r.rot) + '"/>\n';
     });
     return s + '</g>\n</svg>\n';
   }
@@ -2315,7 +2356,11 @@ Object.assign(I18N, {
   fbSend: ['CAM으로 넘어가기 (NC·시뮬레이션)', 'Go to the CAM (NC · simulation)'], fbPop: ['CAM을 새 창으로', 'Open CAM in a new window'], fbPopOk: ['새 창을 열었습니다. 새 창에서는 재단용 DXF를 저장해 DXF·SVG 파일 열기로 여세요.', 'New window opened. There, save the cutting DXF and open it with the DXF or SVG file input.'], fbPopNo: ['이 환경에서는 새 창이 열리지 않습니다.', 'A new window cannot be opened here.'], fbSent: ['CAM을 새 창으로 열고 재단 배치를 넣었습니다:', 'CAM opened in a new window with the layout:'], fbNoMat: ['CAM에 이 재질의 가공 조건이 없습니다. CAM에서 소재를 직접 고르세요.', 'The CAM has no cutting data for this material. Choose the material in the CAM.'], fbSentNoWin: ['재단 배치를 저장했습니다. CAM 창이 열리지 않으면 재단용 DXF를 저장해 CAM에서 여세요.', 'Layout stored. If the CAM window did not open, save the cutting DXF and open it in the CAM.'], fbSendFail: ['CAM에 넣지 못했습니다. 재단용 DXF를 저장해 CAM의 DXF·SVG 파일 열기로 넣어 주세요.', 'Could not load into the CAM. Save the cutting DXF and use the CAM\'s DXF or SVG file input.'],
   fbMach: ['장비', 'Machines'], fbM1: ['미스터조각기 MR-LM6090 · RichAuto A11', 'MR-LM6090 router · RichAuto A11'], fbM2: ['마하 보드 (Mach3) 조각기', 'Mach3 board router'], fbM3: ['두산 MCT (Fanuc)', 'Doosan machining centre (Fanuc)'],
   fbSim: ['NC + 시뮬레이션', 'NC + simulation'], fbFmt: ['NC 형식', 'NC format'], fbMachNote: ['NC 출력과 시뮬레이션은 아래 시편 CAM에서 합니다. 지금은 미스터조각기(RichAuto)만 지원하고, 다른 장비는 이름만 표시합니다.', 'NC output and simulation run in the coupon CAM below. Only the MR-LM6090 (RichAuto) is supported for now; other machines are listed by name only.'],
-  shParallel: ['평행부', 'Reduced section'], shCnt: ['겹 수', 'Ply count'], r_cs: ['압축강도', 'Compressive strength']
+  shParallel: ['평행부', 'Reduced section'], shCnt: ['겹 수', 'Ply count'], r_cs: ['압축강도', 'Compressive strength'],
+  shRot: ['90° 돌림', 'Turn 90°'], shRotTip: ['판에 자리가 모자라면 이 시편을 세로(90°)로 돌려 빈자리에 채웁니다. 등방성 소재에만 쓰세요.', 'If the panel runs out of room, turn this specimen 90° to fill gaps. Use only for isotropic materials.'],
+  shRotNote: ['90° 돌림: 체크한 시편은 판에 자리가 모자랄 때 세로로 돌려 빈자리에 채워 소재를 아낍니다. 금속·플라스틱·고무처럼 방향에 따라 물성이 같은 등방성 소재는 기본으로 켜 두었고, 복합소재는 섬유 방향(0°)이 바뀌므로 기본으로 꺼 두었습니다.', 'Turn 90°: checked specimens are turned upright to fill gaps when the panel runs out of room, saving material. On by default for isotropic materials (metal, plastic, rubber); off by default for composites because turning changes the fibre (0°) direction.'],
+  shRotWarn: ['복합소재 시편을 90° 돌리면 섬유 방향이 시험 방향과 어긋납니다. 0/90 대칭 적층처럼 두 방향 물성이 같을 때만 쓰세요.', 'Turning a composite specimen 90° puts the fibres off the test direction. Use only when both directions match, e.g. a balanced 0/90 layup.'],
+  spRotCnt: ['{n}개는 90° 돌려 놓았습니다.', '{n} turned 90°.']
 });
 
 var Sheet = (function () {
@@ -2324,11 +2369,15 @@ var Sheet = (function () {
   var MK = ['cf_ud', 'gf_ud', 'cf_fab', 'gf_fab'], MATK = ['LAM'].concat(Object.keys(Spec.RUB), Object.keys(Spec.PLAS), ['SS400', 'S235', 'STS304', 'AL6061', 'custom']);
   var PROPS = [['E1', 'GPa'], ['E2', 'GPa'], ['G12', 'GPa'], ['nu12', ''], ['G13', 'GPa'], ['G23', 'GPa'], ['Xt', 'MPa'], ['Xc', 'MPa'], ['Yt', 'MPa'], ['Yc', 'MPa'], ['S12', 'MPa'], ['S13', 'MPa'], ['vf0', ''], ['rhof', 'g/cm³']];
   var sh = { test: 'tension', xmode: 'gauge', Lg: 50, cmp: 'none', cur: 1, ratio: 16, kerf: 4, margin: 10, plen: 0, pidx: 0, mt: 3, tgtH: 3, cstd: 'D6641', d638: 'auto', rstd: 'ASTM', mform: 'flat', mround: 'E8_12', q: {}, cam: 'RichAuto_시편CAM.html',
-    inc: {}, open: {},
+    inc: {}, open: {}, rot: {},
     tg: { ts: 900, te: 45, cs: 0, fs: 800, fe: 40, ilss: 70, vn: 70, wf: 34 } };
   var STD = { q_hs: 'ASTM D2240', q_su: 'ASTM D412', q_el: 'ASTM D412', q_m100: 'ASTM D412', q_tear: 'ASTM D624', q_cs: 'ASTM D395', q_rho: 'ASTM D297', cs: 'ASTM D6641 / D3410 / D695', p_su: 'ASTM D638', p_E: 'ASTM D638', p_el: 'ASTM D638', p_sf: 'ASTM D790', p_Ef: 'ASTM D790', p_sc: 'ASTM D695', p_iz: 'ASTM D256', p_rho: 'ASTM D792', ts: 'ASTM D3039', te: 'ASTM D3039', fs: 'ASTM D790', fe: 'ASTM D790', ilss: 'ASTM D2344', vn: 'ASTM D5379', wf: 'ASTM D3171' };
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  // 시편별 '90° 돌림 허용'. 사용자가 고르지 않았으면 등방성(금속·플라스틱·고무)은 켬, 복합소재는 끔(섬유 방향 유지)
+  function rotOn(o, r) { var v = sh.rot[o.kind + ':' + r.key]; return v === undefined ? o.kind !== 'lam' : v; }
+  function rotWarn(o) { return o.kind === 'lam' && o.all.some(function (r) { return r.n > 0 && rotOn(o, r); }) ? ' <b class="warn">' + T('shRotWarn') + '</b>' : ''; }
+  function rotTd(o, r, nm) { return '<td class="rotc"><input type="checkbox" data-rot="' + r.key + '"' + (rotOn(o, r) ? ' checked' : '') + ' title="' + esc(T('shRotTip')) + '" aria-label="' + esc(nm + ' ' + T('shRot')) + '"></td>'; }
   function f(v, d) { return U.fix(v, d); }
   function g(v, n) { return U.sig(v, n || 3); }
   function hue(t) { t = Math.max(0, Math.min(1, t)); return 'hsl(' + (240 * (1 - t)).toFixed(0) + ',85%,48%)'; }
@@ -2356,7 +2405,7 @@ var Sheet = (function () {
       o.all = Spec.metalRows(o.h, o.su, sh); o.tests = ['e8'];
       if (o.all[0].round) { o.round = o.all[0]; o.h = o.round.round.D; o.area = Math.PI * o.h * o.h / 4; }
     }
-    o.all.forEach(function (r) { var q = sh.q[r.key]; r.n = sh.inc[r.key] === false ? 0 : (q === undefined ? (r.n0 || 7) : q); });
+    o.all.forEach(function (r) { var q = sh.q[r.key]; r.n = sh.inc[r.key] === false ? 0 : (q === undefined ? (r.n0 || 7) : q); r.rot = rotOn(o, r); });
     o.rows = o.all.filter(function (r) { return r.n > 0; });
     o.layAll = Spec.layout(o.rows.filter(function (r) { return !r.round; }), { kerf: sh.kerf, margin: sh.margin });
     sh.pidx = Math.max(0, Math.min(sh.pidx | 0, o.layAll.panels.length - 1));
@@ -2593,7 +2642,7 @@ var Sheet = (function () {
   function panelSvg(lay, px) {
     var sc = Math.min((px || 340) / lay.L, (px || 340) / lay.W), W = lay.L * sc, H = lay.W * sc, s = '<svg class="panel-svg" viewBox="-4 -4 ' + (W + 8).toFixed(1) + ' ' + (H + 8).toFixed(1) + '" style="max-width:' + (W + 8).toFixed(0) + 'px" role="img" aria-label="' + esc(T('shPanel')) + '">';
     s += '<rect class="pn-b" x="0" y="0" width="' + W.toFixed(1) + '" height="' + H.toFixed(1) + '"/>';
-    lay.rects.forEach(function (r) { s += '<path class="pc pc-' + r.key + '" d="' + Spec.outline(r.shape, r.x * sc, r.y * sc, sc) + '"/>'; });
+    lay.rects.forEach(function (r) { s += '<path class="pc pc-' + r.key + '" d="' + Spec.outline(r.shape, r.x * sc, r.y * sc, sc, r.rot) + '"/>'; });
     return s + '</svg>';
   }
   // 시편 그림
@@ -2675,12 +2724,12 @@ var Sheet = (function () {
     }
     if (o.kind === 'rubber') { s += '<label>' + T('spRstd') + ' <select data-sh="rstd"><option value="ASTM"' + (sh.rstd === 'ASTM' ? ' selected' : '') + '>ASTM</option><option value="KS"' + (sh.rstd === 'KS' ? ' selected' : '') + '>KS·ISO †</option></select></label>'; }
     if (o.kind === 'plastic') { s += '<label>D638 ' + T('spType') + ' <select data-sh="d638">'; ['auto', 'I', 'II', 'III', 'IV', 'V'].forEach(function (k) { s += '<option value="' + k + '"' + (sh.d638 === k ? ' selected' : '') + '>' + (k === 'auto' ? T('spAuto') : k) + '</option>'; }); s += '</select></label>'; }
-    s += '</div><div class="tw"><table class="ds spec"><thead><tr><th>' + T('shTest') + '</th><th>' + T('shSize') + '</th><th>' + T('shSpan') + '</th><th>' + T('shRate') + '</th><th>' + T('shPf') + '</th><th>' + T('shQty') + '</th><th>' + T('shRemark') + '</th></tr></thead><tbody>';
+    s += '</div><div class="tw"><table class="ds spec"><thead><tr><th>' + T('shTest') + '</th><th>' + T('shSize') + '</th><th>' + T('shSpan') + '</th><th>' + T('shRate') + '</th><th>' + T('shPf') + '</th><th>' + T('shQty') + '</th><th title="' + esc(T('shRotTip')) + '">' + T('shRot') + '</th><th>' + T('shRemark') + '</th></tr></thead><tbody>';
     o.all.forEach(function (r) {
       var nm = r.name || T('t_' + r.key);
-      s += '<tr' + (r.n > 0 ? '' : ' class="off"') + '><th scope="row"><label><input type="checkbox" data-inc="' + r.key + '"' + (r.n > 0 ? ' checked' : '') + '> <i class="sw pc-' + r.key + '"></i>' + nm + '</label></th><td>' + r.size + '</td><td>' + r.span + '</td><td>' + r.rate + '</td><td class="nv">' + (r.P === null ? (r.energy !== undefined ? f(r.energy, 2) + ' J' : '–') : (r.P >= 10000 ? f(r.P / 1000, 1) + ' kN' : f(r.P, 0) + ' N')) + '</td><td>' + numIn('data-q="' + r.key + '" aria-label="' + esc(nm + ' ' + T('shQty')) + '"', r.n > 0 ? r.n : (sh.q[r.key] === undefined ? (r.n0 || 7) : sh.q[r.key]), 1, 0, 50) + '</td><td class="rem">' + esc(r.rem) + '</td></tr>';
+      s += '<tr' + (r.n > 0 ? '' : ' class="off"') + '><th scope="row"><label><input type="checkbox" data-inc="' + r.key + '"' + (r.n > 0 ? ' checked' : '') + '> <i class="sw pc-' + r.key + '"></i>' + nm + '</label></th><td>' + r.size + '</td><td>' + r.span + '</td><td>' + r.rate + '</td><td class="nv">' + (r.P === null ? (r.energy !== undefined ? f(r.energy, 2) + ' J' : '–') : (r.P >= 10000 ? f(r.P / 1000, 1) + ' kN' : f(r.P, 0) + ' N')) + '</td><td>' + numIn('data-q="' + r.key + '" aria-label="' + esc(nm + ' ' + T('shQty')) + '"', r.n > 0 ? r.n : (sh.q[r.key] === undefined ? (r.n0 || 7) : sh.q[r.key]), 1, 0, 50) + '</td>' + rotTd(o, r, nm) + '<td class="rem">' + esc(r.rem) + '</td></tr>';
     });
-    s += '</tbody></table></div><p class="note">' + T('shMem') + '</p><div class="specs">';
+    s += '</tbody></table></div><p class="note">' + T('shRotNote') + rotWarn(o) + '</p><p class="note">' + T('shMem') + '</p><div class="specs">';
     o.rows.forEach(function (r) { if (r.view !== 'none') s += '<figure><figcaption>' + (r.name || T('t_' + r.key)) + '</figcaption>' + drawSpec(r, o) + '</figure>'; });
     s += '</div>';
     if (o.rows.length) s += '<p class="gofab"><b>' + T('shPanel') + ' ' + f(o.lay.L, 0) + ' × ' + f(o.lay.W, 0) + ' × ' + f(o.h, 2) + ' mm' + (o.lay.N ? ' · ' + sheets(o.lay.N) : '') + '</b> <button type="button" class="btn big solid" data-go="fab">' + T('fbGo') + '</button></p>';
@@ -2690,12 +2739,12 @@ var Sheet = (function () {
   function buildFab(o) {
     var s = '<div class="fab-grid"><section class="card c-lay"><h2>' + T('fbLay') + ' <span class="sub">' + esc((o.lam ? o.L.label : o.m.name) + ', ' + f(o.h, 2) + ' mm') + '</span></h2><div class="cbar">';
     s += '<span class="chip pnfix">' + T('spPanelFix') + '</span><label>' + T('spGap') + ' ' + numIn('data-sh="kerf"', sh.kerf, 0.5, 4, 20) + ' mm</label><label>' + T('shMargin') + ' ' + numIn('data-sh="margin"', sh.margin, 1, 10, 50) + ' mm</label></div>';
-    s += '<div class="tw"><table class="ds spec"><thead><tr><th>' + T('shTest') + '</th><th>' + T('shSize') + '</th><th>' + T('shQty') + '</th></tr></thead><tbody>';
+    s += '<div class="tw"><table class="ds spec"><thead><tr><th>' + T('shTest') + '</th><th>' + T('shSize') + '</th><th>' + T('shQty') + '</th><th title="' + esc(T('shRotTip')) + '">' + T('shRot') + '</th></tr></thead><tbody>';
     o.all.forEach(function (r) {
       var nm = r.name || T('t_' + r.key);
-      s += '<tr' + (r.n > 0 ? '' : ' class="off"') + '><th scope="row"><label><input type="checkbox" data-inc="' + r.key + '"' + (r.n > 0 ? ' checked' : '') + '> <i class="sw pc-' + r.key + '"></i>' + nm + '</label></th><td>' + r.size + '</td><td>' + numIn('data-q="' + r.key + '" aria-label="' + esc(nm + ' ' + T('shQty')) + '"', r.n > 0 ? r.n : (sh.q[r.key] === undefined ? (r.n0 || 7) : sh.q[r.key]), 1, 0, 50) + '</td></tr>';
+      s += '<tr' + (r.n > 0 ? '' : ' class="off"') + '><th scope="row"><label><input type="checkbox" data-inc="' + r.key + '"' + (r.n > 0 ? ' checked' : '') + '> <i class="sw pc-' + r.key + '"></i>' + nm + '</label></th><td>' + r.size + '</td><td>' + numIn('data-q="' + r.key + '" aria-label="' + esc(nm + ' ' + T('shQty')) + '"', r.n > 0 ? r.n : (sh.q[r.key] === undefined ? (r.n0 || 7) : sh.q[r.key]), 1, 0, 50) + '</td>' + rotTd(o, r, nm) + '</tr>';
     });
-    s += '</tbody></table></div>';
+    s += '</tbody></table></div><p class="note">' + T('shRotNote') + rotWarn(o) + '</p>';
     if (o.rows.length && !o.lay.rects.length) s += '<p class="note warn notice">' + T('spRoundNote') + '</p>';
     else if (o.rows.length) {
       s += '<h3>' + T('shPanel') + ' <b>' + f(o.lay.L, 0) + ' × ' + f(o.lay.W, 0) + ' × ' + f(o.h, 2) + ' mm</b> · ' + sheets(o.lay.N) + '</h3>';
@@ -2707,7 +2756,8 @@ var Sheet = (function () {
       });
       s += '</div>';
       if (o.lay.nOver) s += '<p class="note warn notice">' + T('spOver').replace('{list}', o.all.filter(function (r) { return o.lay.over[r.key]; }).map(function (r) { return (r.name || T('t_' + r.key)) + ' ' + r.size; }).join(', ')) + '</p>';
-      s += '<p class="note cutlen">' + T('spCutLen').replace('{a}', f(2 * (o.lay.L + o.lay.W), 0)).replace('{b}', f(o.lay.rects.reduce(function (t, r) { return t + Spec.perim(r.shape); }, 0), 0)) + '</p>';
+      var nRot = o.lay.rects.filter(function (r) { return r.rot; }).length;
+      s += '<p class="note cutlen">' + (nRot ? T('spRotCnt').replace('{n}', nRot) + ' ' : '') + T('spCutLen').replace('{a}', f(2 * (o.lay.L + o.lay.W), 0)).replace('{b}', f(o.lay.rects.reduce(function (t, r) { return t + Spec.perim(r.shape); }, 0), 0)) + '</p>';
       s += '<p class="note">' + T('shPanelNote') + '</p>';
     }
     s += '</section><div class="fab-side"><section class="card"><h2>' + T('fbDraw') + '</h2><p class="note">' + T('fbDrawNote') + '</p><div class="bigrow">';
@@ -2904,6 +2954,7 @@ var Sheet = (function () {
     if (!fin) return;
     if ((a = e.getAttribute('data-tg'))) { var v = parseFloat(e.value); if (v >= 0) sh.tg[a] = v; render(false); }
     else if ((a = e.getAttribute('data-inc'))) { sh.inc[a] = e.checked; render(false); }
+    else if ((a = e.getAttribute('data-rot'))) { sh.rot[(R ? R.kind : '') + ':' + a] = e.checked; render(false); }
     else if ((a = e.getAttribute('data-q'))) { sh.q[a] = Math.round(clampN(e.value, 0, 50, 7)); if (sh.q[a] > 0) sh.inc[a] = true; render(false); }
     else if ((a = e.getAttribute('data-sh'))) {
       if (a === 'test' || a === 'xmode' || a === 'cmp' || a === 'cstd' || a === 'd638' || a === 'rstd' || a === 'mform' || a === 'mround') { sh[a] = e.value; if (a === 'test') sh.cur = 1; }
