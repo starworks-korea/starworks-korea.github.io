@@ -61,7 +61,7 @@
     complement: 'Complement: 반대쪽 보각 호로 뒤집을 호(Arc)를 누르세요',
     spline: 'Spline: 스플라인이 지나갈 점들을 차례로 찍으세요 (더블클릭·Enter = 끝내기, 첫 점 클릭·우클릭 = 닫기/메뉴)' };
   const XICON = { project: 'sk_project3d', intersect: 'sk_intersect3d', silhouette: 'sk_silhouette', mirror: 'sk_symmetry', symmetry: 'sk_symmetry', chamfer: 'sk_chamfer', axis: 'sk_axis', offset: 'sk_offset', close_arc: 'sk_quick_trim', complement: 'sk_quick_trim', spline: 'sk_spline' };
-  const inSk = name => { if (on()) { if (HOST() && HOST().no3d && /3D|Silhouette/.test(name)) { say(name + ': 3D 형상이 필요한 명령이라 여기서는 쓸 수 없습니다'); return false; } return true; } say(name + ': 스케치 안에서 쓰는 명령입니다 — 먼저 Sketch 아이콘을 누르고 평면을 고르세요'); return false; };
+  const inSk = name => { if (on()) { if (HOST() && HOST().no3d && /3D|Silhouette/.test(name) && !(name === 'Project 3D Elements' && SK && ((SK.bg || []).length || (SK.bgarc || []).length))) { say(name + ': 3D 형상이 필요한 명령이라 여기서는 쓸 수 없습니다'); return false; } return true; } say(name + ': 스케치 안에서 쓰는 명령입니다 — 먼저 Sketch 아이콘을 누르고 평면을 고르세요'); return false; };
   const anyGeoSel = () => SK.geos.some(o => o.sel);
   const setX = k => { X = k ? { k } : null; mark(); if (k) say(XTIP[k]); draw(); };
   const startX = (k, name) => {
@@ -81,6 +81,7 @@
     // 누르면 "하나씩 따오기"를 기다린다. 스케치 평면 위에 놓인 모서리 전부는 오른쪽 메뉴의 Project 3D Elements (All On Plane)
     sk_project3d: () => { if (!inSk('Project 3D Elements')) return;
       // 먼저 3D 에서 골라 둔 선(스케치에 들어오기 전에 고른 것 포함)을 가져온다 (엔진 SketchProjectSelected). 가져온 것이 없으면 하나씩 따오기로
+      if (HOST()) return ACT.sk_project3d_pick();   // 호스트(도면): 넘겨받은 참고 도형(뷰의 선)에서 하나씩 따온다
       if (projWait) clearTimeout(projWait.t);
       projWait = { n: SK.geos.length, t: setTimeout(() => { projWait = null; if (SK) ACT.sk_project3d_pick(); }, 350) };
       cmd('SketchProjectSelected'); },
@@ -693,6 +694,7 @@
   window.skCopy = skCopy; window.skPaste = skPaste; window.skPasteFile = skPasteFile;   // Edit 메뉴(공통)에서 부를 수 있게
 
   window.fitSketch = () => { V.fit = false; draw(); };
+  window.skSetRefs = o => sk('bgset', { segs: o && o.segs || [], arcs: o && o.arcs || [] });   // 호스트가 참고 도형(뷰의 선·원)을 넘김: segs [[x1,y1,x2,y2]…], arcs [[cx,cy,r,a0,a1]…]
   { const f0 = ACT.view_fit_all; ACT.view_fit_all = () => { if (on() && !HOST()) { window.fitSketch(); say('Fit All In — 스케치 도형 전체'); } else if (f0) f0(); }; }   // 아래 막대 Fit All: 스케치 안에서는 스케치 도형 전체에 맞춤
   wrapGraphic(); addEventListener('load', wrapGraphic); setTimeout(wrapGraphic, 1500);   // bridge.js 가 뒤에 실려도 등록되게
   window.skView = () => ({ s: V.s, ox: V.ox, oy: V.oy, x: X ? X.k : '', dims: dimBox.map(b => ({ ci: b.ci, x: b.x + b.w / 2, y: b.y + b.h / 2 })) });   // 검수용: 보기 배율·원점 자리(읽기만)

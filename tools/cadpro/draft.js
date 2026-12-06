@@ -1265,7 +1265,7 @@
   function skBars(on) {
     try {
       const w = WB[S.wb]; if (!w || w.mode !== 'draft' || !WB.sk || typeof window.bars !== 'function') return;
-      if (on && skTb0 == null) { skTb0 = w.tb; w.tb = String(WB.sk.tb || '').replace(/\bsk_project3d\b/g, '').replace(/\s+/g, ' ').trim(); window.bars(); }
+      if (on && skTb0 == null) { skTb0 = w.tb; w.tb = String(WB.sk.tb || '').replace(/\s+/g, ' ').trim(); window.bars(); }   // 72판: sk_project3d 다시 넣음 (뷰 도형을 스케치로 가져오기)
       else if (!on && skTb0 != null) { w.tb = skTb0; skTb0 = null; window.bars(); }
     } catch (_) { /* 도구 막대를 못 바꿔도 스케치는 됨 */ }
   }
