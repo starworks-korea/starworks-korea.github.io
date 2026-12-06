@@ -762,7 +762,7 @@
   }
   let prodPick = false, ctxPick = null;
   let gRow = null;                                   // 조립 트리에서 마지막에 누른 줄 (Properties 대상). 3D 에서 무엇을 찍으면 비움
-  if (SW.onPick) SW.onPick(() => { gRow = null; if (conSel != null) { conSel = null; drawTree(); } });
+  if (SW.onPick) SW.onPick(() => { gRow = null; if (localSel && localSel.root) localSel = null; if (conSel != null) { conSel = null; drawTree(); } });
   const inSelSet = n => { const ids = A.selIds || (localSel && localSel.ids) || []; if (ids.length < 2 && !(n.k === 'prod' && localSel && localSel.root && ids.length)) return false;
     if (n.k === 'prod') return compIds().length > 0 && compIds().every(i => ids.includes(i));
     return (n.k === 'inst' || n.k === 'grp') && ids.includes(n.comp); };
@@ -827,13 +827,24 @@
     return null; };
   cvEl.onpointerdown = e => {
     if (!(manipOn() && e.button === 0 && !e.shiftKey)) return dn && dn(e);
-    cvEl.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; const g = geo(e), on = gizmoHit(g); asm('manip', Object.assign({ ph: 'down', one: manipOne }, on != null ? { on } : {}, g));
+    cvEl.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; const g = geo(e), on = gizmoHit(g); asm('manip', Object.assign({ ph: 'down', one: manipOne, ids: manyIds() }, on != null ? { on } : {}, g));
   };
   cvEl.onpointermove = e => {
     if (!drag) return mv && mv(e);
     const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; if (!dx && !dy) return; drag = [e.clientX, e.clientY];
     asm('manip', Object.assign({ ph: 'move', dx, dy }, geo(e)));
   };
+  // 트리에서 Ctrl 로 여러 개 고른 부품·묶음 (3D Ctrl+클릭으로 고른 것은 엔진이 알고 있음) — 하나를 끌면 모두 함께 (대표 12/06)
+  function manyIds() { const L = (SW.selection ? SW.selection() : []).map(m => nodeOf(m.id)).filter(n => n && (n.k === 'inst' || n.k === 'grp') && n.comp != null).map(n => +n.comp);
+    if (conSel == null && !(localSel && localSel.root)) (A.selIds || []).forEach(i => { if (!L.includes(+i)) L.push(+i); }); return L; }
+  // 3D 에서 Ctrl(·Shift)+클릭으로 부품 여러 개 고르기 (대표 12/06): 엔진 찍기는 하나만 골라 두므로 여기서 모아 SelectFeatures 로 다시 보냄 → 3D·트리 모두 선택 색
+  let pick3 = [];
+  if (SW.onPick) SW.onPick(pk => { if (!pk || !isProd() || inCtx()) return; const id = +pk.feature, isComp = (A.comps || []).some(c => +c[0] === id);
+    if (!pk.add) { pick3 = isComp ? [id] : []; return; }
+    if (!isComp) return; if (!pick3.length && A.sel && A.sel.id != null && +A.sel.id !== id) pick3 = [+A.sel.id];
+    const i = pick3.indexOf(id); if (i >= 0) pick3.splice(i, 1); else pick3.push(id);
+    conSel = null; localSel = null; cmd('SelectFeatures', { ids: pick3.slice() }); say(pick3.length + '개 고름 — Manipulation 으로 하나를 끌면 함께 움직입니다'); });
+  window.swAsmManyIds = manyIds;   // 시험·다른 모듈용
   const end = (e, old) => { if (!drag) return old && old(e); drag = null; asm('manip', Object.assign({ ph: 'up' }, geo(e))); };
   cvEl.onpointerup = e => end(e, up); cvEl.onpointercancel = e => end(e, cc);
 
