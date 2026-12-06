@@ -3,6 +3,7 @@
    이 파일은 틀(cage) 그리기·고르기·키 입력만 한다.
    키 (편집 중, 3D 뷰): Tab 편집 끝/시작 · 1 점 2 모서리 3 면 · G 옮기기 R 돌리기 S 크기 (X·Y·Z 축 고정, 숫자 입력, Enter/왼쪽 = 확정, Esc/오른쪽 = 취소)
      E 면 밀어내기 · Ctrl+R 고리 자르기 · Shift+E 날카롭게/부드럽게 · X·Delete 지우기 · F 면 메우기 · M 가운데로 합치기 · A 모두 고르기 · Alt+A 모두 풀기
+     I 면 안쪽 넣기(한 번 더 I = 면마다) · Ctrl+B 모서리 깎기(휠 = 1·2 마디) · O 비례 편집(G·R·S 중 휠 = 반경)
      Alt+왼쪽 모서리 고리 고르기 · 왼쪽 끌기 상자 고르기 · Ctrl+0~4 나누기 단계
    index.html 에서 measure.js·material.js 다음 줄에 읽는다 (nativeCamFull 을 이어 받아 3D 위에 틀을 그린다). */
 (() => {
@@ -29,6 +30,7 @@
   let ST = null, CAGE = null, EDGES = [], EADJ = new Map(), lastTick = null, sig = '';
   let mode = 'v';                                   // v 점 · e 모서리 · f 면
   const sel = { v: new Set(), e: new Set(), f: new Set() };
+  const PROP = { on: false, r: 0 };                 // 비례 편집 (O), 반경은 휠
   let modal = null;                                 // G·R·S 진행 중
   let pend = null;                                  // E 를 누른 뒤 엔진 답(새 면)을 기다리는 동안 친 숫자·Enter 를 모아 둠
   let cutPick = false, hoverEdge = null, box = null, mouse = null;
@@ -132,6 +134,7 @@
     if (modal) {   // 진행 중 안내
       const txt = modalText(); g.font = '600 13px Ubuntu, "Malgun Gothic", sans-serif'; const w = g.measureText(txt).width + 14;
       g.fillStyle = 'rgba(255,255,255,.95)'; g.fillRect(8, r.height - 34, w, 24); g.strokeStyle = ORG; g.strokeRect(8, r.height - 34, w, 24); g.fillStyle = INK; g.textBaseline = 'middle'; g.fillText(txt, 15, r.height - 22);
+      if (PROP.on && /[grs]/.test(modal.kind)) { const pv = proj(modal.pivot); if (pv) { const { s } = basis(), q = proj(modal.pivot.map((x, k) => x + s[k] * PROP.r)); if (q) { g.strokeStyle = '#64748b'; g.setLineDash([4, 4]); g.lineWidth = 1; g.beginPath(); g.arc(pv[0], pv[1], Math.hypot(q[0] - pv[0], q[1] - pv[1]), 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } } }
       if (modal.axis != null || modal.vec) { const pv = proj(modal.pivot); if (pv) { const a = modal.vec || [0, 0, 0].map((_, k) => (k === modal.axis ? 1 : 0)), L = sceneSize(); const p1 = proj(modal.pivot.map((x, k) => x - a[k] * L)), p2 = proj(modal.pivot.map((x, k) => x + a[k] * L)); if (p1 && p2) { g.strokeStyle = modal.vec ? ORG : ['#dc2626', '#16a34a', '#2563eb'][modal.axis]; g.lineWidth = 1.2; g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.stroke(); } } }
     }
   }
@@ -226,7 +229,7 @@
     else if (Array.isArray(h.verts)) { sel.v = new Set(h.verts); sel.e.clear(); sel.f.clear(); if (h.verts.length) mode = 'v'; }
     if (h.then === 'g_normal' && Array.isArray(h.verts) && h.verts.length) {
       const pd = pend; pend = null;
-      startModal('g', { vec: h.normal, verts: h.verts });
+      startModal('g', { vec: h.normal, verts: h.verts, merge: true });
       if (pd && modal) { modal.num = pd.num; if (pd.done === 'ok') endModal(true); else if (pd.done === 'cancel') endModal(false); else pushModal(); }
     }
   }
@@ -237,13 +240,27 @@
     const verts = (o && o.verts) || [...vertsOfSel()];
     if (!verts.length) { status(T('먼저 점·모서리·면을 고르세요', 'Select vertices, edges or faces first')); return; }
     const pivot = [0, 1, 2].map(k => verts.reduce((s, i) => s + CAGE.v[i][k], 0) / verts.length);
-    modal = { kind, verts, pivot, axis: null, vec: (o && o.vec) || null, num: '', start: mouse ? mouse.slice() : null, cur: mouse ? mouse.slice() : null };
-    send({ op: 'xbegin', verts });
+    modal = { kind, verts, pivot, axis: null, vec: (o && o.vec) || null, num: '', start: mouse ? mouse.slice() : null, cur: mouse ? mouse.slice() : null, each: false, seg: 1 };
+    if (kind === 'i') send({ op: 'xbegin', verts, mode: 'inset', faces: o.faces });
+    else if (kind === 'b') send({ op: 'xbegin', verts, mode: 'bevel', edges: o.edges });
+    else send(Object.assign({ op: 'xbegin', verts }, o && o.merge ? { mode: 'gm' } : {}));
+    if (kind === 'i' || kind === 'b') pushModal();
     draw();
   }
   const axisVec = () => modal.vec || (modal.axis != null ? [0, 1, 2].map(k => (k === modal.axis ? 1 : 0)) : null);
+  const pxWorld = pv => { const { fov } = basis(), r = viewBox(); return 2 * pv[2] * Math.tan(fov / 2) / Math.max(1, r.height); };
   function modalParams() {
+    const p = modalParams0();
+    if (PROP.on && (p.kind === 'g' || p.kind === 'r' || p.kind === 's')) p.prop = PROP.r;
+    return p;
+  }
+  function modalParams0() {
     const m = modal, pv = proj(m.pivot), num = m.num !== '' && m.num !== '-' && isFinite(+m.num) ? +m.num : null, a = axisVec();
+    if (m.kind === 'i' || m.kind === 'b') {   // 안쪽 넣기·모서리 깎기: 처음 자리에서 멀어진 만큼
+      let d = num;
+      if (d === null) { if (!m.start || !m.cur || !pv) d = 0; else { const d0 = Math.hypot(m.start[0] - pv[0], m.start[1] - pv[1]), d1 = Math.hypot(m.cur[0] - pv[0], m.cur[1] - pv[1]); d = Math.abs(d1 - d0) * pxWorld(pv); } }
+      return m.kind === 'i' ? { th: Math.max(0, d), each: m.each } : { w: Math.max(0, d), seg: m.seg };
+    }
     if (m.kind === 'g') {
       if (num !== null) { const v = a || [1, 0, 0]; return { kind: 'g', d: v.map(x => x * num) }; }
       if (!m.start || !m.cur || !pv) return { kind: 'g', d: [0, 0, 0] };
@@ -268,7 +285,13 @@
     return { kind: 's', f: [0, 1, 2].map(k => (modal.axis == null || modal.axis === k ? fac : 1)) };
   }
   function modalText() {
-    const m = modal, p = modalParams(), ax = m.vec ? T(' (법선 방향)', ' (normal)') : m.axis != null ? ' [' + 'XYZ'[m.axis] + ']' : '';
+    const m = modal, p = modalParams(), pr = PROP.on ? T('  · 비례 편집 반경 ', '  · Proportional r ') + PROP.r.toFixed(1) + T(' (휠)', ' (wheel)') : '';
+    if (m.kind === 'i') return T('안쪽 넣기', 'Inset') + ': ' + p.th.toFixed(3) + ' mm' + (m.each ? T(' (면마다)', ' (individual)') : '') + (m.num ? '  ⌨ ' + m.num : '') + T('   I 면마다 · Enter 확정 · Esc 취소', '   I individual · Enter ok · Esc cancel');
+    if (m.kind === 'b') return T('모서리 깎기', 'Bevel') + ': ' + p.w.toFixed(3) + ' mm, ' + p.seg + T(' 마디', ' seg') + (m.num ? '  ⌨ ' + m.num : '') + T('   휠 마디 수 · Enter 확정 · Esc 취소', '   wheel segments · Enter ok · Esc cancel');
+    return modalText0(m, p) + pr;
+  }
+  function modalText0(m0, p0) {
+    const m = m0, p = p0, ax = m.vec ? T(' (법선 방향)', ' (normal)') : m.axis != null ? ' [' + 'XYZ'[m.axis] + ']' : '';
     if (p.kind === 'g') return T('옮기기', 'Move') + ax + ': ' + p.d.map(x => x.toFixed(3)).join(', ') + ' mm' + (m.num ? '  ⌨ ' + m.num : '') + T('   Enter 확정 · Esc 취소 · X/Y/Z 축', '   Enter ok · Esc cancel · X/Y/Z axis');
     if (p.kind === 'r') return T('돌리기', 'Rotate') + ax + ': ' + (p.ang * 180 / Math.PI).toFixed(2) + '°' + (m.num ? '  ⌨ ' + m.num : '');
     return T('크기', 'Scale') + ax + ': ' + p.f.map(x => x.toFixed(3)).join(' × ') + (m.num ? '  ⌨ ' + m.num : '');
@@ -278,7 +301,16 @@
   function endModal(ok) {
     if (!modal) return;
     if (ok) { send(Object.assign({ op: 'xform' }, modalParams())); send({ op: 'xend' }); } else send({ op: 'xcancel' });
-    modal = null; draw();
+    if (ok && modal.kind === 'b') { sel.v.clear(); sel.e.clear(); sel.f.clear(); sig = ''; }
+    modal = null; draw(); panel();
+  }
+
+  function wheelModal(s) {   // 깎기 = 마디 수 1↔2, G·R·S = 비례 편집 반경
+    if (!modal) return;
+    if (modal.kind === 'b') modal.seg = s < 0 ? 2 : 1;
+    else if (PROP.on) PROP.r = Math.max(sceneSize() * 0.01, PROP.r * (s > 0 ? 1 / 1.15 : 1.15));
+    else return;
+    pushModal(); draw();
   }
 
   // ── 편집 시작·끝
@@ -322,6 +354,7 @@
       if (down) { if (box) boxSelect(box, e.shiftKey || e.ctrlKey); else clickSelect(down.e); }
       down = null; box = null; draw();
     }, true);
+    cv.addEventListener('wheel', e => { if (!editing() || !modal) return; stop(e); wheelModal(e.deltaY > 0 ? 1 : -1); }, { capture: true, passive: false });
     cv.addEventListener('contextmenu', e => { if (editing() && modal) stop(e); }, true);
   }
 
@@ -349,11 +382,15 @@
       if (/^[0-9.]$/.test(k)) { modal.num += k; pushModal(); return; }
       if (k === '-') { modal.num = modal.num.startsWith('-') ? modal.num.slice(1) : '-' + modal.num; pushModal(); return; }
       if (k === 'Backspace') { modal.num = modal.num.slice(0, -1); pushModal(); return; }
+      if (K === 'i' && modal.kind === 'i') { modal.each = !modal.each; pushModal(); return; }
+      if ((k === 'PageUp' || k === 'PageDown') && modal.kind !== 'i') { wheelModal(k === 'PageUp' ? -1 : 1); return; }
+      if (modal.kind === 'i' || modal.kind === 'b') return;
       if (K === 'g' || K === 'r' || K === 's') { const v = modal.verts; send({ op: 'xcancel' }); modal = null; startModal(K, { verts: v }); }
       return;
     }
     if (cutPick && k === 'Escape') { stop(e); cutPick = false; hoverEdge = null; draw(); return; }
     if (e.ctrlKey && /^[0-4]$/.test(k)) { stop(e); send({ op: 'level', n: +k }); return; }
+    if (e.ctrlKey && K === 'b') { stop(e); const es = edgesOfSel(); if (!es.length) { status(T('깎을 모서리를 고르세요 (2 = 모서리)', 'Select edges to bevel (2 = edge mode)')); return; } startModal('b', { verts: [...new Set(es.flat())], edges: es }); return; }
     if (e.ctrlKey && K === 'r') { stop(e); cutPick = true; status(T('고리 자르기: 자를 모서리를 누르세요 (Esc 취소)', 'Loop cut: click an edge (Esc cancels)')); draw(); return; }
     if (e.ctrlKey || e.metaKey) return;   // Ctrl+Z 등은 그대로
     if (k === 'Tab') { stop(e); toggleEdit(); return; }
@@ -361,6 +398,8 @@
     if (K === 'a' && e.altKey) { stop(e); sel.v.clear(); sel.e.clear(); sel.f.clear(); panel(); draw(); return; }
     if (K === 'a') { stop(e); const all = mode === 'v' ? sel.v.size === CAGE.v.length : mode === 'e' ? sel.e.size === EDGES.length : sel.f.size === CAGE.f.length; sel.v.clear(); sel.e.clear(); sel.f.clear(); if (!all) { if (mode === 'v') CAGE.v.forEach((_, i) => sel.v.add(i)); else if (mode === 'e') EDGES.forEach(([a, b]) => sel.e.add(ekey(a, b))); else CAGE.f.forEach((_, i) => sel.f.add(i)); } panel(); draw(); return; }
     if ((K === 'g' || K === 'r' || K === 's') && !e.altKey) { stop(e); startModal(K); return; }
+    if (K === 'i' && !e.altKey) { stop(e); const fs = facesOfSel(); if (!fs.length) { status(T('안쪽 넣을 면을 고르세요 (3 = 면)', 'Select faces to inset (3 = face mode)')); return; } const vs = new Set(); fs.forEach(fi => CAGE.f[fi].forEach(i => vs.add(i))); startModal('i', { verts: [...vs], faces: fs }); return; }
+    if (K === 'o' && !e.altKey) { stop(e); PROP.on = !PROP.on; if (!PROP.r) PROP.r = sceneSize() * 0.3; status(PROP.on ? T('비례 편집 켬 — G·R·S 중 휠로 반경', 'Proportional editing on — wheel changes radius during G/R/S') : T('비례 편집 끔', 'Proportional editing off')); panel(); draw(); return; }
     if (K === 'e' && e.shiftKey) { stop(e); const es = edgesOfSel(); send({ op: 'crease', edges: es }); return; }
     if (K === 'e') { stop(e); const fs = facesOfSel(); if (!fs.length) { status(T('밀어낼 면을 고르세요 (3 = 면)', 'Select faces to extrude (3 = face mode)')); return; } pend = { num: '', done: null, at: performance.now() }; setTimeout(() => { if (pend && performance.now() - pend.at > 2900) pend = null; }, 3000); send({ op: 'extrude', faces: fs }); return; }
     if (K === 'x' || k === 'Delete') {
@@ -410,12 +449,13 @@
       const go = () => { const t = ins.map(i => +i.value); if (t.some(x => !isFinite(x))) return; send({ op: 'xbegin', verts: vs }); send({ op: 'xform', kind: 'g', d: t.map((x, k) => x - piv[k]) }); send({ op: 'xend' }); };
       ins.forEach(i => { i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } e.stopPropagation(); }; PN.append(i); });
     }
+    PN.append(b(T('비례', 'Prop'), PROP.on, () => { PROP.on = !PROP.on; if (!PROP.r) PROP.r = sceneSize() * 0.3; panel(); }, T('비례 편집 (O) — G·R·S 중 휠로 반경', 'Proportional editing (O), wheel = radius')));
     PN.append(b(T('끝 (Tab)', 'Done (Tab)'), false, () => toggleEdit()));
   }
 
   window.SWSubD = {
     state: () => ST, mode: () => mode, sel: () => ({ v: [...sel.v], e: [...sel.e], f: [...sel.f] }),
     setMode, select: (m, items) => { setMode(m); sel.v.clear(); sel.e.clear(); sel.f.clear(); (items || []).forEach(x => (m === 'v' ? sel.v : m === 'e' ? sel.e : sel.f).add(x)); panel(); draw(); },
-    project: p => proj(p), modal: () => modal, toggleEdit,
+    project: p => proj(p), modal: () => modal, toggleEdit, prop: () => Object.assign({}, PROP),
   };
 })();
