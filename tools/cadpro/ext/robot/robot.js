@@ -554,7 +554,9 @@ const carrOf = r => { const L = carrList(); return (L && r && L.find(x => x.key 
 let manipG = null, manipKey = '';
 let MANIPR = false, manipSelSig = '';
 /** 어셈블리에서 파트를 고르면 조작 대상은 파트 → 로봇 쪽 화살표는 끈다 */
-function manipWatch() { let g = ''; try { const a = ((SW.state() || {}).ext || {}).asm || {}; g = JSON.stringify([a.sel && a.sel.id, a.selIds, a.manip]); if (g !== manipSelSig) { manipSelSig = g; if ((a.sel && a.sel.id != null) || (a.selIds && a.selIds.length) || a.manip != null) MANIPR = false; } } catch (e) { } if (!manipDlg()) MANIPR = false; }
+/** 어셈블리가 지금 조작 대상으로 잡고 있는 부품이 있는가 (트리·3D 에서 고른 것) */
+function asmTarget(a) { try { a = a || ((SW.state() || {}).ext || {}).asm || {}; return !!((a.sel && a.sel.id != null) || (a.selIds && a.selIds.length) || a.manip != null || (a.gizmo && a.gizmo.id != null)); } catch (e) { return false; } }
+function manipWatch() { let g = ''; try { const a = ((SW.state() || {}).ext || {}).asm || {}; g = JSON.stringify([a.sel && a.sel.id, a.selIds, a.manip]); if (g !== manipSelSig) { manipSelSig = g; if (asmTarget(a)) { MANIPR = false; if (S.wb !== 'rb' && SEL && (SEL.k === 'robot' || SEL.k === 'cell')) { selectNode(null); refreshTree(); } } } } catch (e) { } if (!manipDlg()) MANIPR = false; }
 /** 구속 도구가 대상을 기다리는 중이면 로봇을 대상으로 넘긴다 (Fix 등). 넘겼으면 true */
 function seatPick(r) { try { const S2 = window.swAsmSeat; if (!r || !S2 || !S2.active || !S2.active()) return false; if (S2.pick) S2.pick(r.name); else if (window.SW && SW.select) SW.select('seat:' + r.name); return true; } catch (e) { return false; } }
 function manipGizmo() { if (!scene || !window.THREE) return; const dl = manipDlg(), on = !!(dl && MANIPR && !st.hid && R && !EMPTY && OV && cellHere() && S.wb !== 'rb' && !SOLO);
@@ -587,6 +589,7 @@ function bindPick() { const vw = $id('view'); if (!vw || vw.rbPick) return; vw.r
     const b = vw.getBoundingClientRect(), fx = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height;
     /* 누른 자리에 제품(파트)이 있으면 — 기계 뒤나 속에 있어도 — 파트를 잡은 것으로 본다. 로봇은 가로채지 않는다 (대표님 12/06: 파트를 잡았는데 로봇이 돎) */
     { const cad = objs.find(o => o.cad); if (cad) { const rc0 = new THREE.Raycaster(); rc0.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); scene.updateMatrixWorld(true); if (rc0.intersectObject(cad.group, true).length) { if (MANIPR) { MANIPR = false; manipGizmo(); } return; } } }
+    if (!MANIPR && asmTarget()) return;      /* 어셈블리에서 부품을 골라 둔 동안에는 로봇 줄을 직접 고른 때에만 로봇을 끈다 (대표님 12/06 10:05) */
     let r = pickRobot(fx, fy);
     if (!r && manipG && manipG.visible && MANIPR) { const rc = new THREE.Raycaster(); rc.params.Line.threshold = 9 * manipG.scale.x; rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); manipG.updateMatrixWorld(true); if (rc.intersectObject(manipG, true).length) r = CUR; }      /* 화살표·평면·원호를 잡아도 옮긴다 */
     if (!r) return; e.stopPropagation(); e.preventDefault(); if (r !== CUR) activate(r, true); selectNode('robot', 0); MANIPR = true; manipGizmo();
