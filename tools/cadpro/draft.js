@@ -237,7 +237,7 @@
   }
   const tplOpts = d => { const sl = d.querySelector('#tb-tpl'); if (!sl) return {}; if (sl.value === 'keep') return {}; const t = TBL[+sl.value]; keep({ useTpl: t ? t.name : '' }); const md = d.querySelector('#tb-mode'); return t ? { tpl_b64: t.b64, tpl_name: t.name, tpl_file: tFile(t), tpl_mode: (md && md.value) || t.mode || '' } : { tpl_off: true }; };
   /* 도면 속성: 표제란 양식의 자리 글에 모든 시트에서 같은 값. [scale] [sheet] [sheets] [paper] 는 시트마다 자동 */
-  const DPROPS = [['agency', '기관 (Agency)'], ['approve_dept', '승인 부서'], ['partno', '부품 번호 (Part No.)'], ['designer', '설계'], ['check1', '검토 1'], ['check2', '검토 2'], ['check3', '검토 3'], ['approver', '승인'], ['alt_material', '대체 재질'], ['heat', '열처리'], ['coat', '표면처리'], ['post', '후처리'], ['qty', '수량'], ['maker', '제작업체'], ['tol_dec', '일반 공차 (소수)'], ['tol_ang', '일반 공차 (각도)'], ['weight', '중량']];
+  const DPROPS = [['agency', '기관 (Agency)'], ['approve_dept', '승인 부서'], ['partno', '부품 번호 (Part No.)'], ['designer', '설계'], ['check1', '검토 1'], ['check2', '검토 2'], ['check3', '검토 3'], ['approver', '승인'], ['alt_material', '대체 재질'], ['heat', '열처리'], ['coat', '표면처리'], ['post', '후처리'], ['qty', '수량'], ['maker', '제작업체'], ['tol_dec', '일반 공차 (소수)'], ['tol_ang', '일반 공차 (각도)'], ['tol_frac', '일반 공차 (분수)'], ['orig', '원도'], ['related', '관련도면'], ['usedon', '적용부품'], ['unit', '단위'], ['weight', '중량']];
   function docPropsDlg() {
     const d0 = doc(); if (!d0) return tell('도면 문서가 없습니다');
     if (!live()) return tell('견본 도면입니다. 도면 속성은 엔진이 연결되면 동작합니다');
@@ -304,7 +304,8 @@
   const sx = x => V.tx + x * V.s, sy = y => V.ty - y * V.s;
   const wx = x => (x - V.tx) / V.s, wy = y => (V.ty - y) / V.s;
   window.__drwPick = p => new Promise(res => pick(p, res));   // 시험용: 그 자리의 도형·치수 기록
-  window.__drwTool = () => tool && { k: tool.k, cut: tool.cut || null };   // 시험용: 켜진 도구
+  window.__drwTool = () => tool && { k: tool.k, cut: tool.cut || null, pv: tool.pv ? [tool.pv.w, tool.pv.h] : null };   // 시험용: 켜진 도구
+  window.__drwDoc = () => D;   // 73판 시험용: 지금 도면 자료(시트·뷰·프레임)
   window.drwXY = p => [sx(p[0]), sy(p[1])];   // 도면 좌표 → 캔버스 화면 좌표 (시험·다른 창이 씀)
   function fitView() {
     const d = doc(); V.fit = false; if (!d || !W) return;
@@ -336,13 +337,20 @@
     g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.fillStyle = bgm ? '#2b2b2b' : '#4a4a4a'; g.fillRect(0, 0, W, H);
     pos.hidden = false;
-    if (!d || !d.n) {
+    /* 73판 (대표님 12/06 "시트가 있는데 빈 도면이라 뜨고 Front View 미리보기가 안 나옴"): 시트가 있거나 도구(미리보기)가 켜져 있으면 그대로 그림.
+       안내 글은 시트도 도형도 없을 때만, 그때도 도구가 켜져 있으면 미리보기를 그 위에 그림 */
+    const empty = !d || (!d.n && !d.sheet), busy = !!(d && tool);
+    if (empty) {
       g.fillStyle = '#cbd5e1'; g.font = '14px ' + UIFONT; g.textAlign = 'center';
-      g.fillText(d ? '빈 도면입니다' : '도면 문서가 없습니다', W / 2, H / 2 - 12);
-      g.font = '12px ' + UIFONT;
-      g.fillText('Front View 단추로 3D 모델에서 뷰를 만들거나, 오른쪽 단추 메뉴에서 2D 파일(DXF·DWG·SVG)을 여세요', W / 2, H / 2 + 10);
-      g.textAlign = 'left'; g.restore(); return;
+      if (!busy) {
+        g.fillText(d ? '빈 도면입니다' : '도면 문서가 없습니다', W / 2, H / 2 - 12);
+        g.font = '12px ' + UIFONT;
+        g.fillText('Front View 단추로 3D 모델에서 뷰를 만들거나, 오른쪽 단추 메뉴에서 2D 파일(DXF·DWG·SVG)을 여세요', W / 2, H / 2 + 10);
+      }
+      g.textAlign = 'left';
+      if (!busy) { g.restore(); return; }
     }
+    if (!d.b) d.b = [];
     if (V.fit) fitView();
     const k = d.k || 1;
     // 선·원·호·폴리라인
@@ -1980,7 +1988,7 @@
   }
   /* 52판: 표제란을 찍어서 놓기 — 미리보기가 마우스를 따라다니고, 찍은 자리에 한 묶음으로 놓임. 같은 양식·크기로 계속 놓음(Esc = 끝).
      자리 = 표제란 오른쪽 아래 구석, 용지 왼쪽 아래 원점 기준 X·Y (용지 mm). 틀 안쪽 구석·변 가까이는 거기에 맞춤(Ctrl = 맞춤 끔) */
-  const TBFORMS = [['sw', 'SW (기본 8줄)'], ['kdf', 'KDF (납품 도면 꼴, 영문)']];
+  const TBFORMS = [['kdf', 'KDF 한글 (기본)'], ['kdf_en', 'KDF 영문'], ['sw', 'SW (기본 8줄)']];   // 73판: KDF 기본, 한글·영문 나눔
   let TBP = null, tbFree = false;
   const tbO = () => { const d = doc(), sh = d && d.sheet, r = sh && sh.rect ? sh.rect : null; return { o: r ? [r[0], r[1]] : [0, 0], k: (d && d.k) || 1, r }; };
   const tbXY = q => { const c = tbO(); return [(q[0] - c.o[0]) / c.k, (q[1] - c.o[1]) / c.k]; };
@@ -2038,20 +2046,28 @@
   }
   /* 놓은 표제란 고치기: 자리(X·Y)·양식·글 높이·크기, 묶음 풀기 */
   /* 57판: 프레임(테두리 + 표제란) 고치기 — 이 프레임만의 표제란 내용(전 칸), 용지·방향, 자리, 글 높이 */
-  const tbLangSel = (id, L) => '<div class="f"><label for="' + id + '">항목 이름 말 (Language)</label><select id="' + id + '" style="flex:1">' + '<option value=""' + (L ? '' : ' selected') + '>양식 기본 (SW = 한글, KDF = 영어)</option><option value="ko"' + (L === 'ko' ? ' selected' : '') + '>한글</option><option value="en"' + (L === 'en' ? ' selected' : '') + '>English</option>' + '</select></div>';   // 62판
+  const tbLangSel = (id, L) => '<div class="f"><label for="' + id + '">항목 이름 말 (Language)</label><select id="' + id + '" style="flex:1">' + '<option value=""' + (L ? '' : ' selected') + '>양식대로 (KDF 한글·SW = 한글, KDF 영문 = 영어)</option><option value="ko"' + (L === 'ko' ? ' selected' : '') + '>한글</option><option value="en"' + (L === 'en' ? ' selected' : '') + '>English</option>' + '</select></div>';   // 62판
   const TBK = [['contract', 'CONTRACT NO (계약 번호)'], ['cage', 'CAGE (업체 코드, NCAGE)', '국방 납품 업체 식별 코드 5자리'], ['rev', 'REV (개정 기호)', 'A, B, C …'], ['weight', 'WEIGHT (무게)', '예: 1.25 kg'], ['sheet', 'SHEET (페이지)', '비우면 자동 — 예: 2 OF 5']];
   const FMORE = DPROPS.filter(p => !TBF.some(f => f[0] === p[0]) && !TBK.some(f => f[0] === p[0]));
+  /* 73판 (대표님 12/06): Frame 창 = KDF 칸 순서대로 + KDF 에 없는 우리 항목(위 별도 표) + 수정 내용(오른쪽 위 표) */
+  const FKDF = [['title', '도명 (Title)'], ['no', '도번 (Drawing No.) — 왼쪽 위 칸에도'], ['agency', '기관 (Agency)'], ['approve_dept', '승인부서'], ['company', '작성부서 (Company)'],
+    ['designer', '설계'], ['author', '제도 (Drawn)'], ['check1', '검도 1'], ['check2', '검도 2'], ['check3', '검도 3'], ['approver', '승인'],
+    ['material', '재질 (Material)'], ['alt_material', '대체가능재질'], ['heat', '열처리'], ['coat', '보호피막처리 (표면처리)'],
+    ['tol_dec', '공통공차 — 소수', '예: ±0.1'], ['tol_ang', '공통공차 — 각도', '예: ±0.5°'], ['tol_frac', '공통공차 — 분수'],
+    ['partno', '부품번호 (Part No.)'], ['orig', '원도'], ['related', '관련도면 (줄마다 하나)'], ['usedon', '적용부품 (줄마다 하나)'],
+    ['unit', '단위', 'mm'], ['weight', '중량', '예: 1.25 (kg 붙음)'], ['sheet', '쪽 (장)', '비우면 자동 — 예: 4 장중 1 번째']];
+  const FEXTRA = [['date', '날짜 (Date)'], ['rev', '개정 (REV) — 왼쪽 위 칸에도', 'A, B, C …'], ['contract', '계약번호 (Contract No.)'], ['cage', '업체코드 (CAGE)', '5자리'], ['qty', '수량'], ['maker', '제작업체'], ['post', '후처리']];
   function frameEdit(i, rec) {
     const xy = tbXY(rec.p || [0, 0]), d0 = doc() || {}, t0 = (d0.sheet && d0.sheet.title) || {}, dp = d0.dprops || {}, fv = rec.vals || {}, FP = PAPERS.slice(0, 6);
     const cur = k => (fv[k] != null ? fv[k] : (t0[k] != null ? t0[k] : dp[k] || ''));
-    const d = dlg(rec.name || 'Frame', F.set((rec.name || 'Frame') + ' — 표제란 내용 (이 프레임만)',
-        TBF.map(f => { const v = cur(f[0]); return '<div class="f" style="align-items:flex-start"><label for="fv-' + f[0] + '">' + esc(f[1]) + '</label><textarea id="fv-' + f[0] + '" rows="' + Math.max(1, String(v).split('\n').length) + '" style="flex:1;font:inherit;resize:vertical;min-height:22px">' + esc(v) + '</textarea></div>'; }).join('') +
-        '<p style="margin:2px 0 0;color:var(--ink-2)">프레임마다 값이 따로입니다. Enter 로 줄을 바꿀 수 있습니다.</p>') +
-      F.set('KDF 양식 칸 (영문 납품 도면 꼴에만 나옴)',   // 61판
-        TBK.map(f => '<div class="f"><label for="fv-' + f[0] + '">' + esc(f[1]) + '</label><input id="fv-' + f[0] + '" value="' + esc(f[0] === 'sheet' ? (fv.sheet || '') : cur(f[0])) + '" placeholder="' + esc(f[2] || '') + '" style="flex:1"></div>').join('')) +
-      F.set('그 밖의 속성 (기관·설계·검토·승인·열처리·공차 등 — 양식에 그 자리가 있을 때 나옴)',   // 68판: 시트의 Drawing Properties 창에서 옮겨 옴
-        FMORE.map(f => '<div class="f"><label for="fv-' + f[0] + '">' + esc(f[1]) + '</label><input id="fv-' + f[0] + '" value="' + esc(cur(f[0])) + '" style="flex:1"></div>').join('') +
-        '<div class="f" style="align-items:flex-start"><label for="fv-history">수정 이력<br><span style="color:var(--ink-2)">한 줄에 하나:<br>기호 | 날짜 | 내용 | 작성 | 승인</span></label><textarea id="fv-history" rows="3" style="flex:1;font:inherit" placeholder="A | 2026-12-06 | 최초 작성 | 홍길동 | 김승인">' + esc(cur('history')) + '</textarea></div>') +
+    const ta = (k, label, ph) => { const v = k === 'sheet' ? (fv.sheet || '') : cur(k); return '<div class="f" style="align-items:flex-start"><label for="fv-' + k + '">' + esc(label) + '</label><textarea id="fv-' + k + '" rows="' + Math.max(1, String(v).split('\n').length) + '" placeholder="' + esc(ph || '') + '" style="flex:1;font:inherit;resize:vertical;min-height:22px">' + esc(v) + '</textarea></div>'; };
+    const d = dlg(rec.name || 'Frame', F.set((rec.name || 'Frame') + ' — KDF 표제란 칸 (이 프레임만, 칸 구성은 표준 그대로)',
+        FKDF.map(f => ta(f[0], f[1], f[2])).join('') +
+        '<p style="margin:2px 0 0;color:var(--ink-2)">프레임마다 값이 따로입니다. Enter 로 줄을 바꿀 수 있습니다(관련도면·적용부품은 세 줄까지). 도번은 왼쪽 위 칸에도 같이 나옵니다. SW 양식에서는 그 양식에 자리가 있는 칸만 나옵니다.</p>') +
+      F.set('KDF 에 없는 항목 (값을 적으면 표제란 바로 위 별도 표에 나옴)',
+        FEXTRA.map(f => ta(f[0], f[1], f[2])).join('')) +
+      F.set('수정 내용 (용지 오른쪽 위 표)',
+        '<div class="f" style="align-items:flex-start"><label for="fv-history">한 줄에 하나:<br><span style="color:var(--ink-2)">부호 | 일자 | 내용 | 수령자 | 승인자 | 위치</span></label><textarea id="fv-history" rows="3" style="flex:1;font:inherit" placeholder="A | 2026-12-06 | 최초 작성 | 홍길동 | 김승인 | B3">' + esc(cur('history')) + '</textarea></div>') +
       F.set('Frame (용지·자리)',
         '<div class="f"><label for="fe-paper">Format (용지)</label><select id="fe-paper">' + FP.map(x => '<option' + (x === rec.paper ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
         '<div class="f"><label for="fe-land">Orientation</label><select id="fe-land"><option value="1"' + (rec.land === false ? '' : ' selected') + '>Landscape (가로)</option><option value="0"' + (rec.land === false ? ' selected' : '') + '>Portrait (세로)</option></select></div>' +
@@ -2059,7 +2075,7 @@
         tbLangSel('fv-tblang', fv.tblang != null ? fv.tblang : (dp.tblang || '')) +
         F.text('fe-x', 'X (왼쪽 아래 구석, 원점 기준 mm)', fmt(xy[0]), 'number') + F.text('fe-y', 'Y (mm)', fmt(xy[1]), 'number') + F.text('fe-th', 'Text height (글 높이, mm 정수)', rec.th || 3, 'number')),
       [['OK', d => { const x = +d.val('fe-x'), y = +d.val('fe-y'), th = Math.round(+d.val('fe-th')); if (!isFinite(x) || !isFinite(y) || !(th >= 1)) { tell('값을 다시 적어 주세요'); return false; }
-          const vals = {}; TBF.concat(TBK).concat(FMORE).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.history = d.querySelector('#fv-history').value; vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet;
+          const vals = {}; FKDF.concat(FEXTRA).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.history = d.querySelector('#fv-history').value; vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet;
           const paper = d.val('fe-paper'), set = { p: tbP([x, y]), form: d.val('fe-form'), th: paper !== rec.paper && th === (rec.th || 3) ? (TBTH[paper] || th) : th, paper, land: d.val('fe-land') === '1', vals };
           sel = null; send({ c: 'redim', i, set }); need(); }],
        ['묶음 풀기', () => { sel = null; send({ c: 'ungroup', i }); need(); }], ['Cancel']]);
@@ -2131,7 +2147,7 @@
     const pane = fvPane('<b>' + TT + '</b><div style="margin:4px 0 6px">' + (mode === 'iso' ? '3D 문서와 범위를 고르고 <b>등각도 만들기</b>를 누르세요. 다음 화면에서 보는 쪽을 돌릴 수 있습니다.' : mode === '3d' ? '3D 창에서 정면으로 삼을 <b>기준 면</b>(평평한 면·기준 평면)을 누르세요. 다음 화면에서 둘레에 놓을 뷰(위·아래·왼쪽·오른쪽·배면·등각)와 간격을 고릅니다.' : '3D 창에서 <b>평평한 면</b>이나 <b>기준 평면</b>을 누르세요. 그 면을 정면으로 본 뷰가 도면에 나옵니다.') + '</div>' +
       '<div>3D 문서 <select id="fv-src" style="max-width:180px">' + opt(srcs.map(s => s.name)) + '</select></div>' +
       '<div style="margin-top:4px">범위 <select id="fv-scope" style="max-width:200px"></select></div>' +
-      (mode === 'iso' ? '' : '<div style="margin-top:6px">바로 쓰기: <button data-pl="xy">xy</button> <button data-pl="yz">yz</button> <button data-pl="zx">zx</button></div>') +
+      (mode === 'iso' ? '' : '<div style="margin-top:6px">기준 평면 바로 고르기: <button data-pl="xy" title="xy 평면 (위에서 봄)">xy</button> <button data-pl="yz" title="yz 평면 (오른쪽에서 봄)">yz</button> <button data-pl="zx" title="zx 평면 (앞에서 봄)">zx</button></div>') +
       '<div style="margin-top:8px;display:flex;gap:6px">' + (mode === 'iso' ? '<button id="fv-iso">등각도 만들기</button>' : '<button id="fv-go">3D 창으로</button>') + '<button id="fv-x">Cancel</button></div>');
     const q = sel2 => pane.querySelector(sel2);
     const fill = () => { const sv = srcs[cur0], sc = q('#fv-scope'); sc.innerHTML = opt(scopeOpts(sv)); const j = (sv.parts || []).findIndex(p => p[0] === sv.psel); sc.selectedIndex = j >= 0 ? j + 1 : 0; };
@@ -2142,7 +2158,8 @@
     poseFirst(); scopeAll(q('#fv-scope'), () => srcs[cur0].i);
     const scopeId = () => { const sv = srcs[cur0], j = q('#fv-scope').selectedIndex; return j > 0 && sv.parts[j - 1] ? sv.parts[j - 1][0] : null; };
     const got = (r, u, raw) => {
-      const src = srcs[cur0].i, scope = scopeId();
+      const again = !q('#fv-scope');   // 73판: 미리보기 창에서 기준을 다시 고를 때는 처음 창의 칸이 없음 → 고른 문서·범위 그대로
+      const src = again && FV.src != null ? FV.src : srcs[cur0].i, scope = again ? FV.scope : scopeId();
       if (drw != null && (SWp.state() || {}).active !== drw) SWp.cmd('ActivateDocument', drw);
       FV.src = src; FV.scope = scope; FV.r = r; FV.u = u; FV.raw = !!raw; FV.mode = mode; FV.tt = TT;
       FV.pane.innerHTML = '<b>' + TT + '</b><div style="margin:4px 0 6px">도면을 누르면 그 자리에 놓습니다. ' + (mode === 'iso' ? '◀ ▶ 는 보는 모서리를 옆으로 돌리고, ▲ ▼ 는 위에서·아래에서 보기입니다.' : '방향을 돌리려면 화살표(키보드 ← → ↑ ↓ 도 됨).') + '</div>' +
@@ -2150,15 +2167,18 @@
         '<button data-rt="left" title="왼쪽 면을 봄">◀</button><button data-rt="cw" title="시계 방향으로 90°">⟳</button><button data-rt="right" title="오른쪽 면을 봄">▶</button>' +
         '<button data-rt="ccw" title="반시계 방향으로 90°">⟲</button><button data-rt="down" title="아래쪽 면을 봄">▼</button><span></span></div>' +
         (mode === '3d' ? v3dHtml() : '') +
+        (mode === 'iso' ? '' : '<div style="margin-top:8px;border-top:1px solid var(--line,#94a3b8);padding-top:6px">기준 다시 고르기: <button data-pl="xy" title="xy 평면을 정면으로">xy</button> <button data-pl="yz" title="yz 평면을 정면으로">yz</button> <button data-pl="zx" title="zx 평면을 정면으로">zx</button> <button id="fv-re" title="3D 창으로 가서 면·기준 평면을 다시 누름">3D 면…</button></div>') +
         '<div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end"><button id="fv-ok"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;background:var(--ok,#16a34a)"></i>OK</button><button id="fv-x2"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;background:var(--cancel,#dc2626)"></i>Cancel</button></div>';
       FV.pane.querySelector('#fv-ok').onclick = fvPlace;
       FV.pane.querySelectorAll('[data-v3]').forEach(b => b.onclick = () => { const v = b.dataset.v3.split(',').filter(Boolean); V3D_POS.forEach(s => { const c = FV.pane.querySelector('#v3-' + s); if (c) c.checked = v.includes(s); }); });
       const gi = FV.pane.querySelector('#v3-gap'); if (gi) gi.onkeydown = e => e.stopPropagation();
       FV.pane.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => fvTurn(b.dataset.rt));
       FV.pane.querySelector('#fv-x2').onclick = () => { closeFV(); tell(TT + ' 를 그만두었습니다'); };
+      FV.pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => ask({ plane: b.dataset.pl }));   // 73판: 미리보기 중에도 xy·yz·zx 로 바꿈
+      const re = FV.pane.querySelector('#fv-re'); if (re) re.onclick = () => { FV.r = null; if (tool && tool.k === 'fview') tool = null; need(); SWp.cmd('ActivateDocument', src); tell(TT + ' : 3D 창에서 평평한 면이나 기준 평면(xy·yz·zx)을 다시 누르세요'); };
       fvPreview();
     };
-    const ask = o => { const id = ++seq; waiting[id] = r => { if (!FV) return; if (r.ok) got(r.r, r.u, r.raw); }; send(Object.assign({ c: 'vaxes', src: srcs[cur0].i, id, raw: mode === '3d' }, o)); };
+    const ask = o => { const id = ++seq; waiting[id] = r => { if (!FV) return; if (r.ok) got(r.r, r.u, r.raw); else tell(TT + ' : 그 면의 방향을 알 수 없습니다 — 평평한 면이나 xy·yz·zx 평면을 골라 주세요'); }; send(Object.assign({ c: 'vaxes', src: srcs[cur0].i, id, raw: mode === '3d' }, o)); };
     if (mode === 'iso') {
       FV = { pane, drw, unsub: null };
       q('#fv-iso').onclick = () => { const a = isoAxes(1, -1, 1); got(a[0], a[1], true); };
@@ -2169,7 +2189,10 @@
     pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => ask({ plane: b.dataset.pl }));
     FV = { pane, drw, unsub: SWp.onPick ? SWp.onPick(pk => {
       if (!FV || FV.r || !pk) return;
-      if (pk.kind === 'face' && typeof pk.feature === 'number' && pk.face != null) ask({ feature: pk.feature, face: pk.face });
+      const pm = /\b(xy|yz|zx)\b/i.exec(String(pk.name || '').replace(/[_\\/.]/g, ' '));   // 73판: 'Part1\\xy plane'·'XY Plane' 처럼 앞뒤가 붙은 이름도
+      if (pk.kind === 'face' && Array.isArray(pk.n) && pk.n.length === 3 && (pk.instance != null || pk.context)) ask({ n: pk.n });   // 조립 안 다른 부품의 면: 조립 좌표 법선
+      else if (pk.kind === 'face' && typeof pk.feature === 'number' && pk.face != null) ask({ feature: pk.feature, face: pk.face });
+      else if (pk.kind === 'plane' && pm) ask({ plane: pm[1].toLowerCase() });
       else if (pk.kind === 'plane') ask({ plane: String(pk.name || '').toLowerCase() });
       else tell(TT + ' : 면이나 기준 평면을 눌러 주세요 (선·점은 안 됨)');
     }) : null };

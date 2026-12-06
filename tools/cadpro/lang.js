@@ -668,7 +668,7 @@
     /** 메뉴 항목: 'Pad...' → '패드...', 'Pad.1 object' → 'Pad.1 오브젝트'. 표에 없으면 영어 그대로 */
     t(label) {
       if (!L.ko || L.scope === 'titles' || typeof label !== 'string') return label;
-      const m = /^(.*?)(\.\.\.)?( ✓)?$/.exec(label), base = m[1], dots = m[2] || '', chk = m[3] || '';
+      const m = /^([\s\S]*?)(\.\.\.)?( ✓)?$/.exec(label), base = m[1], dots = m[2] || '', chk = m[3] || '';
       { const ns = /^(\d+) selected$/.exec(base); if (ns) return ns[1] + '개 고름' + dots + chk; }   // '3 selected'
       if (dots && Object.prototype.hasOwnProperty.call(KO, base + dots)) return KO[base + dots] + chk;   // 'Text...' 처럼 점 붙은 꼴이 따로 있으면 그것 먼저
       if (Object.prototype.hasOwnProperty.call(KO, base)) return KO[base] + dots + chk;
@@ -711,7 +711,7 @@
         r.querySelectorAll(':scope>.sc>u').forEach(u => u.parentNode.remove());      // index.html 의 key 표시는 글자 옆 표기로 대신한다
         const txt = lb.textContent, en = r.dataset.en || txt;
         if (L.ko) {
-          const m = /^(.*?)(\.\.\.)?( ✓)?$/.exec(txt);
+          const m = /^([\s\S]*?)(\.\.\.)?( ✓)?$/.exec(txt);
           lb.textContent = m[1] + '(' + k + ')' + (m[2] || '') + (m[3] || '');
         } else {
           const at = [...txt].findIndex(c => c.toUpperCase() === k && /[A-Za-z]/.test(c));
@@ -767,7 +767,7 @@
       const one = t => {
         if (has(DK, t)) return DK[t];
         { const ns = /^(\d+) selected$/.exec(t); if (ns) return ns[1] + '개 고름'; }
-        const m = /^(.*?)(\.\.\.)?$/.exec(t), b = m[1], dots = m[2] || '';
+        const m = /^([\s\S]*?)(\.\.\.)?$/.exec(t), b = m[1], dots = m[2] || '';
         if (has(KO, b)) return KO[b] + dots;
         if (has(KO_CI, b.toLowerCase())) return KO_CI[b.toLowerCase()] + dots;
         const def = /^(.+) Definition$/.exec(t);
