@@ -71,7 +71,7 @@
     setX(k);
   };
   Object.assign(ACT, {
-    Mirror: () => startX('mirror', 'Mirror'), sk_symmetry: () => startX('symmetry', 'Symmetry'), sk_chamfer: () => startX('chamfer', 'Chamfer'),
+    Mirror: () => startX('mirror', 'Mirror'), sk_symmetry: () => startX('symmetry', 'Symmetry'), sk_chamfer: () => { if (SK && SK.geos.filter(q => q.sel && !q.sys).length === 2 && SK.geos.filter(q => q.sel && !q.sys && q.k === 'L').length === 2) return sk('chamfer', { sel: true, d: 5 }); startX('chamfer', 'Chamfer'); },
     sk_axis: () => { if (!inSk('Axis')) return; sk('tool', { name: 'Line', sticky: false }); setX('axis'); },
     // Tangent Arc: 선 끝점에서 이어 그리는 접선 호 (Profile 의 접선 호 방식)
     sk_tan_arc: () => { if (!inSk('Tangent Arc')) return; setX(null); sk('tool', { name: 'Profile', sticky: false }); sk('profmode', { m: 'TangentArc' });
