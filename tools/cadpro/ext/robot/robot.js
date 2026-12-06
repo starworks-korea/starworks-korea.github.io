@@ -548,18 +548,56 @@ function carrSync() { const L = carrList(); if (!L || !R || !OV || !window.THREE
     const last = CARR[r.name]; if (!Array.isArray(last)) { CARR[r.name] = mine; if (!mNear(c.m, mine)) send({ op: 'carrierPose', key: r.name, m: mine }); return; }
     if (!mNear(c.m, last)) { poseFromM(r, c.m); CARR[r.name] = c.m.slice(); moved = true; }           // 어셈블리가 옮김(구속·Update) → 로봇이 따라감
     else if (!mNear(mine, last)) { CARR[r.name] = mine; send({ op: 'carrierPose', key: r.name, m: mine }); } });   // 로봇 쪽에서 옮김 → 인스턴스 자세 고침
-  if (moved) { refreshTree(); rebuildWins(); try { localStorage.setItem(LSKEY + '.t', String(Date.now())); } catch (e) { } manipGizmo(); } return true; }
+  if (moved) { cellHistFollow(L); refreshTree(); rebuildWins(); try { localStorage.setItem(LSKEY + '.t', String(Date.now())); } catch (e) { } manipGizmo(); } return true; }
 const carrOf = r => { const L = carrList(); return (L && r && L.find(x => x.key === r.name)) || null; };
 /** Manipulation 방향 표시 (파트와 같은 뜻·같은 색): 축 = 양쪽 화살표, 평면 = 반투명 판 + 두 축 화살표, 회전 = 축선 + 둥근 화살표. 활성 로봇·기계의 베이스 자리에 그림 */
 let manipG = null, manipKey = '';
 let MANIPR = false, manipSelSig = '';
+/* RobotCell 통째로 옮기기 (대표님 12/06 11:46 "매니퓰레이션으로 로봇 셀 자체를 통으로 옮기려는데 안 옮겨진다"): RobotCell 줄을 고르고 조작 창을 쓰면
+   셀 안 로봇·기계 모두와 환경·치구가 한 덩어리로 화살표·평면·회전을 따른다. 기준점 = 로봇·기계 베이스의 가운데.
+   되돌리기는 조립의 Ctrl+Z 에 묶는다: 끌기 시작 때 {op:'carrierMark'} 로 조립에 되돌리기 자리를 하나 만들고, 되돌리면 자리 부품(carrier)이 돌아가 로봇이 따라온다.
+   환경·치구는 자리 부품이 없으므로 CHIST 에 앞뒤 자세를 적어 두고, 자리 부품이 그 앞/뒤 자세로 돌아오면 함께 돌린다 */
+let MANIPC = false; const CHIST = [];
+const cellRobots = () => (EMPTY ? [] : ROBOTS.filter(r => r.R)), stOf = r => (r === CUR ? st : r.st);
+const cellEnv = () => objs.filter(o => o.attach === 'world' && !o.cad);
+function cellOn() { return !!(MANIPC && SEL && SEL.k === 'cell' && R && !EMPTY && OV && cellHere() && S.wb !== 'rb' && !SOLO && manipDlg()); }
+function cellPivot() { const rs = cellRobots(); if (!rs.length) return null; const p = new THREE.Vector3(); rs.forEach(r => { const b = stOf(r).base; p.x += +b[0] || 0; p.y += +b[1] || 0; p.z += +b[2] || 0; }); return p.multiplyScalar(1 / rs.length); }
+const gizmoAt = () => (cellOn() && cellPivot()) || new THREE.Vector3(st.base[0], st.base[1], st.base[2]);
+/** 조작 한 걸음을 셀 전체의 강체 변환(조립 좌표)으로. 돌림이면 기준점 둘레 */
+function cellStep(mode, r0, r1, dx) { const B = cellPivot(); if (!B) return null; const AX = { X: new THREE.Vector3(1, 0, 0), Y: new THREE.Vector3(0, 1, 0), Z: new THREE.Vector3(0, 0, 1) };
+  const onLine = (ray, A) => { const w = B.clone().sub(ray.origin), ad = A.dot(ray.direction), den = 1 - ad * ad; return den < 1e-4 ? null : (ad * ray.direction.dot(w) - A.dot(w)) / den; };
+  const onPlane = (ray, N) => { const dn = ray.direction.dot(N); if (Math.abs(dn) < 0.05) return null; const t = B.clone().sub(ray.origin).dot(N) / dn; return t > 0 ? ray.origin.clone().addScaledVector(ray.direction, t) : null; };
+  if (/^Along/.test(mode)) { const A = AX[mode.slice(5)], a = onLine(r0, A), b = onLine(r1, A); if (a == null || b == null) return null; const v = A.clone().multiplyScalar(b - a); return { m: M4().makeTranslation(v.x, v.y, v.z), kind: 'T' }; }
+  if (/^Plane/.test(mode)) { const N = AX[{ XY: 'Z', YZ: 'X', XZ: 'Y' }[mode.slice(5)]], a = onPlane(r0, N), b = onPlane(r1, N); if (!a || !b) return null; const v = b.sub(a); return { m: M4().makeTranslation(v.x, v.y, v.z), kind: 'T' }; }
+  if (/^Rot/.test(mode)) { const ax = mode.slice(3), A = AX[ax], a = onPlane(r0, A), b = onPlane(r1, A); let ang; if (a && b && a.distanceTo(B) > 1 && b.distanceTo(B) > 1) { const u = a.sub(B), v = b.sub(B); ang = Math.atan2(u.clone().cross(v).dot(A), u.dot(v)); } else ang = dx * 0.01;
+    if (!ang) return null; const m = M4().makeTranslation(B.x, B.y, B.z).multiply(M4().makeRotationAxis(A, ang)).multiply(M4().makeTranslation(-B.x, -B.y, -B.z)); return { m, kind: ax, ang }; }
+  return null; }
+/** 셀 전체(로봇·기계 베이스 자세, 환경·치구)에 강체 변환을 얹는다. 툴·끝단 물체는 로봇을 따라가고, 티칭 점·작업 원점은 베이스 기준이라 함께 간다 */
+function cellApply(step) { if (!step) return; const Dm = step.m, Rq = new THREE.Quaternion().setFromRotationMatrix(Dm); stash();
+  cellRobots().forEach(r => { const s = stOf(r), b = new THREE.Vector3(+s.base[0] || 0, +s.base[1] || 0, +s.base[2] || 0).applyMatrix4(Dm);
+    if (step.kind === 'T') { }
+    else if (step.kind === 'Z' && s.mount !== 'face' && s.mount !== 'wall' && s.mount !== 'ceiling') s.yaw = +((((+s.yaw || 0) + step.ang / D) % 360 + 540) % 360 - 180).toFixed(3);
+    else { const q = new THREE.Quaternion().setFromRotationMatrix(mountM(s)).premultiply(Rq).normalize(), z = new THREE.Vector3(0, 0, 1).applyQuaternion(q); s.quat = [q.x, q.y, q.z, q.w].map(v => +v.toFixed(7)); s.yaw = 0; s.mount = 'face'; s.nrm = [z.x, z.y, z.z].map(v => +v.toFixed(6)); s.on = ''; }
+    s.base = [b.x, b.y, b.z].map(v => +v.toFixed(3));
+    if (r !== CUR && r.robG) { r.robG.matrix.copy(mountM(r.st)); r.robG.matrixWorldNeedsUpdate = true; } });
+  stash();
+  cellEnv().forEach(o => { const M = Dm.clone().multiply(objPoseM(o)), p = new THREE.Vector3().setFromMatrixPosition(M), e = new THREE.Euler().setFromRotationMatrix(M, 'ZYX'); o.pose = [p.x, p.y, p.z].map(v => +v.toFixed(3)).concat([e.x, e.y, e.z].map(v => +(v / D).toFixed(4))); });
+  apply(); }
+const cellPoseSnap = () => { const c = {}; cellRobots().forEach(r => { c[r.name] = mountM(stOf(r)).elements.map(v => +v.toFixed(5)); }); return c; };
+const envSnap = () => cellEnv().map(o => ({ id: o.id, pose: o.pose.slice() }));
+/** 조립 되돌리기·다시 하기로 자리 부품이 셀 이동 앞/뒤 자세로 돌아오면 환경·치구도 맞춰 돌린다 */
+function cellHistFollow(L) { if (!CHIST.length || !L) return false; const at = key => { const c = L.find(x => x.key === key); return c && c.m; };
+  for (let i = CHIST.length - 1; i >= 0; i--) { const h = CHIST[i], names = Object.keys(h.before); if (!names.length) continue;
+    const use = names.every(n => mNear(at(n), h.before[n])) ? h.envB : names.every(n => mNear(at(n), h.after[n])) ? h.envA : null; if (!use) continue;
+    let ch = false; use.forEach(x => { const o = objs.find(y => y.id === x.id); if (o && o.pose.some((v, k) => Math.abs(v - x.pose[k]) > 1e-6)) { o.pose = x.pose.slice(); ch = true; } }); if (ch) apply(); return ch; }
+  return false; }
 /** 어셈블리에서 파트를 고르면 조작 대상은 파트 → 로봇 쪽 화살표는 끈다 */
 /** 어셈블리가 지금 조작 대상으로 잡고 있는 부품이 있는가 (트리·3D 에서 고른 것) */
 function asmTarget(a) { try { a = a || ((SW.state() || {}).ext || {}).asm || {}; return !!((a.sel && a.sel.id != null) || (a.selIds && a.selIds.length) || a.manip != null || (a.gizmo && a.gizmo.id != null)); } catch (e) { return false; } }
-function manipWatch() { let g = ''; try { const a = ((SW.state() || {}).ext || {}).asm || {}; g = JSON.stringify([a.sel && a.sel.id, a.selIds, a.manip]); if (g !== manipSelSig) { manipSelSig = g; if (asmTarget(a)) { MANIPR = false; if (S.wb !== 'rb' && SEL && (SEL.k === 'robot' || SEL.k === 'cell')) { selectNode(null); refreshTree(); } } } } catch (e) { } if (!manipDlg()) MANIPR = false; }
+function manipWatch() { let g = ''; try { const a = ((SW.state() || {}).ext || {}).asm || {}; g = JSON.stringify([a.sel && a.sel.id, a.selIds, a.manip]); if (g !== manipSelSig) { manipSelSig = g; if (asmTarget(a)) { MANIPR = false; MANIPC = false; if (S.wb !== 'rb' && SEL && (SEL.k === 'robot' || SEL.k === 'cell')) { selectNode(null); refreshTree(); } } } } catch (e) { } if (!manipDlg()) MANIPR = false; }
 /** 구속 도구가 대상을 기다리는 중이면 로봇을 대상으로 넘긴다 (Fix 등). 넘겼으면 true */
 function seatPick(r) { try { const S2 = window.swAsmSeat; if (!r || !S2 || !S2.active || !S2.active()) return false; if (S2.pick) S2.pick(r.name); else if (window.SW && SW.select) SW.select('seat:' + r.name); return true; } catch (e) { return false; } }
-function manipGizmo() { if (!scene || !window.THREE) return; const dl = manipDlg(), on = !!(dl && MANIPR && !st.hid && R && !EMPTY && OV && cellHere() && S.wb !== 'rb' && !SOLO);
+function manipGizmo() { if (!scene || !window.THREE) return; const dl = manipDlg(), on = !!(dl && ((MANIPR && !st.hid) || cellOn()) && R && !EMPTY && OV && cellHere() && S.wb !== 'rb' && !SOLO);
   if (!on) { if (manipG && manipG.visible) { manipG.visible = false; draw3(); } return; }
   const mode = dl.mode || 'AlongX', Lg = 100, key = mode + ':' + Lg;
   if (!manipG) { manipG = new THREE.Group(); manipG.renderOrder = 9; scene.add(manipG); }
@@ -573,7 +611,7 @@ function manipGizmo() { if (!scene || !window.THREE) return; const dl = manipDlg
     else { const i = 'XYZ'.indexOf(mode.slice(3)), a = V(i), u = V((i + 1) % 3), w = V((i + 2) % 3), r = Lg * 0.75, P = []; manipG.add(np(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a.clone().multiplyScalar(-Lg), a.clone().multiplyScalar(Lg)]), lm(COL[i]))));
       for (let k = 0; k <= 54; k++) { const t = k / 54 * Math.PI * 1.75; P.push(u.clone().multiplyScalar(r * Math.cos(t)).addScaledVector(w, r * Math.sin(t))); } manipG.add(np(new THREE.Line(new THREE.BufferGeometry().setFromPoints(P), lm(COL[i]))));
       const te = Math.PI * 1.75; manipG.add(cone(P[P.length - 1], u.clone().multiplyScalar(-Math.sin(te)).addScaledVector(w, Math.cos(te)), COL[i])); } }
-  manipG.position.set(st.base[0], st.base[1], st.base[2]); { const k = Math.max(0.2, Math.min(12, ((ECAM && ECAM.dist) || 1500) * 0.0009)); manipG.scale.set(k, k, k); } manipG.updateMatrixWorld(true); if (!manipG.visible) manipG.visible = true; draw3(); }
+  manipG.position.copy(gizmoAt()); { const k = Math.max(0.2, Math.min(12, ((ECAM && ECAM.dist) || 1500) * 0.0009)); manipG.scale.set(k, k, k); } manipG.updateMatrixWorld(true); if (!manipG.visible) manipG.visible = true; draw3(); }
 function manipRay(e, vw) { const b = vw.getBoundingClientRect(), rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); return rc.ray; }
 function manipStep(mode, r0, r1, dx) { const B = new THREE.Vector3(st.base[0], st.base[1], st.base[2]), AX = { X: new THREE.Vector3(1, 0, 0), Y: new THREE.Vector3(0, 1, 0), Z: new THREE.Vector3(0, 0, 1) };
   const onLine = (ray, A) => { const w = B.clone().sub(ray.origin), ad = A.dot(ray.direction), den = 1 - ad * ad; return den < 1e-4 ? null : (ad * ray.direction.dot(w) - A.dot(w)) / den; };
@@ -588,14 +626,22 @@ function bindPick() { const vw = $id('view'); if (!vw || vw.rbPick) return; vw.r
   vw.addEventListener('pointerdown', e => { if (e.button !== 0 || e.shiftKey || !OV || !started || !R || EMPTY || playing || !cellHere() || !e.target || e.target.tagName !== 'CANVAS') return; const dl = manipDlg(); if (!dl) return; if (pickOff) disarm();      /* 찍기 대기가 남아 있으면 조작이 먹지 않던 것을 푼다 */
     const b = vw.getBoundingClientRect(), fx = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height;
     /* 누른 자리에 제품(파트)이 있으면 — 기계 뒤나 속에 있어도 — 파트를 잡은 것으로 본다. 로봇은 가로채지 않는다 (대표님 12/06: 파트를 잡았는데 로봇이 돎) */
+    const gizHit = () => { if (!manipG || !manipG.visible) return false; const rc = new THREE.Raycaster(); rc.params.Line.threshold = 9 * manipG.scale.x; rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); manipG.updateMatrixWorld(true); return rc.intersectObject(manipG, true).length > 0; };
+    /* RobotCell 줄을 고른 동안: 화살표·로봇·기계·치구 어디를 잡아도 셀 전체를 끈다. 화살표가 아닌 자리에 파트가 있으면 파트 (어셈블리 조작) */
+    if (cellOn()) { let hit = gizHit(); if (!hit) { const cad = objs.find(o => o.cad); if (cad) { const rc0 = new THREE.Raycaster(); rc0.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); scene.updateMatrixWorld(true); if (rc0.intersectObject(cad.group, true).length) { MANIPC = false; manipGizmo(); return; } } }
+      if (!hit) hit = !!pickRobot(fx, fy); if (!hit && envG) { const rc1 = new THREE.Raycaster(); rc1.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); scene.updateMatrixWorld(true); hit = cellEnv().some(o => o.group.visible && rc1.intersectObject(o.group, true).length); }
+      if (!hit) return; e.stopPropagation(); e.preventDefault(); md = { ray: manipRay(e, vw), x: e.clientX, id: e.pointerId, moved: false, cell: true }; try { e.target.setPointerCapture(e.pointerId); } catch (x) { } return; }
     { const cad = objs.find(o => o.cad); if (cad) { const rc0 = new THREE.Raycaster(); rc0.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); scene.updateMatrixWorld(true); if (rc0.intersectObject(cad.group, true).length) { if (MANIPR) { MANIPR = false; manipGizmo(); } return; } } }
-    if (!MANIPR && asmTarget()) return;      /* 어셈블리에서 부품을 골라 둔 동안에는 로봇 줄을 직접 고른 때에만 로봇을 끈다 (대표님 12/06 10:05) */
+    if (!MANIPR && asmTarget()) return; MANIPC = false;      /* 어셈블리에서 부품을 골라 둔 동안에는 로봇 줄을 직접 고른 때에만 로봇을 끈다 (대표님 12/06 10:05) */
     let r = pickRobot(fx, fy);
     if (!r && manipG && manipG.visible && MANIPR) { const rc = new THREE.Raycaster(); rc.params.Line.threshold = 9 * manipG.scale.x; rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), cam); manipG.updateMatrixWorld(true); if (rc.intersectObject(manipG, true).length) r = CUR; }      /* 화살표·평면·원호를 잡아도 옮긴다 */
-    if (!r) return; e.stopPropagation(); e.preventDefault(); if (r !== CUR) activate(r, true); selectNode('robot', 0); MANIPR = true; manipGizmo();
+    if (!r) return; e.stopPropagation(); e.preventDefault(); if (r !== CUR) activate(r, true); selectNode('robot', 0); MANIPR = true; MANIPC = false; manipGizmo();
     md = { ray: manipRay(e, vw), x: e.clientX, id: e.pointerId, moved: false }; try { e.target.setPointerCapture(e.pointerId); } catch (x) { } }, true);
-  vw.addEventListener('pointermove', e => { if (!md || e.pointerId !== md.id) return; e.stopPropagation(); e.preventDefault(); const dl = manipDlg(); if (!dl) { md = null; return; } const ray = manipRay(e, vw); manipStep(dl.mode || 'AlongX', md.ray, ray, e.clientX - md.x); md.ray = ray; md.x = e.clientX; md.moved = true; apply(); }, true);
-  const mdEnd = e => { if (!md || e.pointerId !== md.id) return; e.stopPropagation(); const mv = md.moved; md = null; dn = null; if (!mv) return; apply(); drawPath(); stash(); refreshTree(); rebuildWins(); save(); tell((CUR ? CUR.name : 'Robot') + T(' 을 옮겼습니다 · 베이스 ', ' moved · base ') + st.base.map(f1).join(', ')); };
+  vw.addEventListener('pointermove', e => { if (!md || e.pointerId !== md.id) return; e.stopPropagation(); e.preventDefault(); const dl = manipDlg(); if (!dl) { md = null; return; } const ray = manipRay(e, vw); if (!md.moved) { md.before = cellPoseSnap(); md.envB = envSnap(); try { SW.send({ t: 'asm', op: 'carrierMark' }); } catch (x) { } }      /* 조립 Ctrl+Z 로 되돌릴 자리 */
+    if (md.cell) cellApply(cellStep(dl.mode || 'AlongX', md.ray, ray, e.clientX - md.x)); else manipStep(dl.mode || 'AlongX', md.ray, ray, e.clientX - md.x); md.ray = ray; md.x = e.clientX; md.moved = true; apply(); }, true);
+  const mdEnd = e => { if (!md || e.pointerId !== md.id) return; e.stopPropagation(); const mv = md.moved, m0 = md; md = null; dn = null; if (!mv) return; apply(); drawPath(); stash(); refreshTree(); rebuildWins(); save();
+    if (m0.cell) { CHIST.push({ before: m0.before, after: cellPoseSnap(), envB: m0.envB, envA: envSnap() }); if (CHIST.length > 40) CHIST.shift(); const c = cellPivot(); tell(T('RobotCell 을 통째로 옮겼습니다 (로봇·기계 ', 'RobotCell moved as a whole (robots/machines ') + cellRobots().length + T('대, 치구 ', ', fixtures ') + cellEnv().length + T('개) · 가운데 ', ') · center ') + (c ? [c.x, c.y, c.z].map(f1).join(', ') : '') + T(' · 되돌리기 Ctrl+Z', ' · undo Ctrl+Z')); manipGizmo(); return; }
+    tell((CUR ? CUR.name : 'Robot') + T(' 을 옮겼습니다 · 베이스 ', ' moved · base ') + st.base.map(f1).join(', ')); };
   vw.addEventListener('pointerup', mdEnd, true); vw.addEventListener('pointercancel', mdEnd, true);
   vw.addEventListener('dblclick', e => { if (!OV || !started || !R || playing || !cellHere() || !OV_WB.includes(S.wb) || S.wb === 'rb' || !e.target || e.target.tagName !== 'CANVAS') return; const b = vw.getBoundingClientRect(), r = pickRobot((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height); if (!r) return; e.stopPropagation(); e.preventDefault(); if (r !== CUR) activate(r, true); setWB('rb'); }, true);
   vw.addEventListener('pointerdown', e => { dn = e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
@@ -620,7 +666,7 @@ function ghostPose(q) { if (ghostG) { poseSet(ghostL, q); draw3(); } }
 
 /* ───── 적용(자세가 바뀔 때마다) ───── */
 const watchers = new Set();
-function apply() { woUpd(); if (manipG && manipG.visible) manipG.position.set(st.base[0], st.base[1], st.base[2]);
+function apply() { woUpd(); if (manipG && manipG.visible) manipG.position.copy(gizmoAt());
   if (!R || !rd) return; soloVis();
   robG.matrix.copy(mountM()); robG.matrixWorldNeedsUpdate = true; poseSet(linkG, st.q);
   flG.matrix.copy(flangeM(st.q)); flG.matrixWorldNeedsUpdate = true; tcpAx.matrix.copy(tcpM());
@@ -1018,7 +1064,7 @@ function refreshTree() { const t = treeEl; if (!t || !R) return;
     + li('k2', T('통합 제어', 'Cell Program') + ' <i>' + (PROG.steps.length ? PROG.steps.length + T('단계', ' steps') : T('모두 동시에', 'all together')) + '</i>', 'prog', null)) + '</ul>';
   const info = e => { const r = e.target.closest('.r'); if (!r) return null; const k = r.dataset.k, id = r.dataset.id === '' ? 0 : +r.dataset.id; return { r, k, id }; };
   t.onclick = e => { const tw = e.target.closest('.tw'); if (tw && tw.textContent) { const key = tw.dataset.f, cur = FOLD[key] != null ? FOLD[key] : tw.dataset.d === '1'; FOLD[key] = !cur; return refreshTree(); }
-    const n = info(e); if (!n) return; if (S.wb !== 'rb' && (n.k === 'rob' || n.k === 'robot' || n.k === 'cell') && seatPick(n.k === 'rob' ? robOf(n.id) : CUR)) return; if ((n.k === 'rob' || n.k === 'robot') && manipDlg()) { MANIPR = true; setTimeout(manipGizmo, 0); }
+    const n = info(e); if (!n) return; if (S.wb !== 'rb' && (n.k === 'rob' || n.k === 'robot' || n.k === 'cell') && seatPick(n.k === 'rob' ? robOf(n.id) : CUR)) return; if ((n.k === 'rob' || n.k === 'robot') && manipDlg()) { MANIPR = true; MANIPC = false; setTimeout(manipGizmo, 0); } if (n.k === 'cell' && S.wb !== 'rb') { MANIPC = true; MANIPR = false; setTimeout(manipGizmo, 0); }
     if (n.k === 'rob') return void activate(robOf(n.id)); if (n.k === 'cell') return void selectNode('cell', 0, true); if (['tools', 'env', 'trajs', 'prog'].includes(n.k)) return; selectNode(n.k, n.id);
     if (n.k === 'pl' && S.wb !== 'rb') { const c = carrOf(CUR); if (c && window.SW && SW.select) { try { SW.select(Array.isArray(c.planes) && c.planes[n.id] != null ? c.planes[n.id] : 'p' + c.comp + ':' + (n.id + 1)); } catch (e2) { } } } };
   t.ondblclick = e => { if (e.target.closest('.tw') || e.target.tagName === 'INPUT') return; const n = info(e); if (!n) return; if (n.k === 'pl') return void armPick('plane', n.id); if (OV && S.wb !== 'rb') { if (n.k === 'rob') activate(robOf(n.id), true); setWB('rb'); if (['cell', 'rob', 'robot'].includes(n.k)) return; }   // 어셈블리에서 로봇 줄을 두 번 누르면 로봇 작업대로 (파트 줄 → Part Design 과 같음)
@@ -1047,7 +1093,7 @@ defWin('props', ['속성', 'Properties'], body => {
     const t = document.createElement('table'); t.innerHTML = '<tr><th>' + T('관절', 'Joint') + '</th><th>' + T('범위', 'Range') + '</th><th>' + T('속도', 'Speed') + '</th></tr>' + R.joints.map((j, i) => '<tr><td>J' + (i + 1) + '</td><td class="n">' + f1(j.min) + ' … ' + f1(j.max) + '</td><td class="n">' + (j.vmax != null ? f1(j.vmax) : '-') + '</td></tr>').join(''); body.append(t);
     const bs = row('bs'); bs.append(btn(T('관절 조작', 'Joint Jog'), () => openWin('joint')), btn(T('설치와 툴', 'Mount and Tool'), () => openWin('mount')), btn(T('로봇 바꾸기', 'Change robot'), () => openWin('lib'))); body.append(bs); }
 });
-document.addEventListener('pointerdown', e => { if (SEL && SEL.k === 'robot' && e.target.closest && e.target.closest('#tree .row') && !e.target.closest('#rbtree')) { selectNode(null); refreshTree(); } }, true);
+document.addEventListener('pointerdown', e => { if (SEL && (SEL.k === 'robot' || SEL.k === 'cell') && e.target.closest && e.target.closest('#tree .row') && !e.target.closest('#rbtree')) { selectNode(null); refreshTree(); } }, true);
 window.addEventListener('keydown', e => { if (typeof S === 'undefined' || !SEL) return; if (S.wb !== 'rb') { const tg = e.target; if (e.key === ' ' && (SEL.k === 'robot' || SEL.k === 'cell') && OV && cellHere() && OV_WB.includes(S.wb) && !(tg && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tg.tagName))) { e.preventDefault(); e.stopImmediatePropagation(); if (e.shiftKey) hideCell(false); else if (SEL.k === 'cell') hideCell(); else hideRobot(CUR); return; } if (e.key === 'Delete' && (SEL.k === 'robot' || SEL.k === 'cell') && OV && cellHere() && OV_WB.includes(S.wb) && !(tg && /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) { e.preventDefault(); e.stopImmediatePropagation(); if (!$id('rbdelask')) { if (SEL.k === 'cell') askDel('RobotCell.1', deleteCell); else askDel(CUR.name, () => removeRobot(CUR)); } } return; } const tg = e.target; if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return;
   if (e.key === 'Delete' && SEL.k === 'cell') { e.preventDefault(); e.stopImmediatePropagation(); if (!$id('rbdelask')) askDel('RobotCell.1', deleteCell); }
   else if (e.key === 'Delete' && SEL.k === 'robot') { e.preventDefault(); e.stopImmediatePropagation(); if (!$id('rbdelask')) askDel(CUR.name, () => removeRobot(CUR)); }
