@@ -17,7 +17,7 @@
     }
     app.ipc(s);
   };
-  const pump = () => { if (!app || busy) return; busy = true; try { while (q.length) feed(q.shift()); const out = app.frame(); if (out) out.split('\u0001').forEach(run); }
+  const pump = () => { if (!app || app.worker || busy) return; busy = true; try { while (q.length) feed(q.shift()); const out = app.frame(); if (out) out.split('\u0001').forEach(run); }
     catch (e) { console.error(e); fail(String(e && e.message || e)); } finally { busy = false; } };
   const loop = () => { pump(); requestAnimationFrame(loop); };
   // 엔진(Rust)이 멈추면 그 까닭(panicked at …)을 붙잡아 화면에 크게 알린다 — 조용히 먹통이 되지 않게
@@ -39,12 +39,49 @@
     // 51번 1단계: WebGPU 가 있는 기기는 작은 WebGPU 전용 엔진(cadpro), 없거나 WebGL2 로 다시 켤 때는 WebGL 겸용 엔진(cadpro_gl) 한 벌만 읽는다
     // navigator.gpu 가 있어도 어댑터가 없는 기기(막힌 GPU·일부 리눅스·Firefox)가 있어, 어댑터를 먼저 물어보고 없으면 처음부터 WebGL 판을 읽는다(새로 고침 없이)
     let gpuOk = false; if (!glOnly() && navigator.gpu) { try { gpuOk = !!(await navigator.gpu.requestAdapter()); } catch (e) { gpuOk = false; } }
-    const mod = gpuOk ? 'cadpro' : 'cadpro_gl', t0 = performance.now();
+    const mod = gpuOk ? 'cadpro' : 'cadpro_gl';
+    // 12/06 "1+3": 엔진을 Web Worker 로 (화면이 멈추지 않게). 격리된 페이지(홈페이지판)면 여러 스레드판(cadpro_mt)
+    if (workerOk()) { try { if (await startWorker(gpuOk)) return; } catch (e) { console.warn('엔진 일꾼을 켜지 못해 화면 스레드에서 켭니다', e); } }
+    await startMain(mod);
+  };
+  const VER = '201';
+  const noWorker = () => { try { return localStorage.getItem('swcad.noworker') === '1'; } catch (e) { return false; } };
+  const workerOk = () => !noWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.transferControlToOffscreen);
+  const isolated = () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function';
+  window.SWWEB.cores = navigator.hardwareConcurrency || 1;
+  // 엔진 일꾼 켜기. 켜지기 전에 실패하면 false (새 캔버스로 화면 스레드판을 켠다)
+  const startWorker = gpuOk => new Promise(done => {
+    const mod = isolated() ? 'cadpro_mt' : (gpuOk ? 'cadpro' : 'cadpro_gl'), t0 = performance.now();
     window.SWWEB.mod = mod;
+    const old = gl(), c = document.createElement('canvas'); c.id = 'gl'; old.replaceWith(c);
+    const r = document.querySelector('#view').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = Math.max(2, Math.round(r.width * d)); c.height = Math.max(2, Math.round(r.height * d));
+    let off, w, settled = false;
+    const giveUp = why => { if (settled) return; settled = true; try { w && w.terminate(); } catch (e) {} console.warn('엔진 일꾼 실패:', why);
+      const c2 = document.createElement('canvas'); c2.id = 'gl'; gl().replaceWith(c2); window.SWWEB.worker = false; done(false); };
+    try { off = c.transferControlToOffscreen(); w = new Worker('swengine_worker.js?v=' + VER); } catch (e) { return giveUp(String(e && e.message || e)); }
+    w.onerror = e => { if (!settled) giveUp(e.message || '일꾼 스크립트 오류'); };
+    w.onmessage = e => {
+      const m = e.data || {};
+      if (m.t === 'out') { m.s.split('\u0001').forEach(run); return; }
+      if (m.t === 'ready') {
+        settled = true; app = { worker: w };
+        window.ipc.postMessage = s => w.postMessage({ t: 'ipc', s });
+        while (q.length) w.postMessage({ t: 'ipc', s: q.shift() });
+        Object.assign(window.SWWEB, { ready: true, backend: m.backend, ms: performance.now() - t0, worker: true, threads: m.threads || 1, mt: !!m.mt });
+        done(true); return;
+      }
+      if (m.t === 'fail') { if (!m.started && !settled) return giveUp(m.m); panicText = m.m || panicText; fail(m.m); }
+    };
+    w.postMessage({ t: 'start', mod, v: VER, gl: glOnly() || !gpuOk, canvas: off, cores: window.SWWEB.cores, threads: (() => { try { return +localStorage.getItem('swcad.threads') || 0; } catch (e) { return 0; } })() }, [off]);
+    setTimeout(() => { if (!settled) giveUp('90초 안에 켜지지 않음'); }, 90000);
+  });
+  const startMain = async mod => {
+    const t0 = performance.now();
+    window.SWWEB.mod = mod; window.SWWEB.worker = false; window.SWWEB.threads = 1;
     try {
       // 아티팩트에서 이미 검증된 방식: script 로 읽고 전역 wasm_bindgen 을 쓴다
-      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = mod + '.js?v=200'; sc.onload = ok; sc.onerror = () => no(new Error('cadpro.js 를 불러오지 못했습니다')); document.head.append(sc); });
-      const m = wasm_bindgen; await m({ module_or_path: mod + '_bg.wasm?v=200' });
+      await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = mod + '.js?v=' + VER; sc.onload = ok; sc.onerror = () => no(new Error('cadpro.js 를 불러오지 못했습니다')); document.head.append(sc); });
+      const m = wasm_bindgen; await m({ module_or_path: mod + '_bg.wasm?v=' + VER });
       const old = gl(), c = document.createElement('canvas'); c.id = 'gl'; old.replaceWith(c);
       const r = document.querySelector('#view').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = Math.max(2, Math.round(r.width * d)); c.height = Math.max(2, Math.round(r.height * d));
       app = await m.App.create(c, glOnly());

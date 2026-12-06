@@ -61,14 +61,14 @@
   function onDrawing(d) {
     SRC = { srcs: d.srcs || [], last: d.last };
     if (d.none) { D = null; sel = null; }
-    else { const same = D && D.name === d.name; build(d); D = d; if (!same) { V.fit = true; tool = null; if (isDraft()) chkSrc(); } sel = null; }
+    else { const same = D && D.name === d.name; build(d); D = d; if (!same) { V.fit = true; tool = null; if (isDraft()) chkSrc(); } sel = same && sel && sel.view != null && selViews().every(j => j < (d.views || []).length) ? sel : null; }   // 75판: 뷰를 옮긴 뒤에도 고른 뷰들은 그대로
     if (isDraft()) { tree(); need(); askSheets(); }
     if (fresh) { fresh = false; if (isDraft() && !hold && engMsg) say(engMsg); }
     if (!d.none && !d.font) restoreFont();
   }
   function onReply(r) {
     if (!r) return;
-    if (r.re === 'pick' || r.re === 'box' || r.re === 'vaxes' || r.re === 'vprev' || r.re === 'bom' || r.re === 'tbprev') { const f = waiting[r.id]; delete waiting[r.id]; if (f) f(r); }
+    if (r.re === 'pick' || r.re === 'box' || r.re === 'vaxes' || r.re === 'vprev' || r.re === 'bom' || r.re === 'tbprev' || r.re === 'tbparts') { const f = waiting[r.id]; delete waiting[r.id]; if (f) f(r); }
     else if (r.re === 'sheets') { GH = (r.list || []).map(s => { if (s.L) { const p = new Path2D(), L = s.L; for (let i = 0; i + 3 < L.length; i += 4) { p.moveTo(L[i], L[i + 1]); p.lineTo(L[i + 2], L[i + 3]); } s.p = p; } return s; }); if (GHfit) { GHfit = false; V.fit = true; } need(); }
     else if (r.re === 'sk') {   // 도면 위 스케치 세션의 지금 모습 (null = 끝남)
       const on = !!r.sk;
@@ -245,7 +245,7 @@
     dlg('Drawing Properties', F.set('도면 속성 (모든 시트의 표제란 양식에 같은 값)', DPROPS.map(p => F.text('dq-' + p[0], p[1] + '  [' + p[0] + ']', cur[p[0]] || '')).join('') + more.map(k => F.text('dq-' + k, '[' + k + ']', cur[k])).join('') +
         '<div class="f" style="align-items:flex-start"><label for="dq-history">수정 이력 [history]<br><span style="color:var(--ink-2)">한 줄에 하나:<br>기호 | 날짜 | 내용 | 작성 | 승인</span></label><textarea id="dq-history" rows="4" style="flex:1;font:inherit" placeholder="A | 2026-12-05 | 최초 작성 | 홍길동 | 김승인">' + esc(cur.history || '') + '</textarea></div>' +
         '<div class="f"><label for="dq-newk">새 자리 글</label><input id="dq-newk" type="text" placeholder="이름 (영문 소문자·숫자·_)" style="width:40%"> <input id="dq-newv" type="text" placeholder="값" style="width:40%"></div>' +
-        '<p style="margin:4px 0 0;color:var(--ink-2)">척도 [scale], 시트 번호 [sheet]/[sheets], 용지 [paper] 는 시트마다 자동으로 들어갑니다. 도명·도번·재질·작성·날짜·회사는 Frame and Title Block 창에서 시트별로 적습니다. 기본 표제란에는 표면처리·후처리·수량·제작업체·검토 1·승인이 들어가고, 수정 이력을 적으면 표제란 위에 이력 표가 줄 수만큼 생깁니다(부품표는 그 위).</p>'),
+        '<p style="margin:4px 0 0;color:var(--ink-2)">척도 [scale], 시트 번호 [sheet]/[sheets], 용지 [paper] 는 시트마다 자동으로 들어갑니다. 도명·도번·재질·작성·날짜·회사는 Frame and Title Block 창에서 시트별로 적습니다. 표제란은 KDF 양식입니다(후처리는 보호피막처리 칸, 수량은 부품 목록, 수정 이력은 용지 오른쪽 위 수정 내용 표).</p>'),
       [['OK', d => { const set = {}; DPROPS.map(p => p[0]).concat(more).forEach(k => { set[k] = d.val('dq-' + k); }); set.history = d.querySelector('#dq-history').value; const nk = String(d.val('dq-newk') || '').trim().toLowerCase(); if (nk) { if (!/^[a-z0-9_]+$/.test(nk)) { tell('자리 글 이름은 영문 소문자·숫자·_ 만 됩니다'); return false; } set[nk] = d.val('dq-newv'); } send({ c: 'docprops', set }); }], ['Cancel']], true);
   }
 
@@ -415,7 +415,8 @@
         g.setLineDash([6, 4]); g.lineWidth = 1.5;
         const box = q => g.strokeRect(sx(q[0] - m + ox), sy(q[3] + m + oy), (q[2] - q[0] + 2 * m) * V.s, (q[3] - q[1] + 2 * m) * V.s);
         box(r);
-        if (drag && vw.kind === 0) { g.lineWidth = 1; vs.forEach(w => { if (w !== vw && !w.free && (w.kind === 1 || w.kind === 2)) box(w.r); }); g.lineWidth = 1.5; }   // 정면도를 끌면 정렬된 뷰가 함께 감
+        (sel.views || []).forEach(j => { const w = vs[j]; if (w && w !== vw) { box(w.r); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText(vnm(w.name), sx(w.r[0] - m + ox), sy(w.r[3] + m + oy) - 5); } });   // 75판: Ctrl 로 더 고른 뷰들
+        if (drag && (vw.kind === 0 || (sel.views || []).some(j => vs[j] && vs[j].kind === 0))) { g.lineWidth = 1; vs.forEach(w => { if (w !== vw && !w.free && (w.kind === 1 || w.kind === 2)) box(w.r); }); g.lineWidth = 1.5; }   // 정면도를 끌면 정렬된 뷰가 함께 감
         g.setLineDash([]); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText(vnm(vw.name), sx(r[0] - m + ox), sy(r[3] + m + oy) - 5);
         g.lineWidth = 2;
       }
@@ -620,8 +621,16 @@
     drag = null;
     if (!tool && e.button === 0 && !e.shiftKey && pts.size === 1 && D) {   // 고른 뷰 안, 또는 아무 뷰의 테두리·이름을 잡고 끌면 그 뷰를 옮김 (CATIA 처럼)
       const m = at(e), p = [wx(m[0]), wy(m[1])];
-      const v = sel && sel.view != null && viewAt(p) === sel.view ? sel.view : viewEdgeAt(p);
-      if (v >= 0) { const vw = doc().views[v]; if (!sel || sel.view !== v) selView(v); drag = { v, x: p[0], y: p[1], dx: 0, dy: 0, al: vw.al && !(e.ctrlKey || e.metaKey) ? vw.al : (vw.free ? 0 : vw.kind), free: !!(e.ctrlKey || e.metaKey) }; pan = false; }
+      const ctl = e.ctrlKey || e.metaKey, va = viewAt(p), ve = viewEdgeAt(p);
+      const v = va >= 0 && selViews().includes(va) ? va : ve >= 0 ? ve : (ctl && selViews().length && va >= 0 ? va : -1);   // 75판: Ctrl 이면 뷰 안 아무 곳이나 눌러 더함
+      if (v >= 0) {
+        const vw = doc().views[v], had0 = selViews().includes(v);
+        let added = false;
+        if (ctl && sel && sel.view != null) { if (!had0) { selView(v, true); added = true; } }
+        else if (!had0) selView(v);
+        const many = selViews().length > 1;
+        drag = { v, x: p[0], y: p[1], dx: 0, dy: 0, al: many ? 0 : vw.al && !ctl ? vw.al : (vw.free ? 0 : vw.kind), free: !many && ctl, ctl, added, many0: had0 && selViews().length > 1 }; pan = false;
+      }
     }
     box = null;
     if (!tool && !drag && !pan && e.button === 0 && pts.size === 1 && live() && D && S.wb !== 'bg') {
@@ -659,7 +668,11 @@
     if (bx) need();
     if (dg && dg.dim != null && had && moved >= 5 && e.type === 'pointerup' && D) { sel = null; send({ c: 'redim', i: dg.dim, d: [dg.dx, dg.dy], p: cur }); return need(); }
     if (dg && dg.dim != null) { need(); if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); } return; }
-    if (dg && had && moved >= 5 && e.type === 'pointerup' && D) { send({ c: 'vmove', v: dg.v, d: [dg.dx, dg.dy], n: D.n, free: !!dg.free }); return need(); }
+    if (dg && had && moved >= 5 && e.type === 'pointerup' && D) { const vl = selViews(); send(Object.assign({ c: 'vmove', v: dg.v, d: [dg.dx, dg.dy], n: D.n, free: !!dg.free }, vl.length > 1 ? { vs: vl } : {})); return need(); }
+    if (dg && dg.v != null && had && moved < 5 && e.button === 0 && e.type === 'pointerup') {   // 75판: 뷰를 그냥 누름 — Ctrl 이면 더하기·빼기, 아니면 그 뷰 하나만
+      if (dg.ctl) { if (!dg.added) selView(dg.v, true); } else if (dg.many0) selView(dg.v);
+      return need();
+    }
     if (dg) need();
     if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); }
   };
@@ -802,6 +815,7 @@
   }
   function click(p, add) {
     selSheet = -1;
+    if (!tool && add && sel && sel.view != null) { const vi = viewAt(p); if (vi >= 0) return selView(vi, true); }   // 75판: 뷰 여러 개
     if (!tool && add && sel && sel.i != null) return pick(p, r => {   // Ctrl + 찍기: 더하거나 뺌
       if (!r.ent || !sel || sel.i == null) return;
       const more = sel.more || [], j = more.findIndex(e => e.i === r.ent.i);
@@ -1707,7 +1721,16 @@
     return -1;
   }
   function alignItem(i) { const vw = (doc() && doc().views || [])[i]; if (!vw || (vw.kind !== 1 && vw.kind !== 2)) return []; return [vw.free ? { label: 'Align with Reference View (정면도에 다시 정렬)', fn: () => { send({ c: 'vfree', v: i, free: false }); } } : { label: 'Position Independently (정렬 풀기: 기준 뷰와 따로 놓기)', fn: () => { send({ c: 'vfree', v: i, free: true }); } }]; }
-  function selView(i) { const vw = (doc() && doc().views || [])[i]; if (!vw) return; sel = { view: i }; tool = null; tree(); need(); tell(vnm(vw.name) + ' 뷰를 골랐습니다 (끌면 옮기기' + (vw.free || vw.kind === 0 || vw.kind === 3 ? '' : vw.kind === 1 ? ' · 정면도에 정렬되어 세로로만' : ' · 정면도에 정렬되어 가로로만') + ', Delete = 뷰 지우기)'); }
+  function selViews() { return sel && sel.view != null ? (sel.views && sel.views.length ? sel.views : [sel.view]) : []; }
+  function selView(i, add) {
+    const vw = (doc() && doc().views || [])[i]; if (!vw) return;
+    if (add && sel && sel.view != null) {   // 75판 (대표님 12/06): Ctrl + 누르기 = 뷰 더하기·빼기 (트리·화면), 끌면 한꺼번에 옮김
+      const l = selViews().slice(), j = l.indexOf(i);
+      if (j >= 0) l.splice(j, 1); else l.push(i);
+      sel = l.length ? { view: j >= 0 ? l[0] : i, views: l } : null; tool = null; tree(); need();
+      return tell(l.length ? '뷰 ' + l.length + '개를 골랐습니다 (끌면 한꺼번에 옮김, Ctrl + 누르기 = 더하기·빼기)' : '고른 것 없음');
+    }
+    sel = { view: i }; tool = null; tree(); need(); tell(vnm(vw.name) + ' 뷰를 골랐습니다 (끌면 옮기기' + (vw.free || vw.kind === 0 || vw.kind === 3 ? '' : vw.kind === 1 ? ' · 정면도에 정렬되어 세로로만' : ' · 정면도에 정렬되어 가로로만') + ', Delete = 뷰 지우기)'); }
   function hidSel() { if (!live()) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다'); if (!sel || !D || sel.view != null) return tell('Hidden / Visible Line : 먼저 제품 선을 고르세요'); send({ c: 'hid', i: sel.i, n: D.n }); sel = null; need(); }
   function delSel() { if (!sel || !D) return; send(sel.view != null ? { c: 'vdel', v: sel.view, n: D.n } : Object.assign({ c: 'del', i: sel.i, n: D.n }, idsOf(sel))); sel = null; need(); }
   let selLayer = -1;
@@ -1988,7 +2011,7 @@
   }
   /* 52판: 표제란을 찍어서 놓기 — 미리보기가 마우스를 따라다니고, 찍은 자리에 한 묶음으로 놓임. 같은 양식·크기로 계속 놓음(Esc = 끝).
      자리 = 표제란 오른쪽 아래 구석, 용지 왼쪽 아래 원점 기준 X·Y (용지 mm). 틀 안쪽 구석·변 가까이는 거기에 맞춤(Ctrl = 맞춤 끔) */
-  const TBFORMS = [['kdf', 'KDF 한글 (기본)'], ['kdf_en', 'KDF 영문'], ['sw', 'SW (기본 8줄)']];   // 73판: KDF 기본, 한글·영문 나눔
+  const TBFORMS = [['kdf', 'KDF 한글 (기본)'], ['kdf_en', 'KDF 영문']];   // 75판 (대표님 12/06): 기본 8줄(SW) 양식 없앰 — KDF 만   // 73판: KDF 기본, 한글·영문 나눔
   let TBP = null, tbFree = false;
   const tbO = () => { const d = doc(), sh = d && d.sheet, r = sh && sh.rect ? sh.rect : null; return { o: r ? [r[0], r[1]] : [0, 0], k: (d && d.k) || 1, r }; };
   const tbXY = q => { const c = tbO(); return [(q[0] - c.o[0]) / c.k, (q[1] - c.o[1]) / c.k]; };
@@ -2050,13 +2073,14 @@
   const TBK = [['contract', 'CONTRACT NO (계약 번호)'], ['cage', 'CAGE (업체 코드, NCAGE)', '국방 납품 업체 식별 코드 5자리'], ['rev', 'REV (개정 기호)', 'A, B, C …'], ['weight', 'WEIGHT (무게)', '예: 1.25 kg'], ['sheet', 'SHEET (페이지)', '비우면 자동 — 예: 2 OF 5']];
   const FMORE = DPROPS.filter(p => !TBF.some(f => f[0] === p[0]) && !TBK.some(f => f[0] === p[0]));
   /* 73판 (대표님 12/06): Frame 창 = KDF 칸 순서대로 + KDF 에 없는 우리 항목(위 별도 표) + 수정 내용(오른쪽 위 표) */
-  const FKDF = [['title', '도명 (Title)'], ['no', '도번 (Drawing No.) — 왼쪽 위 칸에도'], ['agency', '기관 (Agency)'], ['approve_dept', '승인부서'], ['company', '작성부서 (Company)'],
+  const FKDF = [['title', '도명 (Title)'], ['no', '도번 (Drawing No.) — 한 번 적으면 왼쪽 위 칸에도'], ['rev', '개정 (REV) — 왼쪽 위 칸', 'A, B, C …'], ['agency', '기관 (Agency)'], ['approve_dept', '승인부서'], ['company', '작성부서 (Company)'],
     ['designer', '설계'], ['author', '제도 (Drawn)'], ['check1', '검도 1'], ['check2', '검도 2'], ['check3', '검도 3'], ['approver', '승인'],
     ['material', '재질 (Material)'], ['alt_material', '대체가능재질'], ['heat', '열처리'], ['coat', '보호피막처리 (표면처리)'],
     ['tol_dec', '공통공차 — 소수', '예: ±0.1'], ['tol_ang', '공통공차 — 각도', '예: ±0.5°'], ['tol_frac', '공통공차 — 분수'],
     ['partno', '부품번호 (Part No.)'], ['orig', '원도'], ['related', '관련도면 (줄마다 하나)'], ['usedon', '적용부품 (줄마다 하나)'],
     ['unit', '단위', 'mm'], ['weight', '중량', '예: 1.25 (kg 붙음)'], ['sheet', '쪽 (장)', '비우면 자동 — 예: 4 장중 1 번째']];
-  const FEXTRA = [['date', '날짜 (Date)'], ['rev', '개정 (REV) — 왼쪽 위 칸에도', 'A, B, C …'], ['contract', '계약번호 (Contract No.)'], ['cage', '업체코드 (CAGE)', '5자리'], ['qty', '수량'], ['maker', '제작업체'], ['post', '후처리']];
+  /* 75판 (대표님 12/06): 별도 표 없앰 — 우리 항목은 KDF 칸 안에 묻음. 수량은 부품 목록으로 */
+  const FEXTRA = [['date', '날짜 → 관련도면 칸 첫 줄 (그 아래 투상법)'], ['contract', '계약번호 → 관련도면 칸'], ['cage', '업체코드 (CAGE) → 작성부서 옆', '5자리'], ['maker', '제작업체 → 작성부서가 비었을 때'], ['post', '후처리 → 보호피막처리 아래 줄']];
   function frameEdit(i, rec) {
     const xy = tbXY(rec.p || [0, 0]), d0 = doc() || {}, t0 = (d0.sheet && d0.sheet.title) || {}, dp = d0.dprops || {}, fv = rec.vals || {}, FP = PAPERS.slice(0, 6);
     const cur = k => (fv[k] != null ? fv[k] : (t0[k] != null ? t0[k] : dp[k] || ''));
@@ -2064,7 +2088,10 @@
     const d = dlg(rec.name || 'Frame', F.set((rec.name || 'Frame') + ' — KDF 표제란 칸 (이 프레임만, 칸 구성은 표준 그대로)',
         FKDF.map(f => ta(f[0], f[1], f[2])).join('') +
         '<p style="margin:2px 0 0;color:var(--ink-2)">프레임마다 값이 따로입니다. Enter 로 줄을 바꿀 수 있습니다(관련도면·적용부품은 세 줄까지). 도번은 왼쪽 위 칸에도 같이 나옵니다. SW 양식에서는 그 양식에 자리가 있는 칸만 나옵니다.</p>') +
-      F.set('KDF 에 없는 항목 (값을 적으면 표제란 바로 위 별도 표에 나옴)',
+      F.set('부품 목록 (표제란 부품 목록 머리 줄 바로 위로 1번부터 쌓임)',
+        '<div class="f" style="align-items:flex-start"><label for="fv-parts">한 줄에 한 품목:<br><span style="color:var(--ink-2)">품번 | 품명 | 수량 | 부품번호 | 도면번호</span></label><textarea id="fv-parts" rows="' + Math.max(2, String(fv.parts || '').split('\n').length) + '" style="flex:1;font:inherit" placeholder="비우면 원본 Product 의 부품표에서 자동 (품번·품명·수량) — 줄을 없애려면 -">' + esc(fv.parts || '') + '</textarea></div>' +
+        '<div class="f"><span style="flex:1"></span><button type="button" id="fv-bom">부품표에서 채우기</button></div>') +
+      F.set('KDF 칸 안에 같이 적는 우리 항목 (별도 표 없음)',
         FEXTRA.map(f => ta(f[0], f[1], f[2])).join('')) +
       F.set('수정 내용 (용지 오른쪽 위 표)',
         '<div class="f" style="align-items:flex-start"><label for="fv-history">한 줄에 하나:<br><span style="color:var(--ink-2)">부호 | 일자 | 내용 | 수령자 | 승인자 | 위치</span></label><textarea id="fv-history" rows="3" style="flex:1;font:inherit" placeholder="A | 2026-12-06 | 최초 작성 | 홍길동 | 김승인 | B3">' + esc(cur('history')) + '</textarea></div>') +
@@ -2076,10 +2103,12 @@
         '<div class="f"><label for="fv-proj">투상법 (Projection)</label><select id="fv-proj" style="flex:1">' + [['', '시트 따름 (기본 제3각법)'], ['제3각법', 'Third angle (제3각법)'], ['제1각법', 'First angle (제1각법)']].map(o => '<option value="' + o[0] + '"' + ((fv.proj || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
         F.text('fe-x', 'X (왼쪽 아래 구석, 원점 기준 mm)', fmt(xy[0]), 'number') + F.text('fe-y', 'Y (mm)', fmt(xy[1]), 'number') + F.text('fe-th', 'Text height (글 높이, mm 정수)', rec.th || 3, 'number')),
       [['OK', d => { const x = +d.val('fe-x'), y = +d.val('fe-y'), th = Math.round(+d.val('fe-th')); if (!isFinite(x) || !isFinite(y) || !(th >= 1)) { tell('값을 다시 적어 주세요'); return false; }
-          const vals = {}; FKDF.concat(FEXTRA).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.history = d.querySelector('#fv-history').value; vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet; if (d.val('fv-proj')) vals.proj = d.val('fv-proj');   // 74판: 투상법은 프레임 값
+          const vals = {}; FKDF.concat(FEXTRA).forEach(f => { vals[f[0]] = d.val('fv-' + f[0]); }); vals.history = d.querySelector('#fv-history').value; vals.parts = d.querySelector('#fv-parts').value; vals.tblang = d.val('fv-tblang'); if (!vals.sheet) delete vals.sheet; if (d.val('fv-proj')) vals.proj = d.val('fv-proj');   // 74판: 투상법은 프레임 값
           const paper = d.val('fe-paper'), set = { p: tbP([x, y]), form: d.val('fe-form'), th: paper !== rec.paper && th === (rec.th || 3) ? (TBTH[paper] || th) : th, paper, land: d.val('fe-land') === '1', vals };
           sel = null; send({ c: 'redim', i, set }); need(); }],
        ['묶음 풀기', () => { sel = null; send({ c: 'ungroup', i }); need(); }], ['Cancel']]);
+    const bb = d.querySelector('#fv-bom');   // 75판: 부품표 줄을 글로 받아 고칠 수 있게
+    if (bb) bb.onclick = () => { const id = ++seq; waiting[id] = r => { const t = r && r.parts; if (!t) { tell('원본이 Product 가 아니어서 부품표가 없습니다'); return; } d.querySelector('#fv-parts').value = t; }; send({ c: 'tbparts', id }); };
     requestAnimationFrame(() => { const x = d.querySelector('#fv-title'); if (x) x.select(); });
   }
   /* 68판 (대표님 12/06): 도면 속성은 시트가 아니라 프레임(테두리+표제란)의 값 — 프레임이 있으면 그 값 창, 구석 고정 틀만 있으면 옛 창, 둘 다 없으면 안내 */
@@ -2463,7 +2492,7 @@
     sh.r.ondblclick = frameDlg;
     sh.r.addEventListener('click', () => { selSheet = d.page || 0; sel = null; selLayer = -1; need(); tell((pagesOf(d)[selSheet] || 'Sheet.1') + ' 시트를 골랐습니다 (Delete = 시트 지우기, 오른쪽 단추 = 메뉴)'); });
     if (openS && d.layers.length + views.length + (d.frames || []).length) { const u2 = el('ul');
-      views.forEach((vw, i) => { const li = row('k-sketch' + (vw.hid ? ' hid' : '') + (sel && sel.view === i ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vnm(vw.name) + (vw.hid ? '  · 숨김' : '')); li.r.title = '누르면 뷰를 고름 (Space = 숨기기/보이기, 끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.title = '누르면 뷰를 고름 (끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.onclick = () => { selLayer = -1; selView(i); }; li.r.oncontextmenu = e => { e.preventDefault(); selLayer = -1; selView(i); viewMenu(i, e.clientX, e.clientY); }; li.r.ondblclick = () => viewProps(i); u2.append(li); });
+      views.forEach((vw, i) => { const li = row('k-sketch' + (vw.hid ? ' hid' : '') + (selViews().includes(i) ? ' sel' : ''), GLYPH.plane || GLYPH.feat, vnm(vw.name) + (vw.hid ? '  · 숨김' : '')); li.r.title = '누르면 뷰를 고름 (Space = 숨기기/보이기, 끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.title = '누르면 뷰를 고름 (끌어 옮기기, 오른쪽 단추 = 메뉴, Delete = 지우기)'; li.r.onclick = e => { selLayer = -1; selView(i, e.ctrlKey || e.metaKey); }; li.r.oncontextmenu = e => { e.preventDefault(); selLayer = -1; selView(i); viewMenu(i, e.clientX, e.clientY); }; li.r.ondblclick = () => viewProps(i); u2.append(li); });
       (d.frames || []).forEach(f => { const li = row('k-sketch', GLYPH.feat, (f.name || 'Frame') + '  (' + ((f.rec && f.rec.paper) || '') + ')'); li.r.title = '누르면 이 프레임의 표제란 내용·용지를 고칩니다 (도면에서는 테두리를 끌어 옮김)'; li.r.onclick = () => frameEdit(f.i, f.rec || {}); u2.append(li); });
       d.layers.forEach((l, i) => { if (!l.n) return; const li = row('k-feat' + (l.on ? '' : ' hid') + (selLayer === i ? ' sel' : ''), GLYPH.feat, l.name + '  (' + l.n + ')' + (l.on ? '' : '  · 숨김')); li.r.title = '누르면 고름, 오른쪽 단추 = 보이기·숨기기·속성, Space = 숨기기/보이기'; li.r.onclick = () => { selLayer = i; sel = null; tree(); need(); tell('레이어 ' + l.name + ' 고름 · 도형 ' + l.n + '개 (오른쪽 단추 = 속성, Space = ' + (l.on ? '숨기기' : '보이기') + ')'); }; li.r.ondblclick = () => layerProps(i); li.r.oncontextmenu = e => { e.preventDefault(); selLayer = i; sel = null; tree(); layerMenu(i, e.clientX, e.clientY); }; u2.append(li); }); sh.append(u2); }
     const pages = d.pages || ['Sheet.1'], pg = d.page || 0;

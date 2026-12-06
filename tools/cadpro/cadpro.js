@@ -48,6 +48,17 @@ let wasm_bindgen = (function(exports) {
             return ret;
         }
         /**
+         * Web Worker 안에서 켜기 (12/06 대표님 "1+3"): 화면 캔버스를 transferControlToOffscreen 으로 넘겨받아 엔진 계산과 그리기를
+         * 화면 스레드 밖에서 한다. 무거운 계산(불리언·메쉬·도면 투영) 동안에도 메뉴·트리가 멈추지 않는다
+         * @param {OffscreenCanvas} canvas
+         * @param {boolean} gl_only
+         * @returns {Promise<App>}
+         */
+        static create_offscreen(canvas, gl_only) {
+            const ret = wasm.app_create_offscreen(canvas, gl_only);
+            return ret;
+        }
+        /**
          * 한 바퀴: 엔진이 스스로 할 일, 화면으로 보낼 것(스크립트 줄들을 \u{1} 로 이어 돌려줌), 필요하면 그리기
          * @returns {string}
          */
@@ -75,6 +86,26 @@ let wasm_bindgen = (function(exports) {
     }
     if (Symbol.dispose) App.prototype[Symbol.dispose] = App.prototype.free;
     exports.App = App;
+
+    /**
+     * 여러 스레드판인지 (SharedArrayBuffer 메모리로 빌드했는지)
+     * @returns {boolean}
+     */
+    function mt_capable() {
+        const ret = wasm.mt_capable();
+        return ret !== 0;
+    }
+    exports.mt_capable = mt_capable;
+
+    /**
+     * 계산에 쓰는 스레드 수 (실행 환경 점검 창에 표시). 한 스레드판은 1
+     * @returns {number}
+     */
+    function mt_threads() {
+        const ret = wasm.mt_threads();
+        return ret >>> 0;
+    }
+    exports.mt_threads = mt_threads;
     function __wbg_get_imports() {
         const import0 = {
             __proto__: null,
@@ -174,6 +205,10 @@ let wasm_bindgen = (function(exports) {
                 const ret = arg0.createView(arg1);
                 return ret;
             }, arguments); },
+            __wbg_document_3b5c3071b43e97ee: function(arg0) {
+                const ret = arg0.document;
+                return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+            },
             __wbg_drawIndexed_fd47a285c65bc454: function(arg0, arg1, arg2, arg3, arg4, arg5) {
                 arg0.drawIndexed(arg1 >>> 0, arg2 >>> 0, arg3 >>> 0, arg4, arg5 >>> 0);
             },
@@ -206,6 +241,10 @@ let wasm_bindgen = (function(exports) {
                 const ret = arg0.finish();
                 return ret;
             },
+            __wbg_getContext_1938edb9a972f63d: function() { return handleError(function (arg0, arg1, arg2) {
+                const ret = arg0.getContext(getStringFromWasm0(arg1, arg2));
+                return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+            }, arguments); },
             __wbg_getContext_d93f904b714852ae: function() { return handleError(function (arg0, arg1, arg2) {
                 const ret = arg0.getContext(getStringFromWasm0(arg1, arg2));
                 return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
@@ -218,8 +257,16 @@ let wasm_bindgen = (function(exports) {
                 const ret = arg0.getPreferredCanvasFormat();
                 return (__wbindgen_enum_GpuTextureFormat.indexOf(ret) + 1 || 96) - 1;
             },
+            __wbg_get_0c55869fe53c7d14: function(arg0, arg1) {
+                const ret = arg0[arg1 >>> 0];
+                return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+            },
             __wbg_gpu_e272e5d759d131d3: function(arg0) {
                 const ret = arg0.gpu;
+                return ret;
+            },
+            __wbg_height_a6466ebf29036658: function(arg0) {
+                const ret = arg0.height;
                 return ret;
             },
             __wbg_height_ac6f1c3f49c13fe2: function(arg0) {
@@ -260,6 +307,16 @@ let wasm_bindgen = (function(exports) {
                 let result;
                 try {
                     result = arg0 instanceof GPUValidationError;
+                } catch (_) {
+                    result = false;
+                }
+                const ret = result;
+                return ret;
+            },
+            __wbg_instanceof_Window_5cf453f5639aa1a2: function(arg0) {
+                let result;
+                try {
+                    result = arg0 instanceof Window;
                 } catch (_) {
                     result = false;
                 }
@@ -453,6 +510,10 @@ let wasm_bindgen = (function(exports) {
                 const ret = arg0.push(arg1);
                 return ret;
             },
+            __wbg_querySelectorAll_6c1bd81d448fb480: function() { return handleError(function (arg0, arg1, arg2) {
+                const ret = arg0.querySelectorAll(getStringFromWasm0(arg1, arg2));
+                return ret;
+            }, arguments); },
             __wbg_queueMicrotask_1e8503a8a690f0a3: function(arg0) {
                 const ret = arg0.queueMicrotask;
                 return ret;
@@ -996,6 +1057,10 @@ let wasm_bindgen = (function(exports) {
                 const ret = arg0.valueOf();
                 return ret;
             },
+            __wbg_width_000813f5f73b7341: function(arg0) {
+                const ret = arg0.width;
+                return ret;
+            },
             __wbg_width_babc5dc7654771b1: function(arg0) {
                 const ret = arg0.width;
                 return ret;
@@ -1004,7 +1069,7 @@ let wasm_bindgen = (function(exports) {
                 arg0.writeBuffer(arg1, arg2, arg3, arg4, arg5);
             }, arguments); },
             __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 411, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 410, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
                 const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7d88aea5b95ad371___convert__closures_____invoke___wasm_bindgen_7d88aea5b95ad371___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_7d88aea5b95ad371___JsError___true_);
                 return ret;
             },

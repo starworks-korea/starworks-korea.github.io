@@ -976,7 +976,7 @@ function saveRobotFile() { if (!R || !window.SW) return; const o = Object.assign
 
 /* ───── 환경·치구·툴 불러오기 (STP·STL, CAD 모델) ───── */
 let occtP = null;
-function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.append(s); }); }
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.crossOrigin = 'anonymous'; s.src = src; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.append(s); }); }
 function occt() { if (!occtP) occtP = loadScript(BASE + 'occt/occt-import-js.js').then(() => window.occtimportjs({ locateFile: n => BASE + 'occt/' + n })).catch(e => { occtP = null; throw e; }); return occtP; }
 function parseSTL(u8) { const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = u8.length >= 84 ? dv.getUint32(80, true) : 0;
   if (u8.length >= 84 && 84 + n * 50 === u8.length) { const p = new Float32Array(n * 9); for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) p[i * 9 + k] = dv.getFloat32(84 + i * 50 + 12 + k * 4, true); return p; }

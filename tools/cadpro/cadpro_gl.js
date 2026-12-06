@@ -48,6 +48,17 @@ let wasm_bindgen = (function(exports) {
             return ret;
         }
         /**
+         * Web Worker 안에서 켜기 (12/06 대표님 "1+3"): 화면 캔버스를 transferControlToOffscreen 으로 넘겨받아 엔진 계산과 그리기를
+         * 화면 스레드 밖에서 한다. 무거운 계산(불리언·메쉬·도면 투영) 동안에도 메뉴·트리가 멈추지 않는다
+         * @param {OffscreenCanvas} canvas
+         * @param {boolean} gl_only
+         * @returns {Promise<App>}
+         */
+        static create_offscreen(canvas, gl_only) {
+            const ret = wasm.app_create_offscreen(canvas, gl_only);
+            return ret;
+        }
+        /**
          * 한 바퀴: 엔진이 스스로 할 일, 화면으로 보낼 것(스크립트 줄들을 \u{1} 로 이어 돌려줌), 필요하면 그리기
          * @returns {string}
          */
@@ -75,6 +86,26 @@ let wasm_bindgen = (function(exports) {
     }
     if (Symbol.dispose) App.prototype[Symbol.dispose] = App.prototype.free;
     exports.App = App;
+
+    /**
+     * 여러 스레드판인지 (SharedArrayBuffer 메모리로 빌드했는지)
+     * @returns {boolean}
+     */
+    function mt_capable() {
+        const ret = wasm.mt_capable();
+        return ret !== 0;
+    }
+    exports.mt_capable = mt_capable;
+
+    /**
+     * 계산에 쓰는 스레드 수 (실행 환경 점검 창에 표시). 한 스레드판은 1
+     * @returns {number}
+     */
+    function mt_threads() {
+        const ret = wasm.mt_threads();
+        return ret >>> 0;
+    }
+    exports.mt_threads = mt_threads;
     function __wbg_get_imports() {
         const import0 = {
             __proto__: null,
@@ -750,6 +781,10 @@ let wasm_bindgen = (function(exports) {
             },
             __wbg_gpu_e272e5d759d131d3: function(arg0) {
                 const ret = arg0.gpu;
+                return ret;
+            },
+            __wbg_height_a6466ebf29036658: function(arg0) {
+                const ret = arg0.height;
                 return ret;
             },
             __wbg_height_ac6f1c3f49c13fe2: function(arg0) {
@@ -1880,6 +1915,10 @@ let wasm_bindgen = (function(exports) {
             __wbg_viewport_cdae9e8b2f33343d: function(arg0, arg1, arg2, arg3, arg4) {
                 arg0.viewport(arg1, arg2, arg3, arg4);
             },
+            __wbg_width_000813f5f73b7341: function(arg0) {
+                const ret = arg0.width;
+                return ret;
+            },
             __wbg_width_babc5dc7654771b1: function(arg0) {
                 const ret = arg0.width;
                 return ret;
@@ -1888,12 +1927,12 @@ let wasm_bindgen = (function(exports) {
                 arg0.writeBuffer(arg1, arg2, arg3, arg4, arg5);
             }, arguments); },
             __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 491, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 489, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
                 const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7d88aea5b95ad371___convert__closures_____invoke___wasm_bindgen_7d88aea5b95ad371___JsValue__core_7d5f0a2ba6a62c33___result__Result_____wasm_bindgen_7d88aea5b95ad371___JsError___true_);
                 return ret;
             },
             __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 838, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 836, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
                 const ret = makeMutClosure(arg0, arg1, wasm_bindgen_7d88aea5b95ad371___convert__closures_____invoke___wgpu_1759018e9905cfd5___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent______true_);
                 return ret;
             },
