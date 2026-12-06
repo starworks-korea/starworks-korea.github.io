@@ -1337,7 +1337,7 @@
   function newSheetDlg(newDoc) {
     if (!live()) return tell('견본 도면입니다. 새 시트 만들기는 엔진이 연결되면 동작합니다');
     const cur = doc(), addSheet = newDoc !== true && cur && !cur.none;
-    dlg(addSheet ? '새 시트 (New Sheet) — ' + cur.name + ' 에 추가' : '새 도면 (New Drawing)',
+    dlg(addSheet ? '새 시트 (New Sheet) — ' + cur.name : '새 도면 (New Drawing)',
       F.set('Sheet', sheetFields({ paper: PREF.paper, landscape: PREF.landscape, third: PREF.third }, '1:1')) +
       F.set('Title Block', titleFields({ title: (cur && cur.sheet && cur.sheet.title && cur.sheet.title.title) || 'Drawing', no: '', material: (cur && cur.sheet && cur.sheet.title && cur.sheet.title.material) || '', author: PREF.author, date: today(), company: PREF.company })) + tplField(),
       [['OK', d => {
@@ -1889,8 +1889,11 @@
     TBF.forEach(f => { if (!f[2]) o[f[0]] = d.val('tf-' + f[0]); const h = d.val('tfh-' + f[0]); o['h_' + f[0]] = h && +h >= 1 ? String(Math.round(+h)) : ''; }); return o; };
   const readTitle = d => ({ title: d.val('dt-title'), no: d.val('dt-no'), material: d.val('dt-mat'), author: d.val('dt-author'), date: d.val('dt-date'), company: d.val('dt-co') });
   const today = () => { const n = new Date(), z = v => String(v).padStart(2, '0'); return n.getFullYear() + '-' + z(n.getMonth() + 1) + '-' + z(n.getDate()); };
+  /* 71판 (대표님 12/06 "시트는 늘 1:1"): 시트 척도는 1:1 로 적고, 글·화살 크기 배율은 척도 꼴(1:2)이 아니라 ×2 로 따로 보임. 옛 용지 기준 방식(scl = paper)일 때만 척도 꼴 */
+  const kField = k => { const dp = (doc() && doc().dprops) || {}; if (dp.scl === 'paper') return F.sel('dv-scale', 'Scale (척도)', SCALES.map(s => s[0]), k);
+    return '<div class="f"><label>Scale (척도)</label><span>1:1 (그린 그대로)</span></div><div class="f"><label for="dv-scale">글·화살 크기 배율</label><select id="dv-scale">' + SCALES.map(s => '<option value="' + esc(s[0]) + '"' + (s[0] === k ? ' selected' : '') + '>' + (s[1] ? '×' + (Math.round(s[1] * 100) / 100) : '자동 (제품 크기에 맞춤)') + '</option>').join('') + '</select></div>'; };
   const sheetFields = (sh, k) => paperField('dv-paper', sh.paper) + F.radio('dv-or', 'Orientation', ['Landscape (가로)', 'Portrait (세로)'], sh.landscape ? 0 : 1) +
-    F.sel('dv-scale', 'Scale K (글·화살 크기 = 출력 배율)', SCALES.map(s => s[0]), k) + F.radio('dv-proj', 'Projection', ['Third angle (제3각법)', 'First angle (제1각법)'], sh.third ? 0 : 1);
+    kField(k) + F.radio('dv-proj', 'Projection', ['Third angle (제3각법)', 'First angle (제1각법)'], sh.third ? 0 : 1);
   const readSheet = d => { const o = { paper: paperRead(d, 'dv-paper'), landscape: d.pick('dv-or') === 0, third: d.pick('dv-proj') === 0 }, k = (SCALES.find(s => s[0] === d.val('dv-scale')) || [])[1]; if (k) o.k = k; return o; };
 
   /* Insert > Front View : 3D 문서에서 정면·평면·측면·등각 도면 한 장 */
@@ -2097,7 +2100,7 @@
     if (extra) SCALES.splice(1, 0, extra);
     const fields = sheetFields(sh, kName), back = () => { if (extra) SCALES.splice(SCALES.indexOf(extra), 1); };
     const hasF = (d0.layers || []).some(l => l.name === 'FRAME' && l.n > 0);   // 64판: 구석 고정 틀·표제란은 원할 때만
-    dlg(hasF ? 'Frame and Title Block' : 'Sheet Setup (시트 설정)', F.set('Sheet', fields + '<div class="f"><label><input type="checkbox" id="fd-draw"' + (hasF ? ' checked' : '') + '> 이 시트에 고정 테두리·표제란 그리기 (끄면 Frame 단추로 따로 놓는 방식만)</label></div><div class="f"><label><input type="checkbox" id="fd-scl"' + ((d0.dprops || {}).scl === 'paper' ? ' checked' : '') + '> 뷰 척도를 용지 기준으로 적기 (K 가 5 면 "척도 1:5". 끄면 그린 그대로 1:1 이고 K 는 글 크기만 정함)</label></div>') + (hasF ? F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField() : '<p style="margin:4px 0 0;color:var(--ink-2)">표제란·테두리 값(도명·설계·검토·승인·수정 이력 등)은 시트가 아니라 Frame 세트에 적습니다 — Frame 단추로 놓고, 놓은 프레임을 두 번 누르면 값 창이 열립니다.</p>'),
+    dlg(hasF ? 'Frame and Title Block' : 'Sheet Setup (시트 설정)', F.set('Sheet', fields + '<div class="f"><label><input type="checkbox" id="fd-draw"' + (hasF ? ' checked' : '') + '> 이 시트에 고정 테두리·표제란 그리기 (끄면 Frame 단추로 따로 놓는 방식만)</label></div><div class="f"><label><input type="checkbox" id="fd-scl"' + ((d0.dprops || {}).scl === 'paper' ? ' checked' : '') + '> 척도를 용지 기준으로 적기 (끄면 늘 1:1. 켜면 글 크기 배율이 5 일 때 "척도 1:5")</label></div>') + (hasF ? F.set('Title Block (표제란 칸 전부)', titleFieldsAll(sh.title, d0.dprops || {})) + tplField() : '<p style="margin:4px 0 0;color:var(--ink-2)">표제란·테두리 값(도명·설계·검토·승인·수정 이력 등)은 시트가 아니라 Frame 세트에 적습니다 — Frame 단추로 놓고, 놓은 프레임을 두 번 누르면 값 창이 열립니다.</p>'),
       [['OK', d => { const kv = d.val('dv-scale'), o = readSheet(d), t = hasF ? readTitle(d) : null, dp = hasF ? readProps(d) : {}; if (extra && kv === extra[0]) o.k = extra[1]; keep(Object.assign({ paper: o.paper, landscape: o.landscape, third: o.third }, t ? { author: t.author, company: t.company } : {})); V.fit = true; const dr = !!(d.querySelector('#fd-draw') || {}).checked; dp.scl = (d.querySelector('#fd-scl') || {}).checked ? 'paper' : ''; send(Object.assign(o, hasF ? tplOpts(d) : {}, t ? { title: t } : {}, { c: 'frame', draw: dr })); if (hasF || dp.scl !== ((d0.dprops || {}).scl || '')) send({ c: 'docprops', set: dp }); }]].concat(hasF ? [['Drawing Properties (그 밖의 속성)...', () => { setTimeout(docPropsDlg, 0); }]] : []).concat([['Cancel']]).concat(hasF ? [['Delete', () => { send({ c: 'frame', del: true }); }]] : []), true);
     back();
   }
@@ -2427,7 +2430,7 @@
     const ul = el('ul');
     if (!d) { ul.append(row('k-part', GLYPH.part, '(도면 없음)')); box.append(ul); return; }
     const openS = !S.closed['drw:sheet'], root = row('k-part', GLYPH.part, d.name, true, true), u1 = el('ul');
-    const sheetName = 'Sheet.1' + (d.sheet ? '  (' + d.sheet.paper + (d.sheet.landscape ? (vnm('정면도') === '정면도' ? ' 가로' : ' landscape') : (vnm('정면도') === '정면도' ? ' 세로' : ' portrait')) + ((d.dprops || {}).scl === 'paper' ? ' · ' + (d.k >= 1 ? '1:' + fmt(d.k) : fmt(1 / d.k) + ':1') : (Math.abs(d.k - 1) > 1e-9 ? ' · K ' + fmt(d.k) : '')) + ')' : '');
+    const sheetName = 'Sheet.1' + (d.sheet ? '  (' + d.sheet.paper + (d.sheet.landscape ? (vnm('정면도') === '정면도' ? ' 가로' : ' landscape') : (vnm('정면도') === '정면도' ? ' 세로' : ' portrait')) + ((d.dprops || {}).scl === 'paper' ? ' · ' + (d.k >= 1 ? '1:' + fmt(d.k) : fmt(1 / d.k) + ':1') : '') + ')' : '');
     const views = d.views || [];
     const sh = row('k-body' + (S.wb === 'bg' ? ' inwork' : ''), GLYPH.body, sheetName, d.layers.length + views.length > 0, openS);
     sh.r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed['drw:sheet'] = openS; tree(); };
@@ -2443,7 +2446,7 @@
     sh.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(pg, pages, e.clientX, e.clientY); };
     root.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(pg, pages, e.clientX, e.clientY); };
     pages.forEach((nm, j) => {
-      if (j === pg) { u1.append(sh); return; }
+      if (j === pg) { if (!(pages.length === 1 && !d.sheet && !d.n && !views.length)) u1.append(sh); return; }   // 71판 (대표님 12/06): 아무것도 없는 새 도면은 시트 줄 없이 시작 — 새 시트·뷰·프레임을 넣으면 생김
       const li = row('k-body', GLYPH.body, nm); li.r.title = '누르면 이 시트로 바꿈 (오른쪽 단추 = 새 시트·이름·지우기)';
       li.r.onclick = () => { V.fit = true; selSheet = j; sel = null; send({ c: 'sheet_go', i: j }); chkSrc(); };
       li.r.oncontextmenu = e => { e.preventDefault(); sheetMenu(j, pages, e.clientX, e.clientY); };
