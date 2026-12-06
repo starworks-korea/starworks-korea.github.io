@@ -25,6 +25,7 @@
   // ── 메뉴 항목. 열쇠는 영어 이름에서 끝의 "..." 와 " ✓" 를 뺀 것.
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
+    'Icon Columns: Auto': '아이콘 줄 수: 자동', 'Icon Columns: 1': '아이콘 줄 수: 1', 'Icon Columns: 2': '아이콘 줄 수: 2', 'Icon Columns: 3': '아이콘 줄 수: 3',   // View > Toolbars (V208)
     'Text...': '글자 넣기...',   // 스케치 오른쪽 메뉴 (V169)
     // 도면 맞춤 묶음 (공통 12/05 V166)
     'Align': '맞춤', 'Align Left': '왼쪽 맞춤', 'Align Center': '가로 가운데 맞춤', 'Align Right': '오른쪽 맞춤', 'Align Top': '위 맞춤', 'Align Middle': '세로 가운데 맞춤', 'Align Bottom': '아래 맞춤', 'Distribute Horizontally': '가로 간격 같게', 'Distribute Vertically': '세로 간격 같게', 'Frame': '프레임 (틀·표제란)',
@@ -229,6 +230,7 @@
   //    "X Definition" 꼴 제목은 KO 표의 X + " 정의" 로 자동 처리하므로 여기에는 그 밖의 것만 둔다.
   //    형상 이름(Pad.1, Sketch.1), 파일 이름, 숫자, 규격 이름(ISO, M6)은 바꾸지 않는다.
   const DK = {
+    'Icon Columns: Auto': '아이콘 줄 수: 자동', 'Icon Columns: 1': '아이콘 줄 수: 1', 'Icon Columns: 2': '아이콘 줄 수: 2', 'Icon Columns: 3': '아이콘 줄 수: 3',   // View > Toolbars (V208)
     'Text...': '글자 넣기...',   // 스케치 오른쪽 메뉴 (V169)
     // 도면 맞춤 묶음 (공통 12/05 V166)
     'Align': '맞춤', 'Align Left': '왼쪽 맞춤', 'Align Center': '가로 가운데 맞춤', 'Align Right': '오른쪽 맞춤', 'Align Top': '위 맞춤', 'Align Middle': '세로 가운데 맞춤', 'Align Bottom': '아래 맞춤', 'Distribute Horizontally': '가로 간격 같게', 'Distribute Vertically': '세로 간격 같게', 'Frame': '프레임 (틀·표제란)',
