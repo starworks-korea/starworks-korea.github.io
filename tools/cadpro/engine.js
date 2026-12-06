@@ -53,7 +53,7 @@
     if (workerOk()) { try { if (await startWorker(gpuOk)) return; } catch (e) { console.warn('엔진 일꾼을 켜지 못해 화면 스레드에서 켭니다', e); } }
     await startMain(mod);
   };
-  const VER = '203';
+  const VER = '204';
   const noWorker = () => { try { return localStorage.getItem('swcad.noworker') === '1'; } catch (e) { return false; } };
   const workerOk = () => !noWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.transferControlToOffscreen);
   const isolated = () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function';
@@ -84,13 +84,20 @@
     w.postMessage({ t: 'start', mod, v: VER, gl: glOnly() || !gpuOk, canvas: off, cores: window.SWWEB.cores, threads: (() => { try { return +localStorage.getItem('swcad.threads') || 0; } catch (e) { return 0; } })() }, [off]);
     setTimeout(() => { if (!settled) giveUp('90초 안에 켜지지 않음'); }, 90000);
   });
+  // B-rep 묶음은 23.6 MB 라 게시판(아티팩트) 한 파일 한도를 넘음 → gzip 으로 묶은 _bg.z.wasm(게시판이 .gz 를 안 받아 .wasm 이름)으로 올리고 여기서 푼다. 서버가 이미 풀어 보냈으면(앞 2바이트가 1f 8b 아님) 그대로. .z.wasm 이 없으면 .wasm
+  const brepBytes = async mod => {
+    try { const r = await fetch(mod + '_bg.z.wasm?v=' + VER); if (r.ok) { const u = new Uint8Array(await r.arrayBuffer());
+      if (u[0] === 0x1f && u[1] === 0x8b && typeof DecompressionStream === 'function') return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      if (u[0] === 0x00 && u[1] === 0x61) return u; } } catch (e) { console.warn('B-rep .z.wasm 을 읽지 못해 .wasm 으로', e); }
+    return mod + '_bg.wasm?v=' + VER;
+  };
   const startMain = async (mod, brep) => {
     const t0 = performance.now();
     window.SWWEB.mod = mod; window.SWWEB.worker = false; window.SWWEB.threads = 1;
     try {
       // 아티팩트에서 이미 검증된 방식: script 로 읽고 전역 wasm_bindgen 을 쓴다
       await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = mod + '.js?v=' + VER; sc.onload = ok; sc.onerror = () => no(new Error(mod + '.js 를 불러오지 못했습니다')); document.head.append(sc); });
-      const m = wasm_bindgen; await m({ module_or_path: mod + '_bg.wasm?v=' + VER });
+      const m = wasm_bindgen; await m({ module_or_path: brep ? await brepBytes(mod) : mod + '_bg.wasm?v=' + VER });
       const old = gl(), c = document.createElement('canvas'); c.id = 'gl'; old.replaceWith(c);
       const r = document.querySelector('#view').getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); c.width = Math.max(2, Math.round(r.width * d)); c.height = Math.max(2, Math.round(r.height * d));
       app = await m.App.create(c, glOnly());
