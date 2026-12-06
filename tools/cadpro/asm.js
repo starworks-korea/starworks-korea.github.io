@@ -158,7 +158,12 @@
   { const st = document.createElement('style'); st.textContent = '#tree .row.dropok{outline:2px dashed #facc15;outline-offset:-2px;background:rgba(250,204,21,.22)}'; document.head.append(st); }
   // Constraints 줄 옆의 현황: 구속 수, 안 맞는 수 (없으면 안내)
   const conNote = n => { const L = n.c || [], bad = L.filter(x => x.bad).length;
-    return ` <small style="opacity:.75;font-weight:normal">${L.length ? `${L.length}개${bad ? ` · <span style="color:#fca5a5">안 맞음 ${bad}</span>` : ' · 모두 맞음'}` : '없음'}</small>`; };
+    return ` <small style="opacity:.75;font-weight:normal">${L.length ? `${L.length}개${bad ? ` · <span style="color:#fca5a5">안 맞음 ${bad} — Update(Ctrl+U)로 맞추기</span>` : ' · 모두 맞음'}` : '없음'}</small>`; };
+  // 구속 줄 앞 "업데이트 필요" 표시 (대표 12/06 "위치가 바뀌었다는 표시를 아이콘 앞에"): 지금 자리에서 안 맞는 구속, 묶음 줄은 하나라도 있으면
+  const conUpd = n => (n.k === 'con' && n.bad) || (n.id === 'g:Constraints' && (n.c || []).some(x => x.bad));
+  // 트리에서 고른 구속 줄 (대표 12/06 "찍었을 때 색깔로, Delete 로 지우기") — 관련 부품은 3D 에서 선택 색
+  let conSel = null;
+  { const st = document.createElement('style'); st.textContent = '#tree .row .updm{color:#ff4d4d;font-weight:700;margin-right:2px}'; document.head.append(st); }
   const gOk = n => !!(window.PartDesign && PartDesign.properties) && n && n.k !== 'con' && n.id !== 'more' && n.id !== 'g:Constraints';
   // Product 줄 = 그 아래 부품 전부 (묶음 줄은 빼고 부품 인스턴스만)
   const gOne = n => { if (n.k !== 'prod') return [{ id: n.id, k: n.k }]; const out = []; const w = q => { if (q.k === 'inst') out.push({ id: q.id, k: q.k }); else (q.c || []).forEach(w); }; if (A.tree) w(A.tree); return out; };
@@ -260,9 +265,9 @@
       const graft = ctxMode && n.k === 'part' && n.act && N && N.tree && Array.isArray(N.tree.c), inner = common || graft;
       const li = el('li'), kids = (graft ? N.tree.c : n.c) || [], open = !S.closed[n.id], real = typeof n.id === 'number';
       // 고른 부품의 이름 줄을 선택 색으로 (3D 에서 찍어도, 트리에서 눌러도 같음 — 대표 11/30)
-      const sel = (N && real && N.sel === n.id) || (!!A.sel && (n.k === 'inst' || n.k === 'grp') && (n.id === A.sel.id || n.comp === A.sel.id)) || inSelSet(n) || (prodPick && (n.k === 'prod' || n.k === 'inst' || n.k === 'grp')) || (ctxPick != null && ctxPick === n.id), inwork = n.inwork || (ctxMode && real && N && N.inwork === n.id);
+      const sel = n.k === 'con' ? conSel === n.con : conSel == null && ((N && real && N.sel === n.id) || (!!A.sel && (n.k === 'inst' || n.k === 'grp') && (n.id === A.sel.id || n.comp === A.sel.id)) || inSelSet(n) || (prodPick && (n.k === 'prod' || n.k === 'inst' || n.k === 'grp')) || (ctxPick != null && ctxPick === n.id)), inwork = n.inwork || (ctxMode && real && N && N.inwork === n.id);
       const r = el('div', `row k-${n.k}${sel ? ' sel' : ''}${n.hid ? ' hid' : ''}${inwork ? ' inwork' : ''}${n.act ? ' act' : ''}${n.bad ? ' bad' : ''}`,
-        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.id === 'g:Constraints' ? conNote(n) : ''}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
+        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span>${conUpd(n) ? '<span class="updm" title="위치가 바뀌어 구속이 맞지 않습니다 — Update(Ctrl+U)를 누르면 구속 자리로 돌아갑니다">⟳</span>' : ''}<span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.id === 'g:Constraints' ? conNote(n) : ''}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; drawTree(); };
       // 끌어서 구조 바꾸기 (대표 12/06 00:01 "드래그로 Part1 을 Component1 으로"): 부품·묶음 줄을 묶음 줄이나 Product 줄에 놓으면 그 아래로 옮김. 자리·구속은 그대로, Undo 됨
       if (!ctxMode && (n.k === 'inst' || n.k === 'grp') && n.comp != null) { r.draggable = true;
@@ -274,7 +279,11 @@
         r.ondrop = e => { if (!dragComp || dragComp.id === gid) return; e.preventDefault(); r.classList.remove('dropok'); const d = dragComp; dragComp = null; asm('moveInto', { comp: d.id, group: gid }); }; }
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
       if (pathIds.has(n.id) && n.k !== 'prod') r.classList.add('onpath');
-      r.onclick = e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
+      r.onclick = e => { if (n.k === 'con' && !ctxMode) { gRow = null; lastRow = null; conSel = n.con; localSel = null; if (picked.length) setSel([]);
+          cmd('SelectFeatures', { ids: (n.comps || []).map(Number) }); drawTree();
+          return say(n.label + (n.bad ? ' — 지금 자리에서 맞지 않습니다. Update(Ctrl+U)를 누르면 구속 자리로 돌아갑니다' : '') + ' · Delete 키로 지웁니다'); }
+        if (conSel != null) { conSel = null; }
+        if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
         if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) return pickProd(n);
         if (ctxMode && n.k === 'prod') { prodPick = true; asm('pickProduct'); drawTree(); return say(n.label + ' 선택 — 조립 전체 (두 번 누르면 조립으로 돌아갑니다)'); }   // 부품을 제자리에서 고치는 중에도 Product 줄이 선택 색으로 (대표 12/02)
         if (wasProd) { cmd('ContextTintAll', { on: false }); drawTree(); }
@@ -752,7 +761,7 @@
   }
   let prodPick = false, ctxPick = null;
   let gRow = null;                                   // 조립 트리에서 마지막에 누른 줄 (Properties 대상). 3D 에서 무엇을 찍으면 비움
-  if (SW.onPick) SW.onPick(() => { gRow = null; });
+  if (SW.onPick) SW.onPick(() => { gRow = null; if (conSel != null) { conSel = null; drawTree(); } });
   const inSelSet = n => { const ids = A.selIds || (localSel && localSel.ids) || []; if (ids.length < 2 && !(n.k === 'prod' && localSel && localSel.root && ids.length)) return false;
     if (n.k === 'prod') return compIds().length > 0 && compIds().every(i => ids.includes(i));
     return (n.k === 'inst' || n.k === 'grp') && ids.includes(n.comp); };
@@ -837,7 +846,9 @@
   addEventListener('keydown', e => {
     if (e.key !== 'Delete' || e.ctrlKey || e.altKey || e.metaKey) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
-    if (!isProd() || inCtx() || !A.sel) return;
+    if (!isProd() || inCtx()) return;
+    if (conSel != null) { e.preventDefault(); e.stopImmediatePropagation(); const id = conSel; conSel = null; cmd('SelectFeatures', { ids: [] }); cmd('AsmDeleteConstraint', id); return; }   // 고른 구속 줄 지우기 (Ctrl+Z 로 되돌림)
+    if (!A.sel) return;
     e.preventDefault(); e.stopImmediatePropagation(); if (!(DLG && DLG.key === 'local:delask')) askDelete(A.sel.id);
   }, true);
   // 트리에서 부품·묶음 줄을 누른 뒤 ↑ ↓ = 트리 안 순서를 한 칸 옮김, Home·End 가 아니라 Shift+↑ ↓ = 맨 위·맨 아래 (대표 12/03)
