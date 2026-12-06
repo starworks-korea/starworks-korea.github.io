@@ -160,11 +160,12 @@
   const conNote = n => { const L = n.c || [], bad = L.filter(x => x.bad).length;
     return ` <small style="opacity:.75;font-weight:normal">${L.length ? `${L.length}개${bad ? ` · <span style="color:#fca5a5">안 맞음 ${bad} — Update(Ctrl+U)로 맞추기</span>` : ' · 모두 맞음'}` : '없음'}</small>`; };
   // 구속 줄 앞 "업데이트 필요" 표시 (대표 12/06 "위치가 바뀌었다는 표시를 아이콘 앞에"): 지금 자리에서 안 맞는 구속, 묶음 줄은 하나라도 있으면
-  const conUpd = n => (n.k === 'con' && n.bad) || (n.id === 'g:Constraints' && (n.c || []).some(x => x.bad));
+  const isConG = n => /^g:Constraints/.test(String(n && n.id));   // 단계마다 Constraints 줄 (맨 위 g:Constraints, 묶음 안 g:Constraints:<묶음>)
+  const conUpd = n => (n.k === 'con' && n.bad) || (isConG(n) && (n.c || []).some(x => x.bad));
   // 트리에서 고른 구속 줄 (대표 12/06 "찍었을 때 색깔로, Delete 로 지우기") — 관련 부품은 3D 에서 선택 색
   let conSel = null;
   { const st = document.createElement('style'); st.textContent = '#tree .row .updm{color:#ff4d4d;font-weight:700;margin-right:2px}'; document.head.append(st); }
-  const gOk = n => !!(window.PartDesign && PartDesign.properties) && n && n.k !== 'con' && n.id !== 'more' && n.id !== 'g:Constraints';
+  const gOk = n => !!(window.PartDesign && PartDesign.properties) && n && n.k !== 'con' && n.id !== 'more' && !isConG(n);
   // Product 줄 = 그 아래 부품 전부 (묶음 줄은 빼고 부품 인스턴스만)
   const gOne = n => { if (n.k !== 'prod') return [{ id: n.id, k: n.k }]; const out = []; const w = q => { if (q.k === 'inst') out.push({ id: q.id, k: q.k }); else (q.c || []).forEach(w); }; if (A.tree) w(A.tree); return out; };
   const gArr = a => (a.length > 1 ? a : a.length === 1 ? a[0] : null);
@@ -267,7 +268,7 @@
       // 고른 부품의 이름 줄을 선택 색으로 (3D 에서 찍어도, 트리에서 눌러도 같음 — 대표 11/30)
       const sel = n.k === 'con' ? conSel === n.con : conSel == null && ((N && real && N.sel === n.id) || (!!A.sel && (n.k === 'inst' || n.k === 'grp') && (n.id === A.sel.id || n.comp === A.sel.id)) || inSelSet(n) || (prodPick && (n.k === 'prod' || n.k === 'inst' || n.k === 'grp')) || (ctxPick != null && ctxPick === n.id)), inwork = n.inwork || (ctxMode && real && N && N.inwork === n.id);
       const r = el('div', `row k-${n.k}${sel ? ' sel' : ''}${n.hid ? ' hid' : ''}${inwork ? ' inwork' : ''}${n.act ? ' act' : ''}${n.bad ? ' bad' : ''}`,
-        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span>${conUpd(n) ? '<span class="updm" title="위치가 바뀌어 구속이 맞지 않습니다 — Update(Ctrl+U)를 누르면 구속 자리로 돌아갑니다">⟳</span>' : ''}<span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${n.id === 'g:Constraints' ? conNote(n) : ''}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
+        `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span>${conUpd(n) ? '<span class="updm" title="위치가 바뀌어 구속이 맞지 않습니다 — Update(Ctrl+U)를 누르면 구속 자리로 돌아갑니다">⟳</span>' : ''}<span class="gl">${G[n.k] || GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}${isConG(n) ? conNote(n) : ''}${n.fixed ? ' <small title="Fix">⚓</small>' : ''}${n.broken ? ' <small class="lnkbad" title="부품 파일을 찾지 못했습니다 — 오른쪽 단추 > Relink File... 또는 File > Desk...">⚠ 링크 끊김</small>' : ''}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; drawTree(); };
       // 끌어서 구조 바꾸기 (대표 12/06 00:01 "드래그로 Part1 을 Component1 으로"): 부품·묶음 줄을 묶음 줄이나 Product 줄에 놓으면 그 아래로 옮김. 자리·구속은 그대로, Undo 됨
       if (!ctxMode && (n.k === 'inst' || n.k === 'grp') && n.comp != null) { r.draggable = true;
@@ -792,6 +793,8 @@
   const setWB0 = window.setWB;
   window.setWB = (k, m) => { pull(); if (inCtx() && k === 'asm') return cmd('AsmBack');   // 제자리 편집 중 Assembly Design = 그 Product 로 돌아감(새 Product 를 만들지 않음)
     if (isProd() && (k === 'pd' || k === 'gsd' || k === 'sk')) return asm('enterPart', { wb: k === 'gsd' ? 'Gsd' : 'PartDesign', new: k === 'pd' && (!(A.sel && !A.sel.group) || !!(gRow && gRow.k === 'prod')) });   // Part Design: 고른 부품이 있으면 그 부품, 없으면 새 부품 (대표 11/30·12/03)
+    // 조립(Product) 창이 하나도 없으면 Part Design 을 누를 때마다 단품 Part 창을 새로 (대표 12/06 "어셈블리 창이 없을 때 파트를 계속 누르면 파트 창이 여러 개")
+    if (k === 'pd' && !inCtx() && N && (N.docs || []).length && !A.anyProd) { cmd('NewDocument'); if (N.wb !== 'pd') return setWB0(k, m); return say('새 단품 파트를 만들었습니다 (조립 창이 없을 때는 누를 때마다 새 Part 창)'); }
     setWB0(k, m); };
 
   // 엔진 → 화면
@@ -802,7 +805,7 @@
   if (window.PartDesign && !PartDesign.extCmd) PartDesign.extCmd = 'ApplyBooleanFromPart';   // 다른 파트 바디 Boolean 의 엔진 명령 (asm.rs 가 받음)
   // Angle·Offset 구속은 만든 직후 값 창을 띄운다 (CATIA 처럼 만들 때 값을 물음)
   let seenCon = null, lastCmd = null;
-  const newCon = () => { const g = A.tree && (A.tree.c || []).find(n => n.id === 'g:Constraints'), L = isProd() && !inCtx() && g ? g.c || [] : [], was = seenCon;
+  const newCon = () => { const L = [], w = n => (n.c || []).forEach(k => { if (k.k === 'con') L.push(k); else w(k); }); if (isProd() && !inCtx() && A.tree) w(A.tree); const was = seenCon;
     seenCon = new Set(L.map(n => n.con)); const made = was && L.filter(n => !was.has(n.con));
     if (made && made.length === 1 && made[0].val != null && (lastCmd === 'Angle' || lastCmd === 'Offset')) editCon(made[0]);
     lastCmd = A.cmd ? A.cmd.name : null; };
