@@ -964,10 +964,16 @@
   const b64of = u8 => (SW.b64 ? SW.b64(u8) : (() => { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); })());
   const DIRTIP = '작업용 하위 폴더를 새로 만들어 고르세요 (예: D:\\CAD작업\\프로젝트1). 드라이브 맨 위나 문서·다운로드·바탕화면 폴더 자체는 브라우저가 "시스템 파일이 포함되어 있다"며 막습니다.';
   let dirFail = false;
+  // 연결한 저장 폴더를 브라우저 안(IndexedDB)에 기억 → 다음에 Product 를 열 때 그 폴더에서 부품을 찾음 (대표 12/06 "연결돼 있는데 끊김이 뜬다")
+  let SAVEDDIR = null;
+  const idb = (mode, fn) => new Promise(res => { try { const r = indexedDB.open('swasm', 1); r.onupgradeneeded = () => r.result.createObjectStore('h');
+    r.onsuccess = () => { try { const tx = r.result.transaction('h', mode), q = fn(tx.objectStore('h')); tx.oncomplete = () => res(q && q.result); tx.onerror = tx.onabort = () => res(null); } catch (e) { res(null); } }; r.onerror = () => res(null); } catch (e) { res(null); } });
+  idb('readonly', st => st.get('dir')).then(h => { if (h && !DIR && typeof h.getFileHandle === 'function') SAVEDDIR = h; });
+  const rememberDir = () => { if (DIR) { SAVEDDIR = DIR; idb('readwrite', st => st.put(DIR, 'dir')); } };
   const pickDir = async () => {
     if (!canDir()) { say('이 브라우저(또는 이 화면)는 폴더에 바로 쓰지 못합니다 — 파일마다 내려받습니다'); return null; }
     say(DIRTIP);
-    try { DIR = await window.showDirectoryPicker({ mode: 'readwrite' }); dirName = DIR.name; dirFail = false; say('저장 폴더: ' + dirName + ' — 이제 이 폴더 안에 바로 저장합니다'); return DIR; }
+    try { DIR = await window.showDirectoryPicker({ mode: 'readwrite' }); dirName = DIR.name; dirFail = false; rememberDir(); say('저장 폴더: ' + dirName + ' — 이제 이 폴더 안에 바로 저장합니다'); return DIR; }
     catch (e) { dirFail = true;   // 브라우저가 막았거나(시스템 파일이 든 폴더) 고르지 않고 닫음 — 어느 쪽인지 브라우저가 알려 주지 않아 같은 안내를 다시 보임
       if (window.notice) window.notice('폴더를 연결하지 못했습니다', DIRTIP); say('폴더를 연결하지 못했습니다 — ' + DIRTIP); return null; }
   };
@@ -1051,6 +1057,20 @@
     }
     setTimeout(() => say(`다시 연결: ${n}개 이음` + (miss.length ? ` — 못 찾음: ${miss.join(', ')}` : '')), 400);
   };
+  // 끊긴 링크를 저장 폴더에서 바로 찾아 이음 (Product 는 폴더 맨 위에 있다고 보고 상대 경로 → 파일 이름 순)
+  const relinkDir = async () => { const broken = (A.links && A.links.rows || []).filter(r => !r.ok); let n = 0; const miss = [];
+    for (const r of broken) { const rel = String(r.file || '').replace(/\\/g, '/'); let u8 = null;
+      try { u8 = await readDir(rel); } catch (e) { try { u8 = await readDir(rel.split('/').pop()); } catch (e2) {} }
+      if (!u8) { miss.push(r.source); continue; } asm('relink', { source: r.source, name: rel.split('/').pop(), path: rel, b64: b64of(u8) }); n++; await new Promise(z => setTimeout(z, 150)); }
+    return { n, miss }; };
+  const useSaved = async ask => { if (DIR || !SAVEDDIR) return !!DIR; try { const o = { mode: 'readwrite' }; let st = await SAVEDDIR.queryPermission(o); if (st !== 'granted' && ask) st = await SAVEDDIR.requestPermission(o);
+      if (st === 'granted') { DIR = SAVEDDIR; dirName = DIR.name; return true; } } catch (e) {} return false; };
+  const NOREAD = names => `부품 파일을 아직 읽지 못했습니다: ${names.join(', ')}. 파일이 없어진 것이 아니라, 브라우저는 고른 파일만 읽을 수 있어서 Product 파일 하나만 고르면 옆의 부품 파일을 못 읽습니다.`
+    + (SAVEDDIR && !DIR ? ` 아래 "'${SAVEDDIR.name}' 폴더에서 자동으로 잇기"를 한 번 누르면 바로 이어집니다.` : ' 아래 "폴더에서 모두 찾기"로 Product 가 있는 폴더를 고르면 한 번에 이어집니다.');
+  const autoLink = async names => {
+    await useSaved(false);
+    if (DIR) { const r = await relinkDir(); if (!r.miss.length) return void setTimeout(() => say(`저장 폴더 '${dirName}' 에서 부품 ${r.n}개를 찾아 이었습니다`), 600); names = r.miss; }
+    say('부품 파일을 아직 읽지 못했습니다: ' + names.join(', ')); openDesk(NOREAD(names)); };
   const ST = { new: ['새 문서', '#b45309'], modified: ['수정됨', '#b45309'], saved: ['저장됨', '#15803d'], broken: ['링크 끊김', '#b91c1c'], embedded: ['Product 안에 담김', '#64748b'], missing: ['파일 없음', '#b91c1c'] };
   // Desk: 조립이 가리키는 파일들을 트리로 보이고 끊긴 것을 다시 이음 (CATIA File > Desk)
   function openDesk(warn) {
@@ -1060,15 +1080,17 @@
       return (typeof warn === 'string' && (L.rows || []).some(r => !r.ok) ? `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:6px 8px;margin-bottom:6px;border-radius:3px">⚠ ${esc(warn)}</div>` : '') + `<fieldset><legend>문서 링크 (Product 파일 자리에서 본 상대 경로)</legend><div class="dsk" style="font:13px var(--ui);max-height:300px;overflow:auto">
         <div style="padding:3px 0"><b>⬢ ${esc(L.product || '')}</b> <small style="color:#64748b">${esc(L.file || '')}</small></div>
         ${(L.rows || []).map((r, i) => `<div data-i="${i}" style="display:flex;gap:8px;align-items:center;padding:3px 0 3px 18px;border-left:1px solid #cbd5e1;margin-left:6px">
-          <span style="color:${r.ok ? '#15803d' : '#b91c1c'};min-width:70px">${r.ok ? '✓ 연결됨' : '⚠ 끊김'}</span><span style="min-width:90px">⬡ ${esc(r.source)}${r.n > 1 ? ' ×' + r.n : ''}</span>
+          <span style="color:${r.ok ? '#15803d' : '#b91c1c'};min-width:70px">${r.ok ? '✓ 연결됨' : '⚠ 못 읽음'}</span><span style="min-width:90px">⬡ ${esc(r.source)}${r.n > 1 ? ' ×' + r.n : ''}</span>
           <small style="flex:1;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.file)}">${esc(r.file)}</small>
           <button type="button" data-rl="${esc(r.source)}">${r.ok ? '바꾸기...' : '찾기...'}</button></div>`).join('') || '<div style="padding:6px 18px;color:#64748b">따로 저장된 부품 파일이 없습니다</div>'}
       </div></fieldset>
+      ${(L.rows || []).some(r => !r.ok) && (SAVEDDIR || DIR) ? `<div style="margin-top:6px"><button type="button" id="dsk-auto" style="font-weight:700">'${esc((DIR || SAVEDDIR).name)}' 폴더에서 자동으로 잇기</button></div>` : ''}
       <div class="seg" style="margin-top:6px"><button type="button" id="dsk-files">파일 여러 개 고르기...</button><button type="button" id="dsk-folder">폴더에서 모두 찾기...</button></div>
       <p style="font:12px var(--ui);color:#64748b;margin:6px 2px 0">끊긴 부품은 담아 둔 겉모양만 보이고 고칠 수 없습니다. 폴더를 통째로 옮겼으면 "폴더에서 모두 찾기"로 그 폴더를 고르세요.</p>`; };
     const d = frame('데스크 — 파일 연결 (Desk)', 'local:desk', draw(), [['Close', closeDlg, 'cancel']]);
     d.querySelector('.dt button').onclick = closeDlg;
-    const wire = () => { d.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => relinkOne(b.dataset.rl)); const a = d.querySelector('#dsk-files'), f = d.querySelector('#dsk-folder'); if (a) a.onclick = () => relinkFrom(false); if (f) f.onclick = () => relinkFrom(true); };
+    const wire = () => { d.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => relinkOne(b.dataset.rl)); const a = d.querySelector('#dsk-files'), f = d.querySelector('#dsk-folder'); if (a) a.onclick = () => relinkFrom(false); if (f) f.onclick = () => relinkFrom(true);
+      const au = d.querySelector('#dsk-auto'); if (au) au.onclick = async () => { if (!(await useSaved(true))) return say('폴더 권한을 받지 못했습니다 — "폴더에서 모두 찾기"로 폴더를 골라 주세요'); const r = await relinkDir(); say(`'${dirName}' 폴더에서 ${r.n}개를 이었습니다` + (r.miss.length ? ` — 못 찾음: ${r.miss.join(', ')}` : '')); }; };
     wire(); DLG.redraw = () => { d.querySelector('.db').innerHTML = draw(); wire(); };
   }
   /* 곁들이 파일 (대표 12/05 "저장될 때 로봇이 저장 안 된다"): 로봇 셀처럼 다른 모듈이 가진 것을 Product 와 함께 저장하고 함께 엶.
@@ -1221,7 +1243,7 @@
     if (saveWait && A.save && A.save.seq !== saveWait[1]) { const [fn, , t] = saveWait; saveWait = null; if (performance.now() - t < 5000) fn(A.save.rows || []); }
     if (DLG && DLG.key === 'local:desk' && DLG.redraw) { const k = JSON.stringify(A.links); if (DLG.last !== k) { DLG.last = k; DLG.redraw(); } }
     if (deskAfterOpen && performance.now() - deskAfterOpen < 8000 && A.links && (A.links.rows || []).some(r => !r.ok)) { deskAfterOpen = 0; const m = (A.links.rows || []).filter(r => !r.ok).map(r => r.source);
-      openDesk(`부품 파일을 찾지 못했습니다: ${m.join(', ')} — 파일 위치를 다시 지정하세요`); }
+      autoLink(m); }
   });
   const stdSave0 = ACT.std_save, stdOpen0 = ACT.std_open;
   SW.icons({ std_save: () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), std_open: () => openMany() });
@@ -1285,6 +1307,23 @@
     wire();
     DLG.redraw = () => { if (selScene === '__new' || !cur()) selScene = (A.scene && (A.scene.active || ((A.scene.list || [])[0] || {}).name)) || ''; if (performance.now() - holdDraw < 400) return; redraw(); };
   }
+  // 되돌리기(Ctrl+Z·Undo): 조립에서 되돌리면 트리에서 부품이 빠질 때는 먼저 묻는다 (대표 12/06 "부품이 없어질 때는 지울까 물어보고"). 판단은 asm.rs undoAsk
+  let undoSeq = 0;
+  const undoAsm = () => { pull(); if (isProd() && !inCtx()) { asm('undoAsk'); return true; } return false; };
+  const stdUndo0 = ACT.std_undo;
+  SW.icons({ std_undo: () => undoAsm() || (stdUndo0 ? stdUndo0() : cmd('Undo')) });
+  SW.menus({ 'Undo': () => undoAsm() || cmd('Undo') });
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || String(e.key).toLowerCase() !== 'z') return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+    pull(); if (!isProd() || inCtx() || (DLG && DLG.key === 'local:undoask')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); undoAsm();
+  }, true);
+  SW.onState(() => { const U = A.undoAsk; if (!U || U.seq === undoSeq) return; undoSeq = U.seq;
+    closeDlg(); const no = () => { closeDlg(); asm('undoNo'); say('되돌리지 않았습니다'); };
+    const d = frame('되돌리기 확인', 'local:undoask', `<div style="font:13px var(--ui);background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:8px 10px;border-radius:3px;max-width:420px">⚠ 되돌리면 다음 부품이 트리에서 빠집니다.<br><b>${(U.gone || []).map(esc).join(', ')}</b><br>되돌릴까요?</div>`,
+      [['되돌리기', () => { closeDlg(); asm('undoGo'); }, 'ok'], ['취소', no, 'cancel']]);
+    d.querySelector('.dt button').onclick = no; });
   SW.onState(() => { if (DLG && DLG.key === 'local:scenes' && DLG.redraw) { const k = JSON.stringify(A.scene ? [A.scene.active, A.scene.list] : 0); if (DLG.lastS !== k) { DLG.lastS = k; DLG.redraw(); } } });
 
   /* ───── 9) 부품 줄 지우기 전에 묻기 (대표 12/05): Delete 키·오른쪽 메뉴 Delete 가 바로 지우지 않고, 저장 안 된 부품이면 저장할지 먼저 물음 ───── */

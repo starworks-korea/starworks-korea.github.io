@@ -1009,6 +1009,8 @@
         need();
       });
     }
+    // 69판: 거의 수평·수직(0.3° 안)인 두 점은 기울어진 치수로 두지 않고 똑바른 가로·세로 치수로
+    if (tool.mode === 'aligned' && tool.step === 2 && nearHV(tool.p1, tool.p2)) { const t = tool, vertical = Math.abs(t.p2[0] - t.p1[0]) < Math.abs(t.p2[1] - t.p1[1]); tool = null; send({ c: 'dim', kind: 'lin', p1: t.p1, p2: t.p2, vertical, at: vertical ? p[0] : p[1] }); return need(); }
     if (tool.mode === 'aligned' && tool.step === 2) { const o = alignedOff(tool.p1, tool.p2, p), t = tool; tool = null; send({ c: 'dim', kind: 'aligned', p1: t.p1, p2: t.p2, off: o.off }); return need(); }
     if (tool.step === 2) { const o = dimSide(tool.p1, tool.p2, p), t = tool; tool = null; send({ c: 'dim', kind: 'lin', p1: t.p1, p2: t.p2, vertical: o.vertical, at: o.at }); return need(); }
     if (tool.step === 20) { const t = tool, q = ccPts(t, p); tool = null; ccClose(); send(q.kind === 'aligned' ? { c: 'dim', kind: 'aligned', p1: q.p1, p2: q.p2, off: alignedOff(q.p1, q.p2, p).off } : { c: 'dim', kind: 'lin', p1: q.p1, p2: q.p2, vertical: q.vertical, at: q.at }); return need(); }
@@ -1034,7 +1036,12 @@
         tell((forcedKind === 'dia' ? '지름' : '반지름') + ' 치수: 치수 글자를 둘 방향을 찍으세요' + (tool.mode === 'auto' ? ' — 다른 원·호·선을 찍으면 그 사이 거리 치수(중심·접선)' : ''));
       } else if (tool.mode === 'rad' || tool.mode === 'dia') {
         tell((tool.mode === 'dia' ? '지름' : '반지름') + ' 치수: 원이나 원호 위를 찍으세요');
-      } else if (!r.snap) tell('치수: 끝점·중점·중심 가까이를 찍으세요 (원·호를 찍으면 지름·반지름)');
+      } else if (tool.step === 0 && (tool.mode === 'auto' || tool.mode === 'aligned') && e && e.kind === 'line' && e.g && e.g.a && e.g.b && !/^(DIM|CENTER|FRAME|TITLE|TEXT)$/.test(e.layer || '') && Math.hypot(e.g.b[0] - e.g.a[0], e.g.b[1] - e.g.a[1]) > 1e-9 && !(r.snap && Math.hypot(r.snap[0] - p[0], r.snap[1] - p[1]) < 6 / V.s)) {
+        // 69판 (대표님 12/06): 곧은 선 위(끝점·중점에서 떨어진 곳)를 찍으면 그 선의 길이 치수 — 바로 자리 찍기. 기울어진 선은 선을 따라, 수평·수직 선은 똑바로
+        tool.p1 = e.g.a; tool.p2 = e.g.b; tool.step = 2;
+        if (!nearHV(e.g.a, e.g.b)) tool.mode = 'aligned';
+        tell('치수 (선 길이 ' + fmt(Math.hypot(e.g.b[0] - e.g.a[0], e.g.b[1] - e.g.a[1])) + '): 치수선을 둘 자리를 찍으세요');
+      } else if (!r.snap) tell('치수: 선 위나 끝점·중점·중심 가까이를 찍으세요 (원·호를 찍으면 지름·반지름)');
       else if (tool.step === 0) { tool.p1 = r.snap; tool.step = 1; tell('치수: 둘째 점을 찍으세요'); }
       else if (Math.hypot(r.snap[0] - tool.p1[0], r.snap[1] - tool.p1[1]) < 1e-9) tell('치수: 첫 점과 다른 점을 찍으세요');
       else { tool.p2 = r.snap; tool.step = 2; tell(tool.mode === 'aligned' ? '기울어진 치수: 치수선을 둘 자리를 찍으세요' : '치수: 치수선을 둘 자리를 찍으세요 (옆이면 세로 치수, 위아래면 가로 치수)'); }
@@ -1073,17 +1080,19 @@
   function ccNext() { const t = tool; if (!t || t.k !== 'dim' || t.step !== 20) return; const ks = Object.keys(CCN); t.cm = ks[(ks.indexOf(t.cm) + 1) % ks.length]; keep({ ccMode: t.cm }); if (CCP) CCP.querySelectorAll('input[name=cc-m]').forEach(i => { i.checked = i.value === t.cm; }); tell('거리 치수 기준: ' + CCN[t.cm]); need(); }
   window.__drwCC = () => (tool && tool.step === 20 ? { cm: tool.cm, al: tool.al, line: !!tool.L } : null);
   /* 치수선 자리로 가로·세로를 정함 */
+  const nearHV = (a, b) => { const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]); return Math.min(dx, dy) <= Math.hypot(dx, dy) * 0.005; };
   function dimSide(a, b, c) {
     const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
     const inX = c[0] >= Math.min(a[0], b[0]) && c[0] <= Math.max(a[0], b[0]), inY = c[1] >= Math.min(a[1], b[1]) && c[1] <= Math.max(a[1], b[1]);
-    let vertical = dx < 1e-9 ? true : dy < 1e-9 ? false : inX && !inY ? false : inY && !inX ? true
+    const tol = Math.hypot(dx, dy) * 0.005;   // 69판: 거의 수직·수평인 두 점은 그 방향 치수로 고정
+    let vertical = dx <= tol ? true : dy <= tol ? false : inX && !inY ? false : inY && !inX ? true
       : Math.abs(c[0] - (a[0] + b[0]) / 2) / (dx || 1) > Math.abs(c[1] - (a[1] + b[1]) / 2) / (dy || 1);
     return { vertical, at: vertical ? c[0] : c[1] };
   }
   /* 기울어진 치수: 치수선이 놓일 쪽과 거리 (두 점을 잇는 선의 왼쪽이 +) */
   function alignedOff(a, b, c) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]; return { n, len, off: (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1] }; }
   const DIMHINT = {
-    auto: '치수: 첫 점(끝점·중점·중심)을 찍으세요. 원·호를 찍으면 지름·반지름 치수, 이어서 다른 원·선을 찍으면 그 사이 거리 치수 (Esc = 끝)',
+    auto: '치수: 곧은 선을 찍으면 그 선의 길이, 점(끝점·중점·중심) 둘을 찍으면 그 사이 거리. 원·호를 찍으면 지름·반지름 치수, 이어서 다른 원·선을 찍으면 그 사이 거리 치수 (Esc = 끝)',
     aligned: '기울어진 치수: 첫 점(끝점·중점·중심)을 찍으세요 (Esc = 끝)',
     angle: '각도 치수: 첫 선을 찍으세요 (Esc = 끝)',
     rad: '반지름 치수(Radius): 원 또는 원호 위를 찍으세요 (Esc = 끝)',
