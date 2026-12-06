@@ -1307,6 +1307,10 @@
     wire();
     DLG.redraw = () => { if (selScene === '__new' || !cur()) selScene = (A.scene && (A.scene.active || ((A.scene.list || [])[0] || {}).name)) || ''; if (performance.now() - holdDraw < 400) return; redraw(); };
   }
+  // 고정(Fix)된 부품을 끌려 하면 상태줄만으로는 놓치기 쉬워 알림 창으로도 알림 (대표 12/06 "파트를 찍고 끌었는데 로봇이 움직인다" — Part1 에 Fix 가 걸려 있었음)
+  let fixMsg = '';
+  SW.onState(() => { const m = String((N && N.msg) || ''); if (m === fixMsg) return; fixMsg = m;
+    if (/고정\(Fix\)된 부품/.test(m) && window.notice) window.notice('고정된 부품', m + ' — 옮기려면 트리 Constraints 의 Fix 를 지우거나 다른 부품을 고르세요'); });
   // 되돌리기(Ctrl+Z·Undo): 조립에서 되돌리면 트리에서 부품이 빠질 때는 먼저 묻는다 (대표 12/06 "부품이 없어질 때는 지울까 물어보고"). 판단은 asm.rs undoAsk
   let undoSeq = 0;
   const undoAsm = () => { pull(); if (isProd() && !inCtx()) { asm('undoAsk'); return true; } return false; };
