@@ -168,7 +168,7 @@
       catch (e) { if (e && e.name === 'AbortError') return say(L2('저장을 취소했습니다', 'Save cancelled')); dlAnchor(name, mime, u8); } });
     return saveQ; };
   const saveAsk = () => { ASKNEXT = Date.now() + 15000; };   // 다음 저장 한 번은 자리·이름을 다시 묻는다 (Save As)
-  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing';
+  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing,.model';
   // V209: 파일을 화면에 끌어다 놓아 열기. Product 가 있으면 어셈블리 열기 길(asm openSet)로 넘겨 링크 부품·로봇 셀까지 되살림
   const openDropped = async list => {
     const ok = new RegExp('\\.(' + CAD3D.split(',').map(x => x.slice(1)).join('|') + ')$', 'i');
