@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Auto Rough Alignment">
+<title>Auto Rough Alignment</title>
+<defs>
+<filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+<linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F2F7FF"/><stop offset="100%" stop-color="#C5DCFC"/></linearGradient>
+<linearGradient id="sLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#6B9CE8"/></linearGradient>
+<linearGradient id="sRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+<linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDBA74"/><stop offset="45%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/></linearGradient>
+<linearGradient id="actGrn" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#86EFAC"/><stop offset="100%" stop-color="#15803D"/></linearGradient>
+<linearGradient id="rbw" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="25%" stop-color="#06B6D4"/><stop offset="50%" stop-color="#22C55E"/><stop offset="75%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient>
+<linearGradient id="rbh" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="25%" stop-color="#06B6D4"/><stop offset="50%" stop-color="#22C55E"/><stop offset="75%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient>
+</defs>
+<g filter="url(#sh)">
+<rect x="20" y="20" width="20" height="16" rx="2" fill="url(#sTop)" stroke="#3963AD" stroke-width="2"/><rect x="6" y="8" width="18" height="13" rx="2" fill="url(#actOrg)" stroke="#9A3412" stroke-width="1.3" transform="rotate(-28 15 14)"/><path d="M14 27 q2 10 12 3 m-1 -5 l1 5 l-5 1" fill="none" stroke="#223047" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

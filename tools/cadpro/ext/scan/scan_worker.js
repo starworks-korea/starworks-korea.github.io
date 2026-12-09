@@ -1,0 +1,75 @@
+/* 스타웍스크래프트 CAD — 3D Scan 작업대 계산 일꾼 (devcalc.wasm, Rust)
+   Web Worker 로 돌면 onmessage 로 받고, 일꾼을 못 만드는 곳에서는 <script> 로 읽혀 window.SWScanCalc 를 내놓는다.
+   규칙(46번): eval·동적 import 없음. */
+(function (G) {
+'use strict';
+function makeCalc(inst) {
+  const E = inst.exports;
+  const mem = () => E.memory.buffer;
+  const f64 = (p, n) => new Float64Array(mem(), p, n);
+  const inp = (arr) => { const p = E.dc_inp(); const v = f64(p, 4096); v.fill(0); for (let i = 0; i < arr.length && i < 4096; i++) v[i] = arr[i]; };
+  const out = n => Array.from(f64(E.dc_out(), n));
+  const getx = () => { E.dc_get_x(); return out(12); };
+  const meshOf = slot => {
+    const nv = E.dc_nv(slot), nt = E.dc_nt(slot);
+    return { nv, nt,
+      pos: new Float32Array(mem(), E.dc_pos(slot), nv * 3).slice(),
+      nrm: new Float32Array(mem(), E.dc_nrm(slot), nv * 3).slice(),
+      idx: new Uint32Array(mem(), E.dc_idx(slot), nt * 3).slice() };
+  };
+  return {
+    load(slot, u8) {
+      const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8);
+      const nt = E.dc_load(slot, p, u8.length); E.dc_free(p, u8.length);
+      if (nt < 0) return { ok: false, error: nt === -1 ? 'too-small' : 'parse' };
+      return Object.assign({ ok: true, x: getx() }, meshOf(slot));
+    },
+    clear(slot) { E.dc_clear(slot); return { ok: true, x: getx() }; },
+    dev(maxd) { const n = E.dc_nv(1); const p = E.dc_deviation(+maxd || 0); if (!p) return { ok: false, error: 'need-both' }; return { ok: true, dev: new Float32Array(mem(), p, n).slice() }; },
+    pairs(list) { const a = []; list.forEach(q => a.push(...q)); inp(a); const r = E.dc_align_pairs(list.length); const o = out(1 + list.length); return { ok: isFinite(r), rms: r, res: o.slice(1), x: getx() }; },
+    icp(o) { const r = E.dc_icp(o.iters | 0 || 40, o.nsamp | 0 || 20000, +o.keep || 0.9, +o.maxd || 0); const q = out(3); return { ok: isFinite(r), rms: r, frac: q[1], it: q[2], x: getx() }; },
+    rough() { const r = E.dc_auto_rough(); const q = out(2); return { ok: isFinite(r), rms: r, case: q[1], x: getx() }; },
+    setx(x) { inp(x); E.dc_set_x(); return { ok: true, x: getx() }; },
+    getx() { return { ok: true, x: getx() }; },
+    pick(slot, o, d) { inp([o[0], o[1], o[2], d[0], d[1], d[2]]); const t = E.dc_pick(slot); if (t < 0) return { ok: true, hit: false }; const q = out(9); return { ok: true, hit: true, tri: t, t: q[0], p: q.slice(1, 4), uv: q.slice(4, 6), pl: q.slice(6, 9) }; },
+    pdev(p) { inp(p); const d = E.dc_point_dev(); const q = out(4); return { ok: true, d, q: q.slice(1, 4) }; },
+  };
+}
+function loadCalc(url) {
+  return fetch(url).then(r => { if (!r.ok) throw new Error('wasm ' + r.status); return r.arrayBuffer(); })
+    .then(b => WebAssembly.instantiate(b, {})).then(r => makeCalc(r.instance));
+}
+const isWorker = typeof window === 'undefined' && typeof self !== 'undefined' && typeof importScripts === 'function';
+if (isWorker) {
+  let calcP = null;
+  self.onmessage = ev => {
+    const m = ev.data || {};
+    if (m.op === 'init') { calcP = loadCalc(m.url); calcP.then(() => self.postMessage({ id: m.id, ok: true }), e => self.postMessage({ id: m.id, ok: false, error: String(e && e.message || e) })); return; }
+    if (!calcP) { self.postMessage({ id: m.id, ok: false, error: 'not-init' }); return; }
+    calcP.then(C => {
+      let r;
+      try {
+        switch (m.op) {
+          case 'load': r = C.load(m.slot, new Uint8Array(m.buf)); break;
+          case 'clear': r = C.clear(m.slot); break;
+          case 'dev': r = C.dev(m.maxd); break;
+          case 'pairs': r = C.pairs(m.list); break;
+          case 'icp': r = C.icp(m); break;
+          case 'rough': r = C.rough(); break;
+          case 'setx': r = C.setx(m.x); break;
+          case 'getx': r = C.getx(); break;
+          case 'pick': r = C.pick(m.slot, m.o, m.d); break;
+          case 'pdev': r = C.pdev(m.p); break;
+          default: r = { ok: false, error: 'op?' };
+        }
+      } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+      r.id = m.id;
+      const tr = [];
+      ['pos', 'nrm', 'idx', 'dev'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
+      self.postMessage(r, tr);
+    }, e => self.postMessage({ id: m.id, ok: false, error: String(e && e.message || e) }));
+  };
+} else if (typeof window !== 'undefined') {
+  window.SWScanCalc = { makeCalc, loadCalc };
+}
+})(this);
