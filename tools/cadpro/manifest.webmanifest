@@ -11,27 +11,96 @@
   "orientation": "any",
   "background_color": "#F3F6FB",
   "theme_color": "#1E3A8A",
-  "categories": ["productivity", "utilities", "design"],
+  "categories": [
+    "productivity",
+    "utilities",
+    "design"
+  ],
   "icons": [
-    { "src": "/tools/icons/cadpro-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/tools/icons/cadpro-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    {
+      "src": "/tools/icons/cadpro-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/tools/icons/cadpro-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ],
   "file_handlers": [
     {
       "action": "/tools/cadpro/index.html?source=file",
+      "name": "스타웍스크래프트 CAD 3D",
       "accept": {
-        "application/x-starworks-part": [".Part_SW"],
-        "application/x-starworks-product": [".Product_SW"],
-        "application/x-starworks-drawing": [".Drawing_SW"],
-        "model/step": [".stp", ".step"],
-        "model/stl": [".stl"]
+        "application/x-starworks-part": [
+          ".Part_SW"
+        ],
+        "application/x-starworks-product": [
+          ".Product_SW"
+        ],
+        "model/step": [
+          ".stp",
+          ".step"
+        ],
+        "model/iges": [
+          ".igs",
+          ".iges"
+        ],
+        "model/stl": [
+          ".stl"
+        ]
       },
-      "icons": [{ "src": "/tools/icons/cadpro-192.png", "sizes": "192x192", "type": "image/png" }],
-      "launch_type": "multiple-clients"
+      "icons": [
+        {
+          "src": "/tools/icons/cadpro-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "action": "/tools/cadpro/index.html?source=file2d",
+      "name": "스타웍스크래프트 CAD 2D",
+      "accept": {
+        "application/x-starworks-drawing": [
+          ".Drawing_SW"
+        ],
+        "image/vnd.dxf": [
+          ".dxf"
+        ],
+        "image/vnd.dwg": [
+          ".dwg"
+        ]
+      },
+      "icons": [
+        {
+          "src": "/tools/icons/cadpro-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ],
-  "launch_handler": { "client_mode": "auto" },
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  },
   "shortcuts": [
-    { "name": "설치·업데이트 상태", "short_name": "업데이트", "url": "/tools/cadpro/install.html?from=app", "icons": [{ "src": "/tools/icons/cadpro-192.png", "sizes": "192x192" }] }
+    {
+      "name": "설치·업데이트 상태",
+      "short_name": "업데이트",
+      "url": "/tools/cadpro/install.html?from=app",
+      "icons": [
+        {
+          "src": "/tools/icons/cadpro-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

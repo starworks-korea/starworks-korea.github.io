@@ -103,6 +103,7 @@
   function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
   async function openFile(f, into) {
     if (!f) return;
+    if (/\.(ai|pdf)$/i.test(f.name) && window.SW && SW.open2D) return f.arrayBuffer().then(b => SW.open2D(f.name, new Uint8Array(b)));   // V218 AI·PDF 는 선만 꺼내 새 도면으로 (bridge.js)
     if (!/\.(dxf|dwg|svg|drawing_sw)$/i.test(f.name)) return tell(f.name + ' : Drawing_SW·DXF·DWG·SVG 파일을 엽니다');
     if (!live()) return tell('견본 도면입니다. 파일 열기는 엔진이 연결되면 동작합니다');
     tell(f.name + ' 읽는 중…');
@@ -128,13 +129,13 @@
   }
   function saveSWAs() { askAgain(); saveSW(); }
   /* File > Open (드래프팅): 도면(.Drawing_SW)·2D(DXF·DWG·SVG)·3D 를 한 창에서 고름. 3D 는 공통 열기로 넘김 */
-  const DRW_OPEN = '.Drawing_SW,.drawing_sw,.dxf,.dwg,.svg';
+  const DRW_OPEN = '.Drawing_SW,.drawing_sw,.dxf,.dwg,.svg,.ai,.pdf';
   function openAny() {
     const S = window.SW || {}, cad3d = S.CAD3D || '';
     const i = el('input'); i.type = 'file'; i.accept = DRW_OPEN + (cad3d ? ',' + cad3d : '');
     i.onchange = async () => {
       const f = i.files[0]; if (!f) return;
-      if (/\.(dxf|dwg|svg|drawing_sw)$/i.test(f.name)) return openFile(f, false);
+      if (/\.(dxf|dwg|svg|drawing_sw|ai|pdf)$/i.test(f.name)) return openFile(f, false);
       if (!S.send) return tell(f.name + ' : 3D 파일은 공통 열기로 엽니다');
       tell('읽는 중: ' + f.name);
       const u8 = new Uint8Array(await f.arrayBuffer());

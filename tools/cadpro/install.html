@@ -77,7 +77,18 @@ code{background:#F1F5F9;padding:0 4px;border-radius:4px}
   <ul>
     <li data-t="hd1">엣지: 설치가 끝나면 나오는 창에서 <b>바탕 화면 바로 가기 만들기</b>에 체크합니다.</li>
     <li data-t="hd2">크롬: 설치하면 윈도우에서는 바탕화면 아이콘이 함께 생깁니다. 없으면 주소창에 <code>chrome://apps</code> → 아이콘 오른쪽 단추 → <b>바로가기 만들기</b> → <b>바탕화면</b>.</li>
-    <li data-t="hd3">설치한 앱에서는 <code>.Part_SW</code> · <code>.Product_SW</code> · <code>.Drawing_SW</code> · STEP · STL 파일을 더블 클릭(연결 프로그램)하거나 끌어다 놓아 바로 열 수 있습니다. 저장(Ctrl+S)하면 같은 파일에 덮어씁니다.</li>
+  </ul>
+</div>
+
+<div class="card" id="files">
+  <h2 data-t="hx">파일을 두 번 눌러 바로 열기 (설치하면 자동 등록)</h2>
+  <ul>
+    <li data-t="hx1">설치하면 아래 파일 연결이 <b>자동으로 등록</b>됩니다. 따로 설정할 것은 없습니다.<br>2D: <code>DXF</code> · <code>DWG</code> · <code>.Drawing_SW</code> &nbsp; 3D: <code>STP</code> · <code>STEP</code> · <code>IGS</code> · <code>IGES</code> · <code>STL</code> · <code>.Part_SW</code> · <code>.Product_SW</code></li>
+    <li data-t="hx2">처음 한 번은 브라우저가 “이 파일을 스타웍스크래프트 CAD 로 열까요?” 하고 묻습니다. <b>기억하기(항상 허용)</b>에 체크하고 [허용]을 누르면 다음부터는 묻지 않습니다.</li>
+    <li data-t="hx3">윈도우는 보안 규칙상 앱이 스스로 <b>기본 프로그램</b>이 될 수 없습니다. 오토캐드 등 다른 프로그램이 이미 기본이면 파일에서 <b>오른쪽 단추 → 연결 프로그램 → 다른 앱 선택 → 스타웍스크래프트 CAD → [항상]</b>을 확장자마다 한 번만 눌러 주세요.</li>
+    <li data-t="hx4">2D 파일(DXF·DWG·Drawing_SW)은 드래프팅의 새 도면 탭으로, 3D 파일은 3D 창으로 열립니다. 앱이 이미 켜져 있으면 그 창에 새 탭으로 더해집니다. Ctrl+S 는 같은 파일에 저장합니다(DWG 는 DXF 로 저장).</li>
+    <li data-t="hx5">DWG 는 AutoCAD R13 ~ 2018 이후 판을 읽습니다. 저장은 아직 DXF·SVG·PDF 만 됩니다. 읽지 못하는 DWG 는 안내가 나오니, 그때는 DXF 로 바꿔 열어 주세요.</li>
+    <li data-t="hx6">이미 설치하신 분은 앱을 한두 번 다시 켜면 새 파일 연결이 자동으로 더해집니다. 바로 안 되면 앱을 지우고 이 페이지에서 다시 설치해 주세요(작업 파일은 지워지지 않습니다).</li>
   </ul>
 </div>
 
@@ -109,7 +120,13 @@ code{background:#F1F5F9;padding:0 4px;border-radius:4px}
     hf:'This browser cannot install web apps',hf1:'Firefox and some others cannot install web apps. Open this page in <b>Chrome</b> or <b>Edge</b> to install. [Open in this window] still works here.',
     hd:'Desktop icon',hd1:'Edge: after installing, tick <b>Create Desktop shortcut</b> in the window that appears.',
     hd2:'Chrome: on Windows a desktop icon is created with the install. If not, open <code>chrome://apps</code> → right-click the icon → <b>Create shortcuts</b> → <b>Desktop</b>.',
-    hd3:'The installed app opens <code>.Part_SW</code> · <code>.Product_SW</code> · <code>.Drawing_SW</code> · STEP · STL files by double-click (Open with) or drag and drop. Save (Ctrl+S) writes back to the same file.',
+    hx:'Open files with a double-click (registered automatically on install)',
+    hx1:'Installing registers these file types <b>automatically</b>. Nothing else to set up.<br>2D: <code>DXF</code> · <code>DWG</code> · <code>.Drawing_SW</code> &nbsp; 3D: <code>STP</code> · <code>STEP</code> · <code>IGS</code> · <code>IGES</code> · <code>STL</code> · <code>.Part_SW</code> · <code>.Product_SW</code>',
+    hx2:'The first time, the browser asks “Open this file with Starworks Craft CAD?”. Tick <b>Remember my choice</b> and press [Allow]; it will not ask again.',
+    hx3:'Windows does not let an app make itself the <b>default program</b>. If AutoCAD or another program is already the default, right-click a file → <b>Open with → Choose another app → Starworks Craft CAD → [Always]</b>, once per extension.',
+    hx4:'2D files (DXF · DWG · Drawing_SW) open in a new Drafting drawing tab, 3D files in the 3D window. If the app is already running they are added there as new tabs. Ctrl+S saves back to the same file (DWG is saved as DXF).',
+    hx5:'DWG files from AutoCAD R13 to 2018 and later can be read. Saving is DXF · SVG · PDF for now. If a DWG cannot be read you will be told — then convert it to DXF.',
+    hx6:'If you installed before, reopen the app once or twice and the new file types are added automatically. If not, uninstall the app and install again from this page (your files are not deleted).',
     hu:'How automatic updates work',
     hu1:'Each time you open it, it checks for a new version and downloads <b>only the changed files</b>. You will see “Updated to the new version” the first time.',
     hu2:'While you work it checks every 30 minutes. When a new version is downloaded you will see “New version downloaded · Reload”. Save, then press [Reload] to switch now — or it switches next time you open it.',

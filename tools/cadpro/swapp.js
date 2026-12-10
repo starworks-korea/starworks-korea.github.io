@@ -101,20 +101,22 @@
   }
 
   /* 설치한 앱에 파일을 열어 달라고 할 때(바탕화면에서 .Part_SW 더블 클릭 등) */
-  if (isApp && 'launchQueue' in window) {
-    window.launchQueue.setConsumer(async params => {
-      if (!params || !params.files || !params.files.length) return;
+  async function openFiles(files) {
+      if (!files || !files.length) return;
       const wait = () => new Promise(res => { const t0 = Date.now(); (function poll() { const S = window.SW; if (S && S.send && S.b64 && S.state && S.state() && Object.keys(S.state()).length) return res(S); if (Date.now() - t0 > 60000) return res(window.SW || null); setTimeout(poll, 300); })(); });
       const S = await wait(); if (!S) return;
-      for (const h of params.files) {
+      for (const h of files) {
         try {
           const f = await h.getFile(); const u8 = new Uint8Array(await f.arrayBuffer());
           if (S.fileHandles && S.fileHandles.set) S.fileHandles.set(f.name.toLowerCase(), h);   // Ctrl+S 하면 같은 파일에 덮어씀
-          const drw = /\.drawing_sw$/i.test(f.name);
-          S.send(drw ? { t: 'draft', c: 'open', name: f.name, b64: S.b64(u8) } : { t: 'file', op: 'open', name: f.name, b64: S.b64(u8) });
+          const drw = /\.(drawing_sw|dxf|dwg)$/i.test(f.name);   // 2D(도면·DXF·DWG)는 드래프팅 새 Drawing 탭, 나머지는 3D 열기
+          if (S.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) await S.open2D(f.name, u8);   // bridge.js V218: AI·PDF 는 선만 꺼내 SVG 로
+          else S.send(drw ? { t: 'draft', c: 'open', name: f.name, into: false, b64: S.b64(u8) } : { t: 'file', op: 'open', name: f.name, b64: S.b64(u8) });
+          if (SWApp.toast) toast(T('📂 여는 중: ', '📂 Opening: ') + f.name.replace(/[<>&]/g, ''), null, 4000);
           await new Promise(r => setTimeout(r, 400));
         } catch (e) { console.warn('[swapp] 파일 열기 실패', e); }
       }
-    });
   }
+  SWApp.openFiles = openFiles;   // FileSystemFileHandle 목록(또는 getFile() 이 있는 것)
+  if (isApp && 'launchQueue' in window) window.launchQueue.setConsumer(params => openFiles(params && params.files));
 })();

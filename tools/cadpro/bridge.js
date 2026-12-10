@@ -169,20 +169,35 @@
     return saveQ; };
   const saveAsk = () => { ASKNEXT = Date.now() + 15000; };   // 다음 저장 한 번은 자리·이름을 다시 묻는다 (Save As)
   const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing,.model';
+  // V218 대표님(12/10): 2D 파일(DXF·DWG·SVG·AI·PDF)은 어느 작업대에서 열든 자동으로 도면(드래프팅) 새 탭으로. AI·PDF 는 선만 꺼내 SVG 로 바꿔 엶
+  const CAD2D = '.dxf,.dwg,.svg,.ai,.pdf,.DXF,.DWG,.SVG,.AI,.PDF';
+  const is2D = n => /\.(dxf|dwg|svg|ai|pdf|drawing_sw)$/i.test(String(n || ''));
+  const open2D = async (name, u8) => {
+    if (/\.(ai|pdf)$/i.test(name)) {
+      try { const r = await window.SWPdf2Svg.convert(u8, name);
+        say(L2('AI·PDF 선 ' + r.paths + '개를 도면으로 엽니다: ', 'Opening ' + r.paths + ' vector paths as a drawing: ') + name + (r.note ? ' (' + r.note + ')' : ''));
+        send({ t: 'draft', c: 'open', name: r.name, into: false, b64: b64(new TextEncoder().encode(r.svg)) });
+      } catch (e) { const m = L2('AI·PDF 를 열지 못했습니다: ', 'Could not open AI/PDF: ') + name + ' — ' + (e && e.message || e); say(m); if (window.notice) notice(L2('파일 열기', 'Open'), m + L2('. 일러스트레이터에서 DXF 또는 SVG 로 내보내 열어 주세요.', '. Export it as DXF or SVG from Illustrator and open that.')); }
+      return;
+    }
+    send({ t: 'draft', c: 'open', name, into: false, b64: b64(u8) });
+  };
   // V217: 파일을 화면에 끌어다 놓아 열기. Product 가 있으면 어셈블리 열기 길(asm openSet)로 넘겨 링크 부품·로봇 셀까지 되살림
   const openDropped = async list => {
-    const ok = new RegExp('\\.(' + CAD3D.split(',').map(x => x.slice(1)).join('|') + ')$', 'i');
+    const ok = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + ')$', 'i');
     const fs = list.filter(f => ok.test(f.name)); if (!fs.length) return say('열 수 없는 파일입니다: ' + (list[0] ? list[0].name : ''));
     const rd = async f => ({ name: f.name, path: f.name, b64: b64(new Uint8Array(await f.arrayBuffer())) });
     const prod = fs.find(f => /\.product_sw$/i.test(f.name));
     if (prod) { say('읽는 중: ' + prod.name); const files = []; for (const f of fs) if (/\.(part_sw|product_sw)$/i.test(f.name)) files.push(await rd(f)); send({ t: 'asm', op: 'openSet', files }); }
-    for (const f of fs) { if (prod && /\.(part_sw|product_sw)$/i.test(f.name)) continue; const r = await rd(f); say('읽는 중: ' + f.name);
+    for (const f of fs) { if (prod && /\.(part_sw|product_sw)$/i.test(f.name)) continue; say('읽는 중: ' + f.name);
+      if (is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) { await open2D(f.name, new Uint8Array(await f.arrayBuffer())); await new Promise(z => setTimeout(z, 60)); continue; }
+      const r = await rd(f);
       send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: r.name, b64: r.b64 } : { t: 'file', op: 'open', name: r.name, b64: r.b64 }); await new Promise(z => setTimeout(z, 60)); }
   };
   const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', e => { if (!hasFiles(e)) return; if (e.defaultPrevented) return; e.preventDefault(); openDropped([...e.dataTransfer.files]); });   // 도면 작업대는 draft.js 가 먼저 받음
-  const openFile = op => pickFile(CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
+  const openFile = op => pickFile((op || 'open') === 'open' ? CAD3D + ',' + CAD2D : CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
   const saveFile = ext => { if (/^(stp|step|stl)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V217: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
@@ -351,7 +366,7 @@
     state: () => N,                                  // 엔진이 마지막으로 보낸 상태 (N.ext.asm 처럼 모듈 상태 포함)
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
-    pickFile, download, b64, openFile, CAD3D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V217: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+    pickFile, download, b64, openFile, CAD3D, CAD2D, open2D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V217: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')
@@ -1023,4 +1038,138 @@
   // 창구: SWRobot.open('a0509'|'t6b602s'), SWRobot.close(), SWRobot.frame() = 떠 있는 iframe (두산 쪽은 frame().contentWindow.SIM.run({cmd}))
   window.SWRobot = { list: BOTS.map(b => b.id), open, close, frame: () => document.getElementById('swrobot-frame') };
   // Tools 메뉴의 로봇 두 줄은 뺐다 (대표 12/03: 로봇은 Start > Robot 작업대, ext/robot/robot.js). SWRobot 창구는 남김
+})();
+
+/* V218 AI·PDF 벡터 → SVG (도면으로 열기용). 일러스트레이터 .ai(9 이후는 PDF 호환, 그 전은 PostScript 글)와 벡터 PDF 의 선·곡선만 꺼냄.
+ * 글자·그림(사진)은 빼고, 좌표는 pt → mm. 결과는 드래프팅 엔진의 SVG 읽기로 넘김. 외부 라이브러리 없음(DecompressionStream 사용) */
+window.SWPdf2Svg = (function () {
+  'use strict';
+  const td = new TextDecoder('latin1');
+  const WS = c => c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 0;
+  const DL = c => c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
+  /* ---- PDF 객체 읽기 ---- */
+  function Lexer(s, p) { this.s = s; this.p = p || 0; }
+  Lexer.prototype.skip = function () { const s = this.s; for (;;) { while (this.p < s.length && WS(s.charCodeAt(this.p))) this.p++; if (s[this.p] === '%') { while (this.p < s.length && s[this.p] !== '\n' && s[this.p] !== '\r') this.p++; } else break; } };
+  Lexer.prototype.tok = function () {
+    this.skip(); const s = this.s; if (this.p >= s.length) return null; const c = s[this.p];
+    if (c === '/') { let q = this.p + 1; while (q < s.length && !WS(s.charCodeAt(q)) && !DL(s.charCodeAt(q))) q++; const v = s.slice(this.p + 1, q); this.p = q; return { n: v.replace(/#([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))) }; }
+    if (c === '(') { let d = 1, q = this.p + 1; while (q < s.length && d) { const ch = s[q]; if (ch === '\\') q++; else if (ch === '(') d++; else if (ch === ')') d--; q++; } const v = s.slice(this.p + 1, q - 1); this.p = q; return { str: v }; }
+    if (c === '<' && s[this.p + 1] === '<') { this.p += 2; return '<<'; }
+    if (c === '>' && s[this.p + 1] === '>') { this.p += 2; return '>>'; }
+    if (c === '<') { const q = s.indexOf('>', this.p); const v = s.slice(this.p + 1, q); this.p = q + 1; return { hex: v }; }
+    if (c === '[' || c === ']' || c === '{' || c === '}') { this.p++; return c; }
+    let q = this.p; while (q < s.length && !WS(s.charCodeAt(q)) && !DL(s.charCodeAt(q))) q++; if (q === this.p) q++;
+    const w = s.slice(this.p, q); this.p = q; const num = +w; return w !== '' && !isNaN(num) && /^[-+.\d]/.test(w) ? num : { op: w };
+  };
+  // 값 하나 (참조 "n g R" 포함)
+  function value(L, t) {
+    if (t === undefined) t = L.tok();
+    if (t === '<<') { const d = {}; for (;;) { const k = L.tok(); if (k === '>>' || k === null) return d; if (!k || k.n === undefined) continue; d[k.n] = value(L); } }
+    if (t === '[') { const a = []; for (;;) { const v = L.tok(); if (v === ']' || v === null) return a; a.push(value(L, v)); } }
+    if (typeof t === 'number') { const save = L.p; const t2 = L.tok(); if (typeof t2 === 'number') { const t3 = L.tok(); if (t3 && t3.op === 'R') return { ref: t }; } L.p = save; return t; }
+    return t;
+  }
+  async function inflate(u8) {
+    const ds = new DecompressionStream('deflate'); const w = ds.writable.getWriter(); w.write(u8).catch(() => {}); w.close().catch(() => {});
+    const chunks = []; const r = ds.readable.getReader(); let n = 0;
+    try { for (;;) { const { done, value } = await r.read(); if (done) break; chunks.push(value); n += value.length; } } catch (e) { if (!n) throw e; }   // 끝이 잘린 스트림도 읽은 만큼
+    const out = new Uint8Array(n); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; } return out;
+  }
+  async function decode(dict, raw) {
+    let f = dict.Filter; if (!f) return raw; if (!Array.isArray(f)) f = [f];
+    let u = raw; for (const x of f) { if (x.n === 'FlateDecode') u = await inflate(u); else throw new Error('filter ' + x.n); }
+    const dp = Array.isArray(dict.DecodeParms) ? dict.DecodeParms[0] : dict.DecodeParms;
+    if (dp && dp.Predictor >= 10) { const cols = dp.Columns || 1, row = cols + 1, out = new Uint8Array(Math.floor(u.length / row) * cols); let prev = new Uint8Array(cols);
+      for (let r = 0; r * row < u.length - cols; r++) { const t = u[r * row], cur = u.subarray(r * row + 1, r * row + row);
+        for (let i = 0; i < cols; i++) { const a = i ? out[r * cols + i - 1] : 0, b = prev[i]; out[r * cols + i] = (cur[i] + (t === 2 ? b : t === 1 ? a : t === 3 ? ((a + b) >> 1) : 0)) & 255; }
+        prev = out.subarray(r * cols, r * cols + cols); } return out; }
+    return u;
+  }
+  async function readPdf(u8) {
+    const s = td.decode(u8), objs = {};
+    const re = /(\d+)\s+(\d+)\s+obj\b/g; let m;
+    while ((m = re.exec(s))) {
+      const L = new Lexer(s, re.lastIndex); let v; try { v = value(L); } catch (e) { continue; }
+      const o = { v };
+      if (v && typeof v === 'object' && !Array.isArray(v)) { L.skip(); if (s.startsWith('stream', L.p)) { let a = L.p + 6; if (s[a] === '\r') a++; if (s[a] === '\n') a++;
+        let len = typeof v.Length === 'number' ? v.Length : -1; let e = len >= 0 ? a + len : -1;
+        if (e < 0 || !/^\s*endstream/.test(s.slice(e, e + 20))) { e = s.indexOf('endstream', a); if (e > a && s[e - 1] === '\n') e--; if (e > a && s[e - 1] === '\r') e--; }
+        o.raw = u8.subarray(a, e); re.lastIndex = e; } }
+      objs[m[1]] = o;
+    }
+    // 객체 스트림(ObjStm) 안의 객체
+    for (const k of Object.keys(objs)) { const o = objs[k]; if (!o.raw || !o.v || !o.v.Type || o.v.Type.n !== 'ObjStm') continue;
+      try { const t = td.decode(await decode(o.v, o.raw)); const H = new Lexer(t, 0), n = o.v.N, first = o.v.First, idx = [];
+        for (let i = 0; i < n; i++) idx.push([H.tok(), H.tok()]);
+        for (const [num, off] of idx) if (!objs[num]) objs[num] = { v: value(new Lexer(t, first + off)) }; } catch (e) { /* 건너뜀 */ } }
+    const get = x => { let g = 0; while (x && x.ref !== undefined && g++ < 20) { const o = objs[x.ref]; x = o ? o.v : null; } return x; };
+    const stream = async x => { const o = x && x.ref !== undefined ? objs[x.ref] : null; return o && o.raw ? td.decode(await decode(o.v, o.raw)) : ''; };
+    return { objs, get, stream, s };
+  }
+  /* ---- 그리기 명령 → 경로 ---- */
+  const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+  function Painter() { this.paths = []; this.cur = ''; this.ctm = [1, 0, 0, 1, 0, 0]; this.stack = []; this.cnt = 0; this.box = [1e18, 1e18, -1e18, -1e18]; }
+  Painter.prototype.pt = function (x, y) { const m = this.ctm, X = m[0] * x + m[2] * y + m[4], Y = m[1] * x + m[3] * y + m[5]; const b = this.box; if (X < b[0]) b[0] = X; if (Y < b[1]) b[1] = Y; if (X > b[2]) b[2] = X; if (Y > b[3]) b[3] = Y; return X.toFixed(3) + ' ' + Y.toFixed(3); };
+  Painter.prototype.paint = function (stroke) { if (this.cur) { this.paths.push(this.cur); this.cnt++; } this.cur = ''; };
+  async function run(P, src, res, R, depth) {
+    const L = new Lexer(src, 0), st = []; let last = null;
+    for (;;) {
+      const t = L.tok(); if (t === null) break;
+      if (typeof t === 'number' || t.n !== undefined || t.str !== undefined || t.hex !== undefined) { st.push(t); continue; }
+      if (t === '[' || t === '<<') { st.push(value(L, t)); continue; }
+      if (t === '{' || t === '}' || t === ']' || t === '>>') continue;
+      const op = t.op, a = st.splice(0), N = i => +a[i] || 0;
+      switch (op) {
+        case 'q': P.stack.push(P.ctm.slice()); break;
+        case 'Q': if (P.stack.length) P.ctm = P.stack.pop(); break;
+        case 'cm': P.ctm = mul([N(0), N(1), N(2), N(3), N(4), N(5)], P.ctm); break;
+        case 'm': P.cur += 'M' + P.pt(N(0), N(1)) + ' '; last = [N(0), N(1)]; break;
+        case 'l': case 'L': P.cur += 'L' + P.pt(N(0), N(1)) + ' '; last = [N(0), N(1)]; break;
+        case 'c': case 'C': P.cur += 'C' + P.pt(N(0), N(1)) + ' ' + P.pt(N(2), N(3)) + ' ' + P.pt(N(4), N(5)) + ' '; last = [N(4), N(5)]; break;
+        case 'v': case 'V': if (last) P.cur += 'C' + P.pt(last[0], last[1]) + ' ' + P.pt(N(0), N(1)) + ' ' + P.pt(N(2), N(3)) + ' '; last = [N(2), N(3)]; break;
+        case 'y': case 'Y': P.cur += 'C' + P.pt(N(0), N(1)) + ' ' + P.pt(N(2), N(3)) + ' ' + P.pt(N(2), N(3)) + ' '; last = [N(2), N(3)]; break;
+        case 'h': case 'H': P.cur += 'Z '; break;
+        case 're': { const x = N(0), y = N(1), w = N(2), h = N(3); P.cur += 'M' + P.pt(x, y) + ' L' + P.pt(x + w, y) + ' L' + P.pt(x + w, y + h) + ' L' + P.pt(x, y + h) + ' Z '; break; }
+        case 'S': case 'F': case 'f': case 'f*': case 'B': case 'B*': P.paint(); break;
+        case 's': case 'b': case 'b*': P.cur += 'Z '; P.paint(); break;
+        case 'n': case 'N': P.cur = ''; break;                     // 자르기 경로(클립)는 그리지 않음
+        case 'BI': { const e = src.indexOf('EI', L.p); L.p = e < 0 ? src.length : e + 2; break; }   // 안에 든 그림
+        case 'BT': { const e = src.indexOf('ET', L.p); L.p = e < 0 ? src.length : e + 2; break; }   // 글자는 뺌
+        case 'Do': if (R && res && depth < 8) { const xo = R.get(R.get(res).XObject || {}) || {}, name = a[0] && a[0].n, ref = name && xo[name], d = R.get(ref);
+          if (d && d.Subtype && d.Subtype.n === 'Form') { const save = P.ctm.slice(); if (Array.isArray(d.Matrix)) P.ctm = mul(d.Matrix.map(Number), P.ctm);
+            await run(P, await R.stream(ref), d.Resources || res, R, depth + 1); P.ctm = save; } } break;
+        default: break;
+      }
+    }
+  }
+  /* ---- 바깥 창구: u8(AI·PDF) → { svg, paths, pages, note } ---- */
+  async function convert(u8, name) {
+    const head = td.decode(u8.subarray(0, 1024));
+    const P = new Painter(); let pages = 1, note = '';
+    if (head.indexOf('%PDF') >= 0) {
+      const R = await readPdf(u8);
+      let page = null; for (const k of Object.keys(R.objs)) { const v = R.objs[k].v; if (v && v.Type && v.Type.n === 'Page') { page = page || { k, v }; } }
+      pages = Object.values(R.objs).filter(o => o.v && o.v.Type && o.v.Type.n === 'Page').length;
+      if (!page) throw new Error('PDF 페이지를 찾지 못했습니다');
+      // 페이지 상속(Resources·MediaBox)
+      let node = page.v, res = node.Resources, box = node.MediaBox; for (let g = 0; g < 20 && (!res || !box) && node && node.Parent; g++) { node = R.get(node.Parent); if (!res) res = node && node.Resources; if (!box) box = node && node.MediaBox; }
+      let cs = page.v.Contents; cs = Array.isArray(R.get(cs)) ? R.get(cs) : [cs]; let src = '';
+      for (const c of cs) src += (await R.stream(c)) + '\n';
+      await run(P, src, res, R, 0);
+      if (Array.isArray(box)) P.page = box.map(Number);
+      if (pages > 1) note = '여러 쪽 중 첫 쪽만 읽었습니다';
+    } else if (/%!PS-Adobe|%%Creator: Adobe Illustrator/.test(head)) {
+      const s = td.decode(u8); let a = s.indexOf('%%EndSetup'); if (a < 0) a = s.indexOf('%%EndProlog'); const e = s.indexOf('%%PageTrailer', a);
+      await run(P, s.slice(a < 0 ? 0 : a, e < 0 ? s.length : e), null, null, 0);
+      const bb = /%%BoundingBox:\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/.exec(head); if (bb) P.page = bb.slice(1).map(Number);
+    } else throw new Error('AI(PDF 호환)·PDF 파일이 아닙니다');
+    if (!P.cnt) throw new Error('선(벡터)을 찾지 못했습니다. 사진(그림)만 있거나 PDF 호환 저장을 끈 AI 일 수 있습니다');
+    const k = 25.4 / 72, b = P.page || P.box, W = (b[2] - b[0]) * k, H = (b[3] - b[1]) * k;
+    // pt → mm, 위아래 뒤집기 (SVG 는 y 가 아래로)
+    const fx = d => d.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) => ((+x - b[0]) * k).toFixed(3) + ' ' + ((b[3] - +y) * k).toFixed(3));   // pt → mm, 위아래 뒤집기(엔진 SVG 읽기가 transform 을 몰라도 되게 좌표에 바로)
+    const svg = '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="' + W.toFixed(3) + 'mm" height="' + H.toFixed(3) + 'mm" viewBox="0 0 ' + W.toFixed(3) + ' ' + H.toFixed(3) + '">\n<g fill="none" stroke="#000" stroke-width="0.25">\n' +
+      P.paths.map(d => '<path d="' + fx(d.trim()) + '"/>').join('\n') + '\n</g>\n</svg>\n';
+    return { svg, paths: P.cnt, pages, note, name: String(name || 'drawing').replace(/\.(ai|pdf)$/i, '') + '.svg' };
+  }
+  return { convert };
 })();
