@@ -1,0 +1,37 @@
+{
+  "id": "/tools/cadpro/",
+  "name": "스타웍스크래프트 CAD · Starworks Craft CAD",
+  "short_name": "스타웍스크래프트 CAD",
+  "description": "스타웍스크래프트 CAD (Starworks Craft CAD) — 내 컴퓨터 안에서 계산하는 3D CAD. 새 판이 나오면 자동으로 업데이트됩니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/tools/cadpro/index.html?source=app",
+  "scope": "/tools/cadpro/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3F6FB",
+  "theme_color": "#1E3A8A",
+  "categories": ["productivity", "utilities", "design"],
+  "icons": [
+    { "src": "/tools/icons/cadpro-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/tools/icons/cadpro-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "file_handlers": [
+    {
+      "action": "/tools/cadpro/index.html?source=file",
+      "accept": {
+        "application/x-starworks-part": [".Part_SW"],
+        "application/x-starworks-product": [".Product_SW"],
+        "application/x-starworks-drawing": [".Drawing_SW"],
+        "model/step": [".stp", ".step"],
+        "model/stl": [".stl"]
+      },
+      "icons": [{ "src": "/tools/icons/cadpro-192.png", "sizes": "192x192", "type": "image/png" }],
+      "launch_type": "multiple-clients"
+    }
+  ],
+  "launch_handler": { "client_mode": "auto" },
+  "shortcuts": [
+    { "name": "설치·업데이트 상태", "short_name": "업데이트", "url": "/tools/cadpro/install.html?from=app", "icons": [{ "src": "/tools/icons/cadpro-192.png", "sizes": "192x192" }] }
+  ]
+}

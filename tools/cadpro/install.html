@@ -1,0 +1,169 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<title>스타웍스크래프트 CAD 설치하기 · Install Starworks Craft CAD</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="스타웍스크래프트 CAD 를 컴퓨터에 설치하면 바탕화면 아이콘으로 열리고, 새 판이 나오면 자동으로 업데이트됩니다.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icons/cadpro-192.png">
+<meta name="theme-color" content="#1E3A8A">
+<script src="swapp.js"></script>
+<style>
+:root{--navy:#1E3252;--blue:#0070C0;--yel:#FACC15;--line:#C9D3E0;--ink:#1E293B;--sub:#475569}
+*{box-sizing:border-box}
+body{margin:0;background:#F3F6FB;color:var(--ink);font:16px/1.6 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 20px 60px}
+.top{display:flex;gap:18px;align-items:center}
+.top img{width:84px;height:84px}
+h1{font-size:26px;margin:0;color:var(--navy)}
+.eye{margin:0;color:var(--sub);font-size:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:18px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+@media(max-width:560px){.btns{grid-template-columns:1fr}}
+.b{display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;padding:10px 16px;border-radius:12px;font:inherit;font-size:19px;font-weight:700;text-decoration:none;cursor:pointer;border:0}
+.b.main{background:var(--navy);color:#fff}.b.main:hover{background:var(--blue)}
+.b.main[disabled]{background:#94A3B8;cursor:default}
+.b.sub{background:#fff;color:var(--navy);border:2px solid var(--navy)}.b.sub:hover{border-color:var(--blue);color:var(--blue)}
+.b:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#state{margin:14px 0 0;padding:10px 14px;border-radius:10px;background:#EEF4FF;color:var(--navy);font-weight:600}
+#state.ok{background:#DCFCE7;color:#14532D}
+#state.warn{background:#FEF3C7;color:#78350F}
+.bar{height:10px;border-radius:6px;background:#E2E8F0;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+h2{font-size:18px;color:var(--navy);margin:0 0 8px}
+ol,ul{margin:6px 0 0;padding-left:22px}
+li{margin:3px 0}
+.how{display:none}.how.on{display:block}
+small,.note{color:var(--sub);font-size:14px}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:#F8FAFC;font-size:14px}
+.lang{float:right;font-size:14px}
+.lang a{color:var(--blue);margin-left:8px}
+code{background:#F1F5F9;padding:0 4px;border-radius:4px}
+</style></head><body><main>
+<div class="lang"><a href="?lang=ko" data-l="ko">한국어</a><a href="?lang=en" data-l="en">English</a></div>
+<div class="top"><img src="../icons/cadpro-192.png" alt=""><div><p class="eye" data-t="eye">CAD · 개발 중</p><h1 data-t="h1">스타웍스크래프트 CAD 설치하기</h1></div></div>
+
+<div class="card">
+  <p data-t="lead" style="margin:0">컴퓨터에 한 번 설치하면 바탕화면·시작 메뉴 아이콘을 더블 클릭해서 바로 열립니다. 새 판이 나오면 켤 때 자동으로 새 판으로 바뀝니다.</p>
+  <div class="btns">
+    <button type="button" class="b main" id="inst" data-t="inst">💻 컴퓨터에 설치하기</button>
+    <a class="b sub" id="view" href="index.html" data-t="view">🌐 이 창에서 보기</a>
+  </div>
+  <p id="state" data-t="st0">설치 준비를 확인하는 중…</p>
+  <div id="fillbox" style="display:none"><div class="bar"><i id="fillbar"></i></div><small id="filltxt"></small></div>
+</div>
+
+<div class="card how" id="how-chrome">
+  <h2 data-t="hc">설치 단추가 반응하지 않을 때 (크롬·엣지)</h2>
+  <ol>
+    <li data-t="hc1">주소창 오른쪽 끝의 <b>설치 아이콘(모니터에 ↓ 모양)</b>을 누르고 [설치]를 누릅니다.</li>
+    <li data-t="hc2">또는 크롬 메뉴 <kbd>⋮</kbd> → <b>전송, 저장, 공유</b> → <b>페이지를 앱으로 설치</b> / 엣지 메뉴 <kbd>…</kbd> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b>.</li>
+    <li data-t="hc3">이미 설치되어 있으면 설치 단추가 나오지 않습니다. 바탕화면·시작 메뉴의 <b>스타웍스크래프트 CAD</b> 아이콘으로 여세요.</li>
+  </ol>
+</div>
+<div class="card how" id="how-safari">
+  <h2 data-t="hs">사파리(맥)에서 설치</h2>
+  <ol><li data-t="hs1">메뉴 <b>파일</b> → <b>Dock에 추가</b> 를 누릅니다. (macOS Sonoma 이상)</li></ol>
+</div>
+<div class="card how" id="how-ios">
+  <h2 data-t="hi">아이폰·아이패드에서 설치</h2>
+  <ol><li data-t="hi1">사파리 아래쪽 <b>공유</b> 단추 → <b>홈 화면에 추가</b> 를 누릅니다.</li></ol>
+</div>
+<div class="card how" id="how-ff">
+  <h2 data-t="hf">이 브라우저는 앱 설치를 지원하지 않습니다</h2>
+  <p data-t="hf1" style="margin:0">파이어폭스 등은 웹 앱 설치가 안 됩니다. <b>크롬</b> 또는 <b>엣지</b>로 이 페이지를 열어 설치해 주세요. [이 창에서 보기]로는 그대로 쓸 수 있습니다.</p>
+</div>
+
+<div class="card">
+  <h2 data-t="hd">바탕화면 아이콘</h2>
+  <ul>
+    <li data-t="hd1">엣지: 설치가 끝나면 나오는 창에서 <b>바탕 화면 바로 가기 만들기</b>에 체크합니다.</li>
+    <li data-t="hd2">크롬: 설치하면 윈도우에서는 바탕화면 아이콘이 함께 생깁니다. 없으면 주소창에 <code>chrome://apps</code> → 아이콘 오른쪽 단추 → <b>바로가기 만들기</b> → <b>바탕화면</b>.</li>
+    <li data-t="hd3">설치한 앱에서는 <code>.Part_SW</code> · <code>.Product_SW</code> · <code>.Drawing_SW</code> · STEP · STL 파일을 더블 클릭(연결 프로그램)하거나 끌어다 놓아 바로 열 수 있습니다. 저장(Ctrl+S)하면 같은 파일에 덮어씁니다.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2 data-t="hu">자동 업데이트는 이렇게 됩니다</h2>
+  <ul>
+    <li data-t="hu1">켤 때마다 새 판이 있는지 확인하고, 있으면 <b>바뀐 파일만</b> 받아 새 판으로 엽니다. 처음 열 때 “새 판으로 갱신되었습니다” 안내가 나옵니다.</li>
+    <li data-t="hu2">쓰는 중에도 30분마다 확인합니다. 새 판을 받아 두면 “새 판 받음 · 다시 열기” 안내가 나옵니다. 저장한 뒤 [다시 열기]를 누르면 바로 바뀌고, 누르지 않아도 다음에 켤 때 새 판입니다.</li>
+    <li data-t="hu3">인터넷이 없어도 한 번 받아 둔 기능은 그대로 열립니다. 설치한 앱은 기본 파일을 미리 받아 둡니다.</li>
+    <li data-t="hu4">계산은 모두 내 컴퓨터 안에서 합니다. 파일은 서버로 올라가지 않습니다.</li>
+  </ul>
+  <p class="note" id="info"></p>
+  <button type="button" class="b sub" id="fill" style="min-height:44px;font-size:15px;margin-top:6px" data-t="fill">⬇ 오프라인용 파일 지금 모두 받기</button>
+  <button type="button" class="b sub" id="chk" style="min-height:44px;font-size:15px;margin-top:6px" data-t="chk">🔄 새 판 지금 확인</button>
+</div>
+</main>
+<script>
+(function(){
+  'use strict';
+  var EN={eye:'CAD · In development',h1:'Install Starworks Craft CAD',
+    lead:'Install it once and open it with a double-click on the desktop or Start-menu icon. When a new version is released, it updates itself automatically the next time you open it.',
+    inst:'💻 Install on this computer',view:'🌐 Open in this window',st0:'Checking whether it can be installed…',
+    hc:'If the install button does nothing (Chrome · Edge)',
+    hc1:'Click the <b>install icon (monitor with ↓)</b> at the right end of the address bar, then [Install].',
+    hc2:'Or Chrome menu <kbd>⋮</kbd> → <b>Cast, save and share</b> → <b>Install page as app</b> / Edge menu <kbd>…</kbd> → <b>Apps</b> → <b>Install this site as an app</b>.',
+    hc3:'If it is already installed, no install button appears. Open it from the <b>Starworks Craft CAD</b> icon on the desktop or Start menu.',
+    hs:'Install on Safari (Mac)',hs1:'Menu <b>File</b> → <b>Add to Dock</b> (macOS Sonoma or later).',
+    hi:'Install on iPhone · iPad',hi1:'Tap <b>Share</b> at the bottom of Safari → <b>Add to Home Screen</b>.',
+    hf:'This browser cannot install web apps',hf1:'Firefox and some others cannot install web apps. Open this page in <b>Chrome</b> or <b>Edge</b> to install. [Open in this window] still works here.',
+    hd:'Desktop icon',hd1:'Edge: after installing, tick <b>Create Desktop shortcut</b> in the window that appears.',
+    hd2:'Chrome: on Windows a desktop icon is created with the install. If not, open <code>chrome://apps</code> → right-click the icon → <b>Create shortcuts</b> → <b>Desktop</b>.',
+    hd3:'The installed app opens <code>.Part_SW</code> · <code>.Product_SW</code> · <code>.Drawing_SW</code> · STEP · STL files by double-click (Open with) or drag and drop. Save (Ctrl+S) writes back to the same file.',
+    hu:'How automatic updates work',
+    hu1:'Each time you open it, it checks for a new version and downloads <b>only the changed files</b>. You will see “Updated to the new version” the first time.',
+    hu2:'While you work it checks every 30 minutes. When a new version is downloaded you will see “New version downloaded · Reload”. Save, then press [Reload] to switch now — or it switches next time you open it.',
+    hu3:'Without internet, everything already downloaded still opens. The installed app downloads the core files in advance.',
+    hu4:'All computation runs on your computer. Your files are never uploaded.',
+    fill:'⬇ Download all files for offline use now',chk:'🔄 Check for a new version now'};
+  var q=new URLSearchParams(location.search), lang=q.get('lang');
+  try{ if(lang) localStorage.setItem('sw.lang',lang); else lang=localStorage.getItem('sw.lang')||((navigator.language||'ko').slice(0,2)==='ko'?'ko':'en'); }catch(e){ lang=lang||'ko'; }
+  var en=lang==='en'; var KO={};
+  document.querySelectorAll('[data-t]').forEach(function(el){ KO[el.dataset.t]=el.innerHTML; if(en&&EN[el.dataset.t]) el.innerHTML=EN[el.dataset.t]; });
+  if(en){ document.documentElement.lang='en'; document.title='Install Starworks Craft CAD · 스타웍스크래프트 CAD'; }
+  try{ localStorage.setItem('swcad.lang', en?'en':'ko'); }catch(e){}
+  var T=function(k,e){return en?e:k;};
+  var st=document.getElementById('state'), btn=document.getElementById('inst');
+  var say=function(t,c){ st.innerHTML=t; st.className=c||''; };
+  var ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  var safari=/Safari/.test(ua)&&!/Chrome|Chromium|Edg\//.test(ua), ff=/Firefox\//.test(ua);
+  var chromium=!!window.chrome||/Edg\//.test(ua);
+  var how=function(id){ document.querySelectorAll('.how').forEach(function(e){e.classList.toggle('on',e.id===id);}); };
+  var deferred=null;
+  var standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if(standalone){ say(T('✅ 설치한 앱에서 보고 있습니다. 새 판은 자동으로 받습니다.','✅ You are in the installed app. New versions download automatically.'),'ok'); btn.disabled=true; }
+  else if(ios){ how('how-ios'); say(T('아래 안내대로 홈 화면에 추가해 주세요.','Follow the steps below to add it to your Home Screen.'),'warn'); btn.onclick=function(){ document.getElementById('how-ios').scrollIntoView({behavior:'smooth'}); }; }
+  else if(safari){ how('how-safari'); say(T('사파리는 메뉴 파일 → Dock에 추가 로 설치합니다.','In Safari, use File → Add to Dock.'),'warn'); btn.onclick=function(){ document.getElementById('how-safari').scrollIntoView({behavior:'smooth'}); }; }
+  else if(ff||!chromium){ how('how-ff'); say(T('이 브라우저에서는 설치가 안 됩니다. 크롬·엣지로 열어 주세요.','This browser cannot install apps. Please use Chrome or Edge.'),'warn'); btn.disabled=true; }
+  else {
+    btn.disabled=true;
+    var waitT=setTimeout(function(){ if(!deferred){ how('how-chrome'); say(T('이미 설치되어 있거나, 브라우저가 아직 설치 단추를 주지 않았습니다. 아래 안내를 봐 주세요.','Already installed, or the browser has not offered installation yet. See the steps below.'),'warn'); btn.disabled=false; btn.onclick=function(){ document.getElementById('how-chrome').scrollIntoView({behavior:'smooth'}); }; } },4000);
+  }
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault(); deferred=e; btn.disabled=false; how('');
+    say(T('설치할 수 있습니다. [컴퓨터에 설치하기]를 눌러 주세요.','Ready to install. Press [Install on this computer].'));
+    btn.onclick=function(){ deferred.prompt(); deferred.userChoice.then(function(c){ if(c.outcome!=='accepted') say(T('설치를 취소했습니다. 언제든 다시 누를 수 있습니다.','Installation cancelled. You can press it again any time.'),'warn'); deferred=null; }); };
+  });
+  window.addEventListener('appinstalled',function(){
+    btn.disabled=true;
+    say(T('✅ 설치되었습니다. 바탕화면·시작 메뉴의 <b>스타웍스크래프트 CAD</b> 아이콘으로 여세요. 오프라인용 기본 파일을 받는 중입니다…','✅ Installed. Open it from the <b>Starworks Craft CAD</b> icon on your desktop or Start menu. Downloading core files for offline use…'),'ok');
+    window.SWApp&&SWApp.fill();
+  });
+  // 진행 표시
+  var fb=document.getElementById('fillbox'), bar=document.getElementById('fillbar'), ft=document.getElementById('filltxt');
+  var mb=function(b){ return (b/1048576).toFixed(1)+' MB'; };
+  window.addEventListener('swapp',function(ev){
+    var d=ev.detail||{};
+    if(d.type==='sw-fill'){ fb.style.display=''; bar.style.width=(d.total?Math.round(100*d.done/d.total):100)+'%'; ft.textContent=T('오프라인용 파일 ','Offline files ')+d.done+' / '+d.total+(d.bytes?' · '+mb(d.bytes):''); }
+    else if(d.type==='sw-filled'){ fb.style.display=''; bar.style.width='100%'; ft.textContent=T('✅ 오프라인용 파일 준비 끝 ('+d.ver+')'+(d.fail?' · 못 받은 파일 '+d.fail+'개':''),'✅ Offline files ready ('+d.ver+')'+(d.fail?' · failed '+d.fail:'')); info(); }
+    else if(d.type==='sw-checked'){ document.getElementById('info').textContent=d.offline?T('인터넷에 연결되어 있지 않아 확인하지 못했습니다.','Offline — could not check.'):(d.changed&&d.oldVer?T('새 판 '+d.ver+' 를 받았습니다 (이전 '+d.oldVer+').','Downloaded new version '+d.ver+' (was '+d.oldVer+').'):T('최신 판입니다: '+d.ver,'Up to date: '+d.ver)); }
+    else if(d.type==='sw-info'){ document.getElementById('info').textContent=T('현재 판 ','Current version ')+(d.ver||'?')+T(' · 이 컴퓨터에 받아 둔 파일 ',' · files saved on this computer ')+d.cached+' / '+d.total; }
+  });
+  function info(){ window.SWApp&&SWApp.ready.then(function(){ SWApp.info(); }); }
+  document.getElementById('fill').onclick=function(){ fb.style.display=''; ft.textContent=T('받는 중…','Downloading…'); SWApp.ready.then(function(){ SWApp.fill(); }); };
+  document.getElementById('chk').onclick=function(){ document.getElementById('info').textContent=T('확인 중…','Checking…'); SWApp.ready.then(function(){ SWApp.check(); }); };
+  if(window.SWApp) SWApp.ready.then(function(r){ if(!r){ document.getElementById('info').textContent=T('이 브라우저(또는 사생활 보호 창)에서는 자동 업데이트·오프라인 기능을 쓸 수 없습니다.','Automatic updates and offline use are not available in this browser (or private window).'); return; } setTimeout(info,800); });
+  document.querySelectorAll('.lang a').forEach(function(a){ if(a.dataset.l===(en?'en':'ko')) a.style.fontWeight='700'; });
+})();
+</script>
+</body></html>
