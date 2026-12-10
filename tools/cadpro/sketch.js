@@ -181,6 +181,9 @@
         d = [d[0] / l, d[1] / l]; const n = [-d[1], d[0]], off = (c.pos[0] - c.a[0]) * n[0] + (c.pos[1] - c.a[1]) * n[1];
         const a2 = [c.a[0] + n[0] * off, c.a[1] + n[1] * off], b2 = [c.b[0] + n[0] * off, c.b[1] + n[1] * off];
         line(c.a, a2); line(c.b, b2); line(a2, b2);
+        // 219판 (대표님 12/10): 글을 치수선 따라 밖으로 밀면 치수선이 글까지 늘어남 (AutoCAD 식)
+        const t = (c.pos[0] - a2[0]) * d[0] + (c.pos[1] - a2[1]) * d[1];
+        if (t < 0) line([a2[0] + d[0] * t, a2[1] + d[1] * t], a2); else if (t > l) line(b2, [a2[0] + d[0] * t, a2[1] + d[1] * t]);
         const sd = [d[0], -d[1]];                 // 화면에서는 y 가 뒤집힘
         arrow([X_(a2[0]), Y(a2[1])], [-sd[0], -sd[1]], col); arrow([X_(b2[0]), Y(b2[1])], sd, col);
       }
@@ -392,7 +395,19 @@
     SK.pts.forEach(p => { const x = X_(p.p[0]), y = Y(p.p[1]); g.fillStyle = p.sel || pp.has(p.i) ? COL.sel : p.det ? COL.iso : '#ffffff'; g.fillRect(x - 2.5, y - 2.5, 5, 5); });
     SK.cons.forEach(c => c.t === 'dim' ? drawDim(c) : drawSym(c));
     preview();
-    if (boxSel) { g.strokeStyle = '#ffd08a'; g.setLineDash([4, 3]); g.lineWidth = 1; g.strokeRect(X_(boxSel[0]), Y(boxSel[1]), (boxSel[2] - boxSel[0]) * V.s, -(boxSel[3] - boxSel[1]) * V.s); g.setLineDash([]); }
+    if (boxSel) {   // 219판 (대표님 12/10, AutoCAD 처럼): 왼쪽 → 오른쪽 = 실선 파랑(통째로 든 것만), 오른쪽 → 왼쪽 = 점선 초록(걸치기만 해도)
+      const cr = boxSel[2] < boxSel[0], x0 = X_(Math.min(boxSel[0], boxSel[2])), y0 = Y(Math.max(boxSel[1], boxSel[3])), w = Math.abs(boxSel[2] - boxSel[0]) * V.s, h = Math.abs(boxSel[3] - boxSel[1]) * V.s;
+      g.fillStyle = cr ? 'rgba(34,197,94,.12)' : 'rgba(59,130,246,.12)'; g.fillRect(x0, y0, w, h);
+      g.strokeStyle = cr ? '#22c55e' : '#3b82f6'; g.setLineDash(cr ? [6, 4] : []); g.lineWidth = 1.2; g.strokeRect(x0, y0, w, h); g.setLineDash([]);
+      g.font = '11px Ubuntu, "Malgun Gothic", sans-serif'; g.fillStyle = cr ? '#86efac' : '#93c5fd'; g.fillText(cr ? '걸치면 고름' : '통째로 든 것만', x0 + 4, y0 - 4);
+    }
+    if (SNP && on() && (drawing() || X)) {   // 219판: 찍힐 점(객체 스냅)과 그 도형
+      const o = SK.geos.find(q => q.i === SNP.gi);
+      if (o) { g.save(); g.strokeStyle = 'rgba(56,189,248,.95)'; g.lineWidth = 3; g.setLineDash([]);
+        if (o.k === 'L') line(o.a, o.b); else if (o.k === 'C' || o.k === 'A') { g.beginPath(); o.k === 'C' ? g.arc(X_(o.c[0]), Y(o.c[1]), o.r * V.s, 0, 7) : g.arc(X_(o.c[0]), Y(o.c[1]), o.r * V.s, -o.a0, -o.a1, true); g.stroke(); }
+        g.restore(); }
+      if (window.SWSnap) SWSnap.mark(g, X_(SNP.p[0]), Y(SNP.p[1]), SNP.kind);
+    }
     // 상태 표시
     const t = SK.empty ? '빈 스케치 — 오른쪽 도구로 그리세요' : SK.iso ? '● ISO-CONSTRAINED (완전 구속: 녹색)' : `○ 자유도 ${SK.dof} (흰색 = 덜 구속)`;
     g.font = '12px Ubuntu, "Malgun Gothic", sans-serif'; const w = g.measureText(t).width + 16;
@@ -422,6 +437,26 @@
 
   // ---- 입력
   const inBox = (list, p) => list.find(b => p[0] >= b.x - 2 && p[0] <= b.x + b.w + 2 && p[1] >= b.y - 2 && p[1] <= b.y + b.h + 2);
+  /* ───── 219판 (대표님 12/10): 객체 스냅(F3)·직교(F8)·격자(F9) — 도면과 같은 window.SWSnap ───── */
+  let SNP = null;   // 지금 잡힐 점 {p, kind, gi}
+  const snapEnts = () => { const out = [{ k: 'P', p: [0, 0], gi: -1 }]; (SK.geos || []).forEach(o => { if (o.sys) return;
+    if (o.k === 'L') out.push({ k: 'L', a: o.a, b: o.b, gi: o.i }); else if (o.k === 'C') out.push({ k: 'C', c: o.c, r: o.r, gi: o.i }); else if (o.k === 'A') out.push({ k: 'A', c: o.c, r: o.r, a0: o.a0, a1: o.a1, gi: o.i }); else if (o.k === 'P' && o.a) out.push({ k: 'P', p: o.a, gi: o.i }); }); return out; };
+  function snapAt(m) {
+    SNP = null; if (!SK || !window.SWSnap || !(drawing() || (X && (X.k === 'pts' || X.k === 'spline')))) return;
+    const es = snapEnts(), h = SWSnap.find(es, m, tol() * 1.6); if (h) SNP = { p: h.p, kind: h.kind, gi: es[h.e] ? es[h.e].gi : -1 };
+  }
+  const lastPt = () => { const pts = drawPrev ? [drawPrev[0]] : SK && SK.cmd || []; return pts.length ? pts[pts.length - 1] : null; };
+  function orthoCur() { const l = lastPt(); if (cur && l && drawing() && window.SWSnap && SWSnap.ortho) cur = SWSnap.orthoPt(l, cur); }
+  function fixPt(m, from) {   // 누른 자리 → 찍힐 점(스냅) 또는 직교·격자 자리
+    snapAt(m); if (SNP) return SNP.p.slice();
+    const l = from || lastPt(); let q = cur ? cur.slice() : m.slice();
+    if (from || !cur) { q = m.slice(); if (SK.snap) { const st = snapStep(); q = [Math.round(q[0] / st) * st, Math.round(q[1] / st) * st]; } }
+    if (l && window.SWSnap && SWSnap.ortho) q = SWSnap.orthoPt(l, q);
+    return q;
+  }
+  const drawTol = () => (window.SWSnap && !SWSnap.on ? 1e-6 : tol());   // 스냅을 끄면 가까운 점에 붙지 않음
+  window.__skOn = () => !!on(); window.__skState = () => SK; window.__skSnp = () => SNP;   // 219판 시험용
+  setTimeout(() => { if (window.SWSnap) { SWSnap.gridHook = v => { if (!on()) return false; if (!!SK.snap !== !!v) sk('snap'); return true; }; SWSnap.gridState = () => (on() ? !!SK.snap : null); } }, 0);   // draft.js 가 뒤에 읽힘
   const hitEl = p => {                            // 끌기를 시작할 때만 쓰는 어림 판정 (정확한 고르기는 Rust)
     const t = tol();
     if (SK.pts.some(q => q.i !== 0 && Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < t * 1.3)) return true;
@@ -495,11 +530,13 @@
     closeEd(); cv.setPointerCapture(e.pointerId); const px = evpx(e);
     P = { b: e.button, px, last: [e.clientX, e.clientY], d0: [e.clientX, e.clientY], moved: 0, mode: e.button === 1 || e.pointerType === 'touch' && e.isPrimary === false ? 'pan' : '', m0: evmm(e) };
     if (e.button === 2) P.mode = 'ctx';
+    if (drawing() && SNP) P.s0 = SNP.p.slice();   // 219판: 끌어 그리기의 첫 점도 찍힐 점에
   };
   cv.onpointermove = e => {
     if (!on()) return mv(e);
     cur = evmm(e);
     if (SK.snap && drawing() && !e.shiftKey) { const s = snapStep(); cur = [Math.round(cur[0] / s) * s, Math.round(cur[1] / s) * s]; }
+    { const before = SNP; snapAt(evmm(e)); if (SNP) cur = SNP.p.slice(); else orthoCur(); if (String(before && before.p) !== String(SNP && SNP.p)) { if (!P) draw(); } }
     if (!P) { let re = (drawing() && SK.cmd.length) || (X && (X.k === 'pts' || X.k === 'spline'));
       const h = (SK.tool === 'Constraint' || SK.tool === 'Select') && !(X && (X.k === 'pts' || X.k === 'spline')) && !inBox(dimBox, evpx(e)) ? hovAt(evmm(e)) : null;
       if (String(h) !== String(hov)) { hov = h; re = true; }
@@ -534,10 +571,11 @@
     if (p.mode === 'dim') return sk('selcon', { ci: p.ci, set: true });   // 치수 글자를 끌어 옮겼어도 그 치수는 고른 채로 남는다
     if (p.mode === 'parc') { parc = false; return sk('click', { x: m[0], y: m[1], tol: tol(), ctrl: false, shift: e.shiftKey, arc: true }); }   // 끝점에서 끌었다 놓음 = 접선 호
     if (p.mode === 'draw') {                       // 끌어서 그리기: 누른 곳 = 첫 점, 놓은 곳 = 둘째 점
-      drawPrev = null; const o = { tol: tol(), ctrl: false, shift: e.shiftKey };
+      drawPrev = null; const o = { tol: drawTol(), ctrl: false, shift: e.shiftKey };
       if (X && X.k === 'axis') o.axis = true;
-      sk('click', Object.assign({ x: p.m0[0], y: p.m0[1] }, o)); return sk('click', Object.assign({ x: m[0], y: m[1] }, o)); }
-    if (p.mode === 'box') { const b = boxSel; boxSel = null; if (b) sk('box', { x0: b[0], y0: b[1], x1: b[2], y1: b[3], ctrl: e.ctrlKey }); return draw(); }
+      const q0 = p.s0 || p.m0, q1 = fixPt(m, q0);
+      sk('click', Object.assign({ x: q0[0], y: q0[1] }, o)); return sk('click', Object.assign({ x: q1[0], y: q1[1] }, o)); }
+    if (p.mode === 'box') { const b = boxSel; boxSel = null; if (b) sk('box', { x0: b[0], y0: b[1], x1: b[2], y1: b[3], ctrl: e.ctrlKey, cross: b[2] < b[0] }); return draw(); }
     if (p.mode === 'none') return say('누르는 동안 마우스가 많이 움직여 누름으로 보지 않았습니다 — 그 자리를 다시 눌러 주세요');
     if (p.b !== 0 || p.moved >= CLICK) return;
     // 두 번 누르기: 치수 = 값 고치기, 그 밖 = 그리던 것 끝
@@ -584,7 +622,8 @@
       return sk('selcon', { ci: (d || s).ci, ctrl: e.ctrlKey }); }
     if (d && SK.tool !== 'Select' && !SK.cmd.length && !(X && X.k !== 'axis')) {   // 그리기 도구를 쥔 채 치수 글자를 누르면 Select 로 바꾸고 그 치수를 고른다 (대표 11/30) — 한 번 더 누르거나 두 번 누르면 값 고치기
       sk('tool', { name: 'Select' }); if (X) setX(null); return sk('selcon', { ci: d.ci, ctrl: e.ctrlKey }); }
-    sk('click', { x: m[0], y: m[1], tol: SK.tool === 'Select' || SK.tool === 'Constraint' ? ptol() : tol(), ctrl: e.ctrlKey, shift: e.shiftKey, axis: !!(X && X.k === 'axis') });
+    const q = drawing() ? fixPt(m) : m;   // 219판: 그릴 때는 찍힐 점(스냅)·직교 자리로
+    sk('click', { x: q[0], y: q[1], tol: SK.tool === 'Select' || SK.tool === 'Constraint' ? ptol() : drawTol(), ctrl: e.ctrlKey, shift: e.shiftKey, axis: !!(X && X.k === 'axis') });
   };
   cv.onpointercancel = e => { if (!on()) return cc && cc(e); if (P && P.mode === 'el') sk('dragend'); P = null; boxSel = null; parc = false; };
   cv.onwheel = e => {

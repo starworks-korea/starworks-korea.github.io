@@ -26,6 +26,114 @@
   try { Object.assign(PREF, JSON.parse(localStorage.getItem('sw.draft.pref') || '{}')); } catch (_) { /* 저장소를 못 쓰면 기본값 */ }
   const keep = o => { Object.assign(PREF, o); try { localStorage.setItem('sw.draft.pref', JSON.stringify(PREF)); } catch (_) { /* 무시 */ } };
 
+
+  /* ───── 219판 (대표님 12/10): 객체 스냅(OSNAP)·직교·격자 — 도면과 스케치가 같이 씀 (window.SWSnap) ─────
+     F3 = 객체 스냅 켜기/끄기, F8 = 수평·수직만(직교), F9 = 격자 붙기. 화면 아래 오른쪽 단추로도 켜고 끔(스냅 단추 오른쪽 ▾ = 스냅 종류).
+     찍힐 점 표시: 끝점 □ · 중간점 △ · 중심 ○ · 사분점 ◇ · 교차점 × · 점 ⊠ 와 이름, 잡힐 도형은 하늘색으로 */
+  const SWSnap = window.SWSnap = (function () {
+    const KINDS = [['end', '끝점 (Endpoint)', '□'], ['mid', '중간점 (Midpoint)', '△'], ['cen', '중심 (Center)', '○'], ['qua', '사분점 (Quadrant)', '◇'], ['int', '교차점 (Intersection)', '×'], ['nod', '점 (Node)', '⊠']];
+    const NAME = Object.fromEntries(KINDS.map(k => [k[0], k[1].split(' (')[0]]));
+    const S0 = { on: true, ortho: false, grid: false, kinds: { end: 1, mid: 1, cen: 1, qua: 1, int: 1, nod: 1 } };
+    let st = S0; try { st = Object.assign({}, S0, JSON.parse(localStorage.getItem('swcad.osnap') || '{}')); st.kinds = Object.assign({}, S0.kinds, st.kinds || {}); } catch (_) { /* 기본값 */ }
+    const save = () => { try { localStorage.setItem('swcad.osnap', JSON.stringify(st)); } catch (_) { /* 무시 */ } };
+    const subs = [];
+    const api = {
+      get on() { return !!st.on; }, get ortho() { return !!st.ortho; }, get grid() { return !!st.grid; },
+      kinds() { return Object.keys(st.kinds).filter(k => st.kinds[k]); },
+      osParam() { return st.on ? api.kinds().join(',') : ''; },
+      set(k, v) { if (k === 'grid' && api.gridHook && api.gridHook(v)) { /* 스케치는 자기 격자 붙기를 씀 */ } st[k] = v; save(); paint(); subs.forEach(f => f(k, v)); api.say(k, v); },
+      toggle(k) { const g0 = k === 'grid' && api.gridState ? api.gridState() : null; api.set(k, !(g0 != null ? g0 : st[k])); },
+      onChange(f) { subs.push(f); },
+      say(k, v) { const t = { on: '객체 스냅 (F3)', ortho: '수평·수직만 — 직교 (F8)', grid: '격자 붙기 (F9)' }[k]; if (t && typeof say === 'function') say(t + ' : ' + (v ? '켬' : '끔')); },
+      gridHook: null, gridState: null,
+      NAME, KINDS,
+      /* 2D 도형 목록에서 찍힐 점 찾기 (스케치가 씀). ents: [{k:'L',a,b}|{k:'C',c,r}|{k:'A',c,r,a0,a1 (라디안)}|{k:'P',p}], 돌려줌 {p, kind, e(도형 번호)} */
+      find(ents, p, tol) {
+        if (!st.on) return null;
+        const K = st.kinds, cand = [], d2 = q => Math.hypot(q[0] - p[0], q[1] - p[1]);
+        const add = (q, kind, e) => { if (K[kind] && q && d2(q) <= tol) cand.push({ p: q, kind, e, d: d2(q) }); };
+        const onArc = (o, a) => { if (o.k !== 'A') return true; let s = o.a1 - o.a0; while (s < 0) s += 2 * Math.PI; let t = a - o.a0; while (t < 0) t += 2 * Math.PI; while (t > 2 * Math.PI) t -= 2 * Math.PI; return t <= s + 1e-9; };
+        const near = [];
+        ents.forEach((o, i) => {
+          if (o.k === 'L') { add(o.a, 'end', i); add(o.b, 'end', i); add([(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2], 'mid', i); if (segD(p, o.a, o.b) <= tol * 3) near.push(o); }
+          else if (o.k === 'C' || o.k === 'A') {
+            add(o.c, 'cen', i);
+            for (let j = 0; j < 4; j++) { const a = j * Math.PI / 2; if (onArc(o, a)) add([o.c[0] + o.r * Math.cos(a), o.c[1] + o.r * Math.sin(a)], 'qua', i); }
+            if (o.k === 'A') { add([o.c[0] + o.r * Math.cos(o.a0), o.c[1] + o.r * Math.sin(o.a0)], 'end', i); add([o.c[0] + o.r * Math.cos(o.a1), o.c[1] + o.r * Math.sin(o.a1)], 'end', i); const am = o.a0 + ((o.a1 - o.a0 + 4 * Math.PI) % (2 * Math.PI)) / 2; add([o.c[0] + o.r * Math.cos(am), o.c[1] + o.r * Math.sin(am)], 'mid', i); }
+            if (Math.abs(Math.hypot(p[0] - o.c[0], p[1] - o.c[1]) - o.r) <= tol * 3) near.push(o);
+          } else if (o.k === 'P' && o.p) add(o.p, 'nod', i);
+        });
+        if (K.int) for (let i = 0; i < near.length && i < 30; i++) for (let j = i + 1; j < near.length && j < 30; j++) xs(near[i], near[j]).forEach(q => { if ((near[i].k !== 'A' || onArc(near[i], Math.atan2(q[1] - near[i].c[1], q[0] - near[i].c[0]))) && (near[j].k !== 'A' || onArc(near[j], Math.atan2(q[1] - near[j].c[1], q[0] - near[j].c[0])))) add(q, 'int', ents.indexOf(near[i])); });
+        cand.sort((a, b) => a.d - b.d); return cand[0] || null;
+      },
+      /* 표시: g = 2D 캔버스, X·Y = 도면 좌표 → 화면 좌표 */
+      mark(g, x, y, kind, label) {
+        const r = 6; g.save(); g.setLineDash([]); g.lineWidth = 2; g.strokeStyle = '#22c55e'; g.fillStyle = 'rgba(34,197,94,.18)';
+        g.beginPath();
+        if (kind === 'end') g.rect(x - r, y - r, 2 * r, 2 * r);
+        else if (kind === 'mid') { g.moveTo(x, y - r - 1); g.lineTo(x + r + 1, y + r); g.lineTo(x - r - 1, y + r); g.closePath(); }
+        else if (kind === 'cen') g.arc(x, y, r, 0, 7);
+        else if (kind === 'qua') { g.moveTo(x, y - r - 1); g.lineTo(x + r + 1, y); g.lineTo(x, y + r + 1); g.lineTo(x - r - 1, y); g.closePath(); }
+        else if (kind === 'int') { g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); }
+        else { g.rect(x - r, y - r, 2 * r, 2 * r); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); }
+        if (kind !== 'int') g.fill(); g.stroke();
+        const t = label || NAME[kind] || ''; if (t) { g.font = '12px ' + UIFONT; const w = g.measureText(t).width; g.fillStyle = 'rgba(15,23,42,.82)'; g.fillRect(x + 10, y + 8, w + 8, 17); g.fillStyle = '#bbf7d0'; g.fillText(t, x + 14, y + 21); }
+        g.restore();
+      },
+      /* 직교: 앞 점 a 에서 수평·수직 중 가까운 쪽으로 */
+      orthoPt(a, q) { return Math.abs(q[0] - a[0]) >= Math.abs(q[1] - a[1]) ? [q[0], a[1]] : [a[0], q[1]]; },
+      bar: null,
+    };
+    function segD(p, a, b) { const v = [b[0] - a[0], b[1] - a[1]], l2 = v[0] * v[0] + v[1] * v[1] || 1e-12, u = Math.max(0, Math.min(1, ((p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]) / l2)); return Math.hypot(p[0] - a[0] - v[0] * u, p[1] - a[1] - v[1] * u); }
+    function xs(A, B) {   // 두 도형의 교점 (선분·원)
+      if (A.k !== 'L' && B.k === 'L') return xs(B, A);
+      if (A.k === 'L' && B.k === 'L') { const r = [A.b[0] - A.a[0], A.b[1] - A.a[1]], s = [B.b[0] - B.a[0], B.b[1] - B.a[1]], den = r[0] * s[1] - r[1] * s[0]; if (Math.abs(den) < 1e-12) return []; const qp = [B.a[0] - A.a[0], B.a[1] - A.a[1]], t = (qp[0] * s[1] - qp[1] * s[0]) / den, u = (qp[0] * r[1] - qp[1] * r[0]) / den; return t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 ? [[A.a[0] + t * r[0], A.a[1] + t * r[1]]] : []; }
+      if (A.k === 'L') { const d = [A.b[0] - A.a[0], A.b[1] - A.a[1]], f = [A.a[0] - B.c[0], A.a[1] - B.c[1]], a = d[0] * d[0] + d[1] * d[1], b = 2 * (f[0] * d[0] + f[1] * d[1]), c = f[0] * f[0] + f[1] * f[1] - B.r * B.r, D2 = b * b - 4 * a * c; if (D2 < 0 || a < 1e-18) return []; const sq = Math.sqrt(D2); return [(-b - sq) / (2 * a), (-b + sq) / (2 * a)].filter(t => t >= -1e-9 && t <= 1 + 1e-9).map(t => [A.a[0] + t * d[0], A.a[1] + t * d[1]]); }
+      const dx = B.c[0] - A.c[0], dy = B.c[1] - A.c[1], d = Math.hypot(dx, dy); if (d < 1e-12 || d > A.r + B.r || d < Math.abs(A.r - B.r)) return [];
+      const a = (A.r * A.r - B.r * B.r + d * d) / (2 * d), h = Math.sqrt(Math.max(0, A.r * A.r - a * a)), m = [A.c[0] + a * dx / d, A.c[1] + a * dy / d];
+      return [[m[0] + h * dy / d, m[1] - h * dx / d], [m[0] - h * dy / d, m[1] + h * dx / d]];
+    }
+    /* 화면 아래 오른쪽 단추 줄 (AutoCAD 상태 막대처럼) */
+    let barEl = null;
+    function paint() {
+      if (!barEl) return;
+      barEl.querySelectorAll('[data-k]').forEach(b => { const k = b.dataset.k, g0 = k === 'grid' && api.gridState ? api.gridState() : null, v = g0 != null ? g0 : st[k]; b.classList.toggle('on', !!v); b.setAttribute('aria-pressed', v ? 'true' : 'false'); });
+    }
+    function kindsMenu(x, y) {
+      document.querySelectorAll('.swsnapm').forEach(m => m.remove());
+      const m = document.createElement('div'); m.className = 'swsnapm';
+      m.style.cssText = 'position:fixed;z-index:9999;background:#f8fafc;color:#0f172a;border:1px solid #94a3b8;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:4px 0;font:12px ' + UIFONT;
+      KINDS.forEach(([k, t, s]) => { const r = document.createElement('label'); r.style.cssText = 'display:flex;gap:6px;align-items:center;padding:3px 10px;cursor:pointer;white-space:nowrap';
+        r.innerHTML = '<input type="checkbox"' + (st.kinds[k] ? ' checked' : '') + '><span style="width:14px;text-align:center;color:#16a34a">' + s + '</span>' + t;
+        r.querySelector('input').onchange = ev => { st.kinds[k] = ev.target.checked ? 1 : 0; save(); }; m.append(r); });
+      document.body.append(m); const R = m.getBoundingClientRect(); m.style.left = Math.max(4, Math.min(x, innerWidth - R.width - 4)) + 'px'; m.style.top = Math.max(4, y - R.height - 4) + 'px';
+      setTimeout(() => addEventListener('pointerdown', function off(ev) { if (!m.contains(ev.target)) { m.remove(); removeEventListener('pointerdown', off, true); } }, true), 0);
+    }
+    function mkBar() {
+      const host = document.querySelector('#view'); if (!host || barEl) return;
+      const css = document.createElement('style');
+      css.textContent = '.swsnapbar{position:absolute;right:8px;bottom:8px;z-index:6;display:flex;gap:2px;font:11px ' + UIFONT + '}.swsnapbar button{border:1px solid #64748b;background:rgba(15,23,42,.62);color:#cbd5e1;padding:2px 7px;border-radius:3px;cursor:pointer;line-height:16px}.swsnapbar button.on{background:#0e7490;color:#fff;border-color:#22d3ee}.swsnapbar button.dd{padding:2px 4px}';
+      document.head.append(css);
+      barEl = document.createElement('div'); barEl.className = 'swsnapbar'; barEl.hidden = true;
+      const B = (k, t, tip) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = t; b.title = tip; b.onclick = () => api.toggle(k); return b; };
+      barEl.append(B('on', '스냅 F3', '객체 스냅 (OSNAP): 끝점·중간점·중심·사분점·교차점에 붙음 — F3 / 오른쪽 ▾ = 종류'));
+      const dd = document.createElement('button'); dd.type = 'button'; dd.className = 'dd'; dd.textContent = '▾'; dd.title = '스냅 종류 고르기'; dd.onclick = e => { const r = dd.getBoundingClientRect(); kindsMenu(r.left - 120, r.top); };
+      barEl.append(dd, B('ortho', '직교 F8', '수평·수직만 (ORTHO) — F8, 누르는 동안은 Shift'), B('grid', '격자 F9', '격자 붙기 (GRID SNAP) — F9'));
+      barEl.querySelector('[data-k="on"]').oncontextmenu = e => { e.preventDefault(); kindsMenu(e.clientX, e.clientY); };
+      host.append(barEl); api.bar = barEl; paint();
+    }
+    api.show = v => { mkBar(); if (barEl && barEl.hidden === !!v) { barEl.hidden = !v; if (v) paint(); } };
+    api.paint = paint;
+    addEventListener('keydown', e => {
+      if (!(e.key === 'F3' || e.key === 'F8' || e.key === 'F9') || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (!barEl || barEl.hidden) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      api.toggle(e.key === 'F3' ? 'on' : e.key === 'F8' ? 'ortho' : 'grid');
+    }, true);
+    setInterval(() => { try { paint(); api.show((typeof isDraft === 'function' && isDraft() && !SKON) || !!(window.__skOn && window.__skOn())); } catch (_) { /* 화면이 아직 없음 */ } }, 400);
+    return api;
+  })();
+
   /* ───── 엔진과 주고받기 ───── */
   /* 화면 쪽 안내 글: 엔진이 같은 상태 글을 다시 보내도 덮이지 않게 잡아 둔다 (엔진 글이 바뀌면 놓음) */
   let hold = null, fresh = false, engMsg = '';
@@ -394,6 +502,7 @@
     g.restore();
   }
   function overlay() {
+    snapOverlay();
     const line = (a, b) => { g.beginPath(); g.moveTo(sx(a[0]), sy(a[1])); g.lineTo(sx(b[0]), sy(b[1])); g.stroke(); };
     const dot = p => { g.fillStyle = SEL; g.fillRect(sx(p[0]) - 3, sy(p[1]) - 3, 6, 6); };
     g.strokeStyle = SEL; g.lineWidth = 2;
@@ -413,7 +522,12 @@
       const q = drag.gb, m = 1.5 * ((doc() || {}).k || 1); g.setLineDash([6, 4]); g.lineWidth = 1.5; g.strokeStyle = SEL;
       g.strokeRect(sx(q[0] - m + drag.dx), sy(q[3] + m + drag.dy), (q[2] - q[0] + 2 * m) * V.s, (q[3] - q[1] + 2 * m) * V.s); g.setLineDash([]); g.lineWidth = 2;
     }
-    if (box) { g.setLineDash([4, 3]); g.lineWidth = 1; g.strokeRect(sx(Math.min(box.a[0], box.b[0])), sy(Math.max(box.a[1], box.b[1])), Math.abs(box.b[0] - box.a[0]) * V.s, Math.abs(box.b[1] - box.a[1]) * V.s); g.setLineDash([]); g.lineWidth = 2; }
+    if (box) {   // 219판 (AutoCAD 처럼): 왼쪽 → 오른쪽 = 실선 파랑(통째로 든 것만), 오른쪽 → 왼쪽 = 점선 초록(걸치기만 해도)
+      const cr = box.b[0] < box.a[0], x0 = sx(Math.min(box.a[0], box.b[0])), y0 = sy(Math.max(box.a[1], box.b[1])), w = Math.abs(box.b[0] - box.a[0]) * V.s, h = Math.abs(box.b[1] - box.a[1]) * V.s;
+      g.save(); g.fillStyle = cr ? 'rgba(34,197,94,.12)' : 'rgba(59,130,246,.12)'; g.fillRect(x0, y0, w, h);
+      g.strokeStyle = cr ? '#22c55e' : '#3b82f6'; g.lineWidth = 1.2; g.setLineDash(cr ? [6, 4] : []); g.strokeRect(x0, y0, w, h);
+      g.font = '11px ' + UIFONT; g.fillStyle = cr ? '#86efac' : '#93c5fd'; g.fillText(cr ? '걸치면 고름' : '통째로 든 것만', x0 + 4, y0 - 4); g.restore(); g.lineWidth = 2; g.strokeStyle = SEL;
+    }
     if (sel && sel.view != null) {
       const vs = doc() && doc().views || [], vw = vs[sel.view];
       if (vw) {
@@ -586,7 +700,7 @@
         const c2 = xfLock(tool, cur), o = [c2[0] - tool.p1[0], c2[1] - tool.p1[1]];
         if (tool.gm) ghost(tool.gm, o);
         g.setLineDash([]); g.strokeStyle = SEL; g.lineWidth = 1; dot(tool.p1); line(tool.p1, c2);
-        mvLabel(o, c2, tool.typed, tool.orthoOn || tool.ortho);
+        mvLabel(o, c2, tool.typed, SWSnap.ortho || tool.ortho);
       } else if (cur) { g.setLineDash([]); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText(tool.typed ? '이동량 X,Y: ' + tool.typed + '▏' : '기준 점', sx(cur[0]) + 12, sy(cur[1]) + 18); }
       g.setLineDash([]); return;
     }
@@ -679,6 +793,7 @@
       else if (pan) { V.tx += dx; V.ty += dy; need(); }
     }
     if (tool && tool.k === 'pview') pviewMove();
+    if (tool && !p) hoverAt(cur);
     if (tool) need();
   };
   cv.onpointerup = cv.onpointercancel = e => {
@@ -818,9 +933,58 @@
   window.drwCopy = copySel;
 
   /* ───── 찍기: 고르기와 도구 ───── */
-  function pick(p, f) {
+  function pick(p, f, hover) {   // 219판: 켠 스냅 종류만(os), 스냅이 없으면 격자(F9), 도구 중에 찍은 도형은 색을 바꿔 남김(PK)
     if (!live()) { f({ p, ent: null, snap: null }); return; }
-    const id = ++seq; waiting[id] = f; send({ c: 'pick', p, tol: 8 / V.s, id });
+    const id = ++seq;
+    waiting[id] = r => {
+      if (r && !r.snap && SWSnap.grid && tool) { const st = gridStep(); r.snap = [Math.round(p[0] / st) * st, Math.round(p[1] / st) * st]; r.sk = 'grid'; }
+      if (!hover && tool && r && r.ent) { PK.push(r.ent); if (PK.length > 8) PK.shift(); }
+      f(r);
+    };
+    send({ c: 'pick', p, tol: 8 / V.s, id, os: SWSnap.osParam() });
+  }
+  const gridStep = () => [0.1, 0.5, 1, 5, 10, 50, 100].find(st => st * V.s >= 8) || 100;
+  /* 219판: 도구를 쥐고 마우스를 움직이면 찍힐 점·도형을 미리 보여 줌 (한 번에 하나만 물음) */
+  let HOV = null, hovBusy = false, hovNext = null, PK = [];
+  const NOHOV = { tbp: 1, fview: 1, pview: 1, sec: 1 };
+  window.__drwHov = () => HOV; window.__drwPick = q => new Promise(ok => pick(q, ok, true));   // 219판 시험용
+  /* 219판 (대표님 12/10): 아래 '글 높이' 단추 안에 고른 글·치수의 글 높이(mm)를 보임 */
+  function thBadge() {
+    const it = isDraft() && !SKON ? selItem() : null, k = (doc() || {}).k || 1;
+    const h = it ? (it.th || (it.kind === 'text' && it.g && it.g.h) || 0) : 0;
+    const txt = h > 0 ? fmt(Math.round(h / k * 10) / 10) : '';
+    document.querySelectorAll('.ib[data-n="gp_text"]').forEach(b => {
+      let s = b.querySelector('.thv');
+      if (!txt) { if (s) { s.remove(); b.title = (b.title || '').replace(/ — 고른 것 .*$/, ''); } b.removeAttribute('data-th'); return; }
+      if (!s) { if (getComputedStyle(b).position === 'static') b.style.position = 'relative'; s = document.createElement('span'); s.className = 'thv'; s.style.cssText = 'position:absolute;right:1px;bottom:0;font:700 10px/12px Ubuntu,sans-serif;color:#0f172a;background:#fde68a;border-radius:3px;padding:0 2px;pointer-events:none;z-index:2'; b.append(s); }
+      if (s.textContent !== txt) s.textContent = txt;
+      b.dataset.th = txt; b.title = (b.title || '').replace(/ — 고른 것 .*$/, '') + ' — 고른 것 ' + txt + ' mm';
+    });
+  }
+  setInterval(() => { try { thBadge(); } catch (_) { /* 화면이 아직 없음 */ } }, 300);
+  function hoverAt(p) {
+    if (!tool || NOHOV[tool.k] || !live() || !D) { if (HOV) { HOV = null; need(); } return; }
+    if (hovBusy) { hovNext = p; return; }
+    hovBusy = true;
+    pick(p, r => { hovBusy = false; HOV = r && (r.ent || r.snap) ? r : null; need(); if (hovNext) { const q = hovNext; hovNext = null; hoverAt(q); } }, true);
+  }
+  function entPath(e) {   // 고른·잡힐 도형을 굵게 다시 그림
+    const q = e.g || {};
+    g.beginPath();
+    if (e.kind === 'line') { g.moveTo(sx(q.a[0]), sy(q.a[1])); g.lineTo(sx(q.b[0]), sy(q.b[1])); }
+    else if (e.kind === 'circle') g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, 0, 7);
+    else if (e.kind === 'arc') { let a1 = q.a1; if (a1 <= q.a0) a1 += 360; g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, -q.a0 * RAD, -a1 * RAD, true); }
+    else if (e.kind === 'polyline') { (q.pts || []).forEach((p, j) => j ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1]))); if (q.closed && q.pts && q.pts.length) g.closePath(); }
+    else if (e.kind === 'text') { const h = q.h * V.s; g.save(); g.translate(sx(q.pos[0]), sy(q.pos[1])); g.rotate(-(q.ang || 0) * RAD); g.rect(-2, -h - 2, Math.max(8, String(q.text).length * h * .8) + 4, h + 6); g.restore(); }
+    g.stroke();
+  }
+  function snapOverlay() {
+    if (!tool) { PK = []; HOV = null; return; }
+    g.save(); g.setLineDash([]); g.lineCap = 'round';
+    g.strokeStyle = 'rgba(232,121,249,.9)'; g.lineWidth = 3; PK.forEach(entPath);   // 이미 찍은 도형 = 분홍
+    if (HOV && HOV.ent) { g.strokeStyle = 'rgba(56,189,248,.95)'; g.lineWidth = 3; entPath(HOV.ent); }   // 잡힐 도형 = 하늘색
+    if (HOV && HOV.snap) SWSnap.mark(g, sx(HOV.snap[0]), sy(HOV.snap[1]), HOV.sk === 'grid' ? 'nod' : HOV.sk || 'end', HOV.sk === 'grid' ? '격자' : '');
+    g.restore();
   }
   const KIND = { line: '선', circle: '원', arc: '호', polyline: '폴리라인', text: '글자', point: '점' };
   function describe(e) {
@@ -840,9 +1004,9 @@
       if (!list.length && vv.length) { sel = { view: vv[0], views: vv }; tool = null; tree(); need(); return tell('뷰 ' + vv.length + '개를 골랐습니다 (끌면 함께 옮김 · M = 기준 점 찍고 옮기기)'); }
       sel = list.length ? Object.assign({ at: null, grp: 0 }, list[0], { more: list.slice(1), gv: vv }) : null;
       if (hadView || vv.length) tree();
-      need(); tell(sel ? grpSay() + SELHINT : '상자 안에 통째로 든 것이 없습니다 (상자가 도형 전체를 감싸야 고름)');
+      need(); tell(sel ? grpSay() + SELHINT : bx.b[0] < bx.a[0] ? '상자에 걸친 것이 없습니다' : '상자 안에 통째로 든 것이 없습니다 (왼쪽→오른쪽 상자는 통째로 든 것만, 오른쪽→왼쪽은 걸치기만 해도 고름)');
     };
-    send({ c: 'box', lo: bx.a, hi: bx.b, id });
+    send({ c: 'box', lo: bx.a, hi: bx.b, id, cross: bx.b[0] < bx.a[0] });
   }
   function grpSay() {
     const it = [sel].concat(sel.more || []), fr = it.filter(e => e.fb).length, nv = (sel.gv || []).length, ne = it.length - fr;
@@ -862,7 +1026,7 @@
     if (!tool) return pick(p, r => {
       const hadView = sel && sel.view != null;
       if (sel && sel.rec && sel.rec.c === 'dim' && r.ent && r.ent.kind === 'polyline' && r.rec && JSON.stringify(r.rec._bb) === JSON.stringify(sel.rec._bb)) return dimFlip(r.ent.i, r.rec);   // 고른 치수의 화살을 한 번 더 찍으면 뒤집음
-      sel = r.ent ? Object.assign({ at: r.snap || r.p, grp: r.grp || 0, rec: r.rec || null }, r.ent) : null;
+      sel = r.ent ? Object.assign({ at: r.snap || r.p, grp: r.grp || 0, rec: r.rec || null, th: r.th || null }, r.ent) : null;
       if (hadView) tree();
       if (!sel && live()) { const vi = viewAt(p); if (vi >= 0) return selView(vi); }
       need(); tell(sel ? describe(sel) + (sel.grp > 1 ? ' · 묶음 ' + sel.grp + '개 (함께 옮기고 지움)' : '') + '  (H = 숨은선 ↔ 보이는 선, M = 옮기기, Delete = 지우기, Ctrl + 찍기·끌기 = 여러 개 고르기, 오른쪽 단추 = 선 종류·돌리기·크기)' : live() ? '고른 것 없음' : '견본 도면입니다. 고르기는 엔진이 연결되면 동작합니다');
@@ -1055,8 +1219,21 @@
       return need();
     }
     if (tool.k !== 'dim') return;
+    // 219판: Ctrl+선 = 두 선 사이 각도 (첫 선을 Ctrl 로 찍거나, 선 길이 치수 자리를 고르는 중에 Ctrl+다른 선)
+    if (add && tool.mode !== 'angle' && (tool.step === 0 || (tool.step === 2 && tool.li != null))) {
+      const t0 = tool;
+      return pick(p, r => {
+        if (tool !== t0) return;
+        const e = r.ent;
+        if (!e || e.kind !== 'line' || /^(DIM|CENTER|FRAME|TITLE|TEXT)$/.test(e.layer || '')) return tell('각도 치수(Ctrl): 곧은 선을 찍으세요');
+        if (t0.step === 0) { Object.assign(t0, { mode: 'angle', l1: e.g, i1: e.i, step: 1 }); PK = [e]; tell('각도 치수: Ctrl 을 누른 채 둘째 선을 찍으세요'); return need(); }
+        if (e.i === t0.li) return tell('각도 치수: 다른 선을 찍으세요');
+        Object.assign(t0, { mode: 'angle', l1: { a: t0.p1, b: t0.p2 }, i1: t0.li, l2: e.g, step: 2 });
+        tell('각도 치수: 치수 호를 둘 자리를 찍으세요 (찍은 쪽의 각도를 잽니다)'); need();
+      });
+    }
     if (tool.mode === 'angle') {
-      if (tool.step === 2) { const t = tool; tool = null; send({ c: 'dim', kind: 'angle', a1: t.l1.a, b1: t.l1.b, a2: t.l2.a, b2: t.l2.b, p }); return need(); }
+      if (tool.step === 2) { const t = tool; tool = dimNext(t); send({ c: 'dim', kind: 'angle', a1: t.l1.a, b1: t.l1.b, a2: t.l2.a, b2: t.l2.b, p }); return need(); }
       return pick(p, r => {
         if (!tool) return;
         if (!r.ent || r.ent.kind !== 'line') tell('각도 치수: 곧은 선을 찍으세요');
@@ -1067,12 +1244,12 @@
       });
     }
     // 69판: 거의 수평·수직(0.3° 안)인 두 점은 기울어진 치수로 두지 않고 똑바른 가로·세로 치수로
-    if (tool.mode === 'aligned' && tool.step === 2 && nearHV(tool.p1, tool.p2)) { const t = tool, vertical = Math.abs(t.p2[0] - t.p1[0]) < Math.abs(t.p2[1] - t.p1[1]); tool = null; send({ c: 'dim', kind: 'lin', p1: t.p1, p2: t.p2, vertical, at: vertical ? p[0] : p[1] }); return need(); }
-    if (tool.mode === 'aligned' && tool.step === 2) { const o = alignedOff(tool.p1, tool.p2, p), t = tool; tool = null; send({ c: 'dim', kind: 'aligned', p1: t.p1, p2: t.p2, off: o.off }); return need(); }
-    if (tool.step === 2) { const o = dimSide(tool.p1, tool.p2, p), t = tool; tool = null; send({ c: 'dim', kind: 'lin', p1: t.p1, p2: t.p2, vertical: o.vertical, at: o.at }); return need(); }
-    if (tool.step === 20) { const t = tool, q = ccPts(t, p); tool = null; ccClose(); send(q.kind === 'aligned' ? { c: 'dim', kind: 'aligned', p1: q.p1, p2: q.p2, off: alignedOff(q.p1, q.p2, p).off } : { c: 'dim', kind: 'lin', p1: q.p1, p2: q.p2, vertical: q.vertical, at: q.at }); return need(); }
+    if (tool.mode === 'aligned' && tool.step === 2 && nearHV(tool.p1, tool.p2)) { const t = tool, vertical = Math.abs(t.p2[0] - t.p1[0]) < Math.abs(t.p2[1] - t.p1[1]); tool = dimNext(t); send({ c: 'dim', kind: 'lin', p1: t.p1, p2: t.p2, vertical, at: vertical ? p[0] : p[1] }); return need(); }
+    if (tool.mode === 'aligned' && tool.step === 2) { const o = alignedOff(tool.p1, tool.p2, p), t = tool; tool = dimNext(t); send({ c: 'dim', kind: 'aligned', p1: t.p1, p2: t.p2, off: o.off }); return need(); }
+    if (tool.step === 2) { const o = dimSide(tool.p1, tool.p2, p), t = tool; tool = dimNext(t); send({ c: 'dim', kind: 'lin', p1: t.p1, p2: t.p2, vertical: o.vertical, at: o.at }); return need(); }
+    if (tool.step === 20) { const t = tool, q = ccPts(t, p); tool = dimNext(t); ccClose(); send(q.kind === 'aligned' ? { c: 'dim', kind: 'aligned', p1: q.p1, p2: q.p2, off: alignedOff(q.p1, q.p2, p).off } : { c: 'dim', kind: 'lin', p1: q.p1, p2: q.p2, vertical: q.vertical, at: q.at }); return need(); }
     if (tool.step === 9) {
-      const t = tool, put = () => { tool = null; send({ c: 'dim', kind: t.kind, cen: t.c, r: t.r, ang: Math.atan2(p[1] - t.c[1], p[0] - t.c[0]) / RAD }); need(); };
+      const t = tool, put = () => { tool = dimNext(t); send({ c: 'dim', kind: t.kind, cen: t.c, r: t.r, ang: Math.atan2(p[1] - t.c[1], p[0] - t.c[0]) / RAD }); need(); };
       if (t.mode !== 'auto') return put();
       // 54판: 원을 찍은 뒤 다른 원·호·곧은 선을 찍으면 그 사이 거리 치수 (중심 / 접선 가까운 쪽 / 접선 먼 쪽)
       return pick(p, r => {
@@ -1095,7 +1272,7 @@
         tell((tool.mode === 'dia' ? '지름' : '반지름') + ' 치수: 원이나 원호 위를 찍으세요');
       } else if (tool.step === 0 && (tool.mode === 'auto' || tool.mode === 'aligned') && e && e.kind === 'line' && e.g && e.g.a && e.g.b && !/^(DIM|CENTER|FRAME|TITLE|TEXT)$/.test(e.layer || '') && Math.hypot(e.g.b[0] - e.g.a[0], e.g.b[1] - e.g.a[1]) > 1e-9 && !(r.snap && Math.hypot(r.snap[0] - p[0], r.snap[1] - p[1]) < 6 / V.s)) {
         // 69판 (대표님 12/06): 곧은 선 위(끝점·중점에서 떨어진 곳)를 찍으면 그 선의 길이 치수 — 바로 자리 찍기. 기울어진 선은 선을 따라, 수평·수직 선은 똑바로
-        tool.p1 = e.g.a; tool.p2 = e.g.b; tool.step = 2;
+        tool.p1 = e.g.a; tool.p2 = e.g.b; tool.step = 2; tool.li = e.i;
         if (!nearHV(e.g.a, e.g.b)) tool.mode = 'aligned';
         tell('치수 (선 길이 ' + fmt(Math.hypot(e.g.b[0] - e.g.a[0], e.g.b[1] - e.g.a[1])) + '): 치수선을 둘 자리를 찍으세요');
       } else if (!r.snap) tell('치수: 선 위나 끝점·중점·중심 가까이를 찍으세요 (원·호를 찍으면 지름·반지름)');
@@ -1149,13 +1326,15 @@
   /* 기울어진 치수: 치수선이 놓일 쪽과 거리 (두 점을 잇는 선의 왼쪽이 +) */
   function alignedOff(a, b, c) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]; return { n, len, off: (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1] }; }
   const DIMHINT = {
-    auto: '치수: 곧은 선을 찍으면 그 선의 길이, 점(끝점·중점·중심) 둘을 찍으면 그 사이 거리. 원·호를 찍으면 지름·반지름 치수, 이어서 다른 원·선을 찍으면 그 사이 거리 치수 (Esc = 끝)',
+    auto: '치수: 곧은 선을 찍으면 그 선의 길이, 점(끝점·중점·중심) 둘을 찍으면 그 사이 거리. 원·호를 찍으면 지름·반지름 치수, 이어서 다른 원·선을 찍으면 그 사이 거리 치수. 두 선 사이 각도 = Ctrl 을 누르고 두 선. 놓은 뒤 이어서 다음 치수 (Esc = 끝)',
     aligned: '기울어진 치수: 첫 점(끝점·중점·중심)을 찍으세요 (Esc = 끝)',
     angle: '각도 치수: 첫 선을 찍으세요 (Esc = 끝)',
     rad: '반지름 치수(Radius): 원 또는 원호 위를 찍으세요 (Esc = 끝)',
     dia: '지름 치수(Diameter): 원 또는 원호 위를 찍으세요 (Esc = 끝)',
   };
-  function dimTool(mode) { mode = DIMHINT[mode] ? mode : 'auto'; if (!live()) return tell('견본 도면입니다. 치수는 엔진이 연결되면 동작합니다'); if (S.wb === 'bg') setWB('drw'); sel = null; tool = { k: 'dim', mode, step: 0 }; tell(DIMHINT[mode]); need(); }
+  function dimTool(mode) { mode = DIMHINT[mode] ? mode : 'auto'; if (!live()) return tell('견본 도면입니다. 치수는 엔진이 연결되면 동작합니다'); if (S.wb === 'bg') setWB('drw'); sel = null; tool = { k: 'dim', mode, base: mode, step: 0 }; tell(DIMHINT[mode]); need(); }
+  /* 219판 (대표님 12/10): 치수 도구는 연속 — 하나 놓으면 같은 도구로 다음 치수 (Esc = 끝). 두 선 사이 각도는 Ctrl+선 두 개 */
+  function dimNext(t) { const m = t.base || t.mode; PK = []; setTimeout(() => { if (tool && tool.k === 'dim' && tool.step === 0) tell('치수 놓음 — 이어서 다음 선·점을 찍으세요 (두 선 사이 각도 = Ctrl 을 누르고 두 선, Esc = 끝)'); }, 0); return { k: 'dim', mode: m, base: m, step: 0 }; }
   function chamferDimTool() { if (!ready('모따기 치수 :')) return; sel = null; tool = { k: 'chamfer_dim' }; tell('모따기 치수(Chamfer Dimension): 경사진 모따기 직선을 찍으세요 (Esc = 끝)'); need(); }
   function threadDimTool() { if (!ready('나사 치수 :')) return; sel = null; tool = { k: 'thread_dim' }; tell('나사 치수(Thread Dimension): 나사 원이나 구멍을 찍으세요 (Esc = 끝)'); need(); }
   function coordDimTool() { if (!ready('좌표 치수 :')) return; sel = null; tool = { k: 'coord_dim' }; tell('좌표 치수(Coordinate Dimension): 좌표를 읽을 점이나 모서리를 찍으세요 (Esc = 끝)'); need(); }
@@ -1289,12 +1468,12 @@
   function startMove(o) {
     if (!live()) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다');
     const gm = grpOf(); if (!gm) return tell('Translate : 먼저 옮길 것을 고르세요 (빈 곳에서 끌어 상자로 고르기 · Ctrl + 찍기 · 뷰는 테두리 찍기)');
-    tool = Object.assign({ k: 'xf', n: D.n, gm, typed: '', orthoOn: !!PREF.mvOrtho }, o || {});
+    tool = Object.assign({ k: 'xf', n: D.n, gm, typed: '' }, o || {});
     tell('Translate : 기준 점을 찍으세요 (끝점·중심 가까이 찍으면 맞춤 · "x,y" Enter = 그만큼 바로 · 오른쪽 단추 = 값 입력 창 · Esc = 그만)'); need();
   }
   function moveTool() { startMove(); }
   /* 50판: 옮기기·돌리기·대칭에 "원본 남기기(복사)", 정확한 거리, 수평·수직만, 점 → 점 맞춤, 중심 점 찍기, 배열(Pattern) */
-  const xfLock = (t, q) => { if (!t.p1) return q; const lk = t.lock || ((t.ortho || t.orthoOn) ? (Math.abs(q[0] - t.p1[0]) >= Math.abs(q[1] - t.p1[1]) ? 'h' : 'v') : ''); return lk === 'h' ? [q[0], t.p1[1]] : lk === 'v' ? [t.p1[0], q[1]] : q; };
+  const xfLock = (t, q) => { if (!t.p1) return q; const lk = t.lock || ((t.ortho || SWSnap.ortho) ? (Math.abs(q[0] - t.p1[0]) >= Math.abs(q[1] - t.p1[1]) ? 'h' : 'v') : ''); return lk === 'h' ? [q[0], t.p1[1]] : lk === 'v' ? [t.p1[0], q[1]] : q; };
   function mvTyped(t) {   // 숫자 입력 Enter: "x,y" = 그만큼, 숫자 하나 = 마우스 방향으로 그 거리 (기준 점을 찍은 뒤)
     const s = (t.typed || '').trim(); t.typed = '';
     const xy = s.split(/[,\s]+/).filter(Boolean).map(Number);
@@ -2837,10 +3016,9 @@
     else if (e.key === 'Enter' && tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) { mine(); polyDone(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && !e.ctrlKey && !e.altKey) { mine(); sheetStep(e.key === 'PageDown' ? 1 : -1); }
     else if (e.key === 'Tab' && tool && tool.k === 'dim' && tool.step === 20) { mine(); ccNext(); }
-    else if (tool && tool.k === 'xf' && !e.ctrlKey && !e.altKey && !e.metaKey && (/^[0-9.,\-]$/.test(e.key) || e.key === 'Backspace' || (e.key === 'Enter' && tool.typed) || e.key === 'F8')) {   // 218판: 옮기기 중 숫자 입력·F8 수평/수직
+    else if (tool && tool.k === 'xf' && !e.ctrlKey && !e.altKey && !e.metaKey && (/^[0-9.,\-]$/.test(e.key) || e.key === 'Backspace' || (e.key === 'Enter' && tool.typed))) {   // 218판: 옮기기 중 숫자 입력·F8 수평/수직
       mine(); const t = tool;
-      if (e.key === 'F8') { t.orthoOn = !t.orthoOn; keep({ mvOrtho: t.orthoOn }); tell('수평/수직만 ' + (t.orthoOn ? '켬' : '끔') + ' (F8)'); }
-      else if (e.key === 'Backspace') t.typed = (t.typed || '').slice(0, -1);
+      if (e.key === 'Backspace') t.typed = (t.typed || '').slice(0, -1);
       else if (e.key === 'Enter') mvTyped(t);
       else t.typed = (t.typed || '') + e.key;
       need();
