@@ -58,10 +58,11 @@
   function updateNow() { if (!ready('Update :')) return; sel = null; send({ c: 'update' }); tplCheck(true); }
   window.drwUpdate = updateNow;
 
+  let keepSel = false;   // 218판: 옮기기(gmove) 뒤 한 번은 고른 것 유지
   function onDrawing(d) {
     SRC = { srcs: d.srcs || [], last: d.last };
     if (d.none) { D = null; sel = null; }
-    else { const same = D && D.name === d.name; build(d); D = d; if (!same) { V.fit = true; tool = null; if (isDraft()) chkSrc(); } sel = same && sel && sel.view != null && selViews().every(j => j < (d.views || []).length) ? sel : null; }   // 75판: 뷰를 옮긴 뒤에도 고른 뷰들은 그대로
+    else { const same = D && D.name === d.name, kn = keepSel && same && D.n === d.n; keepSel = false; build(d); D = d; if (!same) { V.fit = true; tool = null; if (isDraft()) chkSrc(); } sel = same && sel && sel.view != null && selViews().every(j => j < (d.views || []).length) ? sel : kn && sel && sel.i != null && (sel.gv || []).every(j => j < (d.views || []).length) ? sel : null; }   // 218판: 옮긴 뒤에는 고른 묶음 그대로   // 75판: 뷰를 옮긴 뒤에도 고른 뷰들은 그대로
     if (isDraft()) { tree(); need(); askSheets(); }
     if (fresh) { fresh = false; if (isDraft() && !hold && engMsg) say(engMsg); }
     if (!d.none && !d.font) restoreFont();
@@ -307,6 +308,7 @@
   window.__drwPick = p => new Promise(res => pick(p, res));   // 시험용: 그 자리의 도형·치수 기록
   window.__drwTool = () => tool && { k: tool.k, cut: tool.cut || null, pv: tool.pv ? [tool.pv.w, tool.pv.h] : null };   // 시험용: 켜진 도구
   window.__drwDoc = () => D;   // 73판 시험용: 지금 도면 자료(시트·뷰·프레임)
+  window.__drwSel = () => sel;   // 218판 시험용: 고른 것
   window.drwXY = p => [sx(p[0]), sy(p[1])];   // 도면 좌표 → 캔버스 화면 좌표 (시험·다른 창이 씀)
   function fitView() {
     const d = doc(); V.fit = false; if (!d || !W) return;
@@ -397,6 +399,7 @@
     g.strokeStyle = SEL; g.lineWidth = 2;
     (sel && sel.g ? [sel].concat(sel.more || []) : []).forEach(sel => {
       const q = sel.g;
+      if (sel.fb) { const b = sel.fb, m = 2 * ((doc() || {}).k || 1); g.save(); g.setLineDash([8, 4]); g.lineWidth = 1.5; g.strokeRect(sx(b[0] - m), sy(b[3] + m), (b[2] - b[0] + 2 * m) * V.s, (b[3] - b[1] + 2 * m) * V.s); g.restore(); return; }   // 218판: 상자로 고른 프레임
       if (sel.kind === 'line') line(q.a, q.b);
       else if (sel.kind === 'circle') { g.beginPath(); g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, 0, 7); g.stroke(); }
       else if (sel.kind === 'arc') { let a1 = q.a1; if (a1 <= q.a0) a1 += 360; g.beginPath(); g.arc(sx(q.c[0]), sy(q.c[1]), q.r * V.s, -q.a0 * RAD, -a1 * RAD, true); g.stroke(); }
@@ -404,6 +407,8 @@
       else if (sel.kind === 'point') dot(q.p);
       else if (sel.at) dot(sel.at);
     });
+    if (sel && sel.gv && sel.gv.length) { const vs = (doc() && doc().views) || [], m = 4 * ((doc() || {}).k || 1); g.save(); g.setLineDash([6, 4]); g.lineWidth = 1.5; sel.gv.forEach(j => { const w = vs[j]; if (w && w.r) g.strokeRect(sx(w.r[0] - m), sy(w.r[3] + m), (w.r[2] - w.r[0] + 2 * m) * V.s, (w.r[3] - w.r[1] + 2 * m) * V.s); }); g.restore(); }   // 218판: 상자로 고른 뷰
+    if (drag && drag.grp && cur) { ghost(drag.grp, [drag.dx, drag.dy]); mvLabel([drag.dx, drag.dy], cur, '', false); }
     if (drag && drag.gb) {   // 끌고 있는 치수: 놓을 자리를 점선 상자로
       const q = drag.gb, m = 1.5 * ((doc() || {}).k || 1); g.setLineDash([6, 4]); g.lineWidth = 1.5; g.strokeStyle = SEL;
       g.strokeRect(sx(q[0] - m + drag.dx), sy(q[3] + m + drag.dy), (q[2] - q[0] + 2 * m) * V.s, (q[3] - q[1] + 2 * m) * V.s); g.setLineDash([]); g.lineWidth = 2;
@@ -576,7 +581,15 @@
         dot(q); const xy = tbXY(q); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText('X ' + fmt(xy[0]) + '  Y ' + fmt(xy[1]) + ' mm', sx(q[0]) + 10, sy(q[1]) + 16); tbShow(xy); }
       return;
     }
-    if (tool.k === 'xf') { if (tool.p1) { const c2 = xfLock(tool, cur); dot(tool.p1); line(tool.p1, c2); g.setLineDash([]); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText('X ' + fmt(c2[0] - tool.p1[0]) + '  Y ' + fmt(c2[1] - tool.p1[1]), sx(c2[0]) + 10, sy(c2[1]) - 8); } g.setLineDash([]); return; }
+    if (tool.k === 'xf') {   // 218판: 기준 점 → 마우스를 따라 고른 묶음이 미리 움직이고 ΔX·ΔY·거리·각도가 보임 (AutoCAD MOVE 처럼)
+      if (tool.p1 && cur) {
+        const c2 = xfLock(tool, cur), o = [c2[0] - tool.p1[0], c2[1] - tool.p1[1]];
+        if (tool.gm) ghost(tool.gm, o);
+        g.setLineDash([]); g.strokeStyle = SEL; g.lineWidth = 1; dot(tool.p1); line(tool.p1, c2);
+        mvLabel(o, c2, tool.typed, tool.orthoOn || tool.ortho);
+      } else if (cur) { g.setLineDash([]); g.fillStyle = SEL; g.font = '12px ' + UIFONT; g.fillText(tool.typed ? '이동량 X,Y: ' + tool.typed + '▏' : '기준 점', sx(cur[0]) + 12, sy(cur[1]) + 18); }
+      g.setLineDash([]); return;
+    }
     if (tool.k === 'sec') { g.setLineDash([]); g.beginPath(); g.moveTo(sx(cur[0]) - 10, sy(cur[1])); g.lineTo(sx(cur[0]) + 10, sy(cur[1])); g.moveTo(sx(cur[0]), sy(cur[1]) - 10); g.lineTo(sx(cur[0]), sy(cur[1]) + 10); g.stroke(); return; }
     if (tool.k === 'cl') { if (tool.p1) { dot(tool.p1); line(tool.p1, cur); } g.setLineDash([]); return; }
     if (tool.k === 'dim' && tool.mode === 'aligned' && tool.step === 2) {
@@ -620,7 +633,14 @@
     if (selLayer >= 0 && e.button === 0) { selLayer = -1; tree(); }
     pan = e.pointerType !== 'mouse' || e.button === 1 || e.shiftKey;
     drag = null;
-    if (!tool && e.button === 0 && !e.shiftKey && pts.size === 1 && D) {   // 고른 뷰 안, 또는 아무 뷰의 테두리·이름을 잡고 끌면 그 뷰를 옮김 (CATIA 처럼)
+    if (!tool && e.button === 0 && !e.shiftKey && !(e.ctrlKey || e.metaKey) && pts.size === 1 && D && live()) {   // 218판: 고른 묶음(상자로 고른 도형·뷰·프레임) 안을 잡고 끌면 통째로 옮김 (파워포인트처럼)
+      const gm = grpOf();
+      if (gm && gm.items.length && !(gm.items.length === 1 && !gm.vs.length && !gm.items[0].fb && (gm.items[0].layer === 'DIM' || gm.items[0].kind === 'text' || gm.items[0].rec))) {
+        const m = at(e), p = [wx(m[0]), wy(m[1])], bb = grpBB(gm), pad = 6 / V.s;
+        if (bb && p[0] >= bb[0] - pad && p[0] <= bb[2] + pad && p[1] >= bb[1] - pad && p[1] <= bb[3] + pad) { drag = { grp: gm, x: p[0], y: p[1], dx: 0, dy: 0 }; pan = false; }
+      }
+    }
+    if (!drag && !tool && e.button === 0 && !e.shiftKey && pts.size === 1 && D) {   // 고른 뷰 안, 또는 아무 뷰의 테두리·이름을 잡고 끌면 그 뷰를 옮김 (CATIA 처럼)
       const m = at(e), p = [wx(m[0]), wy(m[1])];
       const ctl = e.ctrlKey || e.metaKey, va = viewAt(p), ve = viewEdgeAt(p);
       const v = va >= 0 && selViews().includes(va) ? va : ve >= 0 ? ve : (ctl && selViews().length && va >= 0 ? va : -1);   // 75판: Ctrl 이면 뷰 안 아무 곳이나 눌러 더함
@@ -647,13 +667,14 @@
   };
   cv.onpointermove = e => {
     if (!isDraft() || SKON) return old.mv && old.mv(e);
-    const m = at(e); cur = [wx(m[0]), wy(m[1])]; if (tool && tool.k === 'cutl') tool.free = !!e.ctrlKey; tbFree = !!e.ctrlKey;
+    const m = at(e); cur = [wx(m[0]), wy(m[1])]; if (tool && tool.k === 'cutl') tool.free = !!e.ctrlKey; tbFree = !!e.ctrlKey; if (tool && tool.k === 'xf') tool.ortho = !!e.shiftKey;
     pos.textContent = 'X ' + cur[0].toFixed(2) + '  Y ' + cur[1].toFixed(2) + ' mm';
     const p = pts.get(e.pointerId);
     if (p) {
       const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
       if (pts.size === 2) { const a = [...pts.values()], dd = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (pinch) zoomAt(m, dd / pinch); pinch = dd; need(); }
       else if (box) { box.b = cur; need(); }
+      else if (drag && drag.grp) { drag.dx = cur[0] - drag.x; drag.dy = cur[1] - drag.y; if (e.shiftKey) { if (Math.abs(drag.dx) >= Math.abs(drag.dy)) drag.dy = 0; else drag.dx = 0; } need(); }
       else if (drag) { drag.dx = drag.al === 1 ? 0 : cur[0] - drag.x; drag.dy = drag.al === 2 ? 0 : cur[1] - drag.y; need(); }   // 정렬된 투영 뷰: 평면도는 세로로만, 측면도는 가로로만
       else if (pan) { V.tx += dx; V.ty += dy; need(); }
     }
@@ -667,6 +688,11 @@
     const bx = box; box = null;
     if (bx && had && moved >= 5 && e.type === 'pointerup') { boxSelect(bx); return need(); }
     if (bx) need();
+    if (dg && dg.grp) {   // 218판: 고른 묶음 끌어 옮기기
+      if (had && moved >= 5 && e.type === 'pointerup' && D) moveGo({ gm: dg.grp, n: D.n }, [dg.dx, dg.dy]);
+      else if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); }
+      return need();
+    }
     if (dg && dg.dim != null && had && moved >= 5 && e.type === 'pointerup' && D) { sel = null; send({ c: 'redim', i: dg.dim, d: [dg.dx, dg.dy], p: cur }); return need(); }
     if (dg && dg.dim != null) { need(); if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); } return; }
     if (dg && had && moved >= 5 && e.type === 'pointerup' && D) { const vl = selViews(); send(Object.assign({ c: 'vmove', v: dg.v, d: [dg.dx, dg.dy], n: D.n, free: !!dg.free }, vl.length > 1 ? { vs: vl } : {})); return need(); }
@@ -695,6 +721,7 @@
     e.preventDefault(); closeMenus();
     if (tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) return mdimNext();
     if (tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) return polyDone();
+    if (tool && tool.k === 'xf') return moveDlg();   // 218판: 옮기기 중 오른쪽 단추 = 값 입력 창
     if (tool) { tool = null; need(); return tell('명령을 끝냈습니다'); }
     const d = doc(), bgm = S.wb === 'bg';
     if (live() && D) {   // 뷰 위에서 오른쪽 단추: 그 뷰를 고르고 뷰 메뉴 (CATIA 처럼 정렬 풀기·속성·척도)
@@ -718,7 +745,7 @@
     .concat([{ sep: true }], [[1.3, '줄 간격 좁게 (1.3)'], [1.7, '줄 간격 보통 (1.7)'], [2.2, '줄 간격 넓게 (2.2)'], [3, '줄 간격 아주 넓게 (3.0)']].map(t => ({ label: ((r.lsp || 1.7) === t[0] ? '✓ ' : '') + t[1], fn: () => { sel = null; send({ c: 'redim', i, set: { lsp: t[0] } }); need(); } }))) });
   function ctxItems(d) {
     const del = { label: 'Delete (지우기)', key: 'Del', fn: delSel };
-    const xfm = () => ({ label: 'Move / Copy (옮기기·돌리기·대칭·배열)', children: [{ label: 'Translate (옮기기·복사)...', fn: moveDlg }, { label: 'Translate — 두 점 바로 찍기', key: 'M', fn: moveTool }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg }] });
+    const xfm = () => ({ label: 'Move / Copy (옮기기·돌리기·대칭·배열)', children: [{ label: 'Translate — 기준 점 찍고 끌기', key: 'M', fn: moveTool }, { label: 'Translate (값 입력·복사)...', fn: moveDlg }, { label: 'Explode (분해 · 묶음 풀기)', icon: 'drw_explode', fn: explodeSel }, { label: 'Rotate (돌리기·복사)...', fn: rotDlg }, { label: 'Scale (크기 조절)...', fn: scaleDlg }, { label: 'Symmetry (대칭 이동·복사)', fn: symTool }, { label: 'Pattern (사각·원형 배열)...', fn: patternDlg }] });
     const look = () => [{ label: 'Line Type (선 종류)', children: ltMenu() }, { label: 'Line Thickness (선 굵기)', children: widthMenu() }, { label: 'Color (색)...', fn: colorDlg }];
     if (sel && sel.view != null) return alignItem(sel.view).concat([{ label: 'Scale (뷰 축척)...', fn: viewScaleDlg }, { label: 'Copy (뷰의 선 복사 → 스케치)', key: 'Ctrl+C', fn: copySel }, { label: 'Delete View (뷰 지우기)', key: 'D', fn: delSel }]);
     if (sel && sel.i != null) {
@@ -801,18 +828,25 @@
     const more = e.kind === 'line' ? '길이 ' + fmt(q.len) + ' mm' : e.kind === 'circle' ? 'Ø' + fmt(2 * q.r) : e.kind === 'arc' ? 'R' + fmt(q.r) : e.kind === 'text' ? '"' + q.text + '"' : e.kind === 'polyline' ? '점 ' + q.n + '개' : '';
     return k + ' · 레이어 ' + e.layer + (more ? ' · ' + more : '');
   }
-  const SELHINT = '  (M = 옮기기, Delete = 지우기, 오른쪽 단추 = 선 종류·색·돌리기·크기)';
+  const SELHINT = '  (끌기 또는 M = 옮기기, Delete = 지우기, 오른쪽 단추 = 선 종류·색·돌리기·크기)';
   const count = () => 1 + (sel.more || []).length;
-  function boxSelect(bx) {
+  function boxSelect(bx) {   // 218판: 상자 안에 통째로 든 뷰는 뷰째로, 프레임(테두리+표제란)은 프레임째로
     const id = ++seq; waiting[id] = r => {
-      let list = r.ents || [];
-      if (bx.add && sel && sel.i != null) { const have = [sel].concat(sel.more || []); list = have.concat(list.filter(e => !have.some(h => h.i === e.i))); }
+      let list = (r.ents || []).concat((r.frames || []).map(f => Object.assign({}, f.ent, { fb: f.bb, fname: f.name })));
+      let vv = (r.views || []).slice();
       const hadView = sel && sel.view != null;
-      sel = list.length ? Object.assign({ at: null, grp: 0 }, list[0], { more: list.slice(1) }) : null;
-      if (hadView) tree();
-      need(); tell(sel ? '도형 ' + count() + '개를 골랐습니다' + SELHINT : '상자 안에 통째로 든 도형이 없습니다');
+      if (bx.add && sel && sel.i != null) { const have = [sel].concat(sel.more || []); list = have.concat(list.filter(e => !have.some(h => h.i === e.i))); const hv = sel.gv || []; vv = hv.concat(vv.filter(j => !hv.includes(j))); }
+      else if (bx.add && hadView) { const hv = selViews(); vv = hv.concat(vv.filter(j => !hv.includes(j))); }
+      if (!list.length && vv.length) { sel = { view: vv[0], views: vv }; tool = null; tree(); need(); return tell('뷰 ' + vv.length + '개를 골랐습니다 (끌면 함께 옮김 · M = 기준 점 찍고 옮기기)'); }
+      sel = list.length ? Object.assign({ at: null, grp: 0 }, list[0], { more: list.slice(1), gv: vv }) : null;
+      if (hadView || vv.length) tree();
+      need(); tell(sel ? grpSay() + SELHINT : '상자 안에 통째로 든 것이 없습니다 (상자가 도형 전체를 감싸야 고름)');
     };
     send({ c: 'box', lo: bx.a, hi: bx.b, id });
+  }
+  function grpSay() {
+    const it = [sel].concat(sel.more || []), fr = it.filter(e => e.fb).length, nv = (sel.gv || []).length, ne = it.length - fr;
+    return [ne ? '도형 ' + ne + '개' : '', nv ? '뷰 ' + nv + '개' : '', fr ? '프레임 ' + fr + '개' : ''].filter(Boolean).join(' · ') + '를 골랐습니다';
   }
   function click(p, add) {
     selSheet = -1;
@@ -959,10 +993,10 @@
     if (tool.k === 'xf') return pick(p, r => {
       const t = tool; if (!t || t.k !== 'xf') return;
       let q = r.snap || p;
-      if (!t.p1) { t.p1 = q; tell('Translate : 옮겨 갈 점을 찍으세요' + (t.lock === 'h' ? ' (수평으로만 움직임)' : t.lock === 'v' ? ' (수직으로만 움직임)' : ' (끝점·중심 가까이 찍으면 거기에 맞춤)')); return need(); }
+      if (!t.p1) { t.p1 = q; t.typed = ''; tell('Translate : 옮겨 갈 점을 찍으세요' + (t.lock === 'h' ? ' (수평으로만 움직임)' : t.lock === 'v' ? ' (수직으로만 움직임)' : ' (끝점·중심에 맞춤 · 숫자 + Enter = 마우스 방향으로 그 거리 · "x,y" Enter · Shift 누르고/F8 = 수평·수직만)')); return need(); }
       q = xfLock(t, q);
       if (Math.hypot(q[0] - t.p1[0], q[1] - t.p1[1]) < 1e-9) return tell('Translate : 다른 자리를 찍으세요');
-      tool = null; send(Object.assign({ c: 'xf', kind: 'move', i: t.i, n: t.n, d: [q[0] - t.p1[0], q[1] - t.p1[1]], copy: !!t.copy, count: t.count || 1 }, t.ids)); if (t.copy) sel = null; need();
+      moveGo(t, [q[0] - t.p1[0], q[1] - t.p1[1]]);
     });
     if (tool.k === 'tbp') { if (!tool.prev) return tell('Title Block : 미리보기를 기다리는 중입니다'); return tbPut(tbSnap(p)); }
     if (tool.k === 'text') { const t = tool; tool = null; send({ c: 'text', p, s: t.s, h: t.h, ang: t.ang }); return need(); }
@@ -1177,23 +1211,120 @@
   }
   /* 옮기기·돌리기·크기 조절 (Geometry Modification): 묶음은 통째로 */
   const needSel = name => { if (!live()) { tell('견본 도면입니다. 엔진이 연결되면 동작합니다'); return null; } if (sel && sel.view != null) { tell(name + ' : 뷰는 끌어서 옮깁니다. 선·글·기호를 골라 주세요'); return null; } const it = selItem(); if (!it) tell(name + ' : 먼저 옮길 선·글·기호를 고르세요'); return it; };
-  function moveTool() { const it = needSel('Translate'); if (!it) return; tool = { k: 'xf', i: it.i, n: D.n, ids: idsOf(it) }; tell('Translate : 기준 점을 찍으세요 (Esc = 그만)'); need(); }
+  /* 218판 (대표님 12/10): 옮기기를 AutoCAD MOVE 처럼 — 고른 것(상자로 고른 도형·뷰·프레임 묶음)에서 기준 점 → 마우스를 따라 미리 보기(ΔX·ΔY·거리·각도),
+     둘째 점을 찍거나, 숫자를 치고 Enter = 마우스 방향으로 그 거리, "x,y" Enter = 그만큼, Shift 누르고 있기·F8 = 수평/수직만, 오른쪽 단추 = 값 입력 창.
+     뷰는 뷰 자리째(gmove) 옮겨서 Update 때 다시 만들어도 옮긴 자리 그대로 */
+  function grpOf() {
+    if (!live() || !D || !sel) return null;
+    if (sel.view != null) return { ids: [], vs: selViews().slice(), items: [] };
+    const it = selItem(); if (!it) return null;
+    const items = [it].concat(it.more || []);
+    return { ids: items.map(e => e.i), vs: (sel.gv || []).slice(), items };
+  }
+  function entBB(e) {
+    if (e.fb) return e.fb;
+    const q = e.g || {}, P = [];
+    if (e.kind === 'line') P.push(q.a, q.b);
+    else if (e.kind === 'circle' || e.kind === 'arc') P.push([q.c[0] - q.r, q.c[1] - q.r], [q.c[0] + q.r, q.c[1] + q.r]);
+    else if (e.kind === 'polyline') (q.pts || []).forEach(p => P.push(p));
+    else if (e.kind === 'text') P.push(q.pos, [q.pos[0] + String(q.text || '').length * q.h * .9, q.pos[1] + q.h]);
+    else if (e.kind === 'point') P.push(q.p);
+    else if (e.at) P.push(e.at);
+    if (!P.length) return null;
+    return [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))];
+  }
+  function grpBB(gm) {
+    const vs = (doc() && doc().views) || [];
+    const bs = gm.items.map(entBB).concat(gm.vs.map(j => vs[j] && vs[j].r)).filter(Boolean);
+    if (!bs.length) return null;
+    return [Math.min(...bs.map(b => b[0])), Math.min(...bs.map(b => b[1])), Math.max(...bs.map(b => b[2])), Math.max(...bs.map(b => b[3]))];
+  }
+  function ghost(gm, o) {   // 옮겨 갈 자리를 점선으로 미리 보임
+    const vs = (doc() && doc().views) || [], X = p => sx(p[0] + o[0]), Y = p => sy(p[1] + o[1]);
+    const rect = b => g.strokeRect(sx(b[0] + o[0]), sy(b[3] + o[1]), (b[2] - b[0]) * V.s, (b[3] - b[1]) * V.s);
+    g.save(); g.strokeStyle = SEL; g.lineWidth = 1; g.setLineDash([5, 4]); g.globalAlpha = .9;
+    const many = gm.items.length > 400;
+    gm.items.forEach(e => {
+      const q = e.g || {};
+      if (e.fb || many) { const b = entBB(e); if (b) rect(b); return; }
+      g.beginPath();
+      if (e.kind === 'line') { g.moveTo(X(q.a), Y(q.a)); g.lineTo(X(q.b), Y(q.b)); }
+      else if (e.kind === 'circle') g.arc(X(q.c), Y(q.c), q.r * V.s, 0, 7);
+      else if (e.kind === 'arc') { let a1 = q.a1; if (a1 <= q.a0) a1 += 360; g.arc(X(q.c), Y(q.c), q.r * V.s, -q.a0 * RAD, -a1 * RAD, true); }
+      else if (e.kind === 'polyline') { (q.pts || []).forEach((p, j) => j ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); if (q.closed && q.pts && q.pts.length) g.lineTo(X(q.pts[0]), Y(q.pts[0])); }
+      else { const b = entBB(e); if (b) rect(b); }
+      g.stroke();
+    });
+    gm.vs.forEach(j => { const w = vs[j]; if (w && w.r) rect(w.r); });
+    const bb = grpBB(gm); if (bb) { g.setLineDash([2, 3]); g.globalAlpha = .6; rect(bb); }
+    g.restore();
+  }
+  function mvLabel(o, at, typed, orth) {
+    const L = Math.hypot(o[0], o[1]), a = Math.atan2(o[1], o[0]) / RAD;
+    const s = 'ΔX ' + fmt(o[0]) + '  ΔY ' + fmt(o[1]) + '  거리 ' + fmt(L) + '  ∠' + fmt(a) + '°' + (orth ? '  [수평/수직]' : '') + (typed ? '   입력: ' + typed + '▏' : '');
+    g.save(); g.setLineDash([]); g.font = '12px ' + UIFONT; const w = g.measureText(s).width;
+    const x = sx(at[0]) + 14, y = sy(at[1]) + 22; g.fillStyle = 'rgba(15,23,42,.78)'; g.fillRect(x - 4, y - 13, w + 8, 18); g.fillStyle = '#fde68a'; g.fillText(s, x, y); g.restore();
+  }
+  function shiftSel(o) {   // 옮긴 뒤에도 같은 것을 고른 채로 둠 (도형 번호는 그대로, 그림 자리만 따라감)
+    if (!sel || sel.i == null) return;
+    [sel].concat(sel.more || []).forEach(e => {
+      const q = e.g || {};
+      ['a', 'b', 'c', 'pos', 'p'].forEach(k => { if (Array.isArray(q[k])) q[k] = [q[k][0] + o[0], q[k][1] + o[1]]; });
+      if (Array.isArray(q.pts)) q.pts = q.pts.map(p => [p[0] + o[0], p[1] + o[1]]);
+      if (e.at) e.at = [e.at[0] + o[0], e.at[1] + o[1]];
+      if (e.fb) e.fb = [e.fb[0] + o[0], e.fb[1] + o[1], e.fb[2] + o[0], e.fb[3] + o[1]];
+    });
+  }
+  function moveGo(t, dd) {
+    tool = null;
+    if (!(Math.hypot(dd[0], dd[1]) > 1e-9)) { need(); return tell('Translate : 옮길 거리가 0 입니다'); }
+    const gm = t.gm;
+    if (t.copy) {
+      const ids = gm.ids; if (!ids.length) { need(); return tell('Translate : 뷰는 복사되지 않습니다 (도형·글·기호만 복사)'); }
+      if (gm.vs.length) tell('뷰는 복사되지 않아 도형만 복사합니다');
+      send(Object.assign({ c: 'xf', kind: 'move', i: ids[0], n: t.n, d: dd, copy: true, count: t.count || 1 }, ids.length > 1 ? { ids } : {})); sel = null; return need();
+    }
+    keepSel = true; send({ c: 'gmove', n: t.n, ids: gm.ids, vs: gm.vs, d: dd }); shiftSel(dd); need();
+  }
+  function startMove(o) {
+    if (!live()) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다');
+    const gm = grpOf(); if (!gm) return tell('Translate : 먼저 옮길 것을 고르세요 (빈 곳에서 끌어 상자로 고르기 · Ctrl + 찍기 · 뷰는 테두리 찍기)');
+    tool = Object.assign({ k: 'xf', n: D.n, gm, typed: '', orthoOn: !!PREF.mvOrtho }, o || {});
+    tell('Translate : 기준 점을 찍으세요 (끝점·중심 가까이 찍으면 맞춤 · "x,y" Enter = 그만큼 바로 · 오른쪽 단추 = 값 입력 창 · Esc = 그만)'); need();
+  }
+  function moveTool() { startMove(); }
   /* 50판: 옮기기·돌리기·대칭에 "원본 남기기(복사)", 정확한 거리, 수평·수직만, 점 → 점 맞춤, 중심 점 찍기, 배열(Pattern) */
-  const xfLock = (t, q) => !t.p1 ? q : t.lock === 'h' ? [q[0], t.p1[1]] : t.lock === 'v' ? [t.p1[0], q[1]] : q;
+  const xfLock = (t, q) => { if (!t.p1) return q; const lk = t.lock || ((t.ortho || t.orthoOn) ? (Math.abs(q[0] - t.p1[0]) >= Math.abs(q[1] - t.p1[1]) ? 'h' : 'v') : ''); return lk === 'h' ? [q[0], t.p1[1]] : lk === 'v' ? [t.p1[0], q[1]] : q; };
+  function mvTyped(t) {   // 숫자 입력 Enter: "x,y" = 그만큼, 숫자 하나 = 마우스 방향으로 그 거리 (기준 점을 찍은 뒤)
+    const s = (t.typed || '').trim(); t.typed = '';
+    const xy = s.split(/[,\s]+/).filter(Boolean).map(Number);
+    if (xy.length === 2 && xy.every(isFinite)) return moveGo(t, xy);
+    if (xy.length === 1 && isFinite(xy[0]) && xy[0] !== 0) {
+      if (!t.p1 || !cur) { need(); return tell('Translate : 거리만 적으려면 먼저 기준 점을 찍고 마우스로 방향을 잡으세요 ("x,y" 는 바로 됨)'); }
+      const c2 = xfLock(t, cur), dx = c2[0] - t.p1[0], dy = c2[1] - t.p1[1], L = Math.hypot(dx, dy);
+      if (L < 1e-9) { need(); return tell('Translate : 마우스를 옮길 방향으로 움직인 뒤 Enter'); }
+      return moveGo(t, [dx / L * xy[0], dy / L * xy[0]]);
+    }
+    need(); tell('Translate : 숫자 하나(거리) 또는 "x,y" 를 적고 Enter');
+  }
   const MOVES = ['두 점 찍기 (끝점·중심에 맞춤)', '두 점 찍기 — 수평으로만', '두 점 찍기 — 수직으로만', '거리 값 (X · Y mm)'];
   const CENS = ['점 찍기 (끝점·중심에 맞춤)', '고른 것의 가운데'];
   const cntOf = (d, id) => Math.max(1, Math.min(200, Math.round(+d.val(id)) || 1));
   const COPYROW = (id, on) => F.chk(id + '-copy', '원본 남기기 (복사)', on) + F.text(id + '-n', '복사 개수', 1, 'number');
-  function moveDlg() {
-    const it = needSel('Translate'); if (!it) return; const i = it.i, n = D.n, ids = idsOf(it);
-    const d = dlg('Translate', F.set('Translate (옮기기)', F.sel('dm-mode', 'Mode (방식)', MOVES, MOVES[PREF.mvMode || 0]) + F.text('dm-x', 'X 거리 (mm, 오른쪽 +)', PREF.mvX == null ? 10 : PREF.mvX, 'number') + F.text('dm-y', 'Y 거리 (mm, 위 +)', PREF.mvY == null ? 0 : PREF.mvY, 'number') + COPYROW('dm', !!PREF.mvCopy)
-      + '<p style="margin:0;color:var(--ink-2)">두 점 찍기: 기준 점과 옮겨 갈 점을 차례로 찍습니다. 끝점·중심 가까이 찍으면 거기에 정확히 맞습니다. 거리 값: X·Y 를 적은 만큼 옮깁니다(수평만이면 Y 를 0).</p>'),
+  function moveDlg() {   // 218판: 값 입력 창 — 고른 묶음(도형·뷰·프레임)을 X·Y 만큼, 또는 두 점 찍기로
+    if (!live()) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다');
+    const t0 = tool && tool.k === 'xf' ? tool : null, gm = t0 ? t0.gm : grpOf(); if (!gm) return startMove();
+    const m0 = PREF.mvDlg == null ? 3 : PREF.mvDlg;
+    const d = dlg('Translate', F.set('Translate (옮기기)', F.sel('dm-mode', 'Mode (방식)', MOVES, MOVES[m0]) + F.text('dm-x', 'X 거리 (mm, 오른쪽 +)', PREF.mvX == null ? 10 : PREF.mvX, 'number') + F.text('dm-y', 'Y 거리 (mm, 위 +)', PREF.mvY == null ? 0 : PREF.mvY, 'number') + COPYROW('dm', !!PREF.mvCopy)
+      + '<p style="margin:0;color:var(--ink-2)">거리 값: X·Y 를 적은 만큼 바로 옮깁니다. 두 점 찍기: OK 뒤 기준 점을 찍고 마우스로 끌어 보며 둘째 점을 찍습니다(숫자 + Enter = 그 거리). 뷰를 옮기면 Update 뒤에도 그 자리에 남습니다.</p>'),
       [['OK', d => {
         const m = Math.max(0, MOVES.indexOf(d.val('dm-mode'))), copy = d.querySelector('#dm-copy').checked, count = copy ? cntOf(d, 'dm-n') : 1;
-        if (m === 3) { const x = +d.val('dm-x') || 0, y = +d.val('dm-y') || 0; if (!x && !y) { tell('옮길 거리를 적어 주세요'); return false; } keep({ mvMode: m, mvX: x, mvY: y, mvCopy: copy }); send(Object.assign({ c: 'xf', kind: 'move', i, n, d: [x, y], copy, count }, ids)); if (copy) sel = null; return need(); }
-        keep({ mvMode: m, mvCopy: copy }); tool = { k: 'xf', i, n, ids, lock: ['', 'h', 'v'][m], copy, count }; tell('Translate : 기준 점을 찍으세요 (Esc = 그만)'); need();
+        if (m === 3) { const x = +d.val('dm-x') || 0, y = +d.val('dm-y') || 0; if (!x && !y) { tell('옮길 거리를 적어 주세요'); return false; } keep({ mvDlg: m, mvX: x, mvY: y, mvCopy: copy }); return moveGo({ gm, n: D.n, copy, count }, [x, y]); }
+        keep({ mvDlg: m, mvCopy: copy }); startMove({ lock: ['', 'h', 'v'][m], copy, count });
       }], ['Cancel']]);
-    requestAnimationFrame(() => { const x = d.querySelector('#dm-mode'); if (x) x.focus(); });
+    const sync = () => { const dist = d.val('dm-mode') === MOVES[3]; ['dm-x', 'dm-y'].forEach(id => { const f = d.querySelector('#' + id); const row = f && (f.closest('.f') || f.parentElement); if (row) row.style.display = dist ? '' : 'none'; }); };
+    const ms = d.querySelector('#dm-mode'); if (ms) { ms.addEventListener('change', sync); sync(); }
+    requestAnimationFrame(() => { const x = d.querySelector(m0 === 3 ? '#dm-x' : '#dm-mode'); if (x) { x.focus(); if (x.select) x.select(); } });
   }
   function symAsk(t, a, b) {
     const go = copy => { send(Object.assign({ c: 'xf', kind: 'mirror', i: t.i, n: t.n, a, b, copy }, t.ids)); if (copy) sel = null; need(); };
@@ -1733,7 +1864,7 @@
     }
     sel = { view: i }; tool = null; tree(); need(); tell(vnm(vw.name) + ' 뷰를 골랐습니다 (끌면 옮기기' + (vw.free || vw.kind === 0 || vw.kind === 3 ? '' : vw.kind === 1 ? ' · 정면도에 정렬되어 세로로만' : ' · 정면도에 정렬되어 가로로만') + ', Delete = 뷰 지우기)'); }
   function hidSel() { if (!live()) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다'); if (!sel || !D || sel.view != null) return tell('Hidden / Visible Line : 먼저 제품 선을 고르세요'); send({ c: 'hid', i: sel.i, n: D.n }); sel = null; need(); }
-  function delSel() { if (!sel || !D) return; send(sel.view != null ? { c: 'vdel', v: sel.view, n: D.n } : Object.assign({ c: 'del', i: sel.i, n: D.n }, idsOf(sel))); sel = null; need(); }
+  function delSel() { if (!sel || !D) return; if (sel.gv && sel.gv.length) tell('상자로 고른 뷰는 지우지 않았습니다 — 뷰는 뷰를 골라 Delete'); send(sel.view != null ? { c: 'vdel', v: sel.view, n: D.n } : Object.assign({ c: 'del', i: sel.i, n: D.n }, idsOf(sel))); sel = null; need(); }
   let selLayer = -1;
   const closeMenus = () => document.querySelectorAll('.menu').forEach(m => m.remove());
   function layerMenu(i, x, y) {
@@ -2525,7 +2656,17 @@
   Object.keys(SKMAP).forEach(k => { ACT[k] = () => { if (skGo(SKMAP[k][0]) === null) SKMAP[k][1](); }; });
   // 스케치 단추(sk_*)가 도면 작업대에 놓여도 그대로 듣게: 도면에서 스케치가 안 열려 있으면 열고 나서 그 도구
   Object.keys(ACT).filter(k => /^sk_/.test(k) && k !== 'sk_exit').forEach(k => { const f = ACT[k]; if (typeof f !== 'function' || f.__drw) return; const w = function () { if (isDraft() && !SKON && live() && D && (k === 'sk_corner' || k === 'sk_chamfer')) { const two = twoSel(); if (two) return (k === 'sk_corner' ? cornerSel : chamferSel)(two); } if (isDraft() && !SKON && live() && D) return skGo(k, () => f.apply(this, arguments)); return f.apply(this, arguments); }; w.__drw = true; ACT[k] = w; });
-  ACT.drw_sketch = () => { const it = selItem && selItem(); return sketchOn(it ? Object.assign({ i: it.i }, idsOf(it)) : null); }; ACT.drw_translate = moveDlg; ACT.drw_pattern = patternDlg; ACT.drw_rotate = rotDlg; ACT.drw_scale = scaleDlg;
+  ACT.drw_sketch = () => { const it = selItem && selItem(); return sketchOn(it ? Object.assign({ i: it.i }, idsOf(it)) : null); }; ACT.drw_translate = () => (tool && tool.k === 'xf' ? moveDlg() : startMove()); ACT.drw_explode = explodeSel;
+  /* 218판 (대표님 12/10): Explode (분해) — AutoCAD 의 EXPLODE 처럼 묶음(표·주기·치수 묶음·프레임)을 낱개로. 글자는 깨지 않고 글자 그대로.
+     고른 것이 없으면 도면 배경(FRAME 레이어 틀·테두리·표제란)을 모두 보통 선으로 풀어 고르고 옮길 수 있게 */
+  function explodeSel() {
+    if (!live() || !D) return tell('견본 도면입니다. 엔진이 연결되면 동작합니다');
+    const gm = grpOf();
+    if (gm && gm.ids.length) { if (gm.vs.length) tell('뷰는 3D 원본과 이어져 있어 풀지 않습니다 (도형·표·프레임만 풂)'); send({ c: 'explode2d', n: D.n, ids: gm.ids }); sel = null; return need(); }
+    if (gm && gm.vs.length) return tell('분해 : 뷰는 3D 원본과 이어져 있어 풀지 않습니다 — 표·주기·프레임·DXF 틀을 고르세요');
+    dlg('Explode (분해 · 묶음 풀기)', F.set('분해 (묶음 풀기)', '<p style="margin:0">고른 것이 없습니다. 이 도면의 배경(테두리·표제란 틀)과 프레임 묶음을 모두 풀어 보통 선으로 만들까요?</p><p style="margin:0;color:var(--ink-2)">글자는 그대로 글자로 남습니다. 푼 뒤에는 상자로 골라 옮길 수 있습니다. Undo(Ctrl+Z) 로 되돌립니다.</p>'),
+      [['모두 풀기', () => { send({ c: 'explode2d', n: D.n }); sel = null; need(); }], ['Cancel']]);
+  } ACT.drw_pattern = patternDlg; ACT.drw_rotate = rotDlg; ACT.drw_scale = scaleDlg;
   ACT.drw_symmetry = symTool; ACT.drw_trim_view = trimTool; ACT.drw_corner_view = cornerDlg; ACT.drw_chamfer_view = chamferDlg; ACT.drw_offset_view = offsetDlg;
   /* 70판 (대표님 12/06): 선 둘을 먼저 고르고 Corner·Chamfer 를 누르면 값만 묻고 바로 그 두 선에 적용 (뷰의 선에도 됨). 고른 것이 없으면 스케치 도구로 */
   const twoSel = () => (!SKON && sel && sel.view == null && sel.i != null && sel.more && sel.more.length === 1 && D ? [sel.i, sel.more[0].i] : null);
@@ -2539,7 +2680,7 @@
   LTS.forEach(x => { ACT['drw_lt_' + x[0]] = () => setLT(x[0]); });
   ACT.drw_line_color = colorDlg;
   ACT.drw_line_width = widthDlg;
-  try { delete WB.bg; if (typeof LABEL === 'object' && LABEL) LABEL.drw_sheet_background = 'Frame'; } catch (_) { /* 공용 표가 없으면 그대로 */ }   // 52판: 시트 배경 작업대는 없앰
+  try { delete WB.bg; if (typeof LABEL === 'object' && LABEL) LABEL.drw_sheet_background = 'Frame'; if (typeof LABEL === 'object' && LABEL) LABEL.drw_explode = 'Explode (분해 · 묶음 풀기)'; if (WB.drw && typeof WB.drw.tb === 'string' && !/\bdrw_explode\b/.test(WB.drw.tb)) WB.drw.tb = WB.drw.tb.replace('drw_translate ', 'drw_translate drw_explode '); } catch (_) { /* 공용 표가 없으면 그대로 */ }   // 52판: 시트 배경 작업대는 없앰
   /* 53판: 아래 공용 Graphic Properties 막대(색·굵기·선 종류·글 높이)를 도면에서도 — 고른 것(끌어 고른 여러 개 포함) 전부에 한 번에 */
   if (window.swGraphic && swGraphic.provide) {
     const gsel = () => { const it = selItem(); return it ? { it, n: 1 + (it.more || []).length } : null; };
@@ -2696,6 +2837,14 @@
     else if (e.key === 'Enter' && tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) { mine(); polyDone(); }
     else if ((e.key === 'PageDown' || e.key === 'PageUp') && !e.ctrlKey && !e.altKey) { mine(); sheetStep(e.key === 'PageDown' ? 1 : -1); }
     else if (e.key === 'Tab' && tool && tool.k === 'dim' && tool.step === 20) { mine(); ccNext(); }
+    else if (tool && tool.k === 'xf' && !e.ctrlKey && !e.altKey && !e.metaKey && (/^[0-9.,\-]$/.test(e.key) || e.key === 'Backspace' || (e.key === 'Enter' && tool.typed) || e.key === 'F8')) {   // 218판: 옮기기 중 숫자 입력·F8 수평/수직
+      mine(); const t = tool;
+      if (e.key === 'F8') { t.orthoOn = !t.orthoOn; keep({ mvOrtho: t.orthoOn }); tell('수평/수직만 ' + (t.orthoOn ? '켬' : '끔') + ' (F8)'); }
+      else if (e.key === 'Backspace') t.typed = (t.typed || '').slice(0, -1);
+      else if (e.key === 'Enter') mvTyped(t);
+      else t.typed = (t.typed || '') + e.key;
+      need();
+    }
     else if (e.key === 'Escape' && (tool || FV)) { tool = null; closeFV(); tbClose(); need(); tell('명령을 끝냈습니다'); }
     else if (tool && tool.k === 'fview' && e.key === 'Enter') { mine(); fvPlace(); }
     else if (tool && tool.k === 'pview' && tool.hold && e.key === 'Enter') { mine(); pvPlace(); }
@@ -2707,7 +2856,7 @@
     else if (e.key === 'Delete' && sel) { mine(); delSel(); }
     else if (e.key === 'Delete' && !sel && !tool && selSheet >= 0) { mine(); sheetDelAsk(selSheet); }
     else if ((e.key === 'h' || e.key === 'H') && sel && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); hidSel(); }
-    else if ((e.key === 'm' || e.key === 'M') && selItem() && !tool && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); moveTool(); }
+    else if ((e.key === 'm' || e.key === 'M') && (selItem() || (sel && sel.view != null)) && !tool && !e.ctrlKey && !e.altKey && !e.metaKey) { mine(); moveTool(); }
     else if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ') { mine(); send({ c: 'undo' }); }
     else if (e.ctrlKey && e.code === 'KeyP') { mine(); printDlg(); }
     else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyC' && sel && !tool) { mine(); copySel(); }
