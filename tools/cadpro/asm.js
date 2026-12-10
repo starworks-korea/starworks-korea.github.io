@@ -1053,15 +1053,15 @@
   const readAll = async list => { const out = []; for (const f of list) out.push({ name: f.name, path: f.path, b64: b64of(new Uint8Array(await f.file.arrayBuffer())) }); return out; };
   // File > Open: 파일을 여러 개 고를 수 있음. Product 파일이 있으면 함께 고른 부품 파일(또는 연결한 폴더)에서 링크를 찾아 한 번에 엶
   const openMany = async () => {
-    const picked = await pickMany(SW.CAD3D || '.Part_SW,.Product_SW'); if (!picked.length) return;
+    const picked = await pickMany((SW.CAD3D || '.Part_SW,.Product_SW') + (SW.CAD2D ? ',' + SW.CAD2D : '')); if (!picked.length) return;   // V218: 2D(DXF·DWG·SVG·AI·PDF)도 골라 도면 새 탭으로
     const prod = picked.find(f => /\.product_sw$/i.test(f.name));
-    if (!prod) { for (const f of picked) { const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
+    if (!prod) { for (const f of picked) { const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) { await SW.open2D(f.name, u8); await new Promise(r => setTimeout(r, 60)); continue; } SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
     say('읽는 중: ' + prod.name);
     const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)));
     deskAfterOpen = performance.now();
     const cf = picked.find(f => /\.robotcell_sw$/i.test(f.name)); cellPicked = cf ? { name: cf.name, u8: new Uint8Array(await cf.file.arrayBuffer()), t: performance.now(), all: files.filter(f => XEXT.test(f.name)).map(f => ({ file: f.name, u8: u8of(f.b64) })) } : null;
     asm('openSet', { files }); if (cellPicked) [900, 2000, 4000].forEach(t => setTimeout(takeExtras, t));
-    for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name) && !XEXT.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); SW.send({ t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); }
+    for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name) && !XEXT.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) await SW.open2D(f.name, u8); else SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); }
   };
   let deskAfterOpen = 0;
   const relinkOne = async source => {
