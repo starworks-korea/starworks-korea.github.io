@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-28 04:25",
+ "updated": "2026-12-10 15:23",
  "pages": [
   {
    "key": "tech",
@@ -21,9 +21,9 @@
      "key": "product",
      "name": "제품 개발",
      "color": "#1f5fa8",
-     "desc": "휴대폰 CAD 뷰어 · 휴머노이드 구동기 · 복합재 판스프링 · 면도기 · CFRP 소재분리기",
+     "desc": "스타웍스크래프트 CAD · 휴대폰 CAD 뷰어 · 휴머노이드 구동기 · 복합재 판스프링 · 면도기 · CFRP 소재분리기",
      "name_en": "Product Development",
-     "desc_en": "Phone CAD viewer · Humanoid actuators · composite leaf springs · razor · CFRP material separator"
+     "desc_en": "Starworks Craft CAD · Phone CAD viewer · Humanoid actuators · composite leaf springs · razor · CFRP material separator"
     },
     {
      "key": "fem",
@@ -290,6 +290,58 @@
      },
      "title": "[무료] 휴대폰으로 도면 보기 — 스타웍스 CAD 뷰어 (DWG · DXF · PDF · STEP · 카카오톡 파일)",
      "title_en": "FREE CAD Viewer for Your Phone: DWG · DXF · PDF · STEP, No Ads | STAR Works"
+    },
+    {
+     "field": "product",
+     "id": "vCeUr3RIRCQ",
+     "ko_id": "6Xk8vzQqb7c",
+     "ko_card": true,
+     "vis": "공개",
+     "date": "2026-11-30",
+     "dur": "6:40",
+     "dur_ko": "6:23",
+     "lang": {
+      "ko": "자동",
+      "en": "원본",
+      "ja": "자동",
+      "es": "자동",
+      "etc": {"자동": ["아랍어", "벵골어", "독일어", "프랑스어", "힌디어", "인도네시아어", "이탈리아어", "히브리어", "말라얄람어", "네덜란드어", "펀자브어", "폴란드어", "포르투갈어", "러시아어", "타밀어", "텔루구어", "우크라이나어"]}
+     },
+     "lang_ko": {
+      "ko": "원본",
+      "en": "자동",
+      "ja": "",
+      "es": "",
+      "etc": {"자동": ["인도네시아어"]}
+     },
+     "title": "CAD 쓰려고 비싼 그래픽 카드? 제가 호구였습니다 — Rust로 직접 만든 CAD",
+     "title_en": "I Bought an Expensive Graphics Card for CAD. I Was the Sucker — My Own CAD in Rust"
+    },
+    {
+     "field": "product",
+     "id": "nYZwtRRZW9g",
+     "ko_id": "BeKkvRAGuhQ",
+     "ko_card": true,
+     "vis": "공개",
+     "date": "2026-12-10",
+     "dur": "2:33",
+     "dur_ko": "2:41",
+     "lang": {
+      "ko": "",
+      "en": "원본",
+      "ja": "",
+      "es": "",
+      "etc": {}
+     },
+     "lang_ko": {
+      "ko": "원본",
+      "en": "",
+      "ja": "",
+      "es": "",
+      "etc": {}
+     },
+     "title": "[쇼츠] 비싼 그래픽카드 없이 도는 CAD — 스타웍스크래프트 CAD",
+     "title_en": "[Shorts] A CAD That Needs No Pro GPU — Starworks Craft CAD"
     }
    ],
    "nav_en": "Tech",
