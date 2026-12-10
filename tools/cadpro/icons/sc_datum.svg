@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Datums A B C (3-2-1)">
+<title>Datums A B C (3-2-1)</title>
+<defs>
+<filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+<linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F2F7FF"/><stop offset="100%" stop-color="#C5DCFC"/></linearGradient>
+<linearGradient id="sLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#6B9CE8"/></linearGradient>
+<linearGradient id="sRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+<linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDBA74"/><stop offset="45%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/></linearGradient>
+<linearGradient id="actGrn" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#86EFAC"/><stop offset="100%" stop-color="#15803D"/></linearGradient>
+<linearGradient id="rbw" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="25%" stop-color="#06B6D4"/><stop offset="50%" stop-color="#22C55E"/><stop offset="75%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient>
+<linearGradient id="rbh" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="25%" stop-color="#06B6D4"/><stop offset="50%" stop-color="#22C55E"/><stop offset="75%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient>
+</defs>
+<g filter="url(#sh)">
+<polygon points="6,30 22,38 42,28 26,20" fill="#93C5FD" fill-opacity=".55" stroke="#223047" stroke-width="1.2" stroke-linejoin="round"/><polygon points="6,30 6,10 22,18 22,38" fill="#FDBA74" fill-opacity=".55" stroke="#223047" stroke-width="1.2" stroke-linejoin="round"/><polygon points="22,38 22,18 42,8 42,28" fill="#86EFAC" fill-opacity=".45" stroke="#223047" stroke-width="1.2" stroke-linejoin="round"/><rect x="9" y="26" width="10" height="11" rx="2" fill="#1D4ED8" stroke="#fff" stroke-width=".8"/><text x="14" y="35" font-family="Arial,sans-serif" font-size="8.5" font-weight="700" text-anchor="middle" fill="#fff">A</text><rect x="9" y="9" width="10" height="11" rx="2" fill="#C2410C" stroke="#fff" stroke-width=".8"/><text x="14" y="18" font-family="Arial,sans-serif" font-size="8.5" font-weight="700" text-anchor="middle" fill="#fff">B</text><rect x="28" y="12" width="10" height="11" rx="2" fill="#15803D" stroke="#fff" stroke-width=".8"/><text x="33" y="21" font-family="Arial,sans-serif" font-size="8.5" font-weight="700" text-anchor="middle" fill="#fff">C</text>
+</g>
+</svg>

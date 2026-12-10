@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="3D Scan Note">
+<title>3D Scan Note</title>
+<defs>
+<filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+<linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F2F7FF"/><stop offset="100%" stop-color="#C5DCFC"/></linearGradient>
+<linearGradient id="sLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#6B9CE8"/></linearGradient>
+<linearGradient id="sRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+<linearGradient id="actOrg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDBA74"/><stop offset="45%" stop-color="#F97316"/><stop offset="100%" stop-color="#C2410C"/></linearGradient>
+<linearGradient id="actGrn" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#86EFAC"/><stop offset="100%" stop-color="#15803D"/></linearGradient>
+<linearGradient id="rbw" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="25%" stop-color="#06B6D4"/><stop offset="50%" stop-color="#22C55E"/><stop offset="75%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient>
+<linearGradient id="rbh" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="25%" stop-color="#06B6D4"/><stop offset="50%" stop-color="#22C55E"/><stop offset="75%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient>
+</defs>
+<g filter="url(#sh)">
+<path d="M8 6 h32 v26 l-10 10 h-22 z" fill="#FEF08A" stroke="#A16207" stroke-width="1.5" stroke-linejoin="round"/><path d="M40 32 h-10 v10" fill="#FDE047" stroke="#A16207" stroke-width="1.3" stroke-linejoin="round"/><line x1="13" y1="13" x2="35" y2="13" stroke="#713F12" stroke-width="2" stroke-linecap="round"/><line x1="13" y1="19" x2="33" y2="19" stroke="#713F12" stroke-width="2" stroke-linecap="round"/><line x1="13" y1="25" x2="29" y2="25" stroke="#713F12" stroke-width="2" stroke-linecap="round"/><line x1="13" y1="31" x2="24" y2="31" stroke="#713F12" stroke-width="2" stroke-linecap="round"/><rect x="29" y="2" width="5" height="11" rx="1" fill="url(#rbw)" stroke="#223047" stroke-width=".8"/>
+</g>
+</svg>

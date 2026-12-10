@@ -32,6 +32,7 @@ function makeCalc(inst) {
     setx(x) { inp(x); E.dc_set_x(); return { ok: true, x: getx() }; },
     getx() { return { ok: true, x: getx() }; },
     pick(slot, o, d) { inp([o[0], o[1], o[2], d[0], d[1], d[2]]); const t = E.dc_pick(slot); if (t < 0) return { ok: true, hit: false }; const q = out(9); return { ok: true, hit: true, tri: t, t: q[0], p: q.slice(1, 4), uv: q.slice(4, 6), pl: q.slice(6, 9) }; },
+    plane(slot, p, radius, ang) { inp(p); const n = E.dc_fit_plane(slot, +radius, +ang); if (!n) return { ok: false, error: 'no-plane' }; const q = out(10); return { ok: true, c: q.slice(0, 3), n: q.slice(3, 6), cnt: q[6], rms: q[7], mx: q[8], ext: q[9] }; },
     pdev(p) { inp(p); const d = E.dc_point_dev(); const q = out(4); return { ok: true, d, q: q.slice(1, 4) }; },
   };
 }
@@ -60,6 +61,7 @@ if (isWorker) {
           case 'getx': r = C.getx(); break;
           case 'pick': r = C.pick(m.slot, m.o, m.d); break;
           case 'pdev': r = C.pdev(m.p); break;
+          case 'plane': r = C.plane(m.slot, m.p, m.radius, m.ang); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
