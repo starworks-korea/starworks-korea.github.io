@@ -65,7 +65,7 @@ button{font:inherit;color:inherit}
 .tg.float .cap{display:none}
 .ib.soon img{opacity:.36;filter:grayscale(.75)}
 .dockhint{position:fixed;z-index:29;background:rgba(37,99,235,.18);border:2px dashed var(--sel-line);pointer-events:none}
-/* V217 대표님: 오른쪽·왼쪽 막대 아이콘 줄 수는 html[data-tbc] (자동 = 휴대폰 1, 넓은 터치 2, PC 3; View > Toolbars 에서 1·2·3 고정). 스크롤 막대가 폭을 먹어 PC 에서 2줄로 떨어지던 것도 막음 */
+/* V218 대표님: 오른쪽·왼쪽 막대 아이콘 줄 수는 html[data-tbc] (자동 = 휴대폰 1, 넓은 터치 2, PC 3; View > Toolbars 에서 1·2·3 고정). 스크롤 막대가 폭을 먹어 PC 에서 2줄로 떨어지던 것도 막음 */
 #ltb,#rtb{scrollbar-width:none}#ltb::-webkit-scrollbar,#rtb::-webkit-scrollbar{display:none}
 html[data-tbc="1"] #ltb,html[data-tbc="1"] #rtb{width:46px}html[data-tbc="2"] #ltb,html[data-tbc="2"] #rtb{width:86px}html[data-tbc="3"] #ltb,html[data-tbc="3"] #rtb{width:126px}
 .ib.hasfly{position:relative}.flyt{position:absolute;right:0;bottom:0;width:13px;height:13px;cursor:pointer}
@@ -206,7 +206,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V217</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V218</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -258,7 +258,7 @@ const ACT={
 };
 function pdBool(op){if(window.PartDesign&&PartDesign.boolean)return PartDesign.boolean(op);say(op+' : Part Design 에서 쓰는 명령입니다')}
 const GPCOL=[['Red',[1,0,0]],['Orange',[1,.5,0]],['Yellow',[1,.9,0]],['Green',[0,.65,.2]],['Cyan',[0,.75,.85]],['Blue',[.1,.3,.9]],['Purple',[.55,.2,.8]],['Brown',[.5,.3,.15]],['White',[1,1,1]],['Gray',[.6,.6,.6]],['Black',[.05,.05,.05]]];
-/* V217 그래픽 속성 막대 하나로: 작업대가 swGraphic.provide(wb,{ok,count,caps,types,weights,texts,apply,textDlg})로 등록하면 그쪽으로, 없으면 3D(파트) 속성으로 */
+/* V218 그래픽 속성 막대 하나로: 작업대가 swGraphic.provide(wb,{ok,count,caps,types,weights,texts,apply,textDlg})로 등록하면 그쪽으로, 없으면 3D(파트) 속성으로 */
 function gpProv(){const g=window.swGraphic;if(!g||!g.provider)return null;const sk=g.provider('sk');   // 도면이 스케치 화면을 빌려 쓰는 동안(SWSketchHost)에는 스케치 창구가 먼저
   if(sk&&window.SWSketchHost&&S.wb!=='sk'&&(!sk.ok||sk.ok()))return sk;return g.provider(S.wb==='bg'?'drw':S.wb)}
 function gpCaps(){const p=gpProv();if(p)return Object.assign({color:1,opacity:0,weight:1,type:1,text:0},p.caps?p.caps():{});
@@ -361,7 +361,7 @@ function mkBtn(n){
 }
 /* 도구 묶음 자리. TB[묶음 id]={d:'r'|'l'|'t'|'b'|'f', x,y, v(떠 있을 때 세로), o(순서)} — 없으면 기본 자리(작업대 묶음=오른쪽, 표준 묶음=아래) */
 let TB={};try{TB=JSON.parse(localStorage.getItem('swcad.toolbars')||'{}')||{}}catch(e){}
-// V217(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
+// V218(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
 try{if(localStorage.getItem('swcad.tb165')!=='1'){localStorage.setItem('swcad.tb165','1');['std:4','std:5','std:6','drw:1','drw:2'].forEach(k=>delete TB[k]);localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}catch(e){}
 try{if(localStorage.getItem('swcad.tb151')!=='1'){localStorage.setItem('swcad.tb151','1');if(TB['drw:7']){delete TB['drw:7'];localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}}catch(e){}
 const tbSave=()=>{try{localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}catch(e){}};
@@ -384,14 +384,14 @@ function trDrag(t,veil){let st=null;
   const end=e=>{if(!st)return;const m=st.m;st=null;if(m<4){if(veil)treeMode(false)}else t._drag=performance.now()};
   t.addEventListener('pointerup',end);t.addEventListener('pointercancel',end)}
 function resetLayout(){TB={};tbSave();TR={x:0,y:0,s:1};trApply();if(S.treeMode)treeMode(false);bars();say('도구 막대와 트리를 기본 자리·기본 크기로 되돌렸습니다')}
-/* V217 도구 막대 숨기기: 묶음마다 × , View > Toolbars 에서 체크로 다시 켬. 숨김은 TB[id].h 로 기억 */
+/* V218 도구 막대 숨기기: 묶음마다 × , View > Toolbars 에서 체크로 다시 켬. 숨김은 TB[id].h 로 기억 */
 let TBGROUPS=[];
 function tbShow(id,on){const g=TBGROUPS.find(x=>x.id===id);if(!g)return;const p=TB[id]||{d:g.def,o:g.o};if(on)delete p.h;else p.h=1;TB[id]=p;tbSave();bars();
   if(!on)say(g.name+' : 도구 막대를 숨겼습니다 — View > Toolbars 에서 다시 켭니다')}
 function tbMenu(){const it=g=>({label:g.name+((TB[g.id]||{}).h?'':' ✓'),fn:()=>tbShow(g.id,!!(TB[g.id]||{}).h)});
   const a=TBGROUPS.filter(g=>!g.id.startsWith('std:')),b=TBGROUPS.filter(g=>g.id.startsWith('std:'));
   return a.map(it).concat([{sep:true}],b.map(it),[{sep:true}],['auto','1','2','3'].map(v=>({label:'Icon Columns: '+(v==='auto'?'Auto':v)+(tbColsPref()===v?' ✓':''),fn:()=>tbCols(v)})),[{sep:true},{label:'Show All Toolbars',fn:()=>{TBGROUPS.forEach(g=>{if(TB[g.id])delete TB[g.id].h});tbSave();bars()}},{label:'Restore Positions',fn:tbReset}])}
-/* V217 아이콘 줄 수: localStorage swcad.tbcols = auto|1|2|3 */
+/* V218 아이콘 줄 수: localStorage swcad.tbcols = auto|1|2|3 */
 function tbColsPref(){try{const v=localStorage.getItem('swcad.tbcols');return /^[123]$/.test(v||'')?v:'auto'}catch(e){return 'auto'}}
 function tbColsApply(){const v=tbColsPref();let n=+v;if(!n){const coarse=matchMedia('(pointer:coarse)').matches;n=innerWidth<=600||(coarse&&innerWidth<=720)?1:coarse?2:3}
   if(document.documentElement.dataset.tbc!==String(n)){document.documentElement.dataset.tbc=n;try{window.dispatchEvent(new Event('resize'))}catch(e){}}}
@@ -541,7 +541,7 @@ addEventListener('pointerdown',e=>{if(!e.target.closest('.menu,.mbtn'))closeMenu
 function partNodes(){return [{id:'xy plane',k:'plane'},{id:'yz plane',k:'plane'},{id:'zx plane',k:'plane'},
   {id:'PartBody',k:'body',c:[{id:'Pad.1',k:'feat',c:[{id:'Sketch.1',k:'sketch'}]}]},{id:'Geometrical Set.1',k:'gset'}]}
 function treeData(){
-  return {id:'Product1',k:'prod'}; /* V217: 엔진이 켜지기 전에는 옛 시안 트리(Pad.1 등)를 보이지 않음. 켜지면 bridge.js 가 바꿔 끼움 */
+  return {id:'Product1',k:'prod'}; /* V218: 엔진이 켜지기 전에는 옛 시안 트리(Pad.1 등)를 보이지 않음. 켜지면 bridge.js 가 바꿔 끼움 */
   const m=WB[S.wb].mode;
   if(m==='draft')return {id:'Drawing1',k:'part',c:[{id:'Sheet.1',k:'body',c:[{id:'Front view',k:'feat'},{id:'Top view',k:'feat'},{id:'Right view',k:'feat'}]}]};
   if(S.wb==='asm')return {id:'Product1',k:'prod',c:[{id:'Part1 (Part1.1)',k:'inst',c:[{id:'Part1',k:'part',c:partNodes()}]},{id:'Part2 (Part2.1)',k:'inst'},
@@ -621,7 +621,7 @@ function solid(off,L,base,selected){
 }
 function seg(a,b,c,lw=1){const p=scr(proj(...a)),q=scr(proj(...b));g.strokeStyle=c;g.lineWidth=lw;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()}
 function draw3d(){
-  /* V217: 엔진이 켜지기 전에는 배경만. 옛 시안 블록·기준 평면을 그리지 않음(대표님 12/06: 처음 열 때 블록이 잠깐 보임) */
+  /* V218: 엔진이 켜지기 전에는 배경만. 옛 시안 블록·기준 평면을 그리지 않음(대표님 12/06: 처음 열 때 블록이 잠깐 보임) */
   {const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,cssv('--view-top'));gr.addColorStop(1,cssv('--view-bot'));g.fillStyle=gr;g.fillRect(0,0,W,H);return}
   const asm=S.wb==='asm',bodyOff=S.hidden['PartBody']||S.hidden['Pad.1']||S.deleted['Pad.1']||S.deleted['PartBody']||S.hidden['Part1']||S.hidden['Part1 (Part1.1)']||S.deleted['Part1 (Part1.1)'];
   const parts=[];
@@ -782,7 +782,7 @@ function envText(){const b=$('#env');if(ENV.length<4)return;const W=window.SWWEB
 const WGPU_BYTES={cadview:{js:61895,wasm:130833,gz:62459},cadview_gl:{js:123252,wasm:2233324,gz:819250}};
 /* 먼저 작은 WebGPU 전용 모듈을 쓰고, WebGPU 가 없는 기기에서만 WebGL 겸용 모듈을 내려받는다 */
 function startGpu(name='cadview'){
-  GPU.on=false;return; /* V217: 옛 시안 3D 뷰(cadview)는 켜지 않음. 실제 엔진은 engine.js·bridge.js 가 켬 */
+  GPU.on=false;return; /* V218: 옛 시안 3D 뷰(cadview)는 켜지 않음. 실제 엔진은 engine.js·bridge.js 가 켬 */
   const t0=performance.now(),fail=m=>{ if(name==='cadview'&&ENV[3]&&ENV[3][0])return startGpu('cadview_gl');GPU.on=false;GPU.why=m;envText();draw()};
   const sc=document.createElement('script');sc.src=name+'.js';
   sc.onerror=()=>fail(name+'.js 를 불러오지 못했습니다');
@@ -824,7 +824,7 @@ $('#power').onkeydown=e=>{if(e.key!=='Enter')return;const v=e.target.value.trim(
 bars();refresh();probe().then(()=>startGpu());
 /* 트리: 휠 = 글자 크기, 트리 선(글자 아닌 곳)을 누르면 트리 조작 켜기·끄기, Shift+F3 도 같음 */
 {const t=$('#tree');trApply();trDrag(t,false);
- /* V217 대표님: 트리 위 휠 = 위아래로 넘기기, Ctrl+휠 = 글씨 확대·축소. 트리가 화면보다 길면 왼쪽에 스크롤 표시 */
+ /* V218 대표님: 트리 위 휠 = 위아래로 넘기기, Ctrl+휠 = 글씨 확대·축소. 트리가 화면보다 길면 왼쪽에 스크롤 표시 */
  const trBar=()=>{let b=$('#treebar');const vh=$('#view').clientHeight,th=t.getBoundingClientRect().height+16;if(th<=vh+2&&TR.y>=0){if(b)b.hidden=true;return}
    if(!b){b=el('div');b.id='treebar';$('#view').append(b)}b.hidden=false;const all=Math.max(th,vh-TR.y),h=Math.max(24,vh*vh/all);b.style.height=h+'px';b.style.top=Math.max(0,Math.min(vh-h,(-TR.y)/(all-vh||1)*(vh-h)))+'px'};
  window.trBar=trBar;
@@ -833,26 +833,26 @@ bars();refresh();probe().then(()=>startGpu());
    TR.y=Math.max(Math.min(0,vh-th,TR.y),Math.min(Math.max(0,TR.y),TR.y-d));trApply();trBar()},{passive:false});
  try{new ResizeObserver(trBar).observe(t)}catch(_){}
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
-fetch('dialogs.json?v=217').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
+fetch('dialogs.json?v=218').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
 </script>
 
-<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=217","fetch"],[m+".js?v=217","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
-<script src="engine.js?v=217"></script>
-<script src="bridge.js?v=217"></script>
-<script src="lang.js?v=217"></script>
-<script src="keys.js?v=217"></script>
-<script src="sketch.js?v=217"></script>
-<script src="part.js?v=217"></script>
-<script src="gsd.js?v=217"></script>
-<script src="asm.js?v=217"></script>
-<script src="draft.js?v=217"></script>
-<script src="aicmd.js?v=217"></script>
-<script src="ext/robot/robot.js?v=217"></script>
-<script src="measure.js?v=217"></script>
-<script src="material.js?v=217"></script>
-<script src="brep.js?v=217"></script>
-<script src="subd.js?v=217"></script>
-<script src="touchnav.js?v=217"></script>
-<script src="ext/scan/scan.js?v=217"></script>
+<script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=218","fetch"],[m+".js?v=218","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
+<script src="engine.js?v=218"></script>
+<script src="bridge.js?v=218"></script>
+<script src="lang.js?v=218"></script>
+<script src="keys.js?v=218"></script>
+<script src="sketch.js?v=218"></script>
+<script src="part.js?v=218"></script>
+<script src="gsd.js?v=218"></script>
+<script src="asm.js?v=218"></script>
+<script src="draft.js?v=218"></script>
+<script src="aicmd.js?v=218"></script>
+<script src="ext/robot/robot.js?v=218"></script>
+<script src="measure.js?v=218"></script>
+<script src="material.js?v=218"></script>
+<script src="brep.js?v=218"></script>
+<script src="subd.js?v=218"></script>
+<script src="touchnav.js?v=218"></script>
+<script src="ext/scan/scan.js?v=218"></script>
 </body></html>
