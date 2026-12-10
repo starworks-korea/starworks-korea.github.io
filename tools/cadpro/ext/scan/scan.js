@@ -33,7 +33,7 @@ if (typeof TBNAME !== 'undefined') TBNAME.scan = ['Scan Files', 'Alignment', 'De
 if (typeof LABEL !== 'undefined') Object.keys(ICONS).forEach(k => { LABEL[k] = ICONS[k][1]; });
 ACT.sc_open_ref = () => openStl(0); ACT.sc_open_scan = () => openStl(1); ACT.sc_from_cad = () => fromCad(); ACT.sc_swap = () => swap();
 ACT.sc_align = () => toggleWin('align'); ACT.sc_align_rough = () => doRough(); ACT.sc_align_best = () => doBest(); ACT.sc_align_reset = () => undoX();
-ACT.sc_deviation = () => computeDev(true); ACT.sc_probe = () => setTool(TOOL === 'probe' ? null : 'probe'); ACT.sc_show_ref = () => cycleRef();
+ACT.sc_deviation = () => { if (DEV && DEVX && DEVX.every((v, i) => v === X[i]) && M[1] && DEV.length === M[1].nv) { DEVVIS = 1; showBar(!BARVIS); draw(); return; } BARVIS = true; computeDev(true); }; ACT.sc_probe = () => setTool(TOOL === 'probe' ? null : 'probe'); ACT.sc_show_ref = () => cycleRef();
 ACT.sc_report = () => saveReport(); ACT.sc_export = () => exportScan();
 ['view_fit_all', 'view_iso', 'view_front', 'view_top', 'view_right'].forEach(k => { const o = ACT[k]; ACT[k] = () => (S.wb === 'scan' ? viewPreset(k) : o && o()); });
 const startMenu0 = window.startMenu;
@@ -46,7 +46,7 @@ const setWB0 = window.setWB;
 window.setWB = (k, m) => { setWB0(k, m); syncWB(); };
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -62,17 +62,27 @@ css.textContent = `
 #scview{position:absolute;inset:0;z-index:5;background:linear-gradient(var(--view-top,#dfe8f5),var(--view-bot,#9fb3cc));touch-action:none;overflow:hidden;user-select:none}
 #view.scmode>#tree{display:none!important}
 #scview>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#sctree{position:absolute;left:8px;top:8px;color:#0f172a;font-size:13px;z-index:2;background:rgba(255,255,255,.72);border:1px solid #cbd5e1;border-radius:4px;padding:6px 10px 6px 8px;min-width:210px;max-width:360px}
-#sctree .r{display:flex;align-items:center;gap:6px;line-height:21px;white-space:nowrap;cursor:default}#sctree .r.k{padding-left:16px}
-#sctree .r b{font-weight:600}#sctree .r i{font-style:normal;color:#475569;overflow:hidden;text-overflow:ellipsis}#sctree .eye{cursor:pointer;width:16px;text-align:center;opacity:.85}
-#sctree .sw{width:10px;height:10px;border-radius:2px;border:1px solid #334155;flex:none}
+#sctree{position:absolute;left:max(8px,env(safe-area-inset-left,0px));top:8px;color:var(--tree,#fff);font-size:13px;text-shadow:0 1px 2px rgba(15,23,42,.6);max-height:calc(100% - 40px);overflow:auto;z-index:2;user-select:none}
+#sctree ul{list-style:none;margin:0;padding:0 0 0 18px}#sctree>ul{padding-left:2px}#sctree li{position:relative}
+#sctree ul ul>li::before{content:"";position:absolute;left:-11px;top:0;bottom:0;border-left:1px solid rgba(255,255,255,.6)}
+#sctree ul ul>li:last-child::before{bottom:auto;height:11px}
+#sctree ul ul>li>.row::before{content:"";position:absolute;left:-11px;top:11px;width:9px;border-top:1px solid rgba(255,255,255,.6)}
+#sctree .row{position:relative;display:flex;align-items:center;gap:5px;padding:2px 4px;border-radius:2px;cursor:default;white-space:nowrap;min-height:22px}
+#sctree .row .gl{width:14px;height:14px;flex:none;display:grid;place-items:center;font-size:11px}
+#sctree .row .sw{width:10px;height:10px;border-radius:2px;border:1px solid rgba(255,255,255,.8);flex:none}
+#sctree .row .vl{opacity:.85;font-size:12px}
+#sctree .row.k-ref{color:var(--tree-body,#ffe36e)}#sctree .row.k-dev{color:var(--tree-set,#8df0a8)}
+#sctree .row.hid{opacity:.5}#sctree .row.sel{background:var(--orange,#f97316);color:#fff;text-shadow:none}
+#sctree .row:hover:not(.sel){background:rgba(255,255,255,.14)}
+.scmenu{position:fixed;z-index:60;background:#fff;border:1px solid #64748b;border-radius:3px;box-shadow:0 4px 14px rgba(15,23,42,.3);padding:3px 0;font-size:13px;color:#0f172a;min-width:190px}
+.scmenu div{padding:4px 14px;cursor:pointer;white-space:nowrap}.scmenu div:hover{background:#dbeafe}.scmenu div.dis{opacity:.45;pointer-events:none}.scmenu hr{border:0;border-top:1px solid #cbd5e1;margin:3px 0}
 #schint{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:12px;color:#1e293b;background:rgba(255,255,255,.65);padding:2px 10px;border-radius:3px;white-space:nowrap;pointer-events:none;z-index:2}
 #sctask{position:absolute;left:50%;top:8px;transform:translateX(-50%);font-size:13px;color:#fff;background:#c2410c;padding:4px 12px;border-radius:3px;z-index:3;display:none;white-space:nowrap}
 #scbusy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(15,23,42,.82);color:#fff;padding:10px 18px;border-radius:5px;font-size:14px;z-index:9;display:none}
 #scempty{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;color:#1e293b;font-size:14px;line-height:1.7;z-index:1;pointer-events:none}
 #scempty b{font-size:17px}#scempty .dz{margin-top:10px;border:2px dashed #64748b;border-radius:8px;padding:14px 26px;color:#334155;background:rgba(255,255,255,.35)}
 #scbar{position:absolute;right:10px;top:10px;z-index:3;background:rgba(255,255,255,.9);border:1px solid #94a3b8;border-radius:5px;padding:8px 8px 8px 8px;font-size:12px;color:#0f172a;display:none;width:236px;max-height:calc(100% - 20px);overflow:auto;box-sizing:border-box;box-shadow:0 2px 8px rgba(15,23,42,.18)}
-#scbar h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;align-items:center}#scbar h4 small{font-weight:400;color:#475569}
+#scbar h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:6px}#scbar h4 #scbarx{border:1px solid #94a3b8;background:#fff;border-radius:3px;width:22px;height:22px;line-height:18px;font-size:16px;cursor:pointer;padding:0;color:#0f172a;flex:none}#scbar h4 #scbarx:hover{background:#fee2e2;border-color:#dc2626;color:#dc2626}#scbar h4 small{font-weight:400;color:#475569}
 #scbar .lim{display:flex;align-items:center;gap:4px;margin:2px 0}#scbar .lim span{width:34px;color:#334155}#scbar input[type=number]{width:76px;font:inherit;padding:1px 3px;border:1px solid #94a3b8;border-radius:3px}
 #scbar .gw{position:relative;height:var(--gh,300px);margin:4px 0}#scbar canvas{display:block;width:100%;height:100%;touch-action:none;cursor:ns-resize}
 #scbar .opt{display:grid;grid-template-columns:auto 1fr;white-space:nowrap;gap:3px 6px;align-items:center;margin-top:6px}#scbar select{font:inherit;padding:0 2px}
@@ -89,7 +99,7 @@ css.textContent = `
 #sclabels{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
 #sclabels .pl{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;white-space:nowrap}
 #sclabels .pl .bx{display:inline-block;padding:1px 5px;border-radius:3px;border:1px solid #0f172a;font:600 12px/16px system-ui,sans-serif;background:#fff;color:#0f172a;margin-bottom:9px}
-#sclabels .pl .bx u{text-decoration:none;cursor:pointer;margin-left:5px;color:#64748b}
+#sclabels .pl.on .bx{background:#f97316;color:#fff}#sclabels .pl .bx u{text-decoration:none;cursor:pointer;margin-left:5px;color:#64748b}
 #sclabels .pl::after{content:"";position:absolute;left:50%;bottom:0;width:7px;height:7px;margin-left:-4px;border-radius:50%;background:#0f172a;border:1.5px solid #fff}
 #sclabels .pp{position:absolute;transform:translate(-50%,-50%);width:18px;height:18px;border-radius:50%;font:700 10.5px/18px system-ui,sans-serif;text-align:center;color:#fff;border:1.5px solid #fff;pointer-events:none}
 #sclabels .pp.s{background:#ea580c}#sclabels .pp.r{background:#2563eb}
@@ -103,7 +113,10 @@ const XH = [];                    // 되돌리기 쌓기
 let XLAST = null;                 // 마지막 정렬 결과 {kind, rms, frac, it}
 let DEV = null, DEVX = null, DEVST = null;   // 편차(스캔 꼭짓점마다), 계산 때 변환, 통계
 const G = { min: -0.5, max: 0.5, steps: 0, out: 'end', sym: true, maxd: 0, glo: -1, ghi: 1 };   // 막대 설정(최소·최대·단계·범위 밖·대칭·짝 찾기 한계) + 게이지 눈금 범위
-let REFVIS = 1, SCANVIS = 1;      // 기준: 1 보임 2 반투명 0 숨김 / 스캔: 1 보임 0 숨김
+let REFVIS = 1, SCANVIS = 1, DEVVIS = 1;   // DEVVIS: 편차 색 보이기
+let BARVIS = true;                // 편차 막대 창 보이기 (× 로 닫고, 편차 단추·트리 편차 줄로 다시 엶)
+let SEL = null;                   // 트리·3D 에서 고른 것: 'doc' 'ref' 'scan' 'dev' 'align' 'pairs' 'pair:i' 'probes' 'probe:i'
+const CLOSED = {};                // 트리 접힘      // 기준: 1 보임 2 반투명 0 숨김 / 스캔: 1 보임 0 숨김
 let TOOL = null;                  // null | 'probe' | 'pairs'
 const PROBES = [];                // {p:[x,y,z] 기준 좌표, pl 스캔 원래 좌표, d, tri}
 const PAIRS = [];                 // {s:[원래 스캔 xyz], sw:[지금 기준 좌표], r:[xyz]}
@@ -178,7 +191,7 @@ void main(){ vec4 w = uM*vec4(aP,1.0); gl_Position = uPV*w; vN = mat3(uV)*mat3(u
 const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in float vVal; in vec3 vE;
-uniform int uMode; uniform int uFlat; uniform vec3 uCol; uniform float uA; uniform float uMin; uniform float uMax; uniform int uSteps; uniform int uOut;
+uniform int uMode; uniform int uFlat; uniform vec3 uCol; uniform float uA; uniform float uMin; uniform float uMax; uniform int uSteps; uniform int uOut; uniform float uSel;
 out vec4 o;
 vec3 hue(float t){ float h = (1.0-clamp(t,0.0,1.0))*0.6666667; vec3 k = clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0,0.0,1.0); return k; }
 void main(){
@@ -196,6 +209,7 @@ void main(){
     }
   }
   float sp = pow(max(dot(reflect(-L,n), L),0.0), 28.0)*0.18;
+  c = mix(c, vec3(0.98,0.45,0.09), uSel);
   vec3 col = c*(0.32+0.68*df) + vec3(sp);
   o = vec4(col, uA);
 }`;
@@ -206,7 +220,7 @@ function initGL() {
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
   PROG = gl.createProgram(); gl.attachShader(PROG, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(PROG, sh(gl.FRAGMENT_SHADER, FS)); gl.bindAttribLocation(PROG, 0, 'aP'); gl.bindAttribLocation(PROG, 1, 'aN'); gl.bindAttribLocation(PROG, 2, 'aV'); gl.linkProgram(PROG);
   if (!gl.getProgramParameter(PROG, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(PROG));
-  ['uPV', 'uM', 'uV', 'uMode', 'uFlat', 'uCol', 'uA', 'uMin', 'uMax', 'uSteps', 'uOut'].forEach(k => { LOC[k] = gl.getUniformLocation(PROG, k); });
+  ['uPV', 'uM', 'uV', 'uMode', 'uFlat', 'uCol', 'uA', 'uMin', 'uMax', 'uSteps', 'uOut', 'uSel'].forEach(k => { LOC[k] = gl.getUniformLocation(PROG, k); });
 }
 function upload(slot) {
   const m = M[slot]; if (!gl || !m) return;
@@ -262,7 +276,8 @@ function drawNow() {
   const one = (slot, alpha) => {
     const m = M[slot]; if (!m || !m.gl) return;
     gl.uniformMatrix4fv(LOC.uM, false, slot === 1 ? m4.ofX(X) : m4.I);
-    const devOn = slot === 1 && DEV && DEV.length === m.nv;
+    const devOn = slot === 1 && DEVVIS && DEV && DEV.length === m.nv;
+    gl.uniform1f(LOC.uSel, (slot === 0 && SEL === 'ref') || (slot === 1 && (SEL === 'scan' || (SEL === 'dev' && !devOn))) ? 0.32 : 0);
     gl.uniform1i(LOC.uMode, devOn ? 1 : 0); gl.uniform1i(LOC.uFlat, slot === 0 ? 1 : 0);
     gl.uniform3fv(LOC.uCol, slot === 0 ? [0.72, 0.76, 0.82] : [0.93, 0.78, 0.55]); gl.uniform1f(LOC.uA, alpha);
     gl.bindVertexArray(m.gl.vao); gl.drawElements(gl.TRIANGLES, m.idx.length, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
@@ -329,11 +344,16 @@ function bindInput() {
     if (rot && drag.moved) { CAM.yaw -= dx * 0.008; CAM.pitch = Math.max(-1.55, Math.min(1.55, CAM.pitch + dy * 0.008)); draw(); }
     else if (pn && drag.moved) { pan(dx, dy); draw(); }
   });
-  const up = e => { pts.delete(e.pointerId); if (!drag) return; const d = drag; if (pts.size === 0) drag = null; if (!d.moved && (d.b === 0 || d.touch) && !d.pinch) clickAt(e.clientX, e.clientY); };
+  const up = e => { pts.delete(e.pointerId); if (!drag) return; const d = drag; if (pts.size === 0) drag = null; if (!d.moved && (d.b === 0 || d.touch) && !d.pinch) clickAt(e.clientX, e.clientY);
+    else if (!d.moved && d.b === 2 && !d.touch) nodeMenu(SEL || 'doc', e.clientX, e.clientY); };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { pts.delete(e.pointerId); drag = null; });
   cv.addEventListener('wheel', e => { e.preventDefault(); const f = Math.exp(e.deltaY * 0.0012); zoomAt(e.clientX, e.clientY, f); }, { passive: false });
   addEventListener('keydown', e => { if (S.wb !== 'scan' || !view || view.hidden) return; const tg = e.target; if (tg && /INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return;
-    if (e.key === 'Escape' && TOOL) { e.preventDefault(); e.stopPropagation(); setTool(null); } });
+    if (e.key === 'Escape' && TOOL) { e.preventDefault(); e.stopPropagation(); setTool(null); return; }
+    if (e.key === 'Escape' && SEL) { e.preventDefault(); e.stopPropagation(); select(null); return; }
+    if (e.key === ' ' && !e.ctrlKey && SEL) { if (e.shiftKey) { REFVIS = 1; SCANVIS = 1; DEVVIS = 1; refreshUI(); draw(); markBars(); } else toggleHide(SEL); e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === ' ' && e.shiftKey) { REFVIS = 1; SCANVIS = 1; DEVVIS = 1; refreshUI(); draw(); markBars(); e.preventDefault(); e.stopPropagation(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && SEL && delNode(SEL)) { e.preventDefault(); e.stopPropagation(); } }, true);
   // 파일 끌어다 놓기: STL 하나면 빈 칸(기준 먼저)으로, 둘이면 첫째 기준·둘째 스캔
   addEventListener('dragover', e => { if (S.wb !== 'scan') return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
   addEventListener('drop', e => { if (S.wb !== 'scan') return; const fs = [...(e.dataTransfer && e.dataTransfer.files || [])].filter(f => /\.stl$/i.test(f.name)); if (!fs.length) return; e.preventDefault(); e.stopImmediatePropagation();
@@ -351,7 +371,7 @@ async function clickAt(cx, cy) {
     let d = NaN;
     if (DEV && DEV.length === M[1].nv) { const t = h.tri * 3, I = M[1].idx, u = h.uv[0], v = h.uv[1]; const a = DEV[I[t]], b = DEV[I[t + 1]], c = DEV[I[t + 2]]; d = (1 - u - v) * a + u * b + v * c; }
     if (!isFinite(d) && M[0]) { const r = await call('pdev', { p: h.p }); d = r.d; }
-    PROBES.push({ p: h.p, pl: h.pl, d, tri: h.tri }); refreshUI(); draw();
+    PROBES.push({ p: h.p, pl: h.pl, d, tri: h.tri }); SEL = 'probe:' + (PROBES.length - 1); refreshUI(); draw();
     tell(T('편차 ', 'Deviation ') + sg(d) + ' mm  (' + h.p.map(v => fx(v, 2)).join(', ') + ')');
     return;
   }
@@ -362,6 +382,11 @@ async function clickAt(cx, cy) {
     else { const p = PAIRS[PAIRS.length - 1]; if (p && !p.r) p.r = h.p; else PAIRS.push({ s: null, sw: null, r: h.p }); PAIRNEXT = 's'; }
     pairTask(); buildWin('align'); draw(); return;
   }
+  // 도구가 없으면 CAD 본체처럼 왼쪽 = 고르기 (앞에 있는 모델)
+  const hs = [];
+  for (const k of [0, 1]) { if (!M[k] || (k === 0 ? !REFVIS : !SCANVIS)) continue; const h = await pickSlot(k, cx, cy); if (h) hs.push([h.t, k]); }
+  hs.sort((a, b) => a[0] - b[0]);
+  select(hs.length ? (hs[0][1] ? (DEV && DEVVIS ? 'dev' : 'scan') : 'ref') : null);
 }
 function setTool(t) {
   TOOL = t; if (t === 'pairs') { PAIRNEXT = (PAIRS.length && !PAIRS[PAIRS.length - 1].r) ? 'r' : 's'; }
@@ -377,11 +402,11 @@ function placeLabels() {
   const host = $id('sclabels'); if (!host) return; if (!MAT) return;
   let h = '';
   PROBES.forEach((q, i) => { const p = M[1] && q.pl ? xp(X, q.pl) : q.p; const s = project(p); if (!s) return; const c = devColor(q.d);
-    h += '<div class="pl" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px"><span class="bx" style="border-color:' + c + ';box-shadow:inset 4px 0 0 ' + c + '">' + (i + 1) + ': ' + sg(q.d) + '<u data-del="' + i + '">×</u></span></div>'; });
+    h += '<div class="pl' + (SEL === 'probe:' + i ? ' on' : '') + '" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px"><span class="bx" style="border-color:' + c + ';box-shadow:inset 4px 0 0 ' + c + '">' + (i + 1) + ': ' + sg(q.d) + '<u data-del="' + i + '">×</u></span></div>'; });
   PAIRS.forEach((q, i) => { if (q.s && M[1]) { const s = project(xp(X, q.s)); if (s) h += '<div class="pp s" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px">' + (i + 1) + '</div>'; }
     if (q.r) { const s = project(q.r); if (s) h += '<div class="pp r" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px">' + (i + 1) + '</div>'; } });
   host.innerHTML = h;
-  host.querySelectorAll('[data-del]').forEach(u => { u.onclick = e => { e.stopPropagation(); PROBES.splice(+u.dataset.del, 1); refreshUI(); draw(); }; });
+  host.querySelectorAll('[data-del]').forEach(u => { u.onclick = e => { e.stopPropagation(); PROBES.splice(+u.dataset.del, 1); SEL = null; refreshUI(); draw(); }; });
 }
 function hueRGB(t) { const h = (1 - Math.max(0, Math.min(1, t))) * 0.6666667; const k = n => Math.max(0, Math.min(1, Math.abs(((h * 6 + n) % 6) - 3) - 1)); return [k(0), k(4), k(2)]; }
 function devRGB(d) {
@@ -513,11 +538,11 @@ function inRangePct() { if (!DEV || !DEVST || !DEVST.n) return NaN; let k = 0; f
 /* ───── 레인보우 막대(게이지) ───── */
 function buildBar() {
   const b = $id('scbar'); if (!b) return;
-  if (!DEV) { b.style.display = 'none'; return; }
+  if (!DEV || !BARVIS) { b.style.display = 'none'; return; }
   b.style.display = 'block';
   b.querySelectorAll('input,select').forEach(i => { i.onchange = i.oninput = null; });   // 다시 그릴 때 사라지는 칸의 change 가 새 값을 덮지 않게
   const steps = [0, 4, 6, 8, 10, 12, 16, 20];
-  b.innerHTML = '<h4>' + T('편차', 'Deviation') + ' <small>mm · ' + T('스캔 − 기준', 'scan − reference') + '</small></h4>'
+  b.innerHTML = '<h4><span>' + T('편차', 'Deviation') + ' <small>mm · ' + T('스캔 − 기준', 'scan − reference') + '</small></span><button id="scbarx" title="' + esc(T('닫기 (편차 단추나 트리의 편차 지도 줄로 다시 엶)', 'Close (reopen with the Deviation button or the Deviation Map row)')) + '">×</button></h4>'
     + '<div class="lim"><span>' + T('최대', 'Max') + '</span><input type="number" step="0.01" id="scmax" value="' + fx(G.max, 3) + '"></div>'
     + '<div class="gw"><canvas id="scgauge"></canvas></div>'
     + '<div class="lim"><span>' + T('최소', 'Min') + '</span><input type="number" step="0.01" id="scmin" value="' + fx(G.min, 3) + '"></div>'
@@ -526,6 +551,7 @@ function buildBar() {
     + '<span>' + T('범위 밖', 'Out of range') + '</span><select id="scout"><option value="end"' + (G.out !== 'gray' ? ' selected' : '') + '>' + T('끝 색(어둡게)', 'End color (dark)') + '</option><option value="gray"' + (G.out === 'gray' ? ' selected' : '') + '>' + T('회색', 'Gray') + '</option></select>'
     + '<span title="' + esc(T('이보다 먼 스캔 점은 짝 없음(회색)으로 둡니다. 0 = 제한 없음', 'Scan points farther than this get no match (gray). 0 = no limit')) + '">' + T('최대 거리', 'Max distance') + '</span><input type="number" step="0.1" min="0" id="scmaxd" value="' + (G.maxd || 0) + '" style="width:70px"></div>'
     + '<div class="st" id="scstat"></div><div class="stale" id="scstale">' + T('정렬이 바뀌었습니다 — 편차를 다시 계산하는 중', 'Alignment changed — recomputing') + '</div>';
+  $id('scbarx').onclick = () => showBar(false);
   const mx = $id('scmax'), mn = $id('scmin');
   const setv = (k, v, from) => { v = num(v, G[k]); if (G.sym) { const a = Math.max(Math.abs(v), 1e-6); G.max = a; G.min = -a; } else { G[k] = v; if (G.max <= G.min) { if (k === 'max') G.min = G.max - 1e-3; else G.max = G.min + 1e-3; } }
     if (from !== 'max') mx.value = fx(G.max, 3); if (from !== 'min') mn.value = fx(G.min, 3); if (G.max > G.ghi || G.min < G.glo) gaugeRange(); drawGauge(); stat(); draw(); };
@@ -547,6 +573,7 @@ function buildBar() {
   gc.onwheel = e => { e.preventDefault(); const f = Math.exp(e.deltaY * 0.0015); if (G.sym) setv('max', G.max * f); else { setv('max', G.max * f); setv('min', G.min * f); } };
   layoutBar(); stat();
 }
+function showBar(on) { BARVIS = on == null ? !BARVIS : !!on; buildBar(); drawTree(); if (S.wb === 'scan') markBars(); if (!BARVIS) tell(T('편차 막대를 닫았습니다. 편차 단추나 트리의 편차 지도 줄을 두 번 누르면 다시 열립니다', 'Deviation bar closed. Reopen it with the Deviation button or by double-clicking the Deviation Map row')); }
 function gaugeLay(H) { return { top: 8, h: Math.max(20, H - 16) }; }
 function layoutBar() { const b = $id('scbar'); if (!b || !view) return; const vh = view.clientHeight || 600; const gh = Math.max(120, Math.min(420, vh - 360)); b.style.setProperty('--gh', gh + 'px'); drawGauge(); }
 function drawGauge() {
@@ -585,24 +612,104 @@ function stat() {
 /* ───── 트리·빈 화면 안내 ───── */
 function refreshUI() {
   if (!view) return;
-  const t = $id('sctree');
-  if (t) {
-    const eye = (on, k) => '<span class="eye" data-eye="' + k + '" title="' + esc(T('보이기/숨기기', 'Show/Hide')) + '">' + (on ? '👁' : '◌') + '</span>';
-    const al = XLAST && isFinite(XLAST.rms) ? ({ rough: T('자동 대략', 'Auto rough'), best: 'Best-fit', pairs: T('점 쌍', 'Point pairs') }[XLAST.kind] || '') + ' · RMS ' + fx(XLAST.rms, 4) : (XH.length ? T('바뀜', 'Changed') : T('없음', 'None'));
-    t.innerHTML = '<div class="r"><b>' + esc(WB.scan.doc.split(' · ')[0]) + '</b></div>'
-      + '<div class="r k">' + eye(REFVIS, 'ref') + '<span class="sw" style="background:#b8c2d1"></span><span>' + T('기준', 'Reference') + ':</span><i>' + (M[0] ? esc(M[0].name) + ' (' + M[0].nt.toLocaleString() + ')' : T('— 열기', '— open')) + '</i></div>'
-      + '<div class="r k">' + eye(SCANVIS, 'scan') + '<span class="sw" style="background:' + (DEV ? 'linear-gradient(90deg,#00f,#0f0,#f00)' : '#edc78c') + '"></span><span>' + T('스캔', 'Scan') + ':</span><i>' + (M[1] ? esc(M[1].name) + ' (' + M[1].nt.toLocaleString() + ')' : T('— 열기', '— open')) + '</i></div>'
-      + '<div class="r k"><span class="eye">⟲</span><span>' + T('정렬', 'Alignment') + ':</span><i>' + al + '</i></div>'
-      + '<div class="r k"><span class="eye">▦</span><span>' + T('편차', 'Deviation') + ':</span><i>' + (DEVST ? 'RMS ' + fx(DEVST.rms) + ' mm' : '—') + '</i></div>'
-      + (PROBES.length ? '<div class="r k"><span class="eye">⌖</span><span>' + T('찍은 점', 'Probes') + ':</span><i>' + PROBES.length + '</i></div>' : '');
-    t.querySelectorAll('[data-eye]').forEach(e => { e.onclick = () => { if (e.dataset.eye === 'ref') REFVIS = REFVIS ? 0 : 1; else SCANVIS = SCANVIS ? 0 : 1; refreshUI(); draw(); if (S.wb === 'scan') markBars(); }; });
-  }
+  drawTree();
   const em = $id('scempty');
   if (em) { em.style.display = M[0] && M[1] ? 'none' : 'block';
     em.innerHTML = '<b>' + T('3D 스캔 비교', '3D Scan Comparison') + '</b><br>' + T('① 기준 모델 STL 열기 (또는 지금 CAD 모델)', '① Open the reference STL (or use the current CAD model)') + (M[0] ? ' ✓' : '') + '<br>' + T('② 스캔 모델 STL 열기', '② Open the scan STL') + (M[1] ? ' ✓' : '') + '<br>' + T('③ 정렬 → ④ 편차 계산', '③ Align → ④ Compute Deviation')
       + '<div class="dz">' + T('STL 파일을 여기에 끌어다 놓아도 됩니다 (둘이면 첫째 = 기준, 둘째 = 스캔)', 'You can also drop STL files here (two files: first = reference, second = scan)') + '</div>'; }
   const hint = $id('schint'); if (hint) hint.textContent = T('왼쪽: 찍기 · 오른쪽 끌기: 회전 · 휠 누르고 끌기(Shift+오른쪽): 이동 · 휠: 확대', 'Left: pick · right drag: rotate · wheel-button drag (Shift+right): pan · wheel: zoom');
   stat();
+}
+
+/* ───── 트리 (CAD 본체 트리와 같은 모양·동작: 고르기, +/− 접기, 오른쪽 메뉴, Space 숨기기, Delete 지우기, 두 번 누르면 편집) ───── */
+function nodes() {
+  const al = XLAST && isFinite(XLAST.rms) ? ({ rough: T('자동 대략', 'Auto rough'), best: 'Best-fit', pairs: T('점 쌍', 'Point pairs') }[XLAST.kind] || '') + ' · RMS ' + fx(XLAST.rms, 4) : (XH.length ? T('바뀜', 'changed') : T('안 함', 'not aligned'));
+  const kids = [];
+  kids.push({ id: 'ref', k: 'ref', gl: '⬡', sw: '#b8c2d1', nm: T('기준 모델', 'Reference'), vl: M[0] ? M[0].name + ' (' + M[0].nt.toLocaleString() + ')' : T('— 열기', '— open'), hid: !REFVIS || !M[0] });
+  const sc = { id: 'scan', k: 'scan', gl: '⬡', sw: '#edc78c', nm: T('스캔 모델', 'Scan'), vl: M[1] ? M[1].name + ' (' + M[1].nt.toLocaleString() + ')' : T('— 열기', '— open'), hid: !SCANVIS || !M[1], c: [] };
+  if (DEV) sc.c.push({ id: 'dev', k: 'dev', gl: '▦', sw: 'linear-gradient(0deg,#2563eb,#22c55e,#ef4444)', nm: T('편차 지도', 'Deviation Map'), vl: 'RMS ' + fx(DEVST && DEVST.rms) + ' · ' + sg(DEVST && DEVST.max) + ' / ' + sg(DEVST && DEVST.min) + ' mm', hid: !DEVVIS });
+  kids.push(sc);
+  const alN = { id: 'align', k: 'align', gl: '⟲', nm: T('정렬', 'Alignment'), vl: al, c: [] };
+  if (PAIRS.length) alN.c.push({ id: 'pairs', k: 'pairs', gl: '⚲', nm: T('점 쌍', 'Point Pairs'), vl: PAIRS.filter(p => p.s && p.r).length + '', c: PAIRS.map((p, i) => ({ id: 'pair:' + i, k: 'pair', gl: '•', nm: T('점 쌍.', 'Pair.') + (i + 1), vl: p.s && p.r ? (p.e != null ? T('잔차 ', 'error ') + fx(p.e, 3) : '') : T('찍는 중', 'picking') })) });
+  kids.push(alN);
+  if (PROBES.length) kids.push({ id: 'probes', k: 'probes', gl: '⌖', nm: T('찍은 점', 'Probes'), vl: PROBES.length + '', c: PROBES.map((q, i) => ({ id: 'probe:' + i, k: 'probe', gl: '•', sw: devColor(q.d), nm: T('점.', 'Point.') + (i + 1), vl: sg(q.d) + ' mm' })) });
+  return { id: 'doc', k: 'doc', gl: '⬢', nm: WB.scan.doc.split(' · ')[0], c: kids };
+}
+function drawTree() {
+  const box = $id('sctree'); if (!box) return;
+  const walk = n => {
+    const li = document.createElement('li'), kids = n.c || [], open = !CLOSED[n.id];
+    const r = document.createElement('div'); r.className = 'row k-' + n.k + (SEL === n.id ? ' sel' : '') + (n.hid ? ' hid' : ''); r.dataset.id = n.id;
+    r.innerHTML = '<span class="tw">' + (kids.length ? (open ? '−' : '+') : '') + '</span><span class="gl">' + n.gl + '</span>' + (n.sw ? '<span class="sw" style="background:' + n.sw + '"></span>' : '') + '<span class="nm">' + esc(n.nm) + '</span>' + (n.vl ? '<span class="vl">' + esc(n.vl) + '</span>' : '');
+    r.querySelector('.tw').onclick = e => { e.stopPropagation(); CLOSED[n.id] = open; drawTree(); };
+    r.onclick = () => select(n.id);
+    r.ondblclick = () => editNode(n.id);
+    r.oncontextmenu = e => { e.preventDefault(); select(n.id); nodeMenu(n.id, e.clientX, e.clientY); };
+    li.append(r);
+    if (kids.length && open) { const ul = document.createElement('ul'); kids.forEach(c => ul.append(walk(c))); li.append(ul); }
+    return li;
+  };
+  const ul = document.createElement('ul'); ul.append(walk(nodes())); box.innerHTML = ''; box.append(ul);
+}
+function select(id) {
+  SEL = id; drawTree(); draw();
+  if (!id) return;
+  const [k, i] = id.split(':');
+  if (k === 'probe') { const q = PROBES[+i]; if (q) tell(T('점.', 'Point.') + (+i + 1) + ': ' + sg(q.d) + ' mm  (' + (q.pl ? xp(X, q.pl) : q.p).map(v => fx(v, 2)).join(', ') + ')'); }
+  else if (k === 'ref' && M[0]) tell(T('기준 모델 선택됨: ', 'Reference selected: ') + M[0].name);
+  else if ((k === 'scan' || k === 'dev') && M[1]) tell(T('스캔 모델 선택됨: ', 'Scan selected: ') + M[1].name);
+}
+function toggleHide(id) {
+  const k = (id || '').split(':')[0];
+  if (k === 'ref') REFVIS = REFVIS ? 0 : 1; else if (k === 'scan') SCANVIS = SCANVIS ? 0 : 1; else if (k === 'dev') DEVVIS = DEVVIS ? 0 : 1; else return false;
+  refreshUI(); draw(); if (S.wb === 'scan') markBars(); return true;
+}
+function delNode(id) {
+  const [k, i] = (id || '').split(':');
+  if (k === 'probe') PROBES.splice(+i, 1); else if (k === 'probes') PROBES.length = 0;
+  else if (k === 'pair') { PAIRS.splice(+i, 1); PAIRNEXT = PAIRS.length && !PAIRS[PAIRS.length - 1].r ? 'r' : 's'; pairTask(); buildWin('align'); }
+  else if (k === 'pairs') { PAIRS.length = 0; PAIRNEXT = 's'; pairTask(); buildWin('align'); }
+  else return false;
+  SEL = null; refreshUI(); draw(); return true;
+}
+function centerOn(id) {
+  const [k, i] = (id || '').split(':'); let p = null;
+  if (k === 'probe' && PROBES[+i]) { const q = PROBES[+i]; p = q.pl ? xp(X, q.pl) : q.p; }
+  if (k === 'pair' && PAIRS[+i]) p = PAIRS[+i].r || (PAIRS[+i].s && xp(X, PAIRS[+i].s));
+  if (p) { CAM.tx = p[0]; CAM.ty = p[1]; CAM.tz = p[2]; CAM.dist = Math.min(CAM.dist, sceneR() * 1.2); draw(); return; }
+  if (k === 'ref' && M[0]) { fitBox(M[0].lo, M[0].hi); return; }
+  if ((k === 'scan' || k === 'dev') && M[1]) { fitBox(M[1].lo, M[1].hi, X); return; }
+  fit();
+}
+function fitBox(a, b, x) { let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < 8; i++) { let p = [(i & 1 ? b : a)[0], (i & 2 ? b : a)[1], (i & 4 ? b : a)[2]]; if (x) p = xp(x, p); for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } }
+  CAM.tx = (lo[0] + hi[0]) / 2; CAM.ty = (lo[1] + hi[1]) / 2; CAM.tz = (lo[2] + hi[2]) / 2; CAM.dist = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 / Math.sin(CAM.fov / 2) * 1.1; draw(); }
+function editNode(id) {
+  const k = (id || '').split(':')[0];
+  if (k === 'ref') return M[0] ? centerOn(id) : openStl(0);
+  if (k === 'scan') return M[1] ? centerOn(id) : openStl(1);
+  if (k === 'align' || k === 'pairs' || k === 'pair') return openWin('align');
+  if (k === 'dev') { DEVVIS = 1; showBar(true); draw(); return; }
+  if (k === 'probe') return centerOn(id);
+}
+function nodeMenu(id, x, y) {
+  document.querySelectorAll('.scmenu').forEach(m => m.remove());
+  const k = (id || '').split(':')[0], it = [];
+  const add = (ko, en, f, dis) => it.push({ t: T(ko, en), f, dis }), sep = () => it.push(null);
+  if (k === 'ref' || k === 'scan' || k === 'dev') { const hidden = k === 'ref' ? !REFVIS : k === 'scan' ? !SCANVIS : !DEVVIS; add(hidden ? '보이기 (Space)' : '숨기기 (Space)', hidden ? 'Show (Space)' : 'Hide (Space)', () => toggleHide(id), (k === 'ref' && !M[0]) || (k === 'scan' && !M[1])); }
+  if (k === 'ref') { if (M[0]) add('반투명으로', 'Transparent', () => { REFVIS = 2; refreshUI(); draw(); markBars(); }); add(M[0] ? '다른 STL 로 바꾸기...' : 'STL 열기...', M[0] ? 'Replace with STL...' : 'Open STL...', () => openStl(0)); add('지금 CAD 모델로', 'Use Current CAD Model', () => fromCad()); }
+  if (k === 'scan') add(M[1] ? '다른 STL 로 바꾸기...' : 'STL 열기...', M[1] ? 'Replace with STL...' : 'Open STL...', () => openStl(1));
+  if (k === 'scan' || k === 'ref') { add('기준 ⇄ 스캔 바꾸기', 'Swap Reference and Scan', () => swap(), !M[0] && !M[1]); add('정렬된 스캔 저장 (STL)...', 'Save Aligned Scan (STL)...', () => exportScan(), !M[1]); }
+  if (k === 'dev') { add(BARVIS ? '편차 막대 닫기' : '편차 막대 열기', BARVIS ? 'Close Deviation Bar' : 'Open Deviation Bar', () => showBar()); add('편차 다시 계산', 'Recompute Deviation', () => computeDev(true)); add('색 범위 자동', 'Auto Color Range', () => { autoRange(); buildBar(); draw(); }); add('보고서 저장 (CSV)...', 'Save Report (CSV)...', () => saveReport()); add('찍어서 값 보기', 'Probe Values', () => setTool('probe')); }
+  if (k === 'align' || k === 'pairs') { add('정렬 창 열기', 'Open Alignment', () => openWin('align')); add('자동 대략 맞춤', 'Auto Rough Align', () => doRough()); add('Best-fit 정렬', 'Best-fit Align', () => doBest()); add('한 단계 되돌리기', 'Undo Step', () => undoX(), !XH.length); }
+  if (k === 'probe' || k === 'pair') add('그 자리로 화면 옮기기', 'Center View Here', () => centerOn(id));
+  if (k === 'ref' || k === 'scan' || k === 'dev') add('이 모델로 화면 맞춤', 'Fit View to This', () => centerOn(id));
+  if (k === 'probe' || k === 'pair' || k === 'probes' || k === 'pairs') { sep(); add(k === 'probes' || k === 'pairs' ? '모두 지우기' : '지우기 (Delete)', k === 'probes' || k === 'pairs' ? 'Delete All' : 'Delete (Delete)', () => delNode(id)); }
+  if (k === 'doc') { add('전체 보기', 'Fit All', () => fit()); add('기준 열기...', 'Open Reference...', () => openStl(0)); add('스캔 열기...', 'Open Scan...', () => openStl(1)); add('보고서 저장 (CSV)...', 'Save Report (CSV)...', () => saveReport(), !DEV); }
+  if (!it.length) return;
+  const m = document.createElement('div'); m.className = 'scmenu';
+  it.forEach(o => { if (!o) { m.append(document.createElement('hr')); return; } const d = document.createElement('div'); d.textContent = o.t; if (o.dis) d.className = 'dis'; d.onclick = () => { m.remove(); o.f(); }; m.append(d); });
+  document.body.append(m); const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 4) + 'px'; m.style.top = Math.min(y, innerHeight - r.height - 4) + 'px';
+  setTimeout(() => { const off = e => { if (!m.contains(e.target)) { m.remove(); removeEventListener('pointerdown', off, true); } }; addEventListener('pointerdown', off, true); }, 0);
 }
 function cycleRef() { REFVIS = REFVIS === 1 ? 2 : REFVIS === 2 ? 0 : 1; refreshUI(); draw(); if (S.wb === 'scan') markBars(); tell(T('기준 모델: ', 'Reference: ') + [T('숨김', 'hidden'), T('보임', 'shown'), T('반투명', 'transparent')][REFVIS]); }
 
@@ -707,7 +814,8 @@ window.SWScan = {
   deviation: () => computeDev(true),
   range: (min, max, o) => { if (o && o.steps != null) G.steps = o.steps | 0; if (o && o.out) G.out = o.out; G.sym = !!(o && o.sym); G.min = +min; G.max = +max; gaugeRange(); buildBar(); draw(); },
   probe: async (cx, cy) => { const t = TOOL; TOOL = 'probe'; await clickAt(cx, cy); TOOL = t; return PROBES[PROBES.length - 1]; },
-  state: () => ({ ref: M[0] && { name: M[0].name, nt: M[0].nt, nv: M[0].nv }, scan: M[1] && { name: M[1].name, nt: M[1].nt, nv: M[1].nv }, x: X.slice(), last: XLAST, stats: DEVST, range: { min: G.min, max: G.max, steps: G.steps, out: G.out, glo: G.glo, ghi: G.ghi }, probes: PROBES.map(p => ({ p: p.pl ? xp(X, p.pl) : p.p, d: p.d })), pairs: PAIRS.length, tool: TOOL, refVis: REFVIS }),
+  state: () => ({ ref: M[0] && { name: M[0].name, nt: M[0].nt, nv: M[0].nv }, scan: M[1] && { name: M[1].name, nt: M[1].nt, nv: M[1].nv }, x: X.slice(), last: XLAST, stats: DEVST, range: { min: G.min, max: G.max, steps: G.steps, out: G.out, glo: G.glo, ghi: G.ghi }, probes: PROBES.map(p => ({ p: p.pl ? xp(X, p.pl) : p.p, d: p.d })), pairs: PAIRS.length, tool: TOOL, bar: BARVIS && !!DEV, refVis: REFVIS, scanVis: SCANVIS, devVis: DEVVIS, sel: SEL, tree: (() => { const o = []; const w = (n, d) => { o.push('  '.repeat(d) + n.nm + (n.vl ? ' ' + n.vl : '')); (n.c || []).forEach(c => w(c, d + 1)); }; w(nodes(), 0); return o; })() }),
+  select: id => select(id), menu: (id, x, y) => nodeMenu(id, x, y),
   view: k => viewPreset(k || 'view_iso'), redraw: () => drawNow(),
   project: p => { if (!cv) return null; matrices(); const s = project(p); if (!s) return null; const r = cv.getBoundingClientRect(); return [r.left + s[0], r.top + s[1]]; },
   xform: p => xp(X, p),
