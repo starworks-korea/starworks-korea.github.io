@@ -149,6 +149,9 @@
     SW.cmd('AsmMultiInstantiate', { count, spacing, axis }); });
   def('explode', '분해', '[coef=1.2] | off', ['분해 장면(자동) 켜기·끄기', 'Auto exploded view on/off'], o => { needProd('explode'); if (flag(o, 'off') || flag(o, '끄기')) asmOp('sceneOff'); else asmOp('sceneNew', { auto: true, coef: firstNum(o, ['coef', '배율'], 'coef') || 1.2 }); });
   def('subproduct', '하위조립', '', ['조립 안에 하위 Product', 'New sub-Product inside the Product'], () => { needProd('subproduct'); SW.cmd('NewProduct'); });
+  // 12/11 V225 3D 스캔: 프로젝트 폴더 → 세션 최종본만 → 마커 정렬 → STL 하나 (파일 창은 사람 클릭 또는 대화 창 use_files 가 채움)
+  def('scanproject', '스캔조립', '', ['3D 스캔 프로젝트 폴더 고르기 → 마커로 자동 조립 → STL 하나 저장', 'Pick a 3D scan project folder → auto-assemble by markers → save one STL'], () => { if (!window.SWScan || !SWScan.scanProject) throw new Error(T('3D 스캔 모듈이 없습니다', '3D Scan module missing')); SWScan.scanProject.folder(); return { text: T('폴더 고르기 창을 열었습니다 — 고르면 자동으로 정렬·저장합니다', 'Folder dialog opened — assembly runs after you pick') }; });
+  def('scanstate', '스캔조립상태', '', ['스캔 조립 진행·결과(세션·맞춤 방법·오차)', 'Scan assembly progress/result'], () => { if (!window.SWScan || !SWScan.scanProject) return { text: '-' }; return { text: JSON.stringify(SWScan.scanProject.state()) }; }, { read: true });
 
   def('cmd', '명령', '<엔진명령> [JSON]', ['엔진 명령 직접(고급)', 'Raw engine command (advanced)'], o => { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); SW.cmd(need(o.pos[0], 'name'), raw ? JSON.parse(raw) : null); }, { raw: true });
   def('ipc', 'ipc', '<JSON>', ['매크로가 기록한 한 줄(고급)', 'One recorded macro line (advanced)'], o => { const v = JSON.parse(o.raw.replace(/^\S+\s*/, '')); SW.send(v); }, { raw: true });

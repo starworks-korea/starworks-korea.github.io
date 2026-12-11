@@ -34,6 +34,10 @@ function makeCalc(inst) {
     pick(slot, o, d) { inp([o[0], o[1], o[2], d[0], d[1], d[2]]); const t = E.dc_pick(slot); if (t < 0) return { ok: true, hit: false }; const q = out(9); return { ok: true, hit: true, tri: t, t: q[0], p: q.slice(1, 4), uv: q.slice(4, 6), pl: q.slice(6, 9) }; },
     plane(slot, p, radius, ang) { inp(p); const n = E.dc_fit_plane(slot, +radius, +ang); if (!n) return { ok: false, error: 'no-plane' }; const q = out(10); return { ok: true, c: q.slice(0, 3), n: q.slice(3, 6), cnt: q[6], rms: q[7], mx: q[8], ext: q[9] }; },
     pdev(p) { inp(p); const d = E.dc_point_dev(); const q = out(4); return { ok: true, d, q: q.slice(1, 4) }; },
+    // 마커(V225): 메쉬의 둥근 마커 구멍 찾기 · 마커로 정렬 · 지금 메쉬 받기
+    markers(slot, rmin, rmax) { const n = E.dc_markers(slot, +rmin || 0, +rmax || 0); return { ok: true, n, list: new Float64Array(mem(), E.dc_mk_ptr(), n * 7).slice() }; },
+    malign(tol) { const n = E.dc_marker_align(+tol || 0.5); const q = out(2); return { ok: n > 0, n, rms: q[0], x: getx() }; },
+    mesh(slot) { return Object.assign({ ok: true }, meshOf(slot)); },
     // 스캔 메쉬 고치기(V224): 고르기·지우기·되돌리기. 돌려줌 {n 고른 수, sel 그리기 목록, undo 되돌리기 수, (지우기·되돌리기 뒤) 새 메쉬}
     edit(a) {
       const sl = a.slot | 0, md = a.mode | 0; let r = { ok: true };
@@ -82,12 +86,15 @@ if (isWorker) {
           case 'pdev': r = C.pdev(m.p); break;
           case 'plane': r = C.plane(m.slot, m.p, m.radius, m.ang); break;
           case 'edit': r = C.edit(m); break;
+          case 'markers': r = C.markers(m.slot, m.rmin, m.rmax); break;
+          case 'malign': r = C.malign(m.tol); break;
+          case 'mesh': r = C.mesh(m.slot); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
       r.id = m.id;
       const tr = [];
-      ['pos', 'nrm', 'idx', 'dev', 'sel'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
+      ['pos', 'nrm', 'idx', 'dev', 'sel', 'list'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
       self.postMessage(r, tr);
     }, e => self.postMessage({ id: m.id, ok: false, error: String(e && e.message || e) }));
   };

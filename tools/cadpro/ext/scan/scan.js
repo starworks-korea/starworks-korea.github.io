@@ -29,13 +29,14 @@ const ICONS = {
   sc_inspect: ['검사 보고서 (편차 분포·합격 판정)', 'Inspection Report (distribution · pass/fail)'],
   sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['스캔·STL 넣기 (STL·PLY·OBJ, Product 안 부품으로)', 'Insert Scan/STL (STL·PLY·OBJ, as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
   sc_edit: ['스캔 메쉬 고치기 (골라 지우기·되돌리기)', 'Edit Scan Mesh (select · delete · undo)'],
+  sc_project: ['스캔 프로젝트 폴더 → 자동 조립 → STL 하나', 'Scan Project Folder → Auto Assembly → one STL'],
   sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL·점구름은 PLY)', 'Save Aligned Scan (STL, point cloud as PLY)'],
 };
 /* 대표님 12/10: 따로 화면을 띄우지 말고 어셈블리 창 안에서. Start > 3D Scan(=setWB('scan'))은 어셈블리 작업대로 가서 스캔 모드를 켠다.
    스캔 모드에서는 어셈블리 도구 막대 뒤에 스캔 묶음이 붙는다. 기준·스캔 STL 은 Product 안 부품(엔진 Component)이고, 3D 는 엔진이 그린다.
    이 파일은 3D 위 겹 캔버스에 편차 색·데이텀 면·찍은 점만 그린다(카메라는 엔진 nativeCamFull). 부품 자리는 cad-shell/src/scan.rs(N.ext.scan)로 읽고 고친다. */
 WB.scan = { name: '3D Scan', icon: 'wb_scan', ins: 'Assembly', mode: '3d', doc: 'Product1.CATProduct', tb: '' };
-const SCAN_TB = 'sc_note sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
+const SCAN_TB = 'sc_note sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
 const SCAN_TBN = ['3D Scan', 'Scan Alignment', 'Deviation', 'Inspection'];
 let SCAN_ON = false;
 const inScan = () => SCAN_ON && typeof S !== 'undefined' && S.wb === 'asm';
@@ -71,7 +72,7 @@ function scanOn() {
 function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); applyTb(); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('3D 스캔 모드를 껐습니다 (Start > 3D Scan 으로 다시 켭니다)', '3D Scan mode off (Start > 3D Scan to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -189,7 +190,7 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); }
+    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
@@ -1184,7 +1185,7 @@ function dragHead(w, hd) { hd.onpointerdown = e => { if (e.target.closest('butto
   hd.onpointerup = () => { hd.onpointermove = null; }; }; }
 function buildWin(k) {
   const w = WINS[k]; if (!w || !w.el || !w.open) return;
-  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w);
+  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w); if (k === 'proj') return buildProjWin(w);
   if (k !== 'align') return;
   G.icpIt = G.icpIt == null ? 50 : G.icpIt; G.icpN = G.icpN == null ? 30000 : G.icpN; G.icpKeep = G.icpKeep == null ? 90 : G.icpKeep; G.icpMax = G.icpMax == null ? 0 : G.icpMax;
   const full = PAIRS.filter(p => p.s && p.r).length;
@@ -1490,6 +1491,147 @@ function edFocus(pt) {
 })();
 ACT.sc_edit = () => { if (WINS.edit.open) closeWin('edit'); else { openWin('edit'); edStart(); } };
 
+/* ───── 스캔 프로젝트 폴더 → 자동 조립 → STL 하나 (12/11 대표님 V225) ─────
+   "프로젝트 폴더를 찍으면 자동 정렬, 정리된 마지막 파일만 가져오고(정리 전 파일·Claude 작업 파일 제외), STL 하나로 자동 저장"
+   ① 고르기: 세션 폴더(…\result\)마다 최종본 하나 — Fused.ply > Mesh.ply > 그 밖 메쉬 > model.ply(점구름). '_' 로 시작하는 폴더(_작업결과·_도구), temp, Thumbnails, 원자료(.obscan·.obmc) 제외.
+      스캔 세션이 있으면 앱이 합친 프로젝트 결과(resources.obproj 폴더의 Mesh.ply)는 중복이라 뺌.
+   ② 세션마다 튄 작은 조각 지우기 → ③ 가장 큰 세션을 바탕으로 마커(둥근 마커 구멍) 짝짓기 정렬 + ICP 다듬기, 마커로 안 되면 형상 맞춤 → ④ 합쳐서 STL 하나 저장 + Product 에 넣기. 계산은 devcalc(Rust). */
+WINS.proj = { open: false, el: null, x: -1, y: 10 };
+const PJ = { name: '', pick: [], skip: [], rows: [], out: null, running: false, ratio: 5, tol: 0.5 };
+const pjExt = p => (p.match(/\.([^.\\/]+)$/) || [, ''])[1].toLowerCase();
+function pjSelect(list) {
+  const norm = list.map(f => ({ f, p: String(f.path || f.webkitRelativePath || f.name).replace(/\\/g, '/') }));
+  const segs = p => p.split('/').filter(Boolean);
+  const dirOf = p => { const s = segs(p); const i = s.lastIndexOf('result'); return (i >= 0 ? s.slice(0, i) : s.slice(0, -1)).join('/'); };
+  const projDirs = new Set(), scanDirs = new Set(), skip = [];
+  norm.forEach(({ p }) => { const e = pjExt(p), d = segs(p).slice(0, -1).join('/'); if (e === 'obproj') projDirs.add(d); if (e === 'obscan') scanDirs.add(d); });
+  const ses = new Map();
+  for (const it of norm) {
+    const { p } = it, e = pjExt(p), s = segs(p), nm = s[s.length - 1];
+    if (!['ply', 'stl', 'obj'].includes(e)) { if (e === 'obscan' || e === 'obmc') skip.push({ p, why: T('원자료(촬영 데이터)', 'raw capture data') }); continue; }
+    if (s.slice(0, -1).some(x => x.startsWith('_'))) { skip.push({ p, why: T('작업 폴더(_ 로 시작) — 이전 정리 파일', 'work folder (starts with _) — earlier processing') }); continue; }
+    if (s.slice(0, -1).some(x => /^(temp|thumbnails)$/i.test(x))) { skip.push({ p, why: T('임시·미리보기 폴더', 'temp/preview folder') }); continue; }
+    const d = dirOf(p), rank = /^fused\.ply$/i.test(nm) ? 4 : /^mesh\.ply$/i.test(nm) ? 3 : /^model\.ply$/i.test(nm) ? 1 : 2;
+    if (!ses.has(d)) ses.set(d, []); ses.get(d).push(Object.assign(it, { rank, d, nm, proj: projDirs.has(d) }));
+  }
+  const anyScan = [...ses.keys()].some(d => !projDirs.has(d));
+  const pick = [];
+  for (const [d, L] of ses) {
+    L.sort((a, b) => b.rank - a.rank || ((b.f.lastModified || 0) - (a.f.lastModified || 0)));
+    if (projDirs.has(d) && anyScan) { L.forEach(x => skip.push({ p: x.p, why: T('스캔 앱이 합친 프로젝트 결과(세션과 중복)', 'project result merged by the scan app (duplicate of the sessions)') })); continue; }
+    pick.push(L[0]); L.slice(1).forEach(x => skip.push({ p: x.p, why: x.rank === 1 ? T('같은 세션의 점구름(메쉬 최종본을 씀)', 'point cloud of the same session (using the final mesh)') : T('같은 세션의 다른 파일', 'other file of the same session') }));
+  }
+  return { pick, skip };
+}
+function pjPly(pos, idx, nv, nt) {
+  const h = new TextEncoder().encode('ply\nformat binary_little_endian 1.0\ncomment Starworks Craft CAD\nelement vertex ' + nv + '\nproperty float x\nproperty float y\nproperty float z\nelement face ' + nt + '\nproperty list uchar int vertex_indices\nend_header\n');
+  const out = new Uint8Array(h.length + nv * 12 + nt * 13), dv = new DataView(out.buffer); out.set(h); let o = h.length;
+  for (let i = 0; i < nv * 3; i++) { dv.setFloat32(o, pos[i], true); o += 4; }
+  for (let t = 0; t < nt; t++) { out[o] = 3; dv.setInt32(o + 1, idx[t * 3], true); dv.setInt32(o + 5, idx[t * 3 + 1], true); dv.setInt32(o + 9, idx[t * 3 + 2], true); o += 13; }
+  return out;
+}
+function pjStl(pos, idx, nt) {
+  const b = new ArrayBuffer(84 + 50 * nt), dv = new DataView(b); const hd = 'Starworks Craft CAD scan assembly'; for (let i = 0; i < hd.length; i++) dv.setUint8(i, hd.charCodeAt(i)); dv.setUint32(80, nt, true);
+  for (let t = 0; t < nt; t++) { const o = 84 + t * 50, a = idx[t * 3] * 3, c = idx[t * 3 + 1] * 3, e = idx[t * 3 + 2] * 3;
+    const ux = pos[c] - pos[a], uy = pos[c + 1] - pos[a + 1], uz = pos[c + 2] - pos[a + 2], vx = pos[e] - pos[a], vy = pos[e + 1] - pos[a + 1], vz = pos[e + 2] - pos[a + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    dv.setFloat32(o, nx, true); dv.setFloat32(o + 4, ny, true); dv.setFloat32(o + 8, nz, true);
+    for (let k = 0; k < 3; k++) { const q = idx[t * 3 + k] * 3; dv.setFloat32(o + 12 + k * 12, pos[q], true); dv.setFloat32(o + 16 + k * 12, pos[q + 1], true); dv.setFloat32(o + 20 + k * 12, pos[q + 2], true); } }
+  return new Uint8Array(b);
+}
+function pjSave(name, mime, u8) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+async function pjFolder() {
+  if (!inScan()) scanOn();
+  const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.webkitdirectory = true; i.setAttribute('webkitdirectory', ''); i.onchange = () => res([...i.files]); i.click(); });
+  if (!L || !L.length) return;
+  return pjRun(L.map(f => ({ path: f.webkitRelativePath || f.name, file: f, name: f.name, lastModified: f.lastModified })));
+}
+/* list: [{path, file(File) | u8, lastModified}] */
+async function pjRun(list, o) {
+  if (PJ.running) return tell(T('조립 중입니다', 'Assembly is running'));
+  o = o || {}; if (o.ratio != null) PJ.ratio = +o.ratio; if (o.tol != null) PJ.tol = +o.tol;
+  const sel = pjSelect(list.map(x => Object.assign({ path: x.path, name: x.name, lastModified: x.lastModified || (x.file && x.file.lastModified) || 0 }, { _src: x })));
+  PJ.name = (String(list[0] && list[0].path || 'scan').replace(/\\/g, '/').split('/').filter(Boolean)[0] || 'scan').replace(/\.[^.]+$/, '');
+  PJ.pick = sel.pick; PJ.skip = sel.skip; PJ.rows = []; PJ.out = null;
+  if (!WINS.proj.open) openWin('proj'); buildWin('proj');
+  if (!PJ.pick.length) { tell(T('고른 폴더에서 스캔 결과(result 폴더의 Fused.ply 등)를 찾지 못했습니다', 'No scan results (Fused.ply etc. in result folders) in this folder')); return null; }
+  PJ.running = true; const t0 = Date.now();
+  try {
+    // ① 읽기·정리
+    const S = [];
+    for (const [i, it] of PJ.pick.entries()) {
+      const src = it.f._src; busy(true, T('세션 ', 'Session ') + (i + 1) + '/' + PJ.pick.length + T(' 읽고 정리 중… ', ' reading & cleaning… ') + it.nm); await tick();
+      const u8 = src.u8 || new Uint8Array(await src.file.arrayBuffer());
+      const r = await call('load', { slot: 1, buf: u8.buffer.byteLength === u8.length ? u8.slice().buffer : u8.slice().buffer });
+      const row = { dir: it.d.split('/').pop() || it.d, file: it.nm, path: it.p, bytes: u8.length, nt0: r && r.nt || 0, nv0: r && r.nv || 0 }; PJ.rows.push(row);
+      if (!r || !r.ok) { row.err = T('읽기 실패', 'read failed'); buildWin('proj'); continue; }
+      if (!r.nt) { row.err = T('점구름이라 조립에서 뺌(메쉬 Fused.ply 가 필요)', 'point cloud — skipped (needs the Fused.ply mesh)'); buildWin('proj'); continue; }
+      const q = await call('edit', { f: 'small', slot: 1, ratio: Math.max(0.0001, PJ.ratio / 100), mode: 0 });
+      if (q && q.n > 0 && q.n < r.nt * 0.5) await call('edit', { f: 'del', slot: 1 });
+      const m = await call('mesh', { slot: 1 }); const mk = await call('markers', { slot: 1 });
+      row.nt = m.nt; row.nv = m.nv; row.mk = mk.n;
+      S.push({ row, pos: m.pos, idx: m.idx, nv: m.nv, nt: m.nt }); buildWin('proj');
+    }
+    if (!S.length) { tell(T('조립할 메쉬가 없습니다', 'No meshes to assemble')); return null; }
+    // ② 바탕 = 가장 큰 세션
+    S.sort((a, b) => b.nt - a.nt);
+    let P = S[0].pos.slice(), I = S[0].idx.slice(), nv = S[0].nv, nt = S[0].nt; S[0].row.how = T('바탕', 'base'); S[0].row.order = 1;
+    const loadBase = async () => { busy(true, T('합친 메쉬 준비 중…', 'Preparing merged mesh…')); await call('load', { slot: 0, buf: pjPly(P, I, nv, nt).buffer }); await call('markers', { slot: 0 }); };
+    const add = (s, x) => { const nP = new Float32Array((nv + s.nv) * 3); nP.set(P); for (let i = 0; i < s.nv; i++) { const p = xp(x, [s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]]); nP[(nv + i) * 3] = p[0]; nP[(nv + i) * 3 + 1] = p[1]; nP[(nv + i) * 3 + 2] = p[2]; }
+      const nI = new Uint32Array((nt + s.nt) * 3); nI.set(I); for (let k = 0; k < s.nt * 3; k++) nI[nt * 3 + k] = s.idx[k] + nv; P = nP; I = nI; nv += s.nv; nt += s.nt; };
+    await loadBase();
+    let pend = S.slice(1), ord = 2, prog = true;
+    while (pend.length && prog) {
+      prog = false;
+      for (const s of pend.slice()) {
+        busy(true, T('마커로 맞추는 중… ', 'Matching markers… ') + s.row.dir); await tick();
+        await call('load', { slot: 1, buf: pjPly(s.pos, s.idx, s.nv, s.nt).buffer }); await call('markers', { slot: 1 });
+        const a = await call('malign', { tol: PJ.tol }); if (!a || !a.ok || a.n < 3) continue;
+        const ic = await call('icp', { iters: 30, nsamp: 20000, keep: 0.6, maxd: Math.max(1, PJ.tol * 4) });
+        const x = (ic && ic.ok && isFinite(ic.rms)) ? ic.x : a.x;
+        Object.assign(s.row, { how: T('마커 ', 'markers ') + a.n + T('쌍', ' pairs'), mrms: a.rms, rms: ic && ic.rms, frac: ic && ic.frac, order: ord++ });
+        add(s, x); pend = pend.filter(q => q !== s); prog = true; buildWin('proj'); await loadBase();
+      }
+    }
+    for (const s of pend) { // 마커로 못 맞춘 것: 형상 맞춤(겹침이 적으면 틀릴 수 있음)
+      busy(true, T('형상으로 맞추는 중… ', 'Shape fitting… ') + s.row.dir); await tick();
+      await call('load', { slot: 1, buf: pjPly(s.pos, s.idx, s.nv, s.nt).buffer });
+      await call('rough'); const ic = await call('icp', { iters: 60, nsamp: 30000, keep: 0.6, maxd: 0 });
+      Object.assign(s.row, { how: T('형상 맞춤(마커 부족 — 확인 필요)', 'shape fit (not enough markers — check)'), rms: ic && ic.rms, frac: ic && ic.frac, order: ord++, warn: true });
+      add(s, ic.x); buildWin('proj'); await loadBase();
+    }
+    // ③ STL 하나
+    busy(true, T('STL 만드는 중…', 'Writing STL…')); await tick();
+    const stl = pjStl(P, I, nt), fname = PJ.name + '_merged.stl';
+    PJ.out = { name: fname, nt, nv, bytes: stl.length, stl, ply: null, sec: (Date.now() - t0) / 1000, P, I };
+    if (o.save !== false) pjSave(fname, 'model/stl', stl);
+    // ④ Product 에 넣기(엔진에는 크기가 작은 PLY 로)
+    if (o.insert !== false && window.SW && SW.send) { const ply = pjPly(P, I, nv, nt); const pn = PJ.name + '_merged.ply'; CACHE.set(pn, ply); try { SW.send({ t: 'file', op: 'component', name: pn, b64: b64of(ply) }); } catch (e) { } }
+    if (M[0]) clearRole(0); else call('clear', { slot: 0 }); if (M[1]) clearRole(1); else call('clear', { slot: 1 }); RC = null; SCC = null; LOADED = [null, null]; refreshUI(); draw();
+    buildWin('proj');
+    tell(T('조립 끝: 세션 ', 'Assembled: ') + S.length + T('개 → ', ' sessions → ') + fname + ' (' + nt.toLocaleString() + T(' 삼각형) 저장', ' triangles) saved'));
+    return { file: fname, nt, sessions: PJ.rows.map(r => Object.assign({}, r)), skipped: PJ.skip.map(s => ({ path: s.p, why: s.why })) };
+  } finally { PJ.running = false; busy(false); }
+}
+function buildProjWin(w) {
+  const r = PJ.rows, f2 = v => (isFinite(v) ? (+v).toFixed(3) : '—');
+  const rows = PJ.pick.map((it, i) => { const q = r[i] || {}; return '<tr><td>' + esc(q.dir || it.d.split('/').pop()) + '<br><small>' + esc(it.nm) + '</small></td><td style="text-align:right">' + (q.nt0 ? q.nt0.toLocaleString() + (q.nt != null && q.nt !== q.nt0 ? ' → ' + q.nt.toLocaleString() : '') : '…') + '</td><td style="text-align:center">' + (q.mk != null ? q.mk : '') + '</td><td' + (q.warn || q.err ? ' style="color:#b91c1c"' : '') + '>' + esc(q.err || q.how || '') + (q.rms != null && isFinite(q.rms) ? '<br>RMS ' + f2(q.rms) + ' mm' : '') + '</td></tr>'; }).join('');
+  w.el.innerHTML = '<div class="hd"><span>' + T('스캔 프로젝트 자동 조립', 'Scan Project Auto Assembly') + '</span><button data-x title="' + esc(T('닫기', 'Close')) + '">×</button></div><div class="bd">'
+    + '<div>' + T('크리얼리티 스캔 프로젝트 폴더를 고르면 세션마다 <b>최종 결과</b>만 골라, 튄 조각을 지우고, <b>마커</b>로 맞춘 뒤(마커가 모자라면 형상으로) <b>STL 하나</b>로 저장합니다.', 'Pick a Creality Scan project folder: the <b>final result</b> of each session is taken, stray pieces removed, aligned by <b>markers</b> (shape fit if too few), and saved as <b>one STL</b>.') + '</div>'
+    + '<button class="b pri" data-a="folder"' + (PJ.running ? ' disabled' : '') + '>' + T('프로젝트 폴더 고르기…', 'Choose project folder…') + '</button>'
+    + '<div class="g"><span>' + T('튄 조각 % 미만 지움', 'Remove pieces below %') + '</span><input type="number" min="0" max="50" step="0.5" data-p="ratio" value="' + PJ.ratio + '"><span title="' + esc(T('마커 사이 거리 허용', 'marker distance tolerance')) + '">' + T('마커 허용 mm', 'Marker tol. mm') + '</span><input type="number" min="0.05" max="5" step="0.05" data-p="tol" value="' + PJ.tol + '"></div>'
+    + (PJ.pick.length ? '<fieldset><legend>' + T('가져온 파일 (세션별 최종본)', 'Files used (final per session)') + ' ' + PJ.pick.length + '</legend><table><tr><th>' + T('세션', 'Session') + '</th><th>' + T('삼각형(정리 후)', 'Triangles (cleaned)') + '</th><th>' + T('마커', 'Markers') + '</th><th>' + T('맞춤', 'Alignment') + '</th></tr>' + rows + '</table></fieldset>' : '')
+    + (PJ.skip.length ? '<details><summary>' + T('가져오지 않은 파일 ', 'Not used ') + PJ.skip.length + '</summary><div style="max-height:140px;overflow:auto;font-size:11px">' + PJ.skip.map(s => esc(s.p) + ' — ' + esc(s.why)).join('<br>') + '</div></details>' : '')
+    + (PJ.out ? '<fieldset><legend>' + T('결과', 'Result') + '</legend><div class="res"><b>' + esc(PJ.out.name) + '</b> — ' + PJ.out.nt.toLocaleString() + T(' 삼각형, ', ' triangles, ') + (PJ.out.bytes / 1048576).toFixed(1) + ' MB, ' + PJ.out.sec.toFixed(1) + T('초', ' s') + '</div><button class="b pri" data-a="save">' + T('STL 다시 저장', 'Save STL again') + '</button></fieldset>' : '')
+    + '</div>';
+  if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 470); w.el.style.left = w.x + 'px'; }
+  dragHead(w, w.el.querySelector('.hd'));
+  w.el.querySelector('[data-x]').onclick = () => closeWin('proj');
+  w.el.querySelectorAll('[data-p]').forEach(i => { i.onchange = () => { PJ[i.dataset.p] = num(i.value, PJ[i.dataset.p]); }; });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { if (b.dataset.a === 'folder') pjFolder(); else if (b.dataset.a === 'save' && PJ.out) pjSave(PJ.out.name, 'model/stl', PJ.out.stl); }; });
+}
+ACT.sc_project = () => { if (!WINS.proj.open) openWin('proj'); pjFolder(); };
+
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
   enter: () => scanOn(), off: () => scanOff(), insert: (name, u8) => insertFiles([{ name, u8 }]), role: (r, id) => setRole(r, id), roles: () => ({ ref: RC, scan: SCC }), pickRole: r => pickRole(r), comps: () => CMP.slice(), note: on => showNote(on),
@@ -1508,6 +1650,7 @@ window.SWScan = {
   datumPlane: async (k, side, p) => { const slot = side === 's' ? 1 : 0; const m = M[slot]; if (!m) return null; const diag = Math.hypot(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]); const rad = G.dRad > 0 ? G.dRad : Math.max(2, diag * 0.04); const r = await call('plane', { slot, p, radius: rad, ang: G.dAng || 10 }); if (!r || !r.ok) return null; DATUM[k][side] = { c: r.c, n: r.n, cnt: r.cnt, rms: r.rms, mx: r.mx, ext: r.ext, rad }; refreshUI(); buildWin('datum'); draw(); return DATUM[k][side]; },
   datums: () => JSON.parse(JSON.stringify(DATUM)), datumAlign: () => datumAlign(), clearDatums: () => delNode('datums'),
   move: (t, r) => moveBy(t || [0, 0, 0], r || [0, 0, 0]),
+  scanProject: { folder: () => pjFolder(), run: (list, o) => pjRun(list, o), select: list => { const s = pjSelect(list); return { pick: s.pick.map(x => x.p), skip: s.skip.map(x => ({ path: x.p, why: x.why })) }; }, state: () => ({ name: PJ.name, running: PJ.running, rows: PJ.rows.map(r => Object.assign({}, r)), out: PJ.out && { name: PJ.out.name, nt: PJ.out.nt, bytes: PJ.out.bytes, sec: PJ.out.sec } }) },
   edit: { start: () => edStart(), end: () => closeWin('edit'), open: () => { openWin('edit'); return edStart(); }, tool: k => { ED.tool = k; buildWin('edit'); edTask(); }, poly: (p, mode) => edPoly(p, mode | 0), piece: (cx, cy, mode) => edPiece(cx, cy, mode | 0), small: o => { if (o) Object.assign(ED, o); return edSmall(); }, invert: () => edSimple('invert'), clear: () => edSimple('clear'), del: () => edDel(), undo: () => edUndo(), apply: () => edApply(false), front: on => { ED.front = !!on; }, state: () => ({ on: ED.on, tool: ED.tool, n: ED.n, total: edTotal(), undo: ED.undo, dirty: ED.dirty, points: !!(M[1] && !M[1].nt) }), ply: () => edPly() },
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
