@@ -125,7 +125,7 @@
     api.show = v => { mkBar(); if (barEl && barEl.hidden === !!v) { barEl.hidden = !v; if (v) paint(); } };
     api.paint = paint;
     addEventListener('keydown', e => {
-      if (!(e.key === 'F3' || e.key === 'F8' || e.key === 'F9') || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (!(e.key === 'F3' || e.key === 'F8' || e.key === 'F9') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;   // Shift+F3 = 트리 조작 모드(공통)
       if (!barEl || barEl.hidden) return;
       e.preventDefault(); e.stopImmediatePropagation();
       api.toggle(e.key === 'F3' ? 'on' : e.key === 'F8' ? 'ortho' : 'grid');
