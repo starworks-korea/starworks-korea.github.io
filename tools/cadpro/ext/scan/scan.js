@@ -1406,6 +1406,7 @@ function buildEditWin(w) {
     + '<button class="b pri" data-a="del"' + (ED.n ? '' : ' disabled') + '>' + T('지우기 (Delete)', 'Remove (Delete)') + '</button><button class="b" data-a="undo"' + (ED.undo ? '' : ' disabled') + '>' + T('되돌리기 (Ctrl+Z)', 'Undo (Ctrl+Z)') + ' ' + ED.undo + '</button>'
     + '<br><button class="b' + (ED.dirty ? ' pri' : '') + '" data-a="apply"' + (ED.dirty ? '' : ' disabled') + '>' + T('부품에 반영', 'Apply to component') + '</button>'
     + (pts ? '' : '<button class="b" data-a="stl">' + T('STL 저장', 'Save STL') + '</button>') + '<button class="b" data-a="ply">' + T('PLY 저장', 'Save PLY') + '</button>'
+    + (pts ? '' : lcHtml())
     + '<div style="opacity:.7;font-size:11px;margin-top:4px">' + T('저장 좌표는 스캔 파일 원래 좌표입니다(정렬된 자리는 [정렬된 스캔 저장]).', 'Saved in the scan file\'s own coordinates (use [Save Aligned Scan] for the aligned position).') + '</div></fieldset>'
     + '</div>';
   if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 300); w.el.style.left = w.x + 'px'; }
@@ -1414,7 +1415,8 @@ function buildEditWin(w) {
   w.el.querySelectorAll('[data-t]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); ED.tool = b.dataset.t; if (TOOL !== 'edit') setTool('edit'); edTask(); buildWin('edit'); }; });
   w.el.querySelectorAll('[data-e]').forEach(i => { i.onchange = () => { ED[i.dataset.e] = num(i.value, ED[i.dataset.e]); }; });
   w.el.querySelectorAll('[data-c]').forEach(i => { i.onchange = () => { ED[i.dataset.c] = i.checked; }; });
-  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); return ({ small: edSmall, invert: () => edSimple('invert', T('반대로', 'Inverted')), clear: () => edSimple('clear', T('풀었습니다', 'Cleared')), del: edDel, undo: edUndo, apply: () => edApply(false), stl: () => edSave('stl'), ply: () => edSave('ply') })[b.dataset.a](); }; });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); return ({ small: edSmall, invert: () => edSimple('invert', T('반대로', 'Inverted')), clear: () => edSimple('clear', T('풀었습니다', 'Cleared')), del: edDel, undo: edUndo, apply: () => edApply(false), stl: () => edSave('stl'), ply: () => edSave('ply'), loop: lcRun, review: rvFromEdit })[b.dataset.a](); }; });
+  lcWire(w);
 }
 /* 고른 것 그리기 (drawNow 끝에서) */
 function edDrawSel() {
@@ -1622,15 +1624,124 @@ function buildProjWin(w) {
     + '<div class="g"><span>' + T('튄 조각 % 미만 지움', 'Remove pieces below %') + '</span><input type="number" min="0" max="50" step="0.5" data-p="ratio" value="' + PJ.ratio + '"><span title="' + esc(T('마커 사이 거리 허용', 'marker distance tolerance')) + '">' + T('마커 허용 mm', 'Marker tol. mm') + '</span><input type="number" min="0.05" max="5" step="0.05" data-p="tol" value="' + PJ.tol + '"></div>'
     + (PJ.pick.length ? '<fieldset><legend>' + T('가져온 파일 (세션별 최종본)', 'Files used (final per session)') + ' ' + PJ.pick.length + '</legend><table><tr><th>' + T('세션', 'Session') + '</th><th>' + T('삼각형(정리 후)', 'Triangles (cleaned)') + '</th><th>' + T('마커', 'Markers') + '</th><th>' + T('맞춤', 'Alignment') + '</th></tr>' + rows + '</table></fieldset>' : '')
     + (PJ.skip.length ? '<details><summary>' + T('가져오지 않은 파일 ', 'Not used ') + PJ.skip.length + '</summary><div style="max-height:140px;overflow:auto;font-size:11px">' + PJ.skip.map(s => esc(s.p) + ' — ' + esc(s.why)).join('<br>') + '</div></details>' : '')
-    + (PJ.out ? '<fieldset><legend>' + T('결과', 'Result') + '</legend><div class="res"><b>' + esc(PJ.out.name) + '</b> — ' + PJ.out.nt.toLocaleString() + T(' 삼각형, ', ' triangles, ') + (PJ.out.bytes / 1048576).toFixed(1) + ' MB, ' + PJ.out.sec.toFixed(1) + T('초', ' s') + '</div><button class="b pri" data-a="save">' + T('STL 다시 저장', 'Save STL again') + '</button></fieldset>' : '')
+    + (PJ.out ? '<fieldset><legend>' + T('결과', 'Result') + '</legend><div class="res"><b>' + esc(PJ.out.name) + '</b> — ' + PJ.out.nt.toLocaleString() + T(' 삼각형, ', ' triangles, ') + (PJ.out.bytes / 1048576).toFixed(1) + ' MB, ' + PJ.out.sec.toFixed(1) + T('초', ' s') + '</div><button class="b pri" data-a="save">' + T('STL 다시 저장', 'Save STL again') + '</button><button class="b" data-a="review">' + T('검토 묶음 (zip)', 'Review pack (zip)') + '</button></fieldset>' : '')
     + '</div>';
   if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 470); w.el.style.left = w.x + 'px'; }
   dragHead(w, w.el.querySelector('.hd'));
   w.el.querySelector('[data-x]').onclick = () => closeWin('proj');
   w.el.querySelectorAll('[data-p]').forEach(i => { i.onchange = () => { PJ[i.dataset.p] = num(i.value, PJ[i.dataset.p]); }; });
-  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { if (b.dataset.a === 'folder') pjFolder(); else if (b.dataset.a === 'save' && PJ.out) pjSave(PJ.out.name, 'model/stl', PJ.out.stl); }; });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { if (b.dataset.a === 'folder') pjFolder(); else if (b.dataset.a === 'save' && PJ.out) pjSave(PJ.out.name, 'model/stl', PJ.out.stl); else if (b.dataset.a === 'review') rvFromProject(); }; });
 }
 ACT.sc_project = () => { if (!WINS.proj.open) openWin('proj'); pjFolder(); };
+
+/* ───── V226: 한 바퀴 이음매 보정 · Claude 검토 묶음(zip) ─────
+   이음매 보정 = devcalc dc_loop_close (축·중심 → 각도 펼치기 → 끝 층을 처음 층에 3단계 ICP → 각도 비례 분산 → 겹친 중복 지움).
+   검토 묶음 = 5천·2만·8만 면으로 줄인 PLY 셋 + 네 방향 그림 PNG + report.json 을 zip 하나로(수 MB, 대화에 올려 Claude 가 봄). */
+const LC = { axis: 0, seam: '', dedup: true, last: null };
+async function lcRun() {
+  const m = M[1]; if (!m) return tell(T('고칠 스캔이 없습니다', 'No scan to fix'));
+  if (!m.nt) return tell(T('점구름은 이음매 보정을 할 수 없습니다(메쉬 Fused.ply 를 쓰십시오)', 'Point clouds cannot be seam-fixed (use the Fused.ply mesh)'));
+  busy(true, T('이음매 보정 중… (축 맞춤 → 펼치기 → 3단계 맞춤)', 'Fixing seam… (axis → unwrap → 3-level fit)')); await tick();
+  try {
+    const t0 = Date.now(); const r = await call('loopclose', { slot: 1, axis: LC.axis, seam: LC.seam, dedup: LC.dedup });
+    if (!r || !r.ok) { const why = { '-1': T('면이 너무 적음', 'too few faces'), '-2': T('축·중심을 못 맞춤', 'axis/center fit failed'), '-3': T('이음매를 못 찾음 — 이음매 각도를 넣어 보십시오', 'seam not found — enter the seam angle'), '-4': T('이음매 양쪽 면이 모자람', 'not enough faces on both sides of the seam') }[String(r && r.code)] || T('실패', 'failed');
+      LC.last = { err: why }; buildWin('edit'); return tell(T('이음매 보정 못 함: ', 'Seam fix failed: ') + why); }
+    r.sec = (Date.now() - t0) / 1000; LC.last = r; edMesh(r);
+    tell(T('이음매 보정: 단차 ', 'Seam fixed: step ') + r.before[0].toFixed(3) + ' → ' + r.after[0].toFixed(3) + T(' mm (RMS)', ' mm (RMS)') + T(' · Ctrl+Z 되돌리기', ' · Ctrl+Z to undo'));
+  } finally { busy(false); }
+}
+function lcHtml() {
+  const r = LC.last, f = (v, d) => isFinite(v) ? (+v).toFixed(d == null ? 3 : d) : '—';
+  return '<fieldset><legend>' + T('한 바퀴 이음매 단차 보정', 'Loop seam (drift) fix') + '</legend>'
+    + '<div class="g"><span title="' + esc(T('둥근 부재의 가운데 축. 자동이 틀리면 고르십시오', 'Axis of the round part; pick one if auto is wrong')) + '">' + T('축', 'Axis') + '</span><select data-l="axis">' + [T('자동', 'Auto'), 'X', 'Y', 'Z'].map((n, i) => '<option value="' + i + '"' + (LC.axis === i ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+    + '<span title="' + esc(T('비우면 자동. 각도 0 = 축과 가장 덜 나란한 X·Y·Z 쪽, 반시계', 'Blank = auto. 0° = the X/Y/Z direction least parallel to the axis, counter-clockwise')) + '">' + T('이음매 °', 'Seam °') + '</span><input type="text" data-l="seam" style="width:52px" placeholder="' + T('자동', 'auto') + '" value="' + esc(LC.seam) + '"></div>'
+    + '<label><input type="checkbox" data-lc="dedup"' + (LC.dedup ? ' checked' : '') + '> ' + T('겹친 두 층 중 하나 지우기', 'Remove the duplicate overlapping layer') + '</label><br>'
+    + '<button class="b pri" data-a="loop">' + T('이음매 보정', 'Fix seam') + '</button>'
+    + (r ? (r.err ? '<div class="res" style="color:#b91c1c">' + esc(r.err) + '</div>'
+      : '<div class="res">' + T('단차 RMS ', 'Step RMS ') + '<b>' + f(r.before[0]) + ' → ' + f(r.after[0]) + '</b> mm · 95% ' + f(r.before[1]) + ' → ' + f(r.after[1]) + ' mm<br>'
+        + (r.open ? T('겹침 ', 'overlap ') + f(r.overlap, 1) + '°' : T('맞닿은 계단', 'abutting step')) + T(' · 이음매 ', ' · seam ') + f(r.seam, 1) + '° · R ' + f(r.radius, 1) + ' mm<br>'
+        + T('루프 오차 ', 'Loop error ') + f(r.rot, 3) + '° / ' + f(r.trans, 3) + T(' mm → 둘레에 고르게 나눔', ' mm → spread around') + '<br>'
+        + T('단계 RMS ', 'Level RMS ') + r.lv.map(v => f(v, 4)).join(' → ') + (r.deleted ? T(' · 중복 ', ' · duplicate ') + (+r.deleted).toLocaleString() + T(' 면 지움', ' faces removed') : '') + ' · ' + f(r.sec, 1) + T('초', ' s') + '</div>') : '')
+    + '</fieldset>'
+    + '<fieldset><legend>' + T('Claude 검토 묶음', 'Claude review pack') + '</legend><div style="font-size:11px;opacity:.8">' + T('5천·2만·8만 면으로 줄인 메쉬 + 네 방향 그림 + 수치를 zip 하나(수 MB)로 저장합니다. 대화에 올리면 Claude 가 보고 보고합니다.', 'Saves meshes reduced to 5k/20k/80k faces + a 4-view picture + numbers as one zip (a few MB). Upload it to the chat for Claude to review.') + '</div>'
+    + '<button class="b" data-a="review">' + T('검토 묶음 저장 (zip)', 'Save review pack (zip)') + '</button></fieldset>';
+}
+function lcWire(w) {
+  w.el.querySelectorAll('[data-l]').forEach(i => { i.onchange = () => { LC[i.dataset.l] = i.dataset.l === 'axis' ? +i.value : i.value.trim(); }; });
+  w.el.querySelectorAll('[data-lc]').forEach(i => { i.onchange = () => { LC[i.dataset.lc] = i.checked; }; });
+}
+/* ── zip (저장만, 압축 없음) ── */
+const CRCT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRCT[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) { // files: [{name, data:Uint8Array}]
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const f of files) { const nm = enc.encode(f.name), crc = crc32(f.data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, f.data.length, true); h.setUint32(22, f.data.length, true); h.setUint16(26, nm.length, true);
+    parts.push(new Uint8Array(h.buffer), nm, f.data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+    cen.push(new Uint8Array(c.buffer), nm); off += 30 + nm.length + f.data.length; }
+  const csz = cen.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csz, true); e.setUint32(16, off, true);
+  const all = [...parts, ...cen, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of all) { out.set(x, o); o += x.length; } return out;
+}
+/* ── 네 방향 그림(엔진과 무관한 소프트웨어 그림) ── */
+function rvViews(pos, idx, nt, title, lines) {
+  const W = 800, H = 600, cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2 + 70; const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  const c = [0, 1, 2].map(k => (lo[k] + hi[k]) / 2);
+  const s2 = Math.SQRT1_2, s3 = 1 / Math.sqrt(3), s6 = 1 / Math.sqrt(6);
+  const V = [ // [오른쪽, 위, 보는 쪽(앞이 +)]
+    [T('정면 (−Y 에서)', 'Front (from −Y)'), [1, 0, 0], [0, 0, 1], [0, -1, 0]],
+    [T('윗면 (+Z 에서)', 'Top (from +Z)'), [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [T('오른쪽 (+X 에서)', 'Right (from +X)'), [0, 1, 0], [0, 0, 1], [1, 0, 0]],
+    [T('등각', 'Isometric'), [s2, -s2, 0], [-s6, -s6, 2 * s6], [s3, s3, s3]]];
+  V.forEach(([nm, R, U, F], vi) => {
+    const ox = (vi % 2) * W, oy = (vi >> 1) * H; g.save(); g.beginPath(); g.rect(ox, oy, W, H); g.clip();
+    const pr = i => { const d = [pos[i * 3] - c[0], pos[i * 3 + 1] - c[1], pos[i * 3 + 2] - c[2]]; return [dot3(d, R), dot3(d, U), dot3(d, F)]; };
+    const P = new Float32Array(pos.length); let ex = 1e-9, ey = 1e-9; for (let i = 0; i < pos.length / 3; i++) { const q = pr(i); P[i * 3] = q[0]; P[i * 3 + 1] = q[1]; P[i * 3 + 2] = q[2]; ex = Math.max(ex, Math.abs(q[0])); ey = Math.max(ey, Math.abs(q[1])); }
+    const sc = Math.min((W - 40) / (2 * ex), (H - 60) / (2 * ey)), cx = ox + W / 2, cy = oy + H / 2 + 10;
+    const ord = new Uint32Array(nt).map((_, t) => t), dz = new Float32Array(nt);
+    for (let t = 0; t < nt; t++) dz[t] = P[idx[t * 3] * 3 + 2] + P[idx[t * 3 + 1] * 3 + 2] + P[idx[t * 3 + 2] * 3 + 2];
+    ord.sort((a, b) => dz[a] - dz[b]); // 먼 것부터(뒤 = 보는 쪽 반대)
+    for (const t of ord) { const a = idx[t * 3], b = idx[t * 3 + 1], d = idx[t * 3 + 2];
+      const A = [P[a * 3], P[a * 3 + 1], P[a * 3 + 2]], B = [P[b * 3], P[b * 3 + 1], P[b * 3 + 2]], D = [P[d * 3], P[d * 3 + 1], P[d * 3 + 2]];
+      const n = nrm3(cross3(sub3(B, A), sub3(D, A))); const sh = 0.25 + 0.75 * Math.abs(n[2]) * 0.8 + 0.2 * Math.abs(n[1]);
+      const k = Math.round(Math.min(1, sh) * 210 + 25); g.fillStyle = g.strokeStyle = 'rgb(' + k + ',' + k + ',' + Math.min(255, k + 12) + ')';
+      g.beginPath(); g.moveTo(cx + A[0] * sc, cy - A[1] * sc); g.lineTo(cx + B[0] * sc, cy - B[1] * sc); g.lineTo(cx + D[0] * sc, cy - D[1] * sc); g.closePath(); g.fill(); g.lineWidth = 0.6; g.stroke(); }
+    // 100 mm 자
+    const bar = 100 * sc; g.fillStyle = '#111'; g.font = '14px sans-serif'; g.fillText(nm, ox + 10, oy + 20); g.fillRect(ox + 10, oy + H - 20, bar, 3); g.fillText('100 mm', ox + 14 + bar, oy + H - 14);
+    g.restore(); g.strokeStyle = '#999'; g.lineWidth = 1; g.strokeRect(ox + 0.5, oy + 0.5, W - 1, H - 1);
+  });
+  g.fillStyle = '#111'; g.font = 'bold 16px sans-serif'; g.fillText(title, 10, H * 2 + 24); g.font = '13px sans-serif'; (lines || []).slice(0, 2).forEach((l, i) => g.fillText(l, 10, H * 2 + 44 + i * 18));
+  const b64 = cv.toDataURL('image/png').split(',')[1], bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8;
+}
+/* 검토 묶음: src = {name, slot?(이미 올린 칸) | pos/idx/nv/nt(새로 올림), info} */
+async function rvPack(src, o) {
+  o = o || {};
+  const temp = src.slot == null; if (temp && M[1]) return tell(T('고치기 창을 먼저 닫아 주십시오', 'Close the edit window first')), null;
+  busy(true, T('검토 묶음 만드는 중…', 'Building review pack…')); await tick();
+  try {
+    const sl = temp ? 1 : src.slot; if (temp) await call('load', { slot: 1, buf: pjPly(src.pos, src.idx, src.nv, src.nt).buffer });
+    const files = [], lv = [];
+    for (const [k, tg] of [['L1', 5000], ['L2', 20000], ['L3', 80000]]) { const d = await call('dec', { slot: sl, target: tg }); if (!d || !d.ok) continue; lv.push({ level: k, faces: d.nt, verts: d.nv, cell_mm: +d.cell.toFixed(3), d });
+      files.push({ name: k + '_' + d.nt + 'f.ply', data: pjPly(d.pos, d.idx, d.nv, d.nt) }); }
+    if (temp) await call('clear', { slot: 1 });
+    if (!lv.length) return tell(T('줄일 메쉬가 없습니다', 'No mesh to reduce')), null;
+    const mid = (lv[1] || lv[0]).d, lc = LC.last && !LC.last.err ? LC.last : null;
+    const L = [T('원본 ', 'Original ') + (+src.nt).toLocaleString() + T(' 면 · 검토 단계 ', ' faces · review levels ') + lv.map(x => x.faces.toLocaleString()).join(' / ') + T(' 면', ' faces')];
+    if (lc) L.push(T('이음매 보정: 단차 RMS ', 'Seam fix: step RMS ') + lc.before[0].toFixed(3) + ' → ' + lc.after[0].toFixed(3) + ' mm, ' + T('루프 오차 ', 'loop error ') + lc.rot.toFixed(3) + '° / ' + lc.trans.toFixed(3) + ' mm');
+    files.push({ name: 'views.png', data: rvViews(mid.pos, mid.idx, mid.nt, src.name, L) });
+    const rep = { app: 'Starworks Craft CAD', ver: (document.querySelector('#ver') || {}).textContent || '', time: new Date().toISOString(), source: src.name, faces: src.nt, verts: src.nv, levels: lv.map(({ d, ...x }) => x), seam_fix: lc && { open_overlap: lc.open, overlap_deg: lc.overlap, seam_deg: lc.seam, radius_mm: lc.radius, axis: lc.axis, center: lc.center, step_before_mm: { rms: lc.before[0], p95: lc.before[1] }, step_after_mm: { rms: lc.after[0], p95: lc.after[1] }, loop_error: { rot_deg: lc.rot, trans_mm: lc.trans }, level_rms: lc.lv, removed_faces: lc.deleted }, info: src.info || null,
+      note: 'L1 → L2 → L3: coarse to fine. Units mm. Coordinates as in the original scan file.' };
+    files.push({ name: 'report.json', data: new TextEncoder().encode(JSON.stringify(rep, null, 1)) });
+    const zip = zipStore(files), fname = String(src.name || 'scan').replace(/\.(stl|ply|obj)$/i, '').replace(/[^\w.-]+/g, '_') + '_review.zip';
+    if (o.save !== false) pjSave(fname, 'application/zip', zip);
+    tell(T('검토 묶음 저장: ', 'Review pack saved: ') + fname + ' (' + (zip.length / 1048576).toFixed(1) + ' MB) — ' + T('대화에 올려 주시면 Claude 가 봅니다', 'upload it to the chat for Claude'));
+    return { file: fname, bytes: zip.length, files: files.map(f => ({ name: f.name, bytes: f.data.length })), report: rep, zip: o.keep ? zip : undefined };
+  } finally { busy(false); }
+}
+function rvFromEdit() { const m = M[1]; if (!m) return tell(T('스캔이 없습니다', 'No scan')); const c = compOf(SCC); return rvPack({ name: (c && (c.src || c.name)) || m.name, slot: 1, nt: m.nt, nv: m.nv }); }
+function rvFromProject() { if (!PJ.out) return tell(T('먼저 조립하십시오', 'Assemble first')); return rvPack({ name: PJ.out.name, pos: PJ.out.P, idx: PJ.out.I, nv: PJ.out.nv, nt: PJ.out.nt, info: { sessions: PJ.rows.map(r => ({ dir: r.dir, file: r.file, faces: r.nt, markers: r.mk, how: r.how, marker_rms: r.mrms, icp_rms: r.rms })) } }); }
 
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
@@ -1650,6 +1761,8 @@ window.SWScan = {
   datumPlane: async (k, side, p) => { const slot = side === 's' ? 1 : 0; const m = M[slot]; if (!m) return null; const diag = Math.hypot(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]); const rad = G.dRad > 0 ? G.dRad : Math.max(2, diag * 0.04); const r = await call('plane', { slot, p, radius: rad, ang: G.dAng || 10 }); if (!r || !r.ok) return null; DATUM[k][side] = { c: r.c, n: r.n, cnt: r.cnt, rms: r.rms, mx: r.mx, ext: r.ext, rad }; refreshUI(); buildWin('datum'); draw(); return DATUM[k][side]; },
   datums: () => JSON.parse(JSON.stringify(DATUM)), datumAlign: () => datumAlign(), clearDatums: () => delNode('datums'),
   move: (t, r) => moveBy(t || [0, 0, 0], r || [0, 0, 0]),
+  seam: { run: o => { Object.assign(LC, o || {}); return lcRun().then(() => LC.last); }, last: () => LC.last, opts: () => ({ axis: LC.axis, seam: LC.seam, dedup: LC.dedup }) },
+  review: { edit: () => rvFromEdit(), project: () => rvFromProject(), pack: (src, o) => rvPack(src, o) },
   scanProject: { folder: () => pjFolder(), run: (list, o) => pjRun(list, o), select: list => { const s = pjSelect(list); return { pick: s.pick.map(x => x.p), skip: s.skip.map(x => ({ path: x.p, why: x.why })) }; }, state: () => ({ name: PJ.name, running: PJ.running, rows: PJ.rows.map(r => Object.assign({}, r)), out: PJ.out && { name: PJ.out.name, nt: PJ.out.nt, bytes: PJ.out.bytes, sec: PJ.out.sec } }) },
   edit: { start: () => edStart(), end: () => closeWin('edit'), open: () => { openWin('edit'); return edStart(); }, tool: k => { ED.tool = k; buildWin('edit'); edTask(); }, poly: (p, mode) => edPoly(p, mode | 0), piece: (cx, cy, mode) => edPiece(cx, cy, mode | 0), small: o => { if (o) Object.assign(ED, o); return edSmall(); }, invert: () => edSimple('invert'), clear: () => edSimple('clear'), del: () => edDel(), undo: () => edUndo(), apply: () => edApply(false), front: on => { ED.front = !!on; }, state: () => ({ on: ED.on, tool: ED.tool, n: ED.n, total: edTotal(), undo: ED.undo, dirty: ED.dirty, points: !!(M[1] && !M[1].nt) }), ply: () => edPly() },
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },

@@ -38,6 +38,10 @@ function makeCalc(inst) {
     markers(slot, rmin, rmax) { const n = E.dc_markers(slot, +rmin || 0, +rmax || 0); return { ok: true, n, list: new Float64Array(mem(), E.dc_mk_ptr(), n * 7).slice() }; },
     malign(tol) { const n = E.dc_marker_align(+tol || 0.5); const q = out(2); return { ok: n > 0, n, rms: q[0], x: getx() }; },
     mesh(slot) { return Object.assign({ ok: true }, meshOf(slot)); },
+    // V226: 검토용 줄이기(원본 그대로) · 한 바퀴 이음매 보정(되돌리기 기록, 새 메쉬)
+    dec(slot, target) { const nt = E.dc_decimate(slot | 0, target >>> 0); const nv = E.dc_dec_nv(); return { ok: nt > 0, nt, nv, cell: E.dc_dec_cell(), pos: new Float32Array(mem(), E.dc_dec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_dec_idx(), nt * 3).slice() }; },
+    loopclose(o) { const sl = o.slot | 0; const k = E.dc_loop_close(sl, o.axis | 0, o.seam == null || o.seam === '' ? NaN : +o.seam, o.dedup === false ? 0 : 1); if (k !== 0) return { ok: false, code: k }; const q = out(21);
+      return Object.assign({ ok: true, open: !!q[0], radius: q[1], axis: [q[2], q[3], q[4]], center: [q[5], q[6], q[7]], seam: q[8], overlap: q[9], before: [q[10], q[11]], after: [q[12], q[13]], rot: q[14], trans: q[15], deleted: q[16], lv: [q[17], q[18], q[19]], pairs: q[20], undo: E.dc_undo_n(sl) }, meshOf(sl)); },
     // 스캔 메쉬 고치기(V224): 고르기·지우기·되돌리기. 돌려줌 {n 고른 수, sel 그리기 목록, undo 되돌리기 수, (지우기·되돌리기 뒤) 새 메쉬}
     edit(a) {
       const sl = a.slot | 0, md = a.mode | 0; let r = { ok: true };
@@ -89,6 +93,8 @@ if (isWorker) {
           case 'markers': r = C.markers(m.slot, m.rmin, m.rmax); break;
           case 'malign': r = C.malign(m.tol); break;
           case 'mesh': r = C.mesh(m.slot); break;
+          case 'dec': r = C.dec(m.slot, m.target); break;
+          case 'loopclose': r = C.loopclose(m); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
