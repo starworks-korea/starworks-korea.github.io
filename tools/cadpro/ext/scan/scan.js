@@ -21,7 +21,7 @@ const sg = (v, n) => (isFinite(v) ? (v > 0 ? '+' : '') + (+v).toFixed(n == null 
 const ICONS = {
   sc_open_ref: ['기준 모델 열기 (STL)', 'Open Reference Model (STL)'], sc_open_scan: ['스캔 모델 열기 (STL)', 'Open Scan Model (STL)'],
   sc_from_cad: ['지금 CAD 모델을 기준으로', 'Use Current CAD Model as Reference'], sc_swap: ['기준 ⇄ 스캔 바꾸기', 'Swap Reference and Scan'],
-  sc_align: ['정렬 창 (점 쌍·자동·Best-fit)', 'Alignment (Point Pairs · Auto · Best-fit)'], sc_align_rough: ['자동 대략 맞춤', 'Auto Rough Alignment'],
+  sc_align: ['정렬 창 (점 쌍·자동·Best-fit)', 'Alignment (Point Pairs · Auto · Best-fit)'], sc_align_rough: ['자동 대략 맞춤 (평면 특징: 면 짝·뒤집힘 검사)', 'Auto Rough Alignment (plane features: face pairs, flip check)'],
   sc_align_best: ['Best-fit 정렬 (ICP)', 'Best-fit Alignment (ICP)'], sc_align_reset: ['정렬 한 단계 되돌리기', 'Undo Alignment Step'],
   sc_deviation: ['편차 계산 (레인보우 색 지도)', 'Compute Deviation (Rainbow Map)'], sc_probe: ['찍어서 편차 값 표시', 'Probe Deviation Value'],
   sc_show_ref: ['기준 모델 보기 (보임·반투명·숨김)', 'Reference Display (Shown · Transparent · Hidden)'],
@@ -30,6 +30,7 @@ const ICONS = {
   sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['스캔·STL 넣기 (STL·PLY·OBJ, Product 안 부품으로)', 'Insert Scan/STL (STL·PLY·OBJ, as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
   sc_edit: ['스캔 메쉬 고치기 (골라 지우기·되돌리기)', 'Edit Scan Mesh (select · delete · undo)'],
   sc_project: ['스캔 프로젝트 폴더 → 자동 조립 → STL 하나', 'Scan Project Folder → Auto Assembly → one STL'],
+  sc_compare: ['설계 대비 스캔 비교 — 설계·스캔 고르기 → 맞춤 → 색 지도 → 구역·구멍·배열 판정', 'Design vs Scan Compare — pick design & scan → align → colour map → zone / hole / pattern verdicts'],
   sc_c2c: ['Creality to Claude — 스캔 폴더 → AI 가 빈 곳 메우고 형상 다듬기', 'Creality to Claude — scan folder → AI fills gaps and repairs shape'],
   sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL·점구름은 PLY)', 'Save Aligned Scan (STL, point cloud as PLY)'],
 };
@@ -37,7 +38,7 @@ const ICONS = {
    스캔 모드에서는 어셈블리 도구 막대 뒤에 스캔 묶음이 붙는다. 기준·스캔 STL 은 Product 안 부품(엔진 Component)이고, 3D 는 엔진이 그린다.
    이 파일은 3D 위 겹 캔버스에 편차 색·데이텀 면·찍은 점만 그린다(카메라는 엔진 nativeCamFull). 부품 자리는 cad-shell/src/scan.rs(N.ext.scan)로 읽고 고친다. */
 WB.scan = { name: '3D Scan', icon: 'wb_scan', ins: 'Assembly', mode: '3d', doc: 'Product1.CATProduct', tb: '' };
-const SCAN_TB = 'sc_note sc_c2c sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
+const SCAN_TB = 'sc_note sc_compare sc_c2c sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
 const SCAN_TBN = ['3D Scan', 'Scan Alignment', 'Deviation', 'Inspection'];
 let SCAN_ON = false;
 const inScan = () => SCAN_ON && typeof S !== 'undefined' && S.wb === 'asm';
@@ -73,7 +74,7 @@ function scanOn() {
 function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); applyTb(); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('3D 스캔 모드를 껐습니다 (Start > 3D Scan 으로 다시 켭니다)', '3D Scan mode off (Start > 3D Scan to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open) || (n === 'sc_c2c' && WINS.c2c && WINS.c2c.open));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open) || (n === 'sc_c2c' && WINS.c2c && WINS.c2c.open) || (n === 'sc_compare' && WINS.cmp && WINS.cmp.open));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -191,7 +192,7 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': case 'snap': case 'crown': case 'pattern': case 'align': case 'judge': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); }
+    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'fit': return CALC.fit(a); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': case 'snap': case 'crown': case 'pattern': case 'align': case 'judge': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); case 'cloudxf': return CALC.cloudxf(a); case 'cmp': return CALC.cmp(a); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
@@ -669,7 +670,8 @@ async function insertStl() {
   if (L && L.length) insertFiles(L);
 }
 function b64of(u8) { if (window.SW && SW.b64) return SW.b64(u8); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
-async function insertFiles(L) {
+async function insertFiles(L, o) {
+  o = o || {};
   if (!inScan()) scanOn();
   if (L.some(f => RAW_RE.test(f.name))) { tell(OBSCAN_MSG()); L = L.filter(f => !RAW_RE.test(f.name)); if (!L.length) return; }
   if (!(window.SW && SW.send)) return tell(T('CAD 엔진이 아직 준비되지 않았습니다', 'The CAD engine is not ready yet'));
@@ -679,7 +681,7 @@ async function insertFiles(L) {
   for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 100)); onEngineState(false); if (CMP.filter(c => !before.has(c.id)).length >= L.length) break; }
   const added = CMP.filter(c => !before.has(c.id));
   tell(T('부품으로 넣었습니다: ', 'Inserted: ') + added.map(c => c.name).join(', ') + (RC == null ? T(' — 기준이 될 부품을 찍으십시오', ' — now click the reference component') : ''));
-  if (RC == null) pickRole('ref'); else if (SCC == null && added.length === 1) await setRole('scan', added[0].id);
+  if (o.noRole) { /* 조각 맞춤: 역할은 그대로 */ } else if (RC == null) pickRole('ref'); else if (SCC == null && added.length === 1) await setRole('scan', added[0].id);
   buildNote(true);
 }
 function showNote(on) { NOTEVIS = on == null ? !NOTEVIS : !!on; buildNote(true); if (inScan()) markBars(); }
@@ -726,7 +728,16 @@ async function afterX(r, kind) {
   buildWin('align'); buildWin('datum'); buildWin('move'); buildWin('inspect');
 }
 const need2 = () => { if (M[0] && M[1]) return true; tell(T('기준 모델과 스캔 모델을 둘 다 여십시오', 'Open both the reference and the scan model')); return false; };
-async function doRough() { if (!need2()) return; pushX(); busy(true, T('자동 대략 맞춤 중…', 'Auto rough alignment…')); try { const r = await call('rough'); if (!r.ok) { XH.pop(); return tell(T('대략 맞춤 실패', 'Rough alignment failed')); } await afterX(r, 'rough'); tell(T('자동 대략 맞춤 RMS ', 'Auto rough alignment RMS ') + fx(r.rms, 4) + ' mm'); } finally { busy(false); } }
+async function doRough() { if (!need2()) return; pushX(); busy(true, T('자동 대략 맞춤 중…', 'Auto rough alignment…')); try { const r = await call('rough'); if (!r.ok) { XH.pop(); return tell(T('대략 맞춤 실패', 'Rough alignment failed')); } await afterX(r, 'rough'); tell((r.case === 10 ? T('자동 대략 맞춤(평면 특징) ', 'Auto rough (plane features) ') : T('자동 대략 맞춤(주축) ', 'Auto rough (principal axes) ')) + T('3 mm 안 ', 'within 3 mm ') + (isFinite(r.f3) ? Math.round(r.f3 * 100) + '%' : '—') + ' · RMS ' + fx(r.rms, 4) + ' mm'); } finally { busy(false); } }
+/* 평면 특징 맞춤(V230, 대표님 12/12 "대략 이동하면 엉뚱한 데 조립된다" · 현장 fitmodel): 스캔 큰 평면 두 개의 사이 각과 같은 기준 평면 짝으로 회전,
+   셋째 평면으로 이동, 3 mm 안 점 비율로 가장 좋은 후보(뒤집힘·180도는 여기서 걸러짐) → 점-면 다듬기.
+   lock: 가장 큰 맞은 면(윗면)을 기준 면에 딱 붙이고 벽은 고르게 가운데(최적 맞춤이 아니라 "윗면을 설계 면에, 길이·너비 가운데" 규칙) */
+async function doFeature(lock) { if (!need2()) return null; pushX(); busy(true, T('평면 특징 맞춤 중…', 'Plane-feature alignment…')); try { const r = await call('fit', { slot: 1, lock: lock !== false });
+  if (!r || !r.ok) { XH.pop(); tell(T('평면 특징 맞춤 실패 — 큰 평면이 둘 이상 보여야 합니다. 점 쌍이나 데이텀으로 맞추십시오', 'Plane-feature alignment failed — at least two large planes must be visible. Use point pairs or datums')); return null; }
+  await afterX(Object.assign({}, r, { frac: r.f3 }), 'feature'); FEAT = r;
+  tell(T('평면 특징 맞춤', 'Plane-feature alignment') + (r.lock >= 0 ? T(' (윗면 고정·벽 가운데)', ' (top locked, walls centred)') : '') + ': ' + T('1 mm 안 ', 'within 1 mm ') + Math.round(r.f1 * 100) + '% · 3 mm ' + Math.round(r.f3 * 100) + '% · 10 mm ' + Math.round(r.f10 * 100) + '% · RMS ' + fx(r.rms, 3) + ' mm' + (r.walls >= 3 ? T(' · 벽 공통 편차 ', ' · common wall offset ') + sg(r.wall, 2) + ' mm' : ''));
+  return r; } finally { busy(false); } }
+let FEAT = null;
 function icpOpt() { return { iters: num(G.icpIt, 50) | 0, nsamp: num(G.icpN, 30000) | 0, keep: Math.max(0.1, Math.min(1, num(G.icpKeep, 90) / 100)), maxd: Math.max(0, num(G.icpMax, 0)) }; }
 async function doBest() { if (!need2()) return; pushX(); busy(true, T('Best-fit 정렬 중…', 'Best-fit alignment…')); try { const r = await call('icp', icpOpt()); if (!r.ok) { XH.pop(); return tell(T('Best-fit 실패 — 먼저 대략 맞춰 주십시오', 'Best-fit failed — rough-align first')); } await afterX(r, 'best'); tell('Best-fit RMS ' + fx(r.rms, 4) + ' mm · ' + T('쓴 점 ', 'used ') + Math.round(r.frac * 100) + '% · ' + r.it + T('회', ' iterations')); } finally { busy(false); } }
 async function doPairs() {
@@ -820,7 +831,7 @@ function verdict() {
   VC = { dev: DEV, band: G.tolBand, mean: G.tolMean, v }; return v;
 }
 function alignText() { if (!XLAST) return XH.length ? T('직접 바꿈', 'changed by hand') : T('정렬 안 함', 'not aligned');
-  return ({ rough: T('자동 대략 맞춤', 'Auto rough'), best: T('Best-fit (점–면 ICP)', 'Best-fit (point-to-plane ICP)'), pairs: T('점 쌍 맞춤', 'Point pairs'), datum: T('데이텀 3-2-1 (', 'Datum 3-2-1 (') + XLAST.used + ')', move: T('직접 옮김', 'Moved by hand'), undo: T('되돌림', 'Undo'), reset: T('처음 자리', 'Reset') }[XLAST.kind] || XLAST.kind)
+  return ({ rough: T('자동 대략 맞춤', 'Auto rough'), feature: T('평면 특징 맞춤', 'Plane features'), best: T('Best-fit (점–면 ICP)', 'Best-fit (point-to-plane ICP)'), pairs: T('점 쌍 맞춤', 'Point pairs'), datum: T('데이텀 3-2-1 (', 'Datum 3-2-1 (') + XLAST.used + ')', move: T('직접 옮김', 'Moved by hand'), undo: T('되돌림', 'Undo'), reset: T('처음 자리', 'Reset') }[XLAST.kind] || XLAST.kind)
     + (isFinite(XLAST.rms) ? ' · RMS ' + fx(XLAST.rms, 4) + ' mm' : ''); }
 /* 분포 그래프: 위 = 부호 있는 편차 히스토그램(색 = 편차 막대 색), 아래 = |편차| 누적 % */
 function drawDist(x, X0, Y0, W, H) {
@@ -1187,7 +1198,7 @@ function dragHead(w, hd) { hd.onpointerdown = e => { if (e.target.closest('butto
   hd.onpointerup = () => { hd.onpointermove = null; }; }; }
 function buildWin(k) {
   const w = WINS[k]; if (!w || !w.el || !w.open) return;
-  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w); if (k === 'proj') return buildProjWin(w); if (k === 'c2c') return buildC2cWin(w);
+  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w); if (k === 'proj') return buildProjWin(w); if (k === 'c2c') return buildC2cWin(w); if (k === 'cmp') return buildCmpWin(w);
   if (k !== 'align') return;
   G.icpIt = G.icpIt == null ? 50 : G.icpIt; G.icpN = G.icpN == null ? 30000 : G.icpN; G.icpKeep = G.icpKeep == null ? 90 : G.icpKeep; G.icpMax = G.icpMax == null ? 0 : G.icpMax;
   const full = PAIRS.filter(p => p.s && p.r).length;
@@ -1203,8 +1214,9 @@ function buildWin(k) {
     + '<button class="b" data-a="undoPt"' + (PAIRS.length ? '' : ' disabled') + '>' + T('마지막 점 지우기', 'Remove last') + '</button><button class="b" data-a="clrPt"' + (PAIRS.length ? '' : ' disabled') + '>' + T('모두 지우기', 'Clear') + '</button>'
     + '<br><button class="b pri" data-a="pairs"' + (full >= 3 ? '' : ' disabled') + '>' + T('점 쌍으로 맞추기', 'Align by pairs') + ' (' + full + ')</button>'
     + '<label><input type="checkbox" data-c="pairBest"' + (G.pairBest ? ' checked' : '') + '> ' + T('이어서 Best-fit', 'then Best-fit') + '</label></fieldset>'
-    + '<fieldset><legend>② ' + T('자동 대략 맞춤', 'Auto rough alignment') + '</legend><div>' + T('넓이 무게중심과 주축을 맞추고 뒤집힌 경우 4가지를 짧게 맞춰 보아 가장 잘 맞는 것을 고릅니다. 대칭 모양은 점 쌍이 더 확실합니다.', 'Matches area centroids and principal axes, tries the 4 flip cases with a short fit and keeps the best. For symmetric parts, point pairs are more reliable.') + '</div>'
-    + '<button class="b pri" data-a="rough">' + T('자동 대략 맞춤', 'Auto rough align') + '</button></fieldset>'
+    + '<fieldset><legend>② ' + T('자동 맞춤 (평면 특징)', 'Auto alignment (plane features)') + '</legend><div>' + T('스캔의 큰 평면 두 개 사이 각과 같은 기준 평면 짝으로 돌리고 셋째 평면으로 옮긴 뒤, 3 mm 안 점이 가장 많은 경우를 고릅니다(뒤집힘·180° 돌림은 여기서 걸러짐). 평면이 적으면 주축 방법으로 넘어갑니다.', 'Rotates by matching the angle between two large scan planes to a reference plane pair, translates with a third plane, and keeps the case with the most points within 3 mm (flips and 180° turns are rejected here). Falls back to principal axes when there are few planes.') + '</div>'
+    + '<button class="b pri" data-a="rough">' + T('자동 대략 맞춤', 'Auto rough align') + '</button><button class="b" data-a="feat" title="' + esc(T('가장 큰 맞은 면(윗면)을 기준 면에 딱 붙이고, 벽은 모두 같은 만큼 되게 가운데에 둡니다', 'Locks the largest matched face (top) onto the reference face and centres the walls evenly')) + '">' + T('특징 맞춤 (윗면 고정·가운데)', 'Feature fit (top locked, centred)') + '</button>'
+    + (FEAT && FEAT.ok ? '<div class="res">' + T('1 / 3 / 10 mm 안 ', 'Within 1 / 3 / 10 mm ') + '<b>' + [FEAT.f1, FEAT.f3, FEAT.f10].map(v => Math.round(v * 100) + '%').join(' / ') + '</b>' + (FEAT.walls >= 3 ? ' · ' + T('벽 공통 편차 ', 'wall offset ') + '<b>' + sg(FEAT.wall, 2) + ' mm</b>' : '') + '</div>' : '') + '</fieldset>'
     + '<fieldset><legend>③ Best-fit (ICP, ' + T('점–면 최소 제곱', 'point-to-plane least squares') + ')</legend><div class="g">'
     + '<span>' + T('반복', 'Iterations') + '</span><input type="number" min="1" max="500" data-g="icpIt" value="' + G.icpIt + '">'
     + '<span>' + T('표본 점', 'Sample points') + '</span><input type="number" min="100" step="1000" data-g="icpN" value="' + G.icpN + '">'
@@ -1226,7 +1238,7 @@ function buildWin(k) {
     else if (a === 'undoPt') { const p = PAIRS[PAIRS.length - 1]; if (p && p.r && p.s) { p.r = null; PAIRNEXT = 'r'; } else { PAIRS.pop(); PAIRNEXT = 's'; } pairTask(); buildWin('align'); draw(); }
     else if (a === 'clrPt') { PAIRS.length = 0; PAIRNEXT = 's'; pairTask(); buildWin('align'); draw(); }
     else if (a === 'pairs') { if (TOOL === 'pairs') setTool(null); doPairs(); }
-    else if (a === 'rough') doRough(); else if (a === 'best') doBest(); else if (a === 'undo') undoX(); else if (a === 'reset') resetX();
+    else if (a === 'rough') doRough(); else if (a === 'feat') doFeature(true); else if (a === 'best') doBest(); else if (a === 'undo') undoX(); else if (a === 'reset') resetX();
     else if (a === 'copy') { const t = [0, 1, 2].map(r => [0, 1, 2, 3].map(c => X[r * 4 + c].toFixed(9)).join('\t')).join('\n') + '\n0\t0\t0\t1'; try { navigator.clipboard.writeText(t).then(() => tell(T('행렬을 복사했습니다', 'Matrix copied'))); } catch (e) { } }
   }; });
 }
@@ -1618,6 +1630,70 @@ async function pjRun(list, o) {
     return { file: fname, nt, sessions: PJ.rows.map(r => Object.assign({}, r)), skipped: PJ.skip.map(s => ({ path: s.p, why: s.why })) };
   } finally { PJ.running = false; busy(false); }
 }
+/* ───── V230 원본 우선 규칙(대표님 12/12, 현장 CTT-01 재검토): 형상·치수는 원본 점구름(result\\model.ply)으로.
+   조각(세션)이 여럿이면 조각마다 원본을 기준(이상·설계) 모델에 평면 특징으로 맞춰 붙이고, 1·3·10 mm 안 비율로 조각마다 판정:
+   3 mm 안 95% 이상 = 잘 맞음, 80% 이상 = 맞음(나머지는 받침·배경), 80% 미만 = 자리는 맞으나 조각이 비틀림(조각 안 누적 오차 → 가려서 표시).
+   줄인 메쉬(Fused 등)는 원본이 없을 때만 쓰고 "원본 아님"으로 적음. 맞춘 조각은 Product 에 <세션>_원본맞춤.ply 부품으로(화면은 150만 점까지 솎음). */
+const RF = { rows: [], report: '', running: false, name: '' };
+function rfVerdict(f3) { return f3 >= 0.95 ? T('잘 맞음', 'good') : f3 >= 0.8 ? T('맞음(나머지는 받침·배경)', 'fits (rest is stand/background)') : T('자리는 맞으나 조각이 비틀림', 'placed, but the piece is twisted'); }
+function rfSessions(list) {
+  const segs = p => p.split('/').filter(Boolean);
+  const ses = new Map();
+  for (const it of list) { const p = String(it.path || it.name).replace(/\\/g, '/'), s = segs(p), nm = s[s.length - 1] || '';
+    if (!/\.(ply|stl|obj)$/i.test(nm)) continue; if (s.slice(0, -1).some(x => x.startsWith('_') || /^(temp|thumbnails)$/i.test(x))) continue;
+    const i = s.lastIndexOf('result'); const d = (i >= 0 ? s.slice(0, i) : s.slice(0, -1)).join('/');
+    const rank = /^model\.ply$/i.test(nm) ? 4 : /^fused\.ply$/i.test(nm) ? 2 : /^mesh\.ply$/i.test(nm) ? 1 : 0;
+    if (!ses.has(d)) ses.set(d, []); ses.get(d).push(Object.assign({}, it, { p, nm, rank, d })); }
+  const L = [...ses.values()].map(L => L.sort((a, b) => b.rank - a.rank)[0]).filter(x => x.rank > 0);
+  // 세션 원본이 있으면 스캔 앱이 합친 프로젝트 결과(Mesh.ply 만 있는 폴더)는 뺌
+  return L.some(x => x.rank === 4) ? L.filter(x => x.rank !== 1) : L;
+}
+async function rawFit(list, o) {
+  o = o || {};
+  if (RF.running) { tell(T('조각 맞춤 중입니다', 'Piece fitting is running')); return null; }
+  if (!M[0] || !M[0].nt) { tell(T('먼저 기준(이상·설계) 모델을 부품으로 넣고 "기준"으로 정하십시오. 조각마다 이 모델에 맞춥니다', 'First set the reference (ideal/design) model; each piece is fitted to it')); return null; }
+  const pick = rfSessions(list); if (!pick.length) { tell(T('세션의 result\\model.ply(원본 점구름)를 찾지 못했습니다', 'No session result\\model.ply (raw cloud) found')); return null; }
+  RF.running = true; RF.rows = []; RF.name = o.name || (String(pick[0].p).split('/')[0] || 'scan');
+  const rc = compOf(RC);
+  try {
+    for (const it of pick) {
+      const sess = it.d.split('/').pop() || it.nm, short = sess.slice(0, 4);
+      busy(true, T('원본 맞춤: ', 'Raw fit: ') + sess + ' (' + it.nm + ')'); await tick();
+      const u8 = it.u8 || new Uint8Array(await it.file.arrayBuffer());
+      const ld = await call('cloudload', { buf: u8.slice().buffer }); busy(false);
+      const row = { session: sess, file: it.nm, raw: it.rank === 4, points: ld && ld.n || 0 };
+      if (!ld || !ld.ok) { row.verdict = T('읽지 못함', 'unreadable'); RF.rows.push(row); continue; }
+      busy(true, T('평면 특징으로 맞추는 중… ', 'Fitting by plane features… ') + sess); await tick();
+      const r = await call('fit', { slot: 2, lock: false }); busy(false);
+      if (!r || !r.ok) { row.verdict = T('맞추지 못함(큰 평면 부족)', 'not fitted (too few planes)'); RF.rows.push(row); continue; }
+      Object.assign(row, { coarse: r.coarse, f1: r.f1, f3: r.f3, f10: r.f10, rms: r.rms, x: r.x, verdict: rfVerdict(r.f3), twisted: r.f3 < 0.8 });
+      RF.rows.push(row);
+      // 화면용(40만 점) 사본만 만들어 두고, 부품 넣기는 모든 조각을 맞춘 뒤에(넣을 때 역할·계산이 함께 돌아 다음 조각 계산과 섞이지 않게)
+      if (o.insert !== false) { const xf = await call('cloudxf', { x: r.x, max: 400000 }); if (xf && xf.ok) row._ply = { name: short + '_원본맞춤.ply', u8: xf.u8 }; }
+    }
+    for (const row of RF.rows) { if (!row._ply) continue; const nm = row._ply.name; busy(true, T('부품으로 넣는 중… ', 'Inserting… ') + nm);
+      const keepS = SCC; await insertFiles([row._ply], { noRole: true }); if (SCC !== keepS) SCC = keepS; delete row._ply;
+      let c = null; for (let k = 0; k < 50 && !c; k++) { onEngineState(false); c = CMP.find(q => q.src && baseName(q.src) === nm) || null; if (!c) await new Promise(res => setTimeout(res, 200)); }
+      if (c && rc) { try { SW.send({ t: 'scan', op: 'set', comp: c.id, m: rc.m.slice() }); } catch (e) { } row.comp = c.name; } }
+  } finally { RF.running = false; busy(false); }
+  const pc = v => (isFinite(v) ? Math.round(v * 100) + '%' : '—');
+  RF.report = '# 조각별 원본 점구름 맞춤 (원본 우선 규칙)\n\n'
+    + '- 기준 모델: ' + (M[0] ? M[0].name : '') + '\n- 방법: 조각마다 원본 점구름에서 평면을 찾고, 사이 각이 같은 평면 짝으로 돌린 뒤 셋째 평면으로 옮기고(3 mm 안 점 비율로 가장 좋은 후보), 가까운 점만 써서 점-면 거리로 다듬음\n'
+    + '- 판정: 3 mm 안 95% 이상 잘 맞음 · 80% 이상 맞음 · 80% 미만 = 조각이 비틀림(조각 안 누적 오차, 치수 판단에서 가림)\n\n'
+    + '| 조각 | 파일 | 원본 | 점 수 | 1 mm 안 | 3 mm 안 | 10 mm 안 | RMS(3 mm 안) | 판정 |\n|---|---|---|---|---|---|---|---|---|\n'
+    + RF.rows.map(q => '| ' + q.session + ' | ' + q.file + ' | ' + (q.raw ? '원본 점구름' : '줄인 메쉬(원본 없음)') + ' | ' + (q.points || 0).toLocaleString() + ' | ' + pc(q.f1) + ' | ' + pc(q.f3) + ' | ' + pc(q.f10) + ' | ' + (isFinite(q.rms) ? q.rms.toFixed(2) + ' mm' : '—') + ' | ' + q.verdict + ' |').join('\n') + '\n';
+  const tw = RF.rows.filter(q => q.twisted).map(q => q.session.slice(0, 4));
+  tell(T('조각 맞춤 ', 'Piece fit ') + RF.rows.length + T('개: ', ': ') + RF.rows.map(q => q.session.slice(0, 4) + ' ' + pc(q.f3)).join(' · ') + (tw.length ? T(' — 비틀린 조각: ', ' — twisted: ') + tw.join(', ') : ''));
+  if (WINS.proj && WINS.proj.open) buildWin('proj');
+  return { rows: RF.rows.map(q => Object.assign({}, q)), report: RF.report };
+}
+async function rawFitFolder() {
+  if (!inScan()) scanOn();
+  const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.webkitdirectory = true; i.setAttribute('webkitdirectory', ''); i.onchange = () => res([...i.files]); i.click(); });
+  if (!L || !L.length) return null;
+  return rawFit(L.map(f => ({ path: f.webkitRelativePath || f.name, file: f, name: f.name })));
+}
+
 function buildProjWin(w) {
   const r = PJ.rows, f2 = v => (isFinite(v) ? (+v).toFixed(3) : '—');
   const rows = PJ.pick.map((it, i) => { const q = r[i] || {}; return '<tr><td>' + esc(q.dir || it.d.split('/').pop()) + '<br><small>' + esc(it.nm) + '</small></td><td style="text-align:right">' + (q.nt0 ? q.nt0.toLocaleString() + (q.nt != null && q.nt !== q.nt0 ? ' → ' + q.nt.toLocaleString() : '') : '…') + '</td><td style="text-align:center">' + (q.mk != null ? q.mk : '') + '</td><td' + (q.warn || q.err ? ' style="color:#b91c1c"' : '') + '>' + esc(q.err || q.how || '') + (q.rms != null && isFinite(q.rms) ? '<br>RMS ' + f2(q.rms) + ' mm' : '') + '</td></tr>'; }).join('');
@@ -1627,13 +1703,16 @@ function buildProjWin(w) {
     + '<div class="g"><span>' + T('튄 조각 % 미만 지움', 'Remove pieces below %') + '</span><input type="number" min="0" max="50" step="0.5" data-p="ratio" value="' + PJ.ratio + '"><span title="' + esc(T('마커 사이 거리 허용', 'marker distance tolerance')) + '">' + T('마커 허용 mm', 'Marker tol. mm') + '</span><input type="number" min="0.05" max="5" step="0.05" data-p="tol" value="' + PJ.tol + '"></div>'
     + (PJ.pick.length ? '<fieldset><legend>' + T('가져온 파일 (세션별 최종본)', 'Files used (final per session)') + ' ' + PJ.pick.length + '</legend><table><tr><th>' + T('세션', 'Session') + '</th><th>' + T('삼각형(정리 후)', 'Triangles (cleaned)') + '</th><th>' + T('마커', 'Markers') + '</th><th>' + T('맞춤', 'Alignment') + '</th></tr>' + rows + '</table></fieldset>' : '')
     + (PJ.skip.length ? '<details><summary>' + T('가져오지 않은 파일 ', 'Not used ') + PJ.skip.length + '</summary><div style="max-height:140px;overflow:auto;font-size:11px">' + PJ.skip.map(s => esc(s.p) + ' — ' + esc(s.why)).join('<br>') + '</div></details>' : '')
+    + '<fieldset><legend>' + T('원본 우선: 조각별 원본 점구름을 기준 모델에 맞춤', 'Raw first: fit each raw cloud to the reference') + '</legend><div>' + T('세션마다 result\\model.ply(원본)를 기준(이상·설계) 모델에 평면 특징으로 맞추고 1·3·10 mm 안 비율로 판정합니다. 3 mm 안 80% 미만은 비틀린 조각. 융합 메쉬가 없는 세션(점구름만)도 씁니다.', 'Fits each session raw result\\model.ply to the reference model by plane features and reports the share within 1/3/10 mm. Below 80% within 3 mm = twisted piece. Sessions with only a point cloud are used too.') + '</div>'
+      + '<button class="b pri" data-a="rawfit"' + (RF.running ? ' disabled' : '') + '>' + T('폴더 고르기 → 조각별 맞춤', 'Choose folder → fit pieces') + '</button>' + (RF.report ? '<button class="b" data-a="rawrep">' + T('보고 저장 (MD)', 'Save report (MD)') + '</button>' : '')
+      + (RF.rows.length ? '<table><tr><th>' + T('조각', 'Piece') + '</th><th>1 mm</th><th>3 mm</th><th>10 mm</th><th>' + T('판정', 'Verdict') + '</th></tr>' + RF.rows.map(q => '<tr' + (q.twisted ? ' style="background:#fee2e2"' : '') + '><td style="text-align:left">' + esc(q.session.slice(0, 8)) + (q.raw ? '' : ' *') + '</td>' + [q.f1, q.f3, q.f10].map(v => '<td>' + (isFinite(v) ? Math.round(v * 100) + '%' : '—') + '</td>').join('') + '<td style="text-align:left">' + esc(q.verdict || '') + '</td></tr>').join('') + '</table>' : '') + '</fieldset>'
     + (PJ.out ? '<fieldset><legend>' + T('결과', 'Result') + '</legend><div class="res"><b>' + esc(PJ.out.name) + '</b> — ' + PJ.out.nt.toLocaleString() + T(' 삼각형, ', ' triangles, ') + (PJ.out.bytes / 1048576).toFixed(1) + ' MB, ' + PJ.out.sec.toFixed(1) + T('초', ' s') + '</div><button class="b pri" data-a="save">' + T('STL 다시 저장', 'Save STL again') + '</button><button class="b" data-a="review">' + T('검토 묶음 (zip)', 'Review pack (zip)') + '</button></fieldset>' : '')
     + '</div>';
   if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 470); w.el.style.left = w.x + 'px'; }
   dragHead(w, w.el.querySelector('.hd'));
   w.el.querySelector('[data-x]').onclick = () => closeWin('proj');
   w.el.querySelectorAll('[data-p]').forEach(i => { i.onchange = () => { PJ[i.dataset.p] = num(i.value, PJ[i.dataset.p]); }; });
-  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { if (b.dataset.a === 'folder') pjFolder(); else if (b.dataset.a === 'save' && PJ.out) pjSave(PJ.out.name, 'model/stl', PJ.out.stl); else if (b.dataset.a === 'review') rvFromProject(); }; });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { if (b.dataset.a === 'folder') pjFolder(); else if (b.dataset.a === 'save' && PJ.out) pjSave(PJ.out.name, 'model/stl', PJ.out.stl); else if (b.dataset.a === 'review') rvFromProject(); else if (b.dataset.a === 'rawfit') rawFitFolder(); else if (b.dataset.a === 'rawrep' && RF.report) pjSave(RF.name + '_조각맞춤_보고.md', 'text/markdown', new TextEncoder().encode(RF.report)); }; });
 }
 ACT.sc_c2c = () => { if (WINS.c2c.open) closeWin('c2c'); else openWin('c2c'); };
 ACT.sc_project = () => { if (!WINS.proj.open) openWin('proj'); pjFolder(); };
@@ -2322,14 +2401,165 @@ async function c2cAnalyze() {
   if (WINS.c2c.open) buildWin('c2c'); return out;
 }
 const dataU8 = url => { const b = atob(url.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+/* ───── 3D 스캔 비교 파일 .ScanCmp_SW (V230, 대표님 12/12 "우리 CAD 파일로 만들어 한 번 열면 색으로 비교가 나오게") ─────
+   Product 를 저장하면 곁에 "<Product 이름>.ScanCmp_SW"(폴더 연결 때) 또는 Product 묶음 안 extras/ 에 함께 담김(어셈블리 저장 관리 곁들이 파일).
+   담는 것: 기준·스캔 부품 이름, 편차 막대 설정(범위·단계·짝 찾기 한계), 편차 켬, 기준 보임. 정렬은 스캔 부품 자리(Product)에 이미 있음.
+   열 때: 부품이 엔진에 다 들어오면 3D 스캔 모드 → 기준·스캔 역할 → 편차 계산 → 색 지도와 막대를 바로 보임 */
+const SCMP_EXT = '.ScanCmp_SW';
+let SCMPSIG = '', SCMPNOTE = '';
+function scmpData() {
+  const rc = compOf(RC), sc = compOf(SCC); if (!rc || !sc) return null;
+  return { kind: 'StarworksScanCompare', ver: 1, ref: { name: rc.name, src: baseName(rc.src) }, scan: { name: sc.name, src: baseName(sc.src) },
+    g: { min: G.min, max: G.max, steps: G.steps, out: G.out, sym: G.sym, maxd: G.maxd, tolMean: G.tolMean, tolBand: G.tolBand },
+    dev: !!DEV, refVis: REFVIS, align: XLAST ? { kind: XLAST.kind, rms: isFinite(XLAST.rms) ? XLAST.rms : null } : null,
+    fit: FEAT && FEAT.ok ? { f1: FEAT.f1, f3: FEAT.f3, f10: FEAT.f10, rms: FEAT.rms, wall: FEAT.wall, locked: FEAT.lock >= 0 } : null, x: X.slice(), note: SCMPNOTE, cmp: CV.res ? { range: CV.range, maxd: CV.maxd, lock: CV.lock } : null };
+}
+const scmpSig = d => d ? JSON.stringify([d.ref, d.scan, d.g, d.dev, d.refVis, d.x.map(v => +v.toFixed(5)), d.note]) : '';
+const findComp = q => q && (CMP.find(c => c.name === q.name) || CMP.find(c => q.src && baseName(c.src) === q.src) || CMP.find(c => q.src && c.name === String(q.src).replace(/\.[^.]+$/, '')));
+async function openCmp(u8) {
+  let d = null; try { d = JSON.parse(new TextDecoder().decode(u8)); } catch (e) { return false; }
+  if (!d || d.kind !== 'StarworksScanCompare') return false;
+  onEngineState(true);
+  const rc = findComp(d.ref), sc = findComp(d.scan);
+  if (!rc || !sc) return null;   // 부품이 아직 엔진에 안 들어옴 → 조금 뒤 다시
+  if (!inScan()) scanOn();
+  RC = rc.id; SCC = sc.id; LOADED = [null, null]; SCMPNOTE = d.note || '';
+  await loadRoles();
+  if (!M[0] || !M[1]) return false;
+  if (d.g) { Object.assign(G, d.g); G.init = true; gaugeRange(); }
+  if (d.fit) FEAT = Object.assign({ ok: true, lock: d.fit.locked ? 0 : -1, walls: d.fit.wall != null ? 3 : 0 }, d.fit);
+  if (d.align) XLAST = { kind: d.align.kind, rms: d.align.rms == null ? NaN : d.align.rms };
+  if (d.dev !== false) { BARVIS = true; DEVVIS = 1; await computeDev(false); if (d.refVis === 0 || d.refVis == null) { setVis(RC, false); REFVIS = 0; } buildBar(); }
+  if (d.cmp) { Object.assign(CV, { range: d.cmp.range, maxd: d.cmp.maxd, lock: d.cmp.lock }); if (DEV) { await SWScan.range(-CV.range, CV.range, { sym: true }); await cvVerdict(); if (!WINS.cmp.open) openWin('cmp'); } }
+  markBars(); buildNote(true); draw();
+  SCMPSIG = scmpSig(scmpData());
+  tell(T('3D 스캔 비교를 열었습니다: ', '3D scan comparison opened: ') + rc.name + ' ⇄ ' + sc.name + (DEVST ? T(' · 편차 평균 ', ' · mean deviation ') + sg(DEVST.mean, 2) + ' mm' : ''));
+  return true;
+}
+function regCmp() {
+  if (!(window.swAsmFiles && swAsmFiles.register)) return false;
+  swAsmFiles.register({ id: 'scan',
+    rows: () => { const d = scmpData(); if (!d) return []; return [{ key: 'scancmp', label: T('3D 스캔 비교 (기준·스캔·편차 색)', '3D Scan Compare (reference · scan · deviation)'), ext: SCMP_EXT, dirty: scmpSig(d) !== SCMPSIG, sub: [d.ref.name + ' ⇄ ' + d.scan.name] }]; },
+    files: (prod, stem) => { const d = scmpData(); if (!d) return []; return [{ key: 'scancmp', ext: SCMP_EXT, file: stem ? stem + SCMP_EXT : undefined, u8: new TextEncoder().encode(JSON.stringify(d, null, 1)) }]; },
+    saved: () => { SCMPSIG = scmpSig(scmpData()); },
+    load: (file, u8) => openCmp(u8) });
+  return true;
+}
+if (!regCmp()) { let n = 0; const t = setInterval(() => { if (regCmp() || ++n > 100) clearInterval(t); }, 200); }
+
+/* ───── V230 설계 대비 스캔 비교 창(대표님 12/11 "비교하는 프로그램을 만들려던 것, 판정 기준도 넣어라") ─────
+   ① 설계 파일(STEP·STL…) → 기준 ② 스캔(Fused.ply 등) → 스캔 ③ 평면 특징 맞춤(윗면 고정·벽 가운데) → 색 지도(±범위, 먼 곳 회색) → 판정(devcalc cmp.rs):
+   면마다 긴 쪽 3구역(큰 면 5구역) 평균·흩어짐, 0.2 mm 아래 = 잡음, 점 모자람 = 회색(값을 지어내지 않음), 면 전체 한 방향 = 계통(의도·금형 차 의심),
+   구멍 짝(자리·지름, 0.2 mm 잡음), 같은 면·같은 지름 구멍 3개 이상은 배열 판정(PCD 360°/N·빠진 자리, 직선 등피치·빠짐·늘림, 등비, 기준점)을 설계·스캔 나란히. */
+WINS.cmp = { open: false, el: null, x: -1, y: 40 };
+const CV = { lock: true, range: 2, maxd: 5, res: null, busy: false, sec: 0 };
+const CV_DESIGN = '.stp,.step,.STP,.STEP,.stl,.STL,.ply,.PLY,.obj,.OBJ';
+function cvPick(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = async () => { const f = i.files && i.files[0]; res(f ? { name: f.name, u8: new Uint8Array(await f.arrayBuffer()) } : null); }; i.click(); }); }
+async function cvInsert(role, f) {
+  if (!f) return null; if (!inScan()) scanOn();
+  const before = new Set(CMP.map(c => c.id)); await insertFiles([f], { noRole: true });
+  if (/\.(stp|step)$/i.test(f.name)) CACHE.delete(baseName(f.name));   // STEP 은 엔진이 읽은 형상(STL)으로 받음
+  let c = null; for (let k = 0; k < 50 && !c; k++) { onEngineState(false); const add = CMP.filter(q => !before.has(q.id)); c = add.length ? add.reduce((m, q) => ((q.nt || 0) > (m.nt || 0) ? q : m), add[0]) : null; /* STEP 에 몸통이 여럿이면 가장 큰 것 */ if (!c) await new Promise(r => setTimeout(r, 200)); }
+  if (!c) { tell(T('부품으로 넣지 못했습니다: ', 'Could not insert: ') + f.name); return null; }
+  await setRole(role, c.id); CV.res = null; buildWin('cmp'); return c;
+}
+function cvFaceSum(res, fi) {
+  const z = res.zones.filter(q => q.f === fi), ok = z.filter(q => q.n >= 30 && isFinite(q.mean));
+  if (!ok.length) return { none: true, text: T('스캔에 없음(안쪽·가려진 면)', 'not in scan (inner / hidden face)') };
+  const big = ok.filter(q => Math.abs(q.mean) > 0.2), pos = big.filter(q => q.mean > 0).length, neg = big.length - pos;
+  const avg = ok.reduce((a, q) => a + q.mean * q.n, 0) / ok.reduce((a, q) => a + q.n, 0);
+  let text;
+  if (!big.length) text = T('설계와 같음(0.2 mm 아래)', 'same as design (< 0.2 mm)');
+  else if (big.length === ok.length && (pos === 0 || neg === 0)) text = T('면 전체 한 방향 ', 'whole face one way ') + (pos ? '+' : '−') + T(' — 계통 차(설계 의도·금형·두께 차 의심, 사진·반복 확인)', ' — systematic (suspect intent / mould / thickness; check photos & repeats)');
+  else if (pos && neg) text = T('구역마다 +·− 섞임 — 휨·비틀림 또는 찍힘 오차', 'mixed + / − by zone — warp / twist or scan error');
+  else text = T('일부 구역만 ', 'only some zones ') + (pos ? T('볼록', 'convex') : T('오목', 'concave')) + T(' — 국부 변형', ' — local deformation');
+  return { none: false, avg, text, zones: ok.length };
+}
+async function cvVerdict() {
+  if (!need2()) return null;
+  busy(true, T('구역·구멍·배열 판정 중…', 'Zone / hole / pattern verdicts…')); await tick();
+  try { const t0 = Date.now(); const r = await call('cmp', { maxd: CV.maxd }); if (!r || !r.ok) { tell(T('판정 계산 실패', 'Verdict failed')); return null; } r.sec = (Date.now() - t0) / 1000; CV.res = r; buildWin('cmp'); return r; }
+  finally { busy(false); }
+}
+async function cvRun() {
+  if (!need2() || CV.busy) return null; CV.busy = true; buildWin('cmp'); const t0 = Date.now();
+  try {
+    const r = await doFeature(CV.lock); if (!r) return null;
+    BARVIS = true; DEVVIS = 1; await computeDev(true);
+    await SWScan.range(-CV.range, CV.range, { sym: true, maxd: CV.maxd });
+    const v = await cvVerdict(); CV.sec = (Date.now() - t0) / 1000;
+    if (v) tell(T('설계 대비 비교: 3 mm 안 ', 'Design vs scan: within 3 mm ') + Math.round(r.f3 * 100) + '% · ' + T('판정 구역 ', 'zones ') + v.zones.filter(q => q.n >= 30).length + ' · ' + T('구멍 ', 'holes ') + v.holes.length + ' · ' + T('배열 ', 'patterns ') + v.patterns.length);
+    return v;
+  } finally { CV.busy = false; buildWin('cmp'); }
+}
+function cvReport() {
+  const r = CV.res; if (!r) return '';
+  const f2 = (v, d) => (v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + (+v).toFixed(d == null ? 2 : d));
+  const ln = []; const rc = compOf(RC), sc = compOf(SCC);
+  ln.push('# 설계 대비 스캔 비교 보고', '', '- 설계(기준): ' + (rc ? rc.name : '') + '\n- 스캔: ' + (sc ? sc.name : ''));
+  if (FEAT && FEAT.ok) ln.push('- 맞춤: 평면 특징' + (FEAT.lock >= 0 ? '(윗면을 설계 면에 고정, 벽 가운데)' : '') + ' — 1 mm 안 ' + Math.round(FEAT.f1 * 100) + '% · 3 mm 안 ' + Math.round(FEAT.f3 * 100) + '% · 10 mm 안 ' + Math.round(FEAT.f10 * 100) + '% · RMS ' + (+FEAT.rms).toFixed(3) + ' mm');
+  if (DEVST) ln.push('- 전체 편차(' + CV.maxd + ' mm 안): 평균 ' + f2(DEVST.mean, 3) + ' · RMS ' + (+DEVST.rms).toFixed(3) + ' · 최대 ' + f2(DEVST.max) + ' / ' + f2(DEVST.min) + ' mm');
+  ln.push('- 판정 규칙: 면마다 긴 쪽으로 3구역(큰 면 5구역) 평균으로 판정, |평균| 0.2 mm 아래는 잡음(없음), 점 30개 미만 구역은 회색(값을 지어내지 않음), 흩어짐 1 mm 넘으면 찍힘·겹 확인. 면 전체가 한 방향이면 계통 차(설계 의도·금형·두께 의심), +·− 가 섞이면 휨·비틀림 또는 찍힘 오차.', '');
+  ln.push('## 면·구역 판정', '', '| 면 | 넓이 mm² | 구역 | 점 수 | 평균 mm | 흩어짐 | 판정 |', '|---|---|---|---|---|---|---|');
+  const none = [];
+  r.faces.forEach(f => { const s = cvFaceSum(r, f.i); if (s.none) { none.push(f.name); return; }
+    r.zones.filter(z => z.f === f.i).forEach(z => ln.push('| ' + (z.k === 0 ? f.i + 1 + '. ' + f.name : '') + ' | ' + (z.k === 0 ? Math.round(f.area).toLocaleString() : '') + ' | ' + (z.k + 1) + '/' + f.nz + ' | ' + z.n.toLocaleString() + ' | ' + f2(z.mean) + ' | ' + (z.sd == null ? '—' : (+z.sd).toFixed(2)) + ' | ' + z.v + ' |'));
+    ln.push('| | | **면** | | **' + f2(s.avg) + '** | | **' + s.text + '** |'); });
+  if (none.length) ln.push('', '- 스캔에 없는 면(안쪽·가려진 면, 판정 안 함): ' + none.join(', '));
+  ln.push('', '## 구멍', '');
+  if (!r.holes.length) ln.push('- 설계 평면에 원형 구멍이 없습니다(스캔 구멍 고리 ' + r.scan_holes + '개는 빈 곳으로 봄).');
+  else { ln.push('| # | 면 | 설계 중심 | 설계 Ø | 스캔 Ø | 자리 차 mm | 지름 차 mm | 판정 |', '|---|---|---|---|---|---|---|---|');
+    r.holes.forEach((h, i) => ln.push('| ' + (i + 1) + ' | ' + (r.faces[h.f] ? r.faces[h.f].name : '') + ' | ' + h.c.map(v => (+v).toFixed(2)).join(', ') + ' | ' + (+h.dia).toFixed(2) + ' | ' + (h.sdia == null ? '—' : (+h.sdia).toFixed(2)) + ' | ' + (h.off == null ? '—' : (+h.off).toFixed(2)) + ' | ' + f2(h.dd) + ' | ' + h.v + ' |')); }
+  if (r.patterns.length) { ln.push('', '## 반복 형상(배열) — 설계·스캔 나란히', '');
+    r.patterns.forEach(p => { ln.push('### ' + p.name, '', '- 설계: ' + p.design.kind + ' · 자리 ' + p.design.slots + ' · 빠진 자리 ' + p.design.missing + (p.design.pitch ? ' · 피치 ' + (+p.design.pitch).toFixed(3) : ''), '- 스캔: ' + (p.scan ? p.scan.kind + ' · 자리 ' + p.scan.slots + ' · 빠진 자리 ' + p.scan.missing + ' · 피치에서 벗어난 구멍 ' + p.scan.shifted.length : '구멍 3개 미만이 보여 판정 못 함'), '', '```', p.design.text.replace(/\r/g, ''), '```');
+      if (p.scan) ln.push('```', p.scan.text.replace(/\r/g, ''), '```'); }); }
+  ln.push('', '## 오차인가 의도인가(판단 기준)', '', '- 반복성(두 스캔·여러 조각에서 같은가) · 크기(0.2 mm 넘는가) · 계통성(한 방향인가) · 대칭·배열 규칙 · 옆 형상을 피한 이유 · 딱 떨어지는 값 · 사진 확인. 회색 구역은 값을 정하지 않습니다.');
+  return ln.join('\n') + '\n';
+}
+function buildCmpWin(w) {
+  const r = CV.res, rc = compOf(RC), sc = compOf(SCC), pc = v => (isFinite(v) ? Math.round(v * 100) + '%' : '—');
+  const col = z => !(z.n >= 30) || !isFinite(z.mean) ? '#e5e7eb' : Math.abs(z.mean) <= 0.2 ? '#dcfce7' : z.mean > 0 ? (z.mean > 1 ? '#fca5a5' : '#fee2e2') : (z.mean < -1 ? '#93c5fd' : '#dbeafe');
+  let faces = '', none = [];
+  if (r) r.faces.forEach(f => { const s = cvFaceSum(r, f.i); if (s.none) { none.push(f.name); return; }
+    faces += '<tr><td style="text-align:left">' + (f.i + 1) + '. ' + esc(f.name) + '</td><td>' + r.zones.filter(z => z.f === f.i).map(z => '<span title="' + esc(z.v + ' · ' + z.n + T(' 점', ' pts') + (z.sd != null ? ' · σ ' + (+z.sd).toFixed(2) : '')) + '" style="display:inline-block;min-width:34px;margin:0 1px;padding:0 2px;border-radius:3px;background:' + col(z) + '">' + (z.n >= 30 && isFinite(z.mean) ? sg(z.mean, 2) : '—') + '</span>').join('') + '</td><td style="text-align:left;font-size:10px">' + esc(s.text) + '</td></tr>'; });
+  const holes = r && r.holes.length ? '<table><tr><th>#</th><th>' + T('설계 Ø', 'Design Ø') + '</th><th>' + T('스캔 Ø', 'Scan Ø') + '</th><th>' + T('자리 차', 'Offset') + '</th><th>' + T('판정', 'Verdict') + '</th></tr>' + r.holes.map((h, i) => '<tr' + (/어긋|다름|안 보임/.test(h.v) ? ' style="background:#fee2e2"' : '') + '><td>' + (i + 1) + '</td><td>' + (+h.dia).toFixed(2) + '</td><td>' + (h.sdia == null ? '—' : (+h.sdia).toFixed(2)) + '</td><td>' + (h.off == null ? '—' : (+h.off).toFixed(2)) + '</td><td style="text-align:left">' + esc(h.v) + '</td></tr>').join('') + '</table>' : '';
+  const pats = r && r.patterns.length ? r.patterns.map(p => '<details><summary>' + esc(p.name) + ' — ' + T('설계 ', 'design ') + esc(p.design.kind) + ' (' + p.design.slots + T('자리, 빠짐 ', ' slots, missing ') + p.design.missing + ') · ' + T('스캔 ', 'scan ') + (p.scan ? esc(p.scan.kind) + ' (' + T('벗어남 ', 'off-pitch ') + p.scan.shifted.length + ')' : '—') + '</summary><pre style="white-space:pre-wrap;font-size:10px;max-height:180px;overflow:auto">' + esc(p.design.text + (p.scan ? '\n— ' + T('스캔', 'scan') + ' —\n' + p.scan.text : '')) + '</pre></details>').join('') : '';
+  w.el.innerHTML = '<div class="hd"><span>' + T('설계 대비 스캔 비교', 'Design vs Scan Compare') + '</span><button data-x title="' + esc(T('닫기', 'Close')) + '">×</button></div><div class="bd" style="max-height:72vh;overflow:auto">'
+    + '<fieldset><legend>① ' + T('설계(기준)', 'Design (reference)') + '</legend>' + (rc ? '<b>' + esc(rc.name) + '</b> ' : '<span class="muted">' + T('없음', 'none') + '</span> ') + '<button class="b" data-a="design">' + T('설계 파일 고르기 (STEP·STL)…', 'Choose design (STEP/STL)…') + '</button></fieldset>'
+    + '<fieldset><legend>② ' + T('스캔', 'Scan') + '</legend>' + (sc ? '<b>' + esc(sc.name) + '</b> ' : '<span class="muted">' + T('없음', 'none') + '</span> ') + '<button class="b" data-a="scan">' + T('스캔 파일 고르기 (Fused.ply·STL·OBJ)…', 'Choose scan (Fused.ply/STL/OBJ)…') + '</button></fieldset>'
+    + '<fieldset><legend>③ ' + T('맞추고 비교', 'Align & compare') + '</legend>'
+    + '<label><input type="checkbox" data-c="lock"' + (CV.lock ? ' checked' : '') + '> ' + T('윗면을 설계 면에 고정·벽 가운데', 'Lock top face to design, centre walls') + '</label>'
+    + '<div class="g"><span>' + T('색 범위 ± mm', 'Colour range ± mm') + '</span><input type="number" min="0.1" max="20" step="0.1" data-n="range" value="' + CV.range + '"><span title="' + esc(T('이보다 먼 점은 회색(판정에서 뺌)', 'Points farther than this are grey (left out)')) + '">' + T('회색 넘는 거리 mm', 'Grey beyond mm') + '</span><input type="number" min="0.5" max="50" step="0.5" data-n="maxd" value="' + CV.maxd + '"></div>'
+    + '<button class="b pri" data-a="run"' + (CV.busy || !rc || !sc ? ' disabled' : '') + '>' + (CV.busy ? T('계산 중…', 'Working…') : T('맞추고 비교', 'Align & compare')) + '</button>'
+    + (rc && sc && DEV ? '<button class="b" data-a="verdict">' + T('지금 자리로 판정만', 'Verdict at current position') + '</button>' : '')
+    + (FEAT && FEAT.ok ? '<div class="res">' + T('맞춤: 1 mm ', 'Fit: 1 mm ') + pc(FEAT.f1) + ' · 3 mm ' + pc(FEAT.f3) + ' · 10 mm ' + pc(FEAT.f10) + ' · RMS ' + fx(FEAT.rms, 3) + ' mm' + (DEVST ? '<br>' + T('편차 평균 ', 'Mean ') + sg(DEVST.mean, 3) + ' · RMS ' + fx(DEVST.rms, 3) + ' mm' : '') + '</div>' : '') + '</fieldset>'
+    + (r ? '<fieldset><legend>' + T('면·구역 판정 (0.2 mm 아래 = 잡음, 회색 = 자료 부족)', 'Face / zone verdicts (< 0.2 mm = noise, grey = no data)') + '</legend><table><tr><th>' + T('면', 'Face') + '</th><th>' + T('구역 평균 mm', 'Zone mean mm') + '</th><th>' + T('판정', 'Verdict') + '</th></tr>' + faces + '</table>'
+        + (none.length ? '<div class="muted" style="font-size:10px">' + T('스캔에 없는 면(판정 안 함): ', 'Faces not in scan (not judged): ') + esc(none.join(', ')) + '</div>' : '') + '</fieldset>'
+      + '<fieldset><legend>' + T('구멍·배열 (PCD·직선 피치)', 'Holes & patterns (PCD / linear pitch)') + '</legend>' + (r.holes.length ? holes : '<div class="muted">' + T('설계 평면에 원형 구멍이 없습니다', 'No round holes on the design faces') + '</div>') + pats + '</fieldset>'
+      + '<button class="b" data-a="rep">' + T('보고 저장 (MD)', 'Save report (MD)') + '</button><button class="b" data-a="save">' + T('비교 파일 저장 (Product 와 함께)', 'Save comparison (with the Product)') + '</button>' : '')
+    + '</div>';
+  if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 520); w.el.style.left = w.x + 'px'; }
+  dragHead(w, w.el.querySelector('.hd'));
+  w.el.querySelector('[data-x]').onclick = () => closeWin('cmp');
+  w.el.querySelectorAll('[data-c]').forEach(i => { i.onchange = () => { CV[i.dataset.c] = i.checked; }; });
+  w.el.querySelectorAll('[data-n]').forEach(i => { i.onchange = () => { CV[i.dataset.n] = num(i.value, CV[i.dataset.n]); }; });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = async () => { const a = b.dataset.a;
+    if (a === 'design') cvInsert('ref', await cvPick(CV_DESIGN)); else if (a === 'scan') cvInsert('scan', await cvPick(SCAN_ACCEPT));
+    else if (a === 'run') cvRun(); else if (a === 'verdict') cvVerdict();
+    else if (a === 'rep') pjSave(((compOf(SCC) || {}).name || 'scan').replace(/[\\/:*?"<>|\s()]+/g, '_') + '_설계대비_판정.md', 'text/markdown', new TextEncoder().encode(cvReport()));
+    else if (a === 'save') { if (window.swAsmFiles && swAsmFiles.save) swAsmFiles.save(); else if (window.SWDocs && SWDocs.save) SWDocs.save(); } }; });
+}
+ACT.sc_compare = () => { if (WINS.cmp.open) closeWin('cmp'); else openWin('cmp'); };
+
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
   enter: () => scanOn(), off: () => scanOff(), insert: (name, u8) => insertFiles([{ name, u8 }]), role: (r, id) => setRole(r, id), roles: () => ({ ref: RC, scan: SCC }), pickRole: r => pickRole(r), comps: () => CMP.slice(), note: on => showNote(on),
   load: (slot, name, u8) => loadBytes(slot ? 1 : 0, name, u8),
-  rough: doRough, bestFit: o => { if (o) Object.assign(G, { icpIt: o.iters ?? G.icpIt, icpN: o.samples ?? G.icpN, icpKeep: o.keep ?? G.icpKeep, icpMax: o.maxd ?? G.icpMax }); return doBest(); },
+  rough: doRough, feature: lock => doFeature(lock), rawFit: (list, o) => rawFit(list, o), rawFitState: () => ({ rows: RF.rows.map(q => Object.assign({}, q)), report: RF.report, running: RF.running }), compare: { data: () => scmpData(), open: u8 => openCmp(u8), note: t => { SCMPNOTE = String(t || ''); }, run: o => { if (o) Object.assign(CV, o); return cvRun(); }, verdict: () => cvVerdict(), result: () => CV.res, report: () => cvReport(), win: on => on === false ? closeWin('cmp') : openWin('cmp'), insert: (role, f) => cvInsert(role, f) }, bestFit: o => { if (o) Object.assign(G, { icpIt: o.iters ?? G.icpIt, icpN: o.samples ?? G.icpN, icpKeep: o.keep ?? G.icpKeep, icpMax: o.maxd ?? G.icpMax }); return doBest(); },
   pairs: async list => { PAIRS.length = 0; (list || []).forEach(p => PAIRS.push({ s: p.scan, sw: xp(X, p.scan), r: p.ref })); return doPairs(); },
   deviation: () => computeDev(true),
-  range: (min, max, o) => { if (o && o.steps != null) G.steps = o.steps | 0; if (o && o.out) G.out = o.out; G.sym = !!(o && o.sym); G.min = +min; G.max = +max; gaugeRange(); buildBar(); draw(); },
+  range: async (min, max, o) => { if (o && o.steps != null) G.steps = o.steps | 0; if (o && o.out) G.out = o.out; G.sym = !!(o && o.sym); G.min = +min; G.max = +max; G.init = true; gaugeRange(); buildBar(); draw();
+    if (o && o.maxd != null && +o.maxd !== G.maxd) { G.maxd = Math.max(0, +o.maxd); saveLS(); if (DEV) await computeDev(false); } },
   probe: async (cx, cy) => { const t = TOOL; TOOL = 'probe'; await clickAt(cx, cy); TOOL = t; return PROBES[PROBES.length - 1]; },
   state: () => ({ ref: M[0] && { name: M[0].name, nt: M[0].nt, nv: M[0].nv }, scan: M[1] && { name: M[1].name, nt: M[1].nt, nv: M[1].nv }, x: X.slice(), last: XLAST, stats: DEVST, range: { min: G.min, max: G.max, steps: G.steps, out: G.out, glo: G.glo, ghi: G.ghi }, probes: PROBES.map(p => ({ p: p.pl ? xp(X, p.pl) : p.p, d: p.d })), pairs: PAIRS.length, tool: TOOL, bar: BARVIS && !!DEV, refVis: REFVIS, scanVis: SCANVIS, devVis: DEVVIS, sel: SEL, tree: (() => { const o = []; const w = (n, d) => { o.push('  '.repeat(d) + n.nm + (n.vl ? ' ' + n.vl : '')); (n.c || []).forEach(c => w(c, d + 1)); }; w(nodes(), 0); return o; })() }),
   select: id => select(id), menu: (id, x, y) => nodeMenu(id, x, y),

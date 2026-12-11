@@ -28,7 +28,9 @@ function makeCalc(inst) {
     dev(maxd) { const n = E.dc_nv(1); const p = E.dc_deviation(+maxd || 0); if (!p) return { ok: false, error: 'need-both' }; return { ok: true, dev: new Float32Array(mem(), p, n).slice() }; },
     pairs(list) { const a = []; list.forEach(q => a.push(...q)); inp(a); const r = E.dc_align_pairs(list.length); const o = out(1 + list.length); return { ok: isFinite(r), rms: r, res: o.slice(1), x: getx() }; },
     icp(o) { const r = E.dc_icp(o.iters | 0 || 40, o.nsamp | 0 || 20000, +o.keep || 0.9, +o.maxd || 0); const q = out(3); return { ok: isFinite(r), rms: r, frac: q[1], it: q[2], x: getx() }; },
-    rough() { const r = E.dc_auto_rough(); const q = out(2); return { ok: isFinite(r), rms: r, case: q[1], x: getx() }; },
+    rough() { const r = E.dc_auto_rough(); const q = out(5); return { ok: isFinite(r), rms: r, case: q[1], f3: q[2], f1: q[3], f10: q[4], x: getx() }; },
+    // 평면 특징 맞춤(V230, 현장 fitmodel): slot 1 스캔(변환 바꿈)·2 원본 점구름(결과만), lock = 윗면 고정·벽 가운데
+    fit(o) { const slot = (o && o.slot) | 0 || 1; const r = E.dc_fit_model(slot, o && o.lock ? 1 : 0); const q = out(25); return { ok: isFinite(r), x: slot === 2 ? Array.from(q.slice(0, 12)) : getx(), coarse: q[12], f1: q[13], f3: q[14], f10: q[15], rms: q[16], n: q[17], lock: q[18], shift: q[19], cands: q[20], ncp: q[21], nmp: q[22], wall: q[23], walls: q[24] }; },
     setx(x) { inp(x); E.dc_set_x(); return { ok: true, x: getx() }; },
     getx() { return { ok: true, x: getx() }; },
     pick(slot, o, d) { inp([o[0], o[1], o[2], d[0], d[1], d[2]]); const t = E.dc_pick(slot); if (t < 0) return { ok: true, hit: false }; const q = out(9); return { ok: true, hit: true, tri: t, t: q[0], p: q.slice(1, 4), uv: q.slice(4, 6), pl: q.slice(6, 9) }; },
@@ -58,6 +60,8 @@ function makeCalc(inst) {
     solid(o) { const P = o.planes || [], K = o.pockets || []; inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth]).flat()]); const nt = E.dc_solid(P.length, K.length); const q = out(4); const nv = q[1]; return { ok: nt > 0, nt, nv, open: q[2], liters: q[3], pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
     /* V228: 원본 점구름·둥글기 입체·모서리 R·변형 (현장 scanfix solid.rs·deform.rs 이식) */
     cloudload(u8) { const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8); const n = E.dc_cloud_load(p, u8.length); E.dc_free(p, u8.length); return { ok: n > 0, n }; },
+    cmp(o) { const n = E.dc_cmp(+o.maxd || 5); let j = null; try { j = JSON.parse(this.txt()); } catch (e) { } return Object.assign({ nz: n }, j || { ok: false }); },
+    cloudxf(o) { inp(o.x); const n = E.dc_cloud_xform_ply(o.max >>> 0); return { ok: n > 0, u8: new Uint8Array(mem(), E.dc_rec_bytes(), n).slice() }; },
     cloudthin(max) { const n = E.dc_cloud_thin(max >>> 0); return { ok: n > 0, n, pos: new Float32Array(mem(), E.dc_rec_pos(), n * 3).slice() }; },
     solid2(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [], R = o.rounds || [];
       inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0, +p.rim || 0, +p.floor || 0, +p.rc_top || 0, +p.rc_bot || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
@@ -130,6 +134,7 @@ if (isWorker) {
           case 'pairs': r = C.pairs(m.list); break;
           case 'icp': r = C.icp(m); break;
           case 'rough': r = C.rough(); break;
+          case 'fit': r = C.fit(m); break;
           case 'setx': r = C.setx(m.x); break;
           case 'getx': r = C.getx(); break;
           case 'pick': r = C.pick(m.slot, m.o, m.d); break;
@@ -155,6 +160,8 @@ if (isWorker) {
           case 'solid': r = C.solid(m); break;
           case 'cloudload': r = C.cloudload(new Uint8Array(m.buf)); break;
           case 'cloudthin': r = C.cloudthin(m.max); break;
+          case 'cloudxf': r = C.cloudxf(m); break;
+          case 'cmp': r = C.cmp(m); break;
           case 'solid2': r = C.solid2(m); break;
           case 'edges': r = C.edges(m); break;
           case 'deform': r = C.deform(m); break;
