@@ -31,6 +31,11 @@
 #swai .m.s{align-self:stretch;background:#fffbe8;border:1px solid #e8d9a0;font-size:12px}
 #swai .m code{font:11.5px var(--mono,monospace);background:#eef2f7;padding:0 3px;border-radius:3px}#swai .run.ui{border-left-color:#ea580c;color:#475569}
 #swai .m.cc{background:#fff7ed;border-color:#fdba74}#swai .m.cc.flash{animation:swaifl .9s 2}@keyframes swaifl{50%{background:#fed7aa}}
+#swai-pop{position:fixed;left:8px;bottom:36px;z-index:9000;width:min(380px,calc(100vw - 16px));background:#fff;border:1px solid #fdba74;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:10px 12px;font:13px/1.5 var(--ui,sans-serif);color:#0f172a}
+#swai-pop .pr{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}#swai-pop button{border:1px solid #cbd5e1;background:#fff;border-radius:5px;padding:4px 10px;cursor:pointer;font:13px var(--ui,sans-serif)}#swai-pop button.go{background:#ea580c;border-color:#c2410c;color:#fff;font-weight:600}
+#swai-pop .adv{font-size:11px;color:#64748b}
+#swai-float{position:fixed;left:8px;bottom:36px;z-index:9001;max-width:min(440px,calc(100vw - 16px));background:#fff7ed;border:2px solid #ea580c;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:8px 10px;font:13px/1.5 var(--ui,sans-serif)}
+#swai-float .ask{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}#swai-float button{border:1px solid #cbd5e1;background:#fff;border-radius:5px;padding:4px 10px;cursor:pointer}#swai-float button.go{background:#ea580c;color:#fff;border-color:#c2410c;font-weight:600}
 #swai .run{font:11.5px/1.4 var(--mono,monospace);background:#f8fafc;border-left:3px solid #94a3b8;padding:3px 6px;margin-top:5px;white-space:pre-wrap}
 #swai .run .ok{color:var(--ok,#16a34a)}#swai .run .er{color:var(--cancel,#dc2626)}
 #swai .think{color:var(--ink-2,#475569);font-style:italic}
@@ -76,7 +81,7 @@
   const power = $('#power'); if (power && power.parentNode) power.parentNode.insertBefore(btn, power); else ($('#status') || document.body).append(btn);
   const relayout = () => { requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
   const show = on => { P.hidden = !on; btn.classList.toggle('on', on); LS.set('open', on ? '1' : null); relayout(); if (on) { refreshMode(); setTimeout(() => { IN.focus(); if (mode() === 'none' && sampleChecked) chromeCard(); }, 0); } };
-  btn.onclick = () => show(P.hidden);
+  btn.onclick = () => { if (!P.hidden) return show(false); togglePop(); };   // V226.2 대표님: 옆 API 대화 창이 아니라 크롬의 Claude 가 기본 → 단추는 시작 안내 작은 창
   A('x').onclick = () => show(false);
   A('set').onclick = () => { SET.hidden = !SET.hidden; };
 
@@ -99,7 +104,7 @@
     R('confl').textContent = T('지우기 명령은 실행 전에 물어보기', 'Ask before delete commands');
     IN.placeholder = T('예) 100×50 판 두께 10 만들고 모서리 R3 필렛', 'e.g. make a 100×50 plate, 10 thick, fillet R3');
     R('hint').textContent = T('Enter 보내기 · Shift+Enter 줄바꿈', 'Enter to send · Shift+Enter newline');
-    btn.querySelector('.bl').textContent = T('Claude 대화', 'Claude chat'); btn.title = T('Claude 대화 창 — 글로 지시하면 CAD 를 조작합니다', 'Claude chat — tell it what to model');
+    btn.querySelector('.bl').textContent = T('Claude 로 작업', 'Work with Claude'); btn.title = T('크롬의 Claude 로 이 CAD 를 조작하는 방법', 'How to drive this CAD with Claude in Chrome');
     refreshMode();
   };
   addEventListener('sw-lang', texts);
@@ -395,10 +400,11 @@
   const idbK = (op, key, val) => new Promise(ok => { try { const rq = indexedDB.open('swai', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('h'); rq.onerror = () => ok(null);
     rq.onsuccess = () => { try { const tx = rq.result.transaction('h', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('h'); const r = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); r.onsuccess = () => ok(op === 'get' ? r.result || null : true); r.onerror = () => ok(null); } catch (e) { ok(null); } }; } catch (e) { ok(null); } });
   const askClick = (b, text, label) => new Promise(ok => {
-    if (P.hidden) show(true);
     const box = el('div', 'ask'); const y = el('button', 'go', label), n = el('button', '', T('취소', 'Cancel')); y.type = n.type = 'button';
-    box.append(el('span', '', text), y, n); b.d.append(box); scroll();
-    const done = v => { box.remove(); pendingAsk = null; ok(v); }; pendingAsk = done;
+    box.append(el('span', '', text), y, n);
+    if (P.hidden) { const fl = el('div'); fl.id = 'swai-float'; fl.append(el('b', '', T('Claude 가 부탁합니다', 'Claude asks'))); fl.append(box); document.body.append(fl); y.focus(); }   // 대화 창을 안 쓰면(크롬 Claude) 화면 아래에 떠서 보임
+    else { b.d.append(box); scroll(); }
+    const done = v => { const fl = box.closest('#swai-float'); box.remove(); if (fl) fl.remove(); pendingAsk = null; ok(v); }; pendingAsk = done;
     y.onclick = () => done(true); n.onclick = () => done(false);
   });
   const loadRoots = async () => { if (ROOTS) return ROOTS; ROOTS = [];
@@ -681,7 +687,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   const hello = () => sys(T('무엇을 만들까요? 예) "가로 100 세로 50 두께 10 판을 만들고 가운데 지름 20 구멍, 모서리 R3" — 제가 명령으로 바꿔 바로 실행합니다. 잘못되면 "되돌려" 라고 하세요.',
     'What shall we model? e.g. "a 100×50 plate, 10 thick, Ø20 hole in the middle, R3 edges" — I turn it into commands and run them. Say "undo" if it goes wrong.'));
   texts(); hello();
-  if (LS.get('open') === '1') show(true);
+  if (LS.get('open') === '1' && LS.get('panel') === '1') show(true);   // 대화 창은 고급 선택으로 켠 사람만 다시 열림
 
   // ------------------------------------------------------------------ 크롬의 Claude(Claude in Chrome 확장)가 이 CAD 를 다루는 길 (V225.3, 대표님 12/11: API 대신 크롬 Claude 를 기본으로)
   //   확장은 화면을 직접 찍고 누를 수 있고, 페이지 JS 를 실행할 수 있다. 그래서 window.CAD 에 같은 도구를 열어 두고, 페이지 글로 사용법을 알린다
@@ -720,6 +726,26 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     const ks = el('button', '', T('API 키로 쓰기(선택)', 'Use an API key (optional)')); ks.type = 'button'; ks.onclick = () => { SET.hidden = false; }; row.append(ks);
     b.d.append(row); LOG.prepend(b.d); LOG.scrollTop = 0;
   }
+  // 상태줄 단추 → 작은 시작 안내 창 (크롬 Claude 쓰는 법). API 대화 창은 맨 아래 작은 "고급" 줄로만
+  let POP = null;
+  function togglePop() {
+    if (POP && POP.isConnected) { POP.remove(); POP = null; btn.classList.remove('on'); return; }
+    POP = el('div'); POP.id = 'swai-pop'; btn.classList.add('on');
+    const t = el('div', 'pt'); POP.append(t);
+    md(t, T('**크롬의 Claude 로 작업하기**\n1. 크롬 오른쪽 위 확장 단추에서 **Claude** 를 열고 이 탭을 고르세요.' + (STANDALONE ? ' (설치판 창에서는 확장이 안 보입니다 → [크롬 탭으로 열기])' : '') + '\n2. [첫 말 복사] → Claude 에 붙여 넣고 뒤에 할 일을 적으세요.\n3. 폴더가 필요하면 화면 아래에 [폴더 고르기] 가 뜹니다. 한 번 눌러 주세요.',
+      '**Work with Claude in Chrome**\n1. Open Claude from the Chrome extensions button and pick this tab.' + (STANDALONE ? ' (Not visible in the installed-app window → [Open in a Chrome tab])' : '') + '\n2. [Copy starter] → paste into Claude and add your task.\n3. If a folder is needed, a [Choose folder] button appears at the bottom.'));
+    const row = el('div', 'pr'); const cp = el('button', 'go', T('첫 말 복사', 'Copy starter')); cp.type = 'button';
+    cp.onclick = async () => { const s0 = STARTER(); let okc = false; try { await navigator.clipboard.writeText(s0); okc = true; } catch (e) { const ta = el('textarea'); ta.value = s0; POP.append(ta); ta.select(); try { okc = document.execCommand('copy'); } catch (x) {} ta.remove(); } cp.textContent = okc ? T('복사됨 ✓ 크롬 Claude 에 붙여 넣으세요', 'Copied ✓ paste into Claude') : T('복사 안 됨', 'Copy failed'); setTimeout(() => { cp.textContent = T('첫 말 복사', 'Copy starter'); }, 3000); };
+    row.append(cp);
+    if (STANDALONE) { const op = el('button', '', T('크롬 탭으로 열기', 'Open in a Chrome tab')); op.type = 'button'; op.onclick = () => window.open(location.href, '_blank', 'noopener'); row.append(op); }
+    if (sample && sampleTools) { const here = el('button', '', T('여기서 대화(구독)', 'Chat here (your plan)')); here.type = 'button'; here.onclick = () => { LS.set('panel', '1'); togglePop(); show(true); }; row.append(here); }
+    POP.append(row);
+    const adv = el('a', 'adv', T('고급: API 키로 쓰는 옆 대화 창 (선택, 사용한 만큼 결제)', 'Advanced: side chat with your own API key (optional, billed per use)')); adv.href = '#';
+    adv.onclick = e => { e.preventDefault(); LS.set('panel', '1'); togglePop(); show(true); }; POP.append(adv);
+    document.body.append(POP);
+    const close = e => { if (POP && !POP.contains(e.target) && !btn.contains(e.target)) { POP.remove(); POP = null; btn.classList.remove('on'); document.removeEventListener('pointerdown', close, true); } };
+    setTimeout(() => document.addEventListener('pointerdown', close, true), 0);
+  }
   window.CAD = Object.freeze({
     help: () => CHROME_HELP(),
     run: c => cadCall('cad_run', { commands: String(c || '') }),
@@ -739,5 +765,5 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   try { const mc = document.modelContext || navigator.modelContext;
     if (mc && typeof mc.registerTool === 'function' && window.top === window) for (const t of UI_TOOLS) mc.registerTool({ name: 'starworks_' + t.name, description: t.description, inputSchema: t.input_schema,
       execute: async a => ({ content: [{ type: 'text', text: String(await cadCall(t.name, t.name === 'look' ? Object.assign({ image: false }, a || {}) : a)) }] }) }); } catch (e) {}
-  window.SWClaude = { open: () => show(true), close: () => show(false), send: t => { IN.value = String(t || ''); return send(); }, mode, tools: TOOLS, exec: (n, i) => execTool(n, i, bubble('a', '')) };
+  window.SWClaude = { open: () => { LS.set('panel', '1'); show(true); }, close: () => show(false), send: t => { IN.value = String(t || ''); return send(); }, mode, tools: TOOLS, exec: (n, i) => execTool(n, i, bubble('a', '')) };
 })();
