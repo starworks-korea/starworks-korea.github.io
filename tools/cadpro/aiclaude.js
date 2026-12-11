@@ -30,6 +30,7 @@
 #swai .m.a{align-self:flex-start;background:#fff;border:1px solid var(--line,#d5dce7)}
 #swai .m.s{align-self:stretch;background:#fffbe8;border:1px solid #e8d9a0;font-size:12px}
 #swai .m code{font:11.5px var(--mono,monospace);background:#eef2f7;padding:0 3px;border-radius:3px}#swai .run.ui{border-left-color:#ea580c;color:#475569}
+#swai .m.cc{background:#fff7ed;border-color:#fdba74}#swai .m.cc.flash{animation:swaifl .9s 2}@keyframes swaifl{50%{background:#fed7aa}}
 #swai .run{font:11.5px/1.4 var(--mono,monospace);background:#f8fafc;border-left:3px solid #94a3b8;padding:3px 6px;margin-top:5px;white-space:pre-wrap}
 #swai .run .ok{color:var(--ok,#16a34a)}#swai .run .er{color:var(--cancel,#dc2626)}
 #swai .think{color:var(--ink-2,#475569);font-style:italic}
@@ -74,7 +75,7 @@
     sv.append(pa, dt); btn.append(sv, el('span', 'bl', 'Claude')); }
   const power = $('#power'); if (power && power.parentNode) power.parentNode.insertBefore(btn, power); else ($('#status') || document.body).append(btn);
   const relayout = () => { requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
-  const show = on => { P.hidden = !on; btn.classList.toggle('on', on); LS.set('open', on ? '1' : null); relayout(); if (on) { refreshMode(); setTimeout(() => IN.focus(), 0); } };
+  const show = on => { P.hidden = !on; btn.classList.toggle('on', on); LS.set('open', on ? '1' : null); relayout(); if (on) { refreshMode(); setTimeout(() => { IN.focus(); if (mode() === 'none' && sampleChecked) chromeCard(); }, 0); } };
   btn.onclick = () => show(P.hidden);
   A('x').onclick = () => show(false);
   A('set').onclick = () => { SET.hidden = !SET.hidden; };
@@ -207,9 +208,11 @@
   function refreshMode() {
     if (!R('mode')) return;
     const m = mode();
-    R('mode').textContent = m === 'plan' ? T('구독으로 연결', 'via your Claude plan') : m === 'key' ? T('API 키로 연결', 'via API key') : T('연결 안 됨', 'not connected');
+    if (m === 'none' && sampleChecked && !P.hidden) setTimeout(() => chromeCard(), 0);
+    R('mode').textContent = m === 'plan' ? T('구독으로 연결', 'via your Claude plan') : m === 'key' ? T('API 키로 연결', 'via API key') : T('크롬 Claude 로 쓰기', 'use Claude in Chrome');
     R('how').textContent = m === 'plan'
       ? T('지금은 claude.ai(또는 Claude 데스크톱 앱) 안이라 API 키 없이 대표님 Claude 구독 사용량으로 작동합니다. 처음 보낼 때 "허용" 창이 한 번 뜹니다.', 'Running inside Claude: uses your Claude plan, no API key. You will be asked to allow it once.')
+      : m === 'none' ? T('기본은 크롬의 Claude(Claude in Chrome 확장)로 씁니다. 구독으로 작동하고 키가 필요 없습니다. API 키는 이 대화 창을 따로 쓰고 싶을 때만 넣으세요(사용한 만큼 결제).', 'Recommended: use Claude in Chrome (your plan, no key). An API key is only for this panel (billed per use).')
       : T('홈페이지·설치판에서는 본인 API 키가 필요합니다. platform.claude.com → API Keys 에서 만들어 아래에 넣으세요. 키는 이 브라우저에만 저장되고 Anthropic 으로만 보냅니다. 공용 PC 에서는 쓰고 나서 지우세요.', 'On the website/installed app you need your own API key from platform.claude.com → API Keys. It stays in this browser and is sent only to Anthropic.');
   }
 
@@ -251,7 +254,7 @@
   //   사람이 화면으로 하는 일은 모두 대화 창 Claude 도 할 수 있게. 실제 사람 입력처럼 신호를 만들어 원래 화면 코드가 그대로 받는다
   const sleep = ms => new Promise(z => setTimeout(z, ms));
   const frames = n => new Promise(z => { const f = () => (--n <= 0 ? z() : requestAnimationFrame(f)); requestAnimationFrame(f); });
-  let REFS = new Map(), CUR = null;   // ref 번호 → 요소 (마지막 look 기준)
+  let REFS = new Map();   // ref 번호 → 요소 (마지막 look 기준)
   const VIEW = () => $('#view');
   const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 3 || r.height < 3 || r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) return null;
     const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < .05) return null;
@@ -370,36 +373,7 @@
   };
 
   // ---- 파일·폴더: 처음 한 번은 대표님이 [폴더 고르기] 를 눌러야 함(브라우저 보안). 그 뒤 Claude 가 폴더 안 파일을 골라 화면의 파일 창에 넣는다
-  let DIR = null, DIRFILES = null, QUEUE = null;   // DIR: 폴더 핸들, DIRFILES: 폴더 고르기(옛 방식)로 받은 File 목록, QUEUE: 다음 파일 창에 넣을 파일
-  const FSOK = (() => { try { return typeof window.showDirectoryPicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
-  const idbK = (op, key, val) => new Promise(ok => { try { const rq = indexedDB.open('swai', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('h'); rq.onerror = () => ok(null);
-    rq.onsuccess = () => { try { const tx = rq.result.transaction('h', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('h'); const r = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); r.onsuccess = () => ok(op === 'get' ? r.result || null : true); r.onerror = () => ok(null); } catch (e) { ok(null); } }; } catch (e) { ok(null); } });
-  const askClick = (b, text, label) => new Promise(ok => {
-    const box = el('div', 'ask'); const y = el('button', 'go', label), n = el('button', '', T('취소', 'Cancel')); y.type = n.type = 'button';
-    box.append(el('span', '', text), y, n); b.d.append(box); scroll();
-    const done = v => { box.remove(); pendingAsk = null; ok(v); }; pendingAsk = done;
-    y.onclick = () => done(true); n.onclick = () => done(false);
-  });
-  const pickDir = async b => {
-    if (FSOK) {
-      const old = DIR || await idbK('get', 'folder');
-      if (old && old.queryPermission && (await old.queryPermission({ mode: 'read' })) === 'granted') { DIR = old; return true; }
-      if (!(await askClick(b, old ? T('폴더 "' + old.name + '" 를 다시 열까요?', 'Re-open folder "' + old.name + '"?') : T('파일을 읽을 폴더를 골라 주세요.', 'Choose the folder to read files from.'), old ? T('폴더 다시 열기', 'Re-open folder') : T('폴더 고르기', 'Choose folder')))) return false;
-      try {
-        if (old && old.requestPermission && (await old.requestPermission({ mode: 'read' })) === 'granted') { DIR = old; return true; }
-        DIR = await window.showDirectoryPicker({ id: 'swai', mode: 'read' }); DIRFILES = null; idbK('put', 'folder', DIR); return true;
-      } catch (e) { if (e && e.name === 'AbortError') return false; }
-    } else if (!(await askClick(b, T('파일을 읽을 폴더를 골라 주세요(브라우저가 "업로드" 확인을 물을 수 있습니다. 파일은 이 컴퓨터 밖으로 나가지 않습니다).', 'Choose the folder to read files from.'), T('폴더 고르기', 'Choose folder')))) return false;
-    return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.style.display = 'none'; document.body.append(i);
-      i.onchange = () => { DIRFILES = [...i.files]; DIR = null; i.remove(); ok(DIRFILES.length > 0); }; i.oncancel = () => { i.remove(); ok(false); }; HTMLInputElement.prototype.click.__orig ? HTMLInputElement.prototype.click.__orig.call(i) : i.click(); });
-  };
-  const listDir = async (filter, depth) => {
-    const out = [], re = filter ? new RegExp('\\.(' + String(filter).replace(/[^a-z0-9_,|]/gi, '').split(/[,|]/).filter(Boolean).join('|') + ')$', 'i') : null;
-    if (DIRFILES) { for (const f of DIRFILES) { const p = f.webkitRelativePath.split('/').slice(1).join('/') || f.name; if (!re || re.test(p)) out.push({ path: p, size: f.size, file: f }); if (out.length >= 800) break; } return out; }
-    const walk = async (h, pre, d) => { for await (const [nm, e] of h.entries()) { if (out.length >= 800) return; if (e.kind === 'directory') { if (d < (depth || 3) && !/^(\.|node_modules$)/.test(nm)) await walk(e, pre + nm + '/', d + 1); } else if (!re || re.test(nm)) { const f = await e.getFile(); try { if (!f.webkitRelativePath) Object.defineProperty(f, 'webkitRelativePath', { value: h === DIR ? DIR.name + '/' + pre + nm : (DIR ? DIR.name + '/' : '') + pre + nm }); } catch (x) {} out.push({ path: pre + nm, size: f.size, handle: e, file: f }); } } };
-    if (DIR) await walk(DIR, '', 1); return out; };
-  const findFiles = async names => { const all = await listDir(null, 4); const got = [];
-    for (const n of names) { const k = String(n).replace(/\\/g, '/').toLowerCase(); const f = all.find(x => x.path.toLowerCase() === k) || all.find(x => x.path.toLowerCase().endsWith('/' + k) || x.path.split('/').pop().toLowerCase() === k); if (!f) throw new Error('file not found in folder: ' + n); got.push(f); } return got; };
+  let QUEUE = null;
   // 화면의 파일 창(숨은 input 또는 showOpenFilePicker)을 가로채, 줄 세운 파일을 넣는다
   const fileInputClick = HTMLInputElement.prototype.click;
   HTMLInputElement.prototype.click = function () {
@@ -414,6 +388,80 @@
       if (take.every(x => x.handle)) return Promise.resolve(take.map(x => x.handle));
       QUEUE.items.unshift(...take); QUEUE.used -= take.length; return Promise.reject(new TypeError('use file input'));   // 핸들이 없으면 숨은 input 길로 (bridge 가 그쪽으로 다시 감)
     } return sofp.apply(this, arguments); }; }
+  // 여러 폴더를 기억한다(대표님 12/11: "한 폴더에 묶이면 안 된다, 모르는 폴더면 창을 띄워 골라 달라고 해야지").
+  //   ROOTS = 대표님이 한 번이라도 고른 폴더들(핸들은 IndexedDB 'folders'), CUR = 마지막으로 쓴 폴더(뿌리 + 하위 경로)
+  let ROOTS = null, CUR = null;
+  const FSOK = (() => { try { return typeof window.showDirectoryPicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
+  const idbK = (op, key, val) => new Promise(ok => { try { const rq = indexedDB.open('swai', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('h'); rq.onerror = () => ok(null);
+    rq.onsuccess = () => { try { const tx = rq.result.transaction('h', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('h'); const r = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); r.onsuccess = () => ok(op === 'get' ? r.result || null : true); r.onerror = () => ok(null); } catch (e) { ok(null); } }; } catch (e) { ok(null); } });
+  const askClick = (b, text, label) => new Promise(ok => {
+    if (P.hidden) show(true);
+    const box = el('div', 'ask'); const y = el('button', 'go', label), n = el('button', '', T('취소', 'Cancel')); y.type = n.type = 'button';
+    box.append(el('span', '', text), y, n); b.d.append(box); scroll();
+    const done = v => { box.remove(); pendingAsk = null; ok(v); }; pendingAsk = done;
+    y.onclick = () => done(true); n.onclick = () => done(false);
+  });
+  const loadRoots = async () => { if (ROOTS) return ROOTS; ROOTS = [];
+    let hs = await idbK('get', 'folders'); if (!Array.isArray(hs)) { const one = await idbK('get', 'folder'); hs = one ? [one] : []; }
+    for (const h of hs) if (h && h.kind === 'directory') ROOTS.push({ name: h.name, h }); return ROOTS; };
+  const saveRoots = () => idbK('put', 'folders', ROOTS.filter(r => r.h).map(r => r.h).slice(-12));
+  const perm = async r => { if (r.files) return 'granted'; try { return await r.h.queryPermission({ mode: 'read' }); } catch (e) { return 'denied'; } };
+  const regrant = async (b, r) => { if ((await perm(r)) === 'granted') return true;
+    if (!(await askClick(b, T('기억해 둔 폴더 "' + r.name + '" 를 다시 읽도록 허용해 주세요.', 'Allow reading the remembered folder "' + r.name + '" again.'), T('"' + r.name + '" 열기', 'Open "' + r.name + '"')))) return false;
+    try { return (await r.h.requestPermission({ mode: 'read' })) === 'granted'; } catch (e) { return false; } };
+  // 새 폴더 고르기: 대화 창에 단추를 띄움(브라우저 보안상 사람이 한 번 눌러야 함). hint = 찾는 폴더 이름
+  const addRoot = async (b, hint) => {
+    await loadRoots();
+    const msg = hint ? T('"' + hint + '" 폴더가 기억한 폴더에 없습니다. 여기서 "' + hint + '" 폴더(또는 그 폴더가 들어 있는 상위 폴더)를 골라 주세요.', 'Folder "' + hint + '" is not among the remembered folders. Please choose it (or a folder that contains it) here.') : T('읽을 폴더를 골라 주세요.', 'Choose the folder to read files from.');
+    if (!(await askClick(b, msg, hint ? T('"' + hint + '" 폴더 고르기', 'Choose "' + hint + '"') : T('폴더 고르기', 'Choose folder')))) return null;
+    if (FSOK) {
+      try { const o = { id: 'swai', mode: 'read' }; const last = ROOTS.filter(r => r.h).slice(-1)[0]; if (last) o.startIn = last.h;
+        const h = await window.showDirectoryPicker(o); let same = null; for (const r of ROOTS) if (r.h && typeof r.h.isSameEntry === 'function' && await r.h.isSameEntry(h).catch(() => false)) same = r;
+        if (same) return same; const r = { name: h.name, h }; ROOTS.push(r); saveRoots(); return r;
+      } catch (e) { if (e && e.name === 'AbortError') return null; }
+    }
+    return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.style.display = 'none'; document.body.append(i);
+      i.onchange = () => { const fs = [...i.files]; i.remove(); if (!fs.length) return ok(null); const r = { name: (fs[0].webkitRelativePath || '').split('/')[0] || 'folder', files: fs }; ROOTS.push(r); ok(r); };
+      i.oncancel = () => { i.remove(); ok(null); }; fileInputClick.call(i); });
+  };
+  const extRe = filter => filter ? new RegExp('\\.(' + String(filter).replace(/[^a-z0-9_,|]/gi, '').split(/[,|]/).filter(Boolean).join('|') + ')$', 'i') : null;
+  // 한 뿌리 아래 파일 목록. path 는 뿌리 기준 상대 경로, 파일에는 webkitRelativePath = 뿌리이름/경로 를 붙임
+  const walkRoot = async (r, filter, depth, under) => {
+    const out = [], re = extRe(filter), base = String(under || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''), max = depth || 5;
+    if (r.files) { for (const f of r.files) { const p = f.webkitRelativePath.split('/').slice(1).join('/') || f.name; if (base && !p.toLowerCase().startsWith(base.toLowerCase() + '/')) continue; if (!re || re.test(p)) out.push({ root: r, path: p, size: f.size, file: f }); if (out.length >= 1500) break; } return out; }
+    let h = r.h; if (base) for (const seg of base.split('/')) { let nx = null; for await (const [nm, e] of h.entries()) if (e.kind === 'directory' && nm.toLowerCase() === seg.toLowerCase()) { nx = e; break; } if (!nx) return out; h = nx; }
+    const walk = async (dh, pre, d) => { for await (const [nm, e] of dh.entries()) { if (out.length >= 1500) return;
+      if (e.kind === 'directory') { if (d < max && !/^(\.|node_modules$|\$RECYCLE)/i.test(nm)) await walk(e, pre + nm + '/', d + 1); }
+      else if (!re || re.test(nm)) { const f = await e.getFile(); try { if (!f.webkitRelativePath) Object.defineProperty(f, 'webkitRelativePath', { value: r.name + '/' + pre + nm }); } catch (x) {} out.push({ root: r, path: pre + nm, size: f.size, handle: e, file: f }); } } };
+    await walk(h, base ? base + '/' : '', 1); return out; };
+  // 폴더 이름(또는 경로)으로 찾기: 기억한 뿌리 자신, 그 안 하위 폴더(깊이 4)까지
+  const findFolder = async (b, name, ask) => {
+    const want = String(name || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''); const last = want.split('/').pop().toLowerCase();
+    await loadRoots();
+    const search = async r => { if (r.name.toLowerCase() === last || r.name.toLowerCase() === want.toLowerCase()) return { root: r, under: '' };
+      if (r.files) { for (const f of r.files) { const segs = f.webkitRelativePath.split('/').slice(1, -1); const k = segs.findIndex(s => s.toLowerCase() === last); if (k >= 0) return { root: r, under: segs.slice(0, k + 1).join('/') }; } return null; }
+      const bfs = [[r.h, '']]; let n = 0;
+      while (bfs.length && n < 3000) { const [dh, pre] = bfs.shift(); for await (const [nm, e] of dh.entries()) { if (e.kind !== 'directory' || /^(\.|node_modules$|\$RECYCLE)/i.test(nm)) continue; n++; const p = pre ? pre + '/' + nm : nm;
+        if (nm.toLowerCase() === last && (!want.includes('/') || p.toLowerCase().endsWith(want.toLowerCase()))) return { root: r, under: p }; if (p.split('/').length < 4) bfs.push([e, p]); } }
+      return null; };
+    for (const r of ROOTS.slice().reverse()) if ((await perm(r)) === 'granted') { const f = await search(r); if (f) return f; }
+    for (const r of ROOTS.slice().reverse()) if ((await perm(r)) === 'prompt' && (r.name.toLowerCase() === last) && await regrant(b, r)) return { root: r, under: '' };
+    if (!ask) return null;
+    const nr = await addRoot(b, name); if (!nr) return null;
+    return (await search(nr)) || { root: nr, under: '' };
+  };
+  const curOrPick = async (b) => { if (CUR && (await perm(CUR.root)) === 'granted') return CUR; await loadRoots();
+    const r = ROOTS.slice(-1)[0]; if (r && await regrant(b, r)) return (CUR = { root: r, under: '' });
+    const nr = await addRoot(b); return nr ? (CUR = { root: nr, under: '' }) : null; };
+  const findFiles = async (b, names) => { const got = [];
+    for (const n of names) { const k = String(n).replace(/\\/g, '/').replace(/^\/+/, ''); let f = null;
+      const tryIn = async loc => { const all = await walkRoot(loc.root, null, 6, ''); const kl = k.toLowerCase(), rn = loc.root.name.toLowerCase();
+        return all.find(x => x.path.toLowerCase() === kl) || all.find(x => (rn + '/' + x.path).toLowerCase() === kl) || all.find(x => (loc.under && x.path.toLowerCase() === (loc.under + '/' + k).toLowerCase())) || all.find(x => x.path.toLowerCase().endsWith('/' + kl)) || all.find(x => x.path.split('/').pop().toLowerCase() === kl.split('/').pop()); };
+      if (CUR) f = await tryIn(CUR);
+      if (!f) { await loadRoots(); for (const r of ROOTS.slice().reverse()) if (!f && (await perm(r)) === 'granted') f = await tryIn({ root: r, under: '' }); }
+      if (!f && k.includes('/')) { const loc = await findFolder(b, k.split('/').slice(0, -1).join('/'), true); if (loc) { CUR = loc; f = await tryIn(loc); } }
+      if (!f) throw new Error('file not found in the remembered folders: ' + n + '. Call files with folder:"<folder name>" to have the user choose the right folder.'); got.push(f); }
+    return got; };
   const dropFiles = files => { const dt = new DataTransfer(); files.forEach(x => dt.items.add(x.file)); const t = VIEW() || document.body; const r = t.getBoundingClientRect(); const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     t.dispatchEvent(new DragEvent('dragenter', o)); t.dispatchEvent(new DragEvent('dragover', o)); t.dispatchEvent(new DragEvent('drop', o)); };
 
@@ -444,17 +492,25 @@
     if (name === 'wait') { await sleep(Math.min(15000, +i.ms || 1000)); return await after(1); }
     if (name === 'files') {
       const act = i.action || 'list';
-      if (act === 'choose_folder' || (!DIR && !DIRFILES)) { if (!(await pickDir(b))) return 'The user did not choose a folder.'; }
-      const list = await listDir(i.filter, i.depth);
-      return (DIR ? 'Folder "' + DIR.name + '"' : 'Chosen folder') + ': ' + list.length + ' files' + (list.length >= 800 ? ' (first 800)' : '') + '\n' + list.map(x => x.path + '  (' + (x.size / 1024).toFixed(0) + ' KB)').join('\n').slice(0, 20000);
+      if (act === 'folders') { await loadRoots(); const rows = []; for (const r of ROOTS) rows.push(r.name + ' (' + (await perm(r)) + ')'); return 'Remembered folders: ' + (rows.join(', ') || 'none') + (CUR ? '\nCurrent: ' + CUR.root.name + (CUR.under ? '/' + CUR.under : '') : ''); }
+      let loc;
+      if (act === 'choose_folder') { const nr = await addRoot(b, i.folder || ''); if (!nr) return 'The user did not choose a folder.'; loc = (i.folder && await findFolder(b, i.folder, false)) || { root: nr, under: '' }; }
+      else if (i.folder) { loc = await findFolder(b, i.folder, true); if (!loc) return 'The user did not choose the folder "' + i.folder + '". Ask them which folder to use.'; }
+      else { loc = await curOrPick(b); if (!loc) return 'The user did not choose a folder.'; }
+      CUR = loc;
+      const list = await walkRoot(loc.root, i.filter, i.depth, loc.under);
+      const label = loc.root.name + (loc.under ? '/' + loc.under : '');
+      return 'Folder "' + label + '": ' + list.length + ' files' + (list.length >= 1500 ? ' (first 1500)' : '') + '. Paths below are relative to the root folder "' + loc.root.name + '"; pass them to use_files as shown.\n' + list.map(x => x.path + '  (' + (x.size / 1024).toFixed(0) + ' KB)').join('\n').slice(0, 20000);
     }
     if (name === 'use_files') {
-      if (!DIR && !DIRFILES && !(await pickDir(b))) return 'The user did not choose a folder.';
       let got;
-      if (i.folder != null) { const pre = String(i.folder).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase(); const re = new RegExp('\\.(' + String(i.filter || 'ply,stl,obj').replace(/[^a-z0-9_,]/gi, '').split(',').filter(Boolean).join('|') + ')$', 'i');
-        got = (await listDir(null, 5)).filter(x => (!pre || x.path.toLowerCase().startsWith(pre + '/')) && re.test(x.path)); if (!got.length) throw new Error('no matching files under folder ' + (i.folder || '(root)'));
-        got.forEach(x => { x.handle = null; }); }   // 폴더째 넘길 때는 숨은 input(webkitdirectory) 길로 — 상대 경로로 세션을 나눔
-      else got = await findFiles(i.paths || []);
+      if (i.folder != null) {
+        let loc = i.folder === '' ? await curOrPick(b) : (CUR && await walkRoot(CUR.root, null, 1, i.folder).then(x => x.length ? { root: CUR.root, under: i.folder } : null).catch(() => null)) || await findFolder(b, i.folder, true);
+        if (!loc) return 'The user did not choose the folder "' + i.folder + '".';
+        if (i.folder !== '' && loc.under === '' && CUR && loc.root === CUR.root && i.folder.toLowerCase() !== loc.root.name.toLowerCase()) loc = { root: loc.root, under: i.folder };
+        got = await walkRoot(loc.root, i.filter || 'ply,stl,obj', 8, loc.under); if (!got.length) throw new Error('no matching files under folder ' + (i.folder || loc.root.name));
+        got.forEach(x => { x.handle = null; });   // 폴더째 넘길 때는 숨은 input(webkitdirectory) 길로 — 상대 경로로 세션을 나눔
+      } else { if (!CUR && !(await curOrPick(b))) return 'The user did not choose a folder.'; got = await findFiles(b, i.paths || []); }
       if ((i.mode || 'next_dialog') === 'open') { dropFiles(got); return 'opened by drop: ' + got.map(x => x.path).join(', ') + '. ' + await after(1500); }
       QUEUE = { items: got, until: Date.now() + 120000 };
       return 'Queued ' + got.length + ' file(s). The next file dialog the CAD opens (File > Open, Insert > Existing Component, scan import, …) will receive them instead of asking the user. Now click the menu or button that opens that dialog.';
@@ -477,8 +533,8 @@
     { name: 'menu', description: 'Choose a menu command by its path in the top menu bar, e.g. ["File","Open..."], ["Insert","Existing Component..."], ["Insert","Constraints","Contact Constraint"]. English menu names work in either language.',
       input_schema: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } } }, required: ['path'], additionalProperties: false } },
     { name: 'wait', description: 'Wait for something to finish (ms, max 15000), then report status.', input_schema: { type: 'object', properties: { ms: { type: 'integer' } }, additionalProperties: false } },
-    { name: 'files', description: 'List files in a folder on the user\'s computer. The first time (or with action choose_folder) the user is shown a button to choose the folder; afterwards the folder is remembered. filter = extensions like "stl,ply,stp".',
-      input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'choose_folder'] }, filter: { type: 'string' }, depth: { type: 'integer' } }, additionalProperties: false } },
+    { name: 'files', description: 'List files in folders on the user\'s computer. Several folders are remembered. Give folder = a folder name or path the user mentions (e.g. "CTT-02", "스캔/CTT-02"): it is searched in all remembered folders and their subfolders; if not found, the user is shown a button in the chat to choose that folder, and the listing continues after they pick it. Never tell the user you cannot reach a folder — call this with folder set instead. action folders = list remembered folders; choose_folder = always ask for a new folder. filter = extensions like "stl,ply,stp".',
+      input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'choose_folder', 'folders'] }, folder: { type: 'string' }, filter: { type: 'string' }, depth: { type: 'integer' } }, additionalProperties: false } },
     { name: 'use_files', description: 'Use files from the chosen folder. Give paths (files), or folder (a subfolder path, "" = the whole chosen folder; filter default "ply,stl,obj") to hand over a whole folder, e.g. to the scan toolbar\'s Scan Project Folder button (sc_project). mode next_dialog (default): queue them so the next file dialog the CAD opens receives them (then click the menu/button that opens the dialog, e.g. Insert > Existing Component to add STL scans to the current Product). mode open: open them directly as if dropped on the window.',
       input_schema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, folder: { type: 'string' }, filter: { type: 'string' }, mode: { type: 'string', enum: ['next_dialog', 'open'] } }, additionalProperties: false } },
   ];
@@ -501,7 +557,7 @@ Everything else (and anything the text commands cannot do) you do through the sc
 - In the 3D view (CATIA-like mouse): left click selects a face/edge/point/mesh (ctrl adds), left drag = box selection, right drag = rotate, middle drag = pan, wheel = zoom, right click without moving = context menu. Coordinates for click/drag/scroll are pixels inside the view area, the same as the screenshot (scale given by look).
 - Assembly constraints (Contact, Coincidence, Offset, Angle, Fix): start the constraint command from the Constraints toolbar or Insert menu, then click the two faces in the view one after the other; check the status message and the tree's Constraints after each click. To move a component, use the Manipulation / Snap tools or drag with the compass as a person would, or enter values in the dialog the tool opens.
 - Scan meshes (STL/PLY): load them with use_files + the matching menu (e.g. Insert > Existing Component in a Product, or the scan tools), then use the scan workbench/tools on screen for alignment (reference picks, best-fit) and for selecting and deleting mesh areas (box-select with drag, then the delete button or Delete key).
-- Files: call files to list the user's folder (the first time the user must click a button to choose it). For a file dialog, call use_files with mode next_dialog, then click the menu/button that opens the dialog; the queued files are delivered without asking the user.
+- Files: several folders on the user's PC are remembered. When the user names a folder (e.g. "CTT-02에서 가져와"), call files with folder set to that name: it is searched in every remembered folder and subfolder, and if it is not found the user gets a button in this chat to choose it, then you continue. Never answer that you cannot reach a folder or ask the user to press some other button; just call files with the folder name. For a file dialog, call use_files with mode next_dialog, then click the menu/button that opens the dialog; the queued files are delivered without asking the user.
 - After each action read the returned status. look again after opening dialogs, menus or changing the view. If something does not respond, look, then try the next most likely control. Do not guess blindly more than twice; tell the user what you saw.
 - Do not delete things, close documents or start a new document unless the user asked. Ctrl+Z undoes.
 
@@ -595,7 +651,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     const text = IN.value.trim(); if (!text || busy) return;
     if (!sampleChecked) await Promise.race([sampleReady, new Promise(ok => setTimeout(ok, 3000))]);
     const m = mode();
-    if (m === 'none') { SET.hidden = false; sys(T('연결이 없습니다. ⚙ 설정에서 본인 API 키를 넣어 주세요(claude.ai 아티팩트나 Claude 데스크톱 앱에서 열면 키 없이 됩니다).', 'Not connected. Add your API key under ⚙ (inside Claude it works without a key).')); return; }
+    if (m === 'none') { chromeCard(true); return; }
     IN.value = ''; bubble('u', text);
     const b = bubble('a', T('생각하는 중…', 'Thinking…')); b.t.classList.add('think');
     ctl = new AbortController(); setBusy(true);
@@ -627,5 +683,61 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   texts(); hello();
   if (LS.get('open') === '1') show(true);
 
+  // ------------------------------------------------------------------ 크롬의 Claude(Claude in Chrome 확장)가 이 CAD 를 다루는 길 (V225.3, 대표님 12/11: API 대신 크롬 Claude 를 기본으로)
+  //   확장은 화면을 직접 찍고 누를 수 있고, 페이지 JS 를 실행할 수 있다. 그래서 window.CAD 에 같은 도구를 열어 두고, 페이지 글로 사용법을 알린다
+  let extB = null, extT = 0;
+  const extBubble = () => { if (!extB || !extB.d.isConnected || Date.now() - extT > 60000) { extB = bubble('a', T('크롬 Claude 작업', 'Claude in Chrome')); extB.t.classList.add('ext'); } extT = Date.now(); return extB; };
+  const cadCall = (name, input) => execTool(name, input || {}, extBubble()).then(r => r && typeof r === 'object' ? r.text : r);
+  const CHROME_HELP = () => [
+    'Starworks Craft CAD — guide for AI assistants (Claude in Chrome etc.).',
+    'You can operate this CAD in two ways: (1) take screenshots and click/type on the page as usual; (2) faster and exact: run JavaScript on this page using the window.CAD API (all calls return Promises of plain text):',
+    '  await CAD.run("sketch xy; rect 0,0 100,50; exit; pad length=20")  // text commands, one OK/ERR line each',
+    '  await CAD.state()   // workbench, documents, model tree, selection, status',
+    '  await CAD.look()    // numbered list of visible clickable elements (ref, position, area), model tree, status',
+    '  await CAD.click({ref: 12}) or CAD.click({x, y})  // x,y inside the 3D/2D view area; button:"right"|"middle", ctrl, shift, double',
+    '  await CAD.drag({x1,y1,x2,y2, button})   // view area; left = box select, right = rotate, middle = pan',
+    '  await CAD.type({ref, text, enter}) ; await CAD.key("Escape") ; await CAD.menu(["Insert","Existing Component..."])',
+    '  await CAD.files({folder:"CTT-02", filter:"stl,ply"})  // find a folder by name among the remembered folders on the user\'s PC; if unknown, the left panel shows a [Choose "CTT-02"] button for the user',
+    '  await CAD.useFiles({paths:["scan1.ply"]}) or CAD.useFiles({folder:""})  // the next file dialog the CAD opens receives these files; then click the menu/button that opens it',
+    'Text commands:',
+    cmdList(),
+    'Mouse in the 3D view (CATIA-like): left click selects, right drag rotates, middle drag pans, wheel zooms, right click without moving = context menu.',
+    'Reply to the user in Korean (polite 존댓말) when they write Korean.',
+  ].join('\n');
+  // 키가 없을 때 대화 창 맨 위에 띄우는 안내: 크롬 Claude 로 쓰는 법 (대표님 12/11 "API 방식 말고 크롬 Claude 로")
+  const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches; } catch (e) { return false; } })();
+  const STARTER = () => T('이 탭은 스타웍스크래프트 CAD 입니다. 먼저 이 페이지에서 자바스크립트로 CAD.help() 를 실행해 사용법을 읽고, 그 방법(CAD.run·CAD.look·CAD.click 등)과 화면 조작으로 작업해 주세요. 할 일: ', 'This tab is Starworks Craft CAD. First run CAD.help() in this page with JavaScript, then work with CAD.run / CAD.look / CAD.click and the screen. Task: ');
+  let cardEl = null;
+  function chromeCard(force) {
+    if (cardEl && cardEl.isConnected) { if (force) { cardEl.classList.remove('flash'); void cardEl.offsetWidth; cardEl.classList.add('flash'); scroll(); } return; }
+    const b = bubble('s', ''); cardEl = b.d; b.d.classList.add('cc');
+    md(b.t, T('**크롬의 Claude 로 쓰기 (키 필요 없음)**\n1. 크롬 오른쪽 위 확장 단추에서 **Claude** 를 열고 이 탭을 고릅니다.' + (STANDALONE ? ' 설치판 창에서는 확장이 안 보이므로 아래 [크롬 탭으로 열기] 를 누르세요.' : '') + '\n2. 아래 [첫 말 복사] 를 눌러 Claude 에 붙여 넣고, 뒤에 할 일을 적습니다. 예) "바탕화면 스캔 폴더 파일들을 조립해 줘"\n3. 폴더가 필요하면 이 창에 [폴더 고르기] 가 뜹니다. 한 번 눌러 주시면 됩니다.',
+      '**Use Claude in Chrome (no key)**\n1. Open Claude from the Chrome extensions button and pick this tab.' + (STANDALONE ? ' Extensions are hidden in the installed-app window: press [Open in a Chrome tab].' : '') + '\n2. Press [Copy starter], paste it into Claude and add your task.\n3. If a folder is needed, a [Choose folder] button appears here once.'));
+    const row = el('div', 'ask'); const cp = el('button', 'go', T('첫 말 복사', 'Copy starter')); cp.type = 'button';
+    cp.onclick = async () => { const t = STARTER(); try { await navigator.clipboard.writeText(t); cp.textContent = T('복사됨 ✓', 'Copied ✓'); } catch (e) { const ta = el('textarea'); ta.value = t; row.append(ta); ta.select(); try { document.execCommand('copy'); cp.textContent = T('복사됨 ✓', 'Copied ✓'); } catch (x) {} } setTimeout(() => { cp.textContent = T('첫 말 복사', 'Copy starter'); }, 2500); };
+    row.append(cp);
+    if (STANDALONE) { const op = el('button', '', T('크롬 탭으로 열기', 'Open in a Chrome tab')); op.type = 'button'; op.onclick = () => window.open(location.href, '_blank', 'noopener'); row.append(op); }
+    const ks = el('button', '', T('API 키로 쓰기(선택)', 'Use an API key (optional)')); ks.type = 'button'; ks.onclick = () => { SET.hidden = false; }; row.append(ks);
+    b.d.append(row); LOG.prepend(b.d); LOG.scrollTop = 0;
+  }
+  window.CAD = Object.freeze({
+    help: () => CHROME_HELP(),
+    run: c => cadCall('cad_run', { commands: String(c || '') }),
+    state: () => cadCall('cad_state', {}),
+    look: (o) => cadCall('look', Object.assign({ image: false }, o || {})),
+    click: o => cadCall('click', o), drag: o => cadCall('drag', o), scroll: o => cadCall('scroll', o),
+    type: o => cadCall('type', o), key: k => cadCall('key', typeof k === 'string' ? { key: k } : k),
+    menu: p => cadCall('menu', { path: Array.isArray(p) ? p : String(p).split('>').map(x => x.trim()) }),
+    wait: ms => cadCall('wait', { ms }), files: o => cadCall('files', o || {}), useFiles: o => cadCall('use_files', o),
+  });
+  // 페이지 글로 안내(확장은 페이지 글을 읽는다). 눈에는 안 보이고 읽기 도구·화면 낭독기에는 보임
+  { const h = document.createElement('section'); h.id = 'ai-guide'; h.setAttribute('aria-label', 'AI assistant guide');
+    h.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:pre-wrap';
+    const fill = () => { try { h.textContent = 'FOR AI ASSISTANTS: this CAD can be driven with JavaScript. Run window.CAD.help() for the full guide. Quick start: await CAD.run("help"); await CAD.look(); await CAD.run("sketch xy; rect 0,0 100,50; exit; pad length=20").'; } catch (e) {} };
+    fill(); document.body.append(h); }
+  // WebMCP(브라우저가 지원할 때만): 화면 도구도 등록
+  try { const mc = document.modelContext || navigator.modelContext;
+    if (mc && typeof mc.registerTool === 'function' && window.top === window) for (const t of UI_TOOLS) mc.registerTool({ name: 'starworks_' + t.name, description: t.description, inputSchema: t.input_schema,
+      execute: async a => ({ content: [{ type: 'text', text: String(await cadCall(t.name, t.name === 'look' ? Object.assign({ image: false }, a || {}) : a)) }] }) }); } catch (e) {}
   window.SWClaude = { open: () => show(true), close: () => show(false), send: t => { IN.value = String(t || ''); return send(); }, mode, tools: TOOLS, exec: (n, i) => execTool(n, i, bubble('a', '')) };
 })();
