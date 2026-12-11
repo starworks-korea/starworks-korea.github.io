@@ -34,6 +34,25 @@ function makeCalc(inst) {
     pick(slot, o, d) { inp([o[0], o[1], o[2], d[0], d[1], d[2]]); const t = E.dc_pick(slot); if (t < 0) return { ok: true, hit: false }; const q = out(9); return { ok: true, hit: true, tri: t, t: q[0], p: q.slice(1, 4), uv: q.slice(4, 6), pl: q.slice(6, 9) }; },
     plane(slot, p, radius, ang) { inp(p); const n = E.dc_fit_plane(slot, +radius, +ang); if (!n) return { ok: false, error: 'no-plane' }; const q = out(10); return { ok: true, c: q.slice(0, 3), n: q.slice(3, 6), cnt: q[6], rms: q[7], mx: q[8], ext: q[9] }; },
     pdev(p) { inp(p); const d = E.dc_point_dev(); const q = out(4); return { ok: true, d, q: q.slice(1, 4) }; },
+    // 스캔 메쉬 고치기(V224): 고르기·지우기·되돌리기. 돌려줌 {n 고른 수, sel 그리기 목록, undo 되돌리기 수, (지우기·되돌리기 뒤) 새 메쉬}
+    edit(a) {
+      const sl = a.slot | 0, md = a.mode | 0; let r = { ok: true };
+      switch (a.f) {
+        case 'poly': { const p = a.poly || [], n = p.length / 2 | 0; inp([].concat(Array.from(a.m), [a.w, a.h], p)); r.n = E.dc_sel_poly(sl, n, md, a.front ? 1 : 0); break; }
+        case 'sphere': inp([a.c[0], a.c[1], a.c[2], a.r, ...(a.vd || [0, 0, 0])]); r.n = E.dc_sel_sphere(sl, md); break;
+        case 'conn': r.n = E.dc_sel_connected(sl, a.i >>> 0, md); break;
+        case 'small': inp([+a.r || 0, +a.k || 0]); r.n = E.dc_sel_small(sl, +a.ratio || 0.05, md); { const q = out(2); r.pieces = q[0]; r.picked = q[1]; } break;
+        case 'invert': r.n = E.dc_sel_invert(sl); break;
+        case 'clear': E.dc_sel_clear(sl); r.n = 0; break;
+        case 'del': { const k = E.dc_del_sel(sl); if (k < 0) return { ok: false, error: 'no-mesh' }; r.left = k; Object.assign(r, meshOf(sl)); r.n = 0; break; }
+        case 'undo': { if (!E.dc_undo(sl)) return { ok: false, error: 'no-undo' }; Object.assign(r, meshOf(sl)); r.n = 0; break; }
+        case 'reset': E.dc_edit_reset(sl); r.n = 0; break;
+        default: return { ok: false, error: 'f?' };
+      }
+      r.undo = E.dc_undo_n(sl);
+      if (a.f !== 'del' && a.f !== 'undo' && a.f !== 'reset') { const p = E.dc_sel_list(sl), n = E.dc_sel_len(); r.sel = new Uint32Array(mem(), p, n).slice(); }
+      return r;
+    },
   };
 }
 function loadCalc(url) {
@@ -62,12 +81,13 @@ if (isWorker) {
           case 'pick': r = C.pick(m.slot, m.o, m.d); break;
           case 'pdev': r = C.pdev(m.p); break;
           case 'plane': r = C.plane(m.slot, m.p, m.radius, m.ang); break;
+          case 'edit': r = C.edit(m); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
       r.id = m.id;
       const tr = [];
-      ['pos', 'nrm', 'idx', 'dev'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
+      ['pos', 'nrm', 'idx', 'dev', 'sel'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
       self.postMessage(r, tr);
     }, e => self.postMessage({ id: m.id, ok: false, error: String(e && e.message || e) }));
   };

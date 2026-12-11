@@ -28,13 +28,14 @@ const ICONS = {
   sc_datum: ['데이텀 A·B·C (면 맞춤 → 3-2-1 정렬)', 'Datums A·B·C (plane fit → 3-2-1 alignment)'], sc_move: ['스캔 옮기기 (Manipulation)', 'Move Scan (Manipulation)'],
   sc_inspect: ['검사 보고서 (편차 분포·합격 판정)', 'Inspection Report (distribution · pass/fail)'],
   sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['스캔·STL 넣기 (STL·PLY·OBJ, Product 안 부품으로)', 'Insert Scan/STL (STL·PLY·OBJ, as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
+  sc_edit: ['스캔 메쉬 고치기 (골라 지우기·되돌리기)', 'Edit Scan Mesh (select · delete · undo)'],
   sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL·점구름은 PLY)', 'Save Aligned Scan (STL, point cloud as PLY)'],
 };
 /* 대표님 12/10: 따로 화면을 띄우지 말고 어셈블리 창 안에서. Start > 3D Scan(=setWB('scan'))은 어셈블리 작업대로 가서 스캔 모드를 켠다.
    스캔 모드에서는 어셈블리 도구 막대 뒤에 스캔 묶음이 붙는다. 기준·스캔 STL 은 Product 안 부품(엔진 Component)이고, 3D 는 엔진이 그린다.
    이 파일은 3D 위 겹 캔버스에 편차 색·데이텀 면·찍은 점만 그린다(카메라는 엔진 nativeCamFull). 부품 자리는 cad-shell/src/scan.rs(N.ext.scan)로 읽고 고친다. */
 WB.scan = { name: '3D Scan', icon: 'wb_scan', ins: 'Assembly', mode: '3d', doc: 'Product1.CATProduct', tb: '' };
-const SCAN_TB = 'sc_note sc_insert sc_pick_ref | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
+const SCAN_TB = 'sc_note sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
 const SCAN_TBN = ['3D Scan', 'Scan Alignment', 'Deviation', 'Inspection'];
 let SCAN_ON = false;
 const inScan = () => SCAN_ON && typeof S !== 'undefined' && S.wb === 'asm';
@@ -70,7 +71,7 @@ function scanOn() {
 function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); applyTb(); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('3D 스캔 모드를 껐습니다 (Start > 3D Scan 으로 다시 켭니다)', '3D Scan mode off (Start > 3D Scan to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref'));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -188,7 +189,7 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); }
+    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
@@ -321,7 +322,7 @@ function drawNow() {
     const devOn = slot === 1 && DEVVIS && DEV && DEV.length === m.nv;
     gl.uniform1f(LOC.uSel, (slot === 0 && SEL === 'ref') || (slot === 1 && (SEL === 'scan' || (SEL === 'dev' && !devOn))) ? 0.32 : 0);
     gl.uniform1i(LOC.uMode, devOn ? 1 : 0); gl.uniform1i(LOC.uFlat, slot === 0 ? 1 : 0);
-    gl.uniform3fv(LOC.uCol, slot === 0 ? [0.72, 0.76, 0.82] : [0.93, 0.78, 0.55]); gl.uniform1f(LOC.uA, alpha);
+    gl.uniform3fv(LOC.uCol, slot === 0 ? [0.72, 0.76, 0.82] : ED.on ? [0.8, 0.82, 0.84] : [0.93, 0.78, 0.55]); gl.uniform1f(LOC.uA, alpha);
     gl.bindVertexArray(m.gl.vao);
     // 점구름(PLY model.ply 등): 면이 없으면 점으로 (12/11)
     if (!m.nt) { gl.uniform1f(LOC.uPs, Math.max(2, Math.min(5, 2 * (devicePixelRatio || 1)))); gl.drawArrays(gl.POINTS, 0, m.nv); } else gl.drawElements(gl.TRIANGLES, m.idx.length, gl.UNSIGNED_INT, 0);
@@ -335,10 +336,11 @@ function drawNow() {
   const list = [];
   // 기준·스캔 형상은 엔진(어셈블리)이 그린다. 여기서는 편차 색을 입힌 스캔만 덧그림
   void refOn; void refA; void scA;
-  if (SCANVIS && DEVVIS && M[1] && DEV && DEV.length === M[1].nv) list.push([1, 1]);
+  if ((SCANVIS && DEVVIS && M[1] && DEV && DEV.length === M[1].nv) || (ED.on && M[1])) list.push([1, 1]);
   list.filter(x => x[1] >= 1).forEach(x => one(x[0], 1));
   const tr = list.filter(x => x[1] < 1);
   if (tr.length) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); tr.forEach(x => one(x[0], x[1])); gl.depthMask(true); gl.disable(gl.BLEND); }
+  edDrawSel();
   drawDatums();
   placeLabels();
 }
@@ -403,7 +405,7 @@ function bindInput() {
   // 엔진 3D 위에서: 도구(찍기·점 쌍·데이텀)가 켜져 있을 때만 왼쪽 클릭을 가로챈다. 회전·이동·확대·고르기는 엔진 그대로
   const host = $id('view'); let dn = null;
   const ui = t => t && t.closest && t.closest('.scw,#scbar,#scnote,#tree,.scmenu,#sctask');
-  const want = e => inScan() && TOOL && e.button === 0 && host && host.contains(e.target) && !ui(e.target);
+  const want = e => inScan() && TOOL && TOOL !== 'edit' && e.button === 0 && host && host.contains(e.target) && !ui(e.target);
   addEventListener('pointerdown', e => { if (!want(e)) return; dn = { x: e.clientX, y: e.clientY, id: e.pointerId }; e.stopPropagation(); e.preventDefault(); }, true);
   addEventListener('pointerup', e => { if (!dn || e.pointerId !== dn.id) return; const d = dn; dn = null; e.stopPropagation(); e.preventDefault(); if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) clickAt(e.clientX, e.clientY); }, true);
   ['mousedown', 'mouseup', 'click'].forEach(k => addEventListener(k, e => { if (want(e)) { e.stopPropagation(); e.preventDefault(); } }, true));
@@ -468,6 +470,7 @@ function pairTask() {
   else if (TOOL === 'datum' && DT) { tk.style.display = 'block'; tk.textContent = T('데이텀 ' + DT.k + ': ' + (DT.side === 's' ? '스캔(주황)' : '기준(회색)') + ' 의 평평한 면을 찍으십시오 · Esc 끝', 'Datum ' + DT.k + ': click a flat face on the ' + (DT.side === 's' ? 'SCAN (orange)' : 'REFERENCE (gray)') + ' · Esc to stop'); }
   else if (TOOL === 'move') { tk.style.display = 'block'; tk.textContent = T('스캔 옮기기: 왼쪽 끌기 = 옮기기 · Ctrl+왼쪽 끌기 = 돌리기 · Esc 끝', 'Move scan: left drag = move · Ctrl+left drag = rotate · Esc to stop'); }
   else if (TOOL === 'probe') { tk.style.display = 'block'; tk.textContent = T('스캔 위를 찍으면 그 자리 편차가 나옵니다 · Esc 끝', 'Click on the scan to show the deviation there · Esc to stop'); }
+  else if (TOOL === 'edit') edTask();
   else tk.style.display = 'none';
 }
 function placeLabels() {
@@ -1175,13 +1178,13 @@ function openWin(k) {
   if (k === 'inspect' && !DEV && M[0] && M[1]) computeDev(true).then(() => buildWin('inspect'));
   buildWin(k); if (inScan()) markBars();
 }
-function closeWin(k) { const w = WINS[k]; w.open = false; if (w.el) w.el.hidden = true; if ((k === 'align' && TOOL === 'pairs') || (k === 'datum' && TOOL === 'datum') || (k === 'move' && TOOL === 'move')) setTool(null); if (k === 'datum') DT = null; if (inScan()) markBars(); }
+function closeWin(k) { const w = WINS[k]; w.open = false; if (w.el) w.el.hidden = true; if ((k === 'align' && TOOL === 'pairs') || (k === 'datum' && TOOL === 'datum') || (k === 'move' && TOOL === 'move')) setTool(null); if (k === 'datum') DT = null; if (k === 'edit') edEnd(); if (inScan()) markBars(); }
 function dragHead(w, hd) { hd.onpointerdown = e => { if (e.target.closest('button')) return; hd.setPointerCapture(e.pointerId); const r = w.el.getBoundingClientRect(), pr = w.el.offsetParent.getBoundingClientRect(); const ox = e.clientX - r.left, oy = e.clientY - r.top;
   hd.onpointermove = ev => { w.x = Math.max(0, Math.min(pr.width - 60, ev.clientX - pr.left - ox)); w.y = Math.max(0, Math.min(pr.height - 30, ev.clientY - pr.top - oy)); w.el.style.left = w.x + 'px'; w.el.style.top = w.y + 'px'; };
   hd.onpointerup = () => { hd.onpointermove = null; }; }; }
 function buildWin(k) {
   const w = WINS[k]; if (!w || !w.el || !w.open) return;
-  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w);
+  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w);
   if (k !== 'align') return;
   G.icpIt = G.icpIt == null ? 50 : G.icpIt; G.icpN = G.icpN == null ? 30000 : G.icpN; G.icpKeep = G.icpKeep == null ? 90 : G.icpKeep; G.icpMax = G.icpMax == null ? 0 : G.icpMax;
   const full = PAIRS.filter(p => p.s && p.r).length;
@@ -1265,6 +1268,228 @@ function saveReport() {
   const txt = '﻿' + L.join('\r\n'); dl(M[1].name.replace(/\.(stl|ply|obj)$/i, '') + '_deviation.csv', 'text/csv', new TextEncoder().encode(txt));
 }
 
+/* ───── 스캔 메쉬 고치기 (12/11 대표님 V224: "스캔된 메시를 골라서 지울 수 있게, 내가 컨트롤") ─────
+   고칠 대상 = 스캔 부품(SCC). 계산(고르기·지우기·되돌리기)은 devcalc(Rust). 고치는 동안은 이 겹 캔버스가 스캔을 그리고 엔진 부품은 잠시 숨김.
+   도구: 상자 · 올가미 · 브러시(화면 원) · 이어진 조각(찍기) / 튄 조각 자동 · 반대로 · 풀기 / Delete 지우기 · Ctrl+Z 되돌리기
+   Shift = 더하기, Ctrl = 빼기. "보이는 것만"이 켜져 있으면 앞에 보이는 면·점만 고름(Rust 소프트웨어 깊이 그림). 창을 닫거나 '부품에 반영'을 누르면 엔진 부품이 바뀜 */
+WINS.edit = { open: false, el: null, x: -1, y: 10 };
+const ED = { on: false, tool: 'box', front: true, brush: 28, ratio: 5, pr: 0, pk: 3, n: 0, undo: 0, sel: null, selBuf: null, dirty: false, hid: false, busy: false };
+const edTotal = () => { const m = M[1]; return m ? (m.nt || m.nv) : 0; };
+const edUnit = () => (M[1] && !M[1].nt ? T('점', 'points') : T('삼각형', 'triangles'));
+async function edStart() {
+  if (!inScan()) scanOn();
+  if (SCC == null) {
+    const ex = engState(), sid = ex && ex.asm && ex.asm.sel ? ex.asm.sel.id : null;
+    const sc = CMP.filter(c => SCAN_RE.test(c.src || ''));
+    const id = compOf(sid) && sid !== RC ? sid : (sc.filter(c => c.id !== RC).length === 1 ? sc.filter(c => c.id !== RC)[0].id : null);
+    if (id == null) { closeWin('edit'); pickRole('scan'); tell(T('고칠 스캔 부품을 3D 나 트리에서 찍은 뒤 다시 [스캔 메쉬 고치기]를 누르십시오', 'Click the scan component to edit, then press [Edit Scan Mesh] again')); return false; }
+    await setRole('scan', id);
+  }
+  if (!M[1]) { if (!busyN) loadRoles(); busy(true, T('스캔 형상을 받는 중…', 'Loading the scan mesh…')); try { for (let i = 0; i < 600 && !M[1]; i++) await new Promise(r => setTimeout(r, 100)); } finally { busy(false); } }
+  if (!M[1]) { closeWin('edit'); tell(T('스캔 형상을 읽지 못했습니다', 'Could not load the scan mesh')); return false; }
+  ED.on = true; ED.n = 0; ED.sel = null; ED.dirty = false;
+  const r = await call('edit', { f: 'reset', slot: 1 }); ED.undo = r && r.undo || 0;
+  if (SCC != null) { ED.hid = true; setVis(SCC, false); }
+  try { SW.cmd('SelectFeatures', { ids: [] }); } catch (e) { }   // 어셈블리의 '고른 부품 Delete = 부품 지우기' 글쇠가 먼저 받지 않게
+  if (TOOL !== 'edit') setTool('edit');
+  edTask(); buildWin('edit'); draw(); edFocus();
+  tell(T('스캔 고치기: 왼쪽 끌기로 고르고 Delete 로 지웁니다 · Shift 더하기 · Ctrl 빼기 · Ctrl+Z 되돌리기 · 회전은 오른쪽 끌기', 'Edit scan: left-drag to select, Delete to remove · Shift add · Ctrl subtract · Ctrl+Z undo · right-drag rotates'));
+  return true;
+}
+function edEnd() {
+  if (!ED.on) return; ED.on = false; if (EDK && document.activeElement === EDK) EDK.blur();
+  if (ED.dirty) edApply(true);
+  if (ED.hid && SCC != null) setVis(SCC, true); ED.hid = false;
+  if (TOOL === 'edit') setTool(null);
+  ED.sel = null; ED.n = 0; edBand(null); edTask(); draw();
+}
+function edTask() {
+  const tk = $id('sctask'); if (!tk) return;
+  if (!ED.on) { if (!TOOL) tk.style.display = 'none'; return; }
+  tk.style.display = 'block';
+  const tn = { box: T('상자', 'Box'), lasso: T('올가미', 'Lasso'), brush: T('브러시', 'Brush'), piece: T('이어진 조각', 'Connected piece') }[ED.tool];
+  tk.textContent = T('스캔 고치기 [' + tn + ']: 왼쪽 ' + (ED.tool === 'piece' ? '찍기' : '끌기') + ' = 고르기 · Shift 더하기 · Ctrl 빼기 · Delete 지우기 · Ctrl+Z 되돌리기 · 고른 ' + ED.n.toLocaleString() + ' / ' + edTotal().toLocaleString(),
+    'Edit scan [' + tn + ']: left ' + (ED.tool === 'piece' ? 'click' : 'drag') + ' = select · Shift add · Ctrl subtract · Delete remove · Ctrl+Z undo · selected ' + ED.n.toLocaleString() + ' / ' + edTotal().toLocaleString());
+}
+function edGot(r, what) {
+  if (!r || !r.ok) { tell(T('고르기 실패', 'Selection failed') + (r && r.error ? ' (' + r.error + ')' : '')); return; }
+  ED.n = r.n | 0; ED.undo = r.undo | 0; ED.sel = r.sel || null;
+  if (gl && ED.sel) { if (!ED.selBuf) ED.selBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ED.selBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ED.sel, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); }
+  if (what) tell(what + ' — ' + T('고른 ', 'selected ') + ED.n.toLocaleString() + ' / ' + edTotal().toLocaleString() + ' ' + edUnit());
+  edTask(); buildWin('edit'); draw();
+}
+function edMat() { const { PV, w, h } = matrices(); return { m: Array.from(m4.mul(PV, m4.ofX(X))), w, h }; }
+async function edPoly(poly, mode, what) {
+  if (!M[1] || ED.busy) return; ED.busy = true;
+  try { const { m, w, h } = edMat(); edGot(await call('edit', { f: 'poly', slot: 1, m, w, h, poly, mode, front: ED.front }), what); } finally { ED.busy = false; }
+}
+async function edPiece(cx, cy, mode) {
+  const h = await pickSlot(1, cx, cy); if (!h) return tell(T('스캔 위를 찍으십시오', 'Click on the scan'));
+  edGot(await call('edit', { f: 'conn', slot: 1, i: h.tri, mode }), T('이어진 조각', 'Connected piece'));
+}
+async function edSmall() {
+  if (!M[1]) return; const m = M[1];
+  const diag = Math.hypot(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]);
+  const r = ED.pr > 0 ? ED.pr : 3 * diag / Math.sqrt(Math.max(1, m.nv));
+  busy(true, T('튄 조각 찾는 중…', 'Finding stray pieces…')); await tick();
+  try { const q = await call('edit', { f: 'small', slot: 1, ratio: Math.max(0.0001, ED.ratio / 100), r, k: ED.pk, mode: 1 });
+    edGot(q, m.nt ? T('튄 조각 ', 'Stray pieces ') + (q && q.picked | 0) + ' / ' + T('조각 ', 'pieces ') + (q && q.pieces | 0) : T('외톨이 점 (반지름 ', 'Isolated points (radius ') + fx(r, 2) + ' mm)'); } finally { busy(false); }
+}
+async function edSimple(f, what) { if (!M[1]) return; edGot(await call('edit', { f, slot: 1 }), what); }
+function edMesh(r) {
+  const m = M[1]; if (!m) return;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < r.pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = r.pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  Object.assign(m, { nt: r.nt, nv: r.nv, pos: r.pos, nrm: r.nrm, idx: r.idx, lo, hi });
+  upload(1); DEV = null; DEVST = null; PROBES.length = 0; uploadDev();
+  ED.sel = null; ED.n = 0; ED.undo = r.undo | 0; ED.dirty = true;
+  edTask(); buildWin('edit'); refreshUI(); draw();
+}
+async function edDel() {
+  if (!M[1]) return; if (!ED.n) return tell(T('먼저 지울 곳을 고르십시오', 'Select what to remove first'));
+  const n0 = edTotal(), k = ED.n;
+  busy(true, T('지우는 중…', 'Removing…')); await tick();
+  try { const r = await call('edit', { f: 'del', slot: 1 }); if (!r || !r.ok) return tell(T('지우기 실패', 'Remove failed'));
+    edMesh(r); tell(T('지움: ', 'Removed: ') + k.toLocaleString() + ' ' + edUnit() + ' (' + n0.toLocaleString() + ' → ' + edTotal().toLocaleString() + ')' + T(' · Ctrl+Z 되돌리기', ' · Ctrl+Z to undo')); } finally { busy(false); }
+}
+async function edUndo() {
+  const r = await call('edit', { f: 'undo', slot: 1 });
+  if (!r || !r.ok) return tell(T('되돌릴 것이 없습니다', 'Nothing to undo'));
+  edMesh(r); tell(T('되돌렸습니다: ', 'Undone: ') + edTotal().toLocaleString() + ' ' + edUnit());
+}
+/* 지금 스캔을 PLY(바이너리, 원래 부품 좌표) 바이트로: 메쉬 = 점+면, 점구름 = 점+법선 */
+function edPly() {
+  const m = M[1], pts = !m.nt;
+  const h = new TextEncoder().encode('ply\nformat binary_little_endian 1.0\ncomment Starworks Craft CAD edited scan\nelement vertex ' + m.nv + '\nproperty float x\nproperty float y\nproperty float z\n' + (pts ? 'property float nx\nproperty float ny\nproperty float nz\n' : '') + (pts ? '' : 'element face ' + m.nt + '\nproperty list uchar int vertex_indices\n') + 'end_header\n');
+  const vr = pts ? 24 : 12, out = new Uint8Array(h.length + m.nv * vr + (pts ? 0 : m.nt * 13)), dv = new DataView(out.buffer); out.set(h);
+  let o = h.length;
+  for (let i = 0; i < m.nv; i++) { for (let k = 0; k < 3; k++) dv.setFloat32(o + k * 4, m.pos[i * 3 + k], true); if (pts) for (let k = 0; k < 3; k++) dv.setFloat32(o + 12 + k * 4, m.nrm[i * 3 + k], true); o += vr; }
+  if (!pts) for (let t = 0; t < m.nt; t++) { out[o] = 3; for (let k = 0; k < 3; k++) dv.setInt32(o + 1 + k * 4, m.idx[t * 3 + k], true); o += 13; }
+  return out;
+}
+function edStl() {
+  const m = M[1], n = m.nt, b = new ArrayBuffer(84 + 50 * n), dv = new DataView(b);
+  const hd = 'Starworks Craft CAD edited scan'; for (let i = 0; i < hd.length; i++) dv.setUint8(i, hd.charCodeAt(i)); dv.setUint32(80, n, true);
+  for (let t = 0; t < n; t++) { const o = 84 + t * 50, P = [0, 1, 2].map(k => { const i = m.idx[t * 3 + k] * 3; return [m.pos[i], m.pos[i + 1], m.pos[i + 2]]; });
+    const nn = nrm3(cross3(sub3(P[1], P[0]), sub3(P[2], P[0]))); [nn, ...P].forEach((v, j) => { for (let k = 0; k < 3; k++) dv.setFloat32(o + j * 12 + k * 4, isFinite(v[k]) ? v[k] : 0, true); }); }
+  return new Uint8Array(b);
+}
+function edApply(quiet) {
+  const c = compOf(SCC); if (!M[1] || !c || !(window.SW && SW.send)) return;
+  const u8 = edPly(), stem = baseName(c.src || c.name).replace(/\.(stl|ply|obj)$/i, '');
+  CACHE.set(baseName(c.src), u8); M[1].u8 = u8;
+  try { SW.send({ t: 'scan', op: 'replace', comp: SCC, name: stem + '.ply', b64: b64of(M[1].nt ? u8 : thinPly(u8)) }); } catch (e) { return tell(T('부품에 반영하지 못했습니다', 'Could not apply to the component')); }
+  ED.dirty = false; buildWin('edit');
+  tell(T('고친 스캔을 부품 ', 'Applied the edited scan to component ') + c.name + T('에 반영했습니다', '') + ' (' + edTotal().toLocaleString() + ' ' + edUnit() + ')' + (quiet ? '' : T(' · 저장(Save)하면 Product 에 같이 저장됩니다', ' · Save keeps it in the Product')));
+  if (M[0] && DEVST == null && quiet) computeDev(false);
+}
+function edSave(kind) {
+  if (!M[1]) return; const c = compOf(SCC), stem = baseName((c && c.src) || M[1].name).replace(/\.(stl|ply|obj)$/i, '') + '_edit';
+  if (kind === 'stl' && M[1].nt) dl(stem + '.stl', 'model/stl', edStl()); else dl(stem + '.ply', 'application/octet-stream', edPly());
+}
+function buildEditWin(w) {
+  const m = M[1], pts = m && !m.nt, tb = (k, ko, en) => '<button class="b' + (ED.tool === k ? ' pri' : '') + '" data-t="' + k + '">' + T(ko, en) + '</button>';
+  w.el.innerHTML = '<div class="hd"><span>' + T('스캔 메쉬 고치기', 'Edit Scan Mesh') + '</span><button data-x title="' + esc(T('닫기 (고친 것은 부품에 반영)', 'Close (applies the edit to the component)')) + '">×</button></div><div class="bd">'
+    + '<div>' + (m ? '<b>' + esc(compOf(SCC) ? compOf(SCC).name : m.name) + '</b> — ' + edTotal().toLocaleString() + ' ' + edUnit() : T('스캔이 없습니다', 'No scan')) + '</div>'
+    + '<fieldset><legend>' + T('고르기 (왼쪽 끌기 · Shift 더하기 · Ctrl 빼기)', 'Select (left drag · Shift add · Ctrl subtract)') + '</legend>'
+    + tb('box', '상자', 'Box') + tb('lasso', '올가미', 'Lasso') + tb('brush', '브러시', 'Brush') + tb('piece', '이어진 조각', 'Piece')
+    + '<div class="g"><span>' + T('브러시 크기 px', 'Brush size px') + '</span><input type="number" min="4" max="300" data-e="brush" value="' + ED.brush + '"></div>'
+    + '<label><input type="checkbox" data-c="front"' + (ED.front ? ' checked' : '') + '> ' + T('보이는 것만 (뒤쪽은 안 고름)', 'Visible only (skip hidden back side)') + '</label></fieldset>'
+    + '<fieldset><legend>' + T('자동', 'Automatic') + '</legend>'
+    + (pts ? '<div class="g"><span title="' + esc(T('0 = 점 간격으로 자동', '0 = auto from point spacing')) + '">' + T('이웃 반지름 mm', 'Neighbor radius mm') + '</span><input type="number" min="0" step="0.1" data-e="pr" value="' + ED.pr + '"><span>' + T('이웃 최소 수', 'Min neighbors') + '</span><input type="number" min="1" max="50" data-e="pk" value="' + ED.pk + '"></div>'
+      + '<button class="b pri" data-a="small">' + T('외톨이 점 고르기', 'Select isolated points') + '</button>'
+      : '<div class="g"><span title="' + esc(T('가장 큰 조각의 이 % 보다 작은 조각', 'Pieces smaller than this % of the largest piece')) + '">' + T('조각 크기 % 미만', 'Piece size below %') + '</span><input type="number" min="0.01" max="99" step="0.5" data-e="ratio" value="' + ED.ratio + '"></div>'
+      + '<button class="b pri" data-a="small">' + T('튄 작은 조각 고르기', 'Select small stray pieces') + '</button>')
+    + '<br><button class="b" data-a="invert">' + T('반대로', 'Invert') + '</button><button class="b" data-a="clear">' + T('고른 것 풀기', 'Clear selection') + '</button></fieldset>'
+    + '<fieldset><legend>' + T('고친 것', 'Edit') + '</legend><div class="res">' + T('고른 ', 'Selected ') + '<b>' + ED.n.toLocaleString() + '</b> ' + edUnit() + '</div>'
+    + '<button class="b pri" data-a="del"' + (ED.n ? '' : ' disabled') + '>' + T('지우기 (Delete)', 'Remove (Delete)') + '</button><button class="b" data-a="undo"' + (ED.undo ? '' : ' disabled') + '>' + T('되돌리기 (Ctrl+Z)', 'Undo (Ctrl+Z)') + ' ' + ED.undo + '</button>'
+    + '<br><button class="b' + (ED.dirty ? ' pri' : '') + '" data-a="apply"' + (ED.dirty ? '' : ' disabled') + '>' + T('부품에 반영', 'Apply to component') + '</button>'
+    + (pts ? '' : '<button class="b" data-a="stl">' + T('STL 저장', 'Save STL') + '</button>') + '<button class="b" data-a="ply">' + T('PLY 저장', 'Save PLY') + '</button>'
+    + '<div style="opacity:.7;font-size:11px;margin-top:4px">' + T('저장 좌표는 스캔 파일 원래 좌표입니다(정렬된 자리는 [정렬된 스캔 저장]).', 'Saved in the scan file\'s own coordinates (use [Save Aligned Scan] for the aligned position).') + '</div></fieldset>'
+    + '</div>';
+  if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 300); w.el.style.left = w.x + 'px'; }
+  dragHead(w, w.el.querySelector('.hd'));
+  w.el.querySelector('[data-x]').onclick = () => closeWin('edit');
+  w.el.querySelectorAll('[data-t]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); ED.tool = b.dataset.t; if (TOOL !== 'edit') setTool('edit'); edTask(); buildWin('edit'); }; });
+  w.el.querySelectorAll('[data-e]').forEach(i => { i.onchange = () => { ED[i.dataset.e] = num(i.value, ED[i.dataset.e]); }; });
+  w.el.querySelectorAll('[data-c]').forEach(i => { i.onchange = () => { ED[i.dataset.c] = i.checked; }; });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); return ({ small: edSmall, invert: () => edSimple('invert', T('반대로', 'Inverted')), clear: () => edSimple('clear', T('풀었습니다', 'Cleared')), del: edDel, undo: edUndo, apply: () => edApply(false), stl: () => edSave('stl'), ply: () => edSave('ply') })[b.dataset.a](); }; });
+}
+/* 고른 것 그리기 (drawNow 끝에서) */
+function edDrawSel() {
+  const m = M[1]; if (!ED.on || !m || !m.gl || !ED.sel || !ED.sel.length || !ED.selBuf) return;
+  gl.uniformMatrix4fv(LOC.uM, false, m4.ofX(X)); gl.uniform1i(LOC.uMode, 0); gl.uniform1i(LOC.uFlat, 0); gl.uniform1f(LOC.uSel, 0);
+  gl.uniform3fv(LOC.uCol, [0.95, 0.12, 0.1]); gl.uniform1f(LOC.uA, 1);
+  gl.bindVertexArray(m.gl.vao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ED.selBuf);
+  gl.depthFunc(gl.LEQUAL); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+  if (!m.nt) { gl.uniform1f(LOC.uPs, Math.max(3, Math.min(7, 3 * (devicePixelRatio || 1)))); gl.drawElements(gl.POINTS, ED.sel.length, gl.UNSIGNED_INT, 0); }
+  else gl.drawElements(gl.TRIANGLES, ED.sel.length, gl.UNSIGNED_INT, 0);
+  gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthFunc(gl.LESS);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.gl.bufs[3]); gl.bindVertexArray(null);
+}
+/* 끌기 띠(상자·올가미·브러시 원) */
+function edBand(d) {
+  let s = $id('scband');
+  if (!d) { if (s) s.style.display = 'none'; return; }
+  if (!s) { s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.id = 'scband'; s.setAttribute('style', 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6;overflow:visible'); view.append(s); }
+  s.style.display = 'block';
+  const st = 'fill="rgba(239,68,68,.10)" stroke="#dc2626" stroke-width="1.2" stroke-dasharray="5 3"';
+  if (d.k === 'box') s.innerHTML = '<rect x="' + Math.min(d.x0, d.x1) + '" y="' + Math.min(d.y0, d.y1) + '" width="' + Math.abs(d.x1 - d.x0) + '" height="' + Math.abs(d.y1 - d.y0) + '" ' + st + '/>';
+  else if (d.k === 'lasso') s.innerHTML = '<polygon points="' + d.pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '" ' + st + '/>';
+  else s.innerHTML = '<circle cx="' + d.x1 + '" cy="' + d.y1 + '" r="' + ED.brush + '" ' + st + '/>';
+}
+const edCircle = (x, y, r) => { const o = []; for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; o.push(x + r * Math.cos(a), y + r * Math.sin(a)); } return o; };
+let EDQ = null;   // 브러시: 처리 중 들어온 다음 원
+async function edBrushAt(x, y, mode) { if (ED.busy) { EDQ = [x, y, mode]; return; } await edPoly(edCircle(x, y, ED.brush), mode); if (EDQ) { const q = EDQ; EDQ = null; edBrushAt(q[0], q[1], q[2]); } }
+/* 글쇠 받는 자리: 어셈블리(asm.js)의 Ctrl+Z(조립 되돌리기)·Delete(부품 지우기)가 창 전체에서 먼저 받으므로,
+   고치는 동안은 보이지 않는 글 칸(contenteditable)에 초점을 두어 그쪽 글쇠가 비켜 가게 한다(그 모듈들은 글 칸 안 글쇠를 건드리지 않음) */
+let EDK = null;
+function edFocus(pt) {
+  if (!ED.on || pt === 'touch' || pt === 'pen') return;
+  if (!EDK) { EDK = document.createElement('div'); EDK.id = 'scedkey'; EDK.contentEditable = 'true'; EDK.tabIndex = -1; EDK.setAttribute('aria-hidden', 'true');
+    EDK.setAttribute('style', 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;overflow:hidden;outline:none;caret-color:transparent;z-index:-1');
+    EDK.addEventListener('input', () => { EDK.textContent = ''; }); EDK.addEventListener('blur', () => { EDK.textContent = ''; }); document.body.append(EDK); }
+  try { EDK.focus({ preventScroll: true }); } catch (e) { }
+}
+(function edInput() {
+  let dg = null;
+  const ui = t => t && t.closest && t.closest('.scw,#scbar,#scnote,#tree,.scmenu,#sctask');
+  const want = e => ED.on && TOOL === 'edit' && inScan() && e.button === 0 && cv && $id('view') && $id('view').contains(e.target) && !ui(e.target);
+  const loc = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  addEventListener('pointerdown', e => { if (ED.on && TOOL === 'edit' && cv && $id('view') && $id('view').contains(e.target) && !ui(e.target)) edFocus(e.pointerType);
+    if (!want(e)) return; e.stopImmediatePropagation(); e.preventDefault();
+    const [x, y] = loc(e), mode = e.shiftKey ? 1 : (e.ctrlKey || e.metaKey) ? 2 : 0;
+    dg = { id: e.pointerId, k: ED.tool, x0: x, y0: y, x1: x, y1: y, pts: [[x, y]], mode, cx: e.clientX, cy: e.clientY };
+    try { e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); } catch (er) { }
+    if (dg.k === 'brush') { dg.mode = mode === 2 ? 2 : 1; if (mode === 0) edSimple('clear'); edBand(dg); edBrushAt(x, y, dg.mode); } }, true);
+  addEventListener('pointermove', e => {
+    if (ED.on && TOOL === 'edit' && ED.tool === 'brush' && !dg && cv && view && !view.hidden) { const [x, y] = loc(e); const r = cv.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && !ui(e.target)) edBand({ k: 'brush', x1: x, y1: y }); else edBand(null); }
+    if (!dg || e.pointerId !== dg.id) return; e.stopImmediatePropagation(); e.preventDefault();
+    const [x, y] = loc(e); dg.x1 = x; dg.y1 = y;
+    if (dg.k === 'lasso') { const l = dg.pts[dg.pts.length - 1]; if (Math.hypot(x - l[0], y - l[1]) > 3) dg.pts.push([x, y]); }
+    if (dg.k === 'brush') { const l = dg.pts[dg.pts.length - 1]; if (Math.hypot(x - l[0], y - l[1]) > ED.brush * 0.4) { dg.pts.push([x, y]); edBrushAt(x, y, dg.mode); } }
+    if (dg.k !== 'piece') edBand(dg); }, true);
+  addEventListener('pointerup', async e => {
+    if (!dg || e.pointerId !== dg.id) return; e.stopImmediatePropagation(); e.preventDefault();
+    const d = dg; dg = null; if (d.k !== 'brush') edBand(null);
+    const small = d.k === 'lasso' ? d.pts.length < 3 || Math.max(...d.pts.map(q => Math.hypot(q[0] - d.x0, q[1] - d.y0))) < 5 : Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 5;
+    if (d.k === 'piece' || (small && d.k !== 'brush')) { if (d.k === 'piece' || d.mode) return edPiece(d.cx, d.cy, d.mode); return edSimple('clear', T('고른 것을 풀었습니다', 'Selection cleared')); }
+    if (d.k === 'box') { const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1); return edPoly([x0, y0, x1, y0, x1, y1, x0, y1], d.mode, T('상자', 'Box')); }
+    if (d.k === 'lasso') { let p = d.pts; if (p.length > 1000) { const s = p.length / 1000; p = Array.from({ length: 1000 }, (_, i) => p[Math.floor(i * s)]); } if (p.length < 3) return; return edPoly([].concat(...p), d.mode, T('올가미', 'Lasso')); }
+    if (d.k === 'brush') tell(T('브러시', 'Brush') + ' — ' + T('고른 ', 'selected ') + ED.n.toLocaleString() + ' / ' + edTotal().toLocaleString() + ' ' + edUnit());
+  }, true);
+  ['mousedown', 'mouseup', 'click', 'dblclick'].forEach(k => addEventListener(k, e => { if (want(e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true));
+  addEventListener('keydown', e => {
+    if (!ED.on || !inScan()) return; const tg = e.target; if (tg && /INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return;
+    const k = e.key, c = e.ctrlKey || e.metaKey;
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); edDel(); }
+    else if (c && (k === 'z' || k === 'Z')) { e.preventDefault(); e.stopImmediatePropagation(); edUndo(); }
+    else if (c && (k === 'i' || k === 'I')) { e.preventDefault(); e.stopImmediatePropagation(); edSimple('invert', T('반대로', 'Inverted')); }
+    else if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (ED.n) edSimple('clear', T('고른 것을 풀었습니다', 'Selection cleared')); else closeWin('edit'); }
+  }, true);
+})();
+ACT.sc_edit = () => { if (WINS.edit.open) closeWin('edit'); else { openWin('edit'); edStart(); } };
+
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
   enter: () => scanOn(), off: () => scanOff(), insert: (name, u8) => insertFiles([{ name, u8 }]), role: (r, id) => setRole(r, id), roles: () => ({ ref: RC, scan: SCC }), pickRole: r => pickRole(r), comps: () => CMP.slice(), note: on => showNote(on),
@@ -1283,6 +1508,7 @@ window.SWScan = {
   datumPlane: async (k, side, p) => { const slot = side === 's' ? 1 : 0; const m = M[slot]; if (!m) return null; const diag = Math.hypot(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]); const rad = G.dRad > 0 ? G.dRad : Math.max(2, diag * 0.04); const r = await call('plane', { slot, p, radius: rad, ang: G.dAng || 10 }); if (!r || !r.ok) return null; DATUM[k][side] = { c: r.c, n: r.n, cnt: r.cnt, rms: r.rms, mx: r.mx, ext: r.ext, rad }; refreshUI(); buildWin('datum'); draw(); return DATUM[k][side]; },
   datums: () => JSON.parse(JSON.stringify(DATUM)), datumAlign: () => datumAlign(), clearDatums: () => delNode('datums'),
   move: (t, r) => moveBy(t || [0, 0, 0], r || [0, 0, 0]),
+  edit: { start: () => edStart(), end: () => closeWin('edit'), open: () => { openWin('edit'); return edStart(); }, tool: k => { ED.tool = k; buildWin('edit'); edTask(); }, poly: (p, mode) => edPoly(p, mode | 0), piece: (cx, cy, mode) => edPiece(cx, cy, mode | 0), small: o => { if (o) Object.assign(ED, o); return edSmall(); }, invert: () => edSimple('invert'), clear: () => edSimple('clear'), del: () => edDel(), undo: () => edUndo(), apply: () => edApply(false), front: on => { ED.front = !!on; }, state: () => ({ on: ED.on, tool: ED.tool, n: ED.n, total: edTotal(), undo: ED.undo, dirty: ED.dirty, points: !!(M[1] && !M[1].nt) }), ply: () => edPly() },
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
 };
