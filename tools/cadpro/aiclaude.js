@@ -383,7 +383,7 @@
   const listDir = async (filter, depth) => {
     const out = [], re = filter ? new RegExp('\\.(' + String(filter).replace(/[^a-z0-9_,|]/gi, '').split(/[,|]/).filter(Boolean).join('|') + ')$', 'i') : null;
     if (DIRFILES) { for (const f of DIRFILES) { const p = f.webkitRelativePath.split('/').slice(1).join('/') || f.name; if (!re || re.test(p)) out.push({ path: p, size: f.size, file: f }); if (out.length >= 800) break; } return out; }
-    const walk = async (h, pre, d) => { for await (const [nm, e] of h.entries()) { if (out.length >= 800) return; if (e.kind === 'directory') { if (d < (depth || 3) && !/^(\.|node_modules$)/.test(nm)) await walk(e, pre + nm + '/', d + 1); } else if (!re || re.test(nm)) { const f = await e.getFile(); out.push({ path: pre + nm, size: f.size, handle: e, file: f }); } } };
+    const walk = async (h, pre, d) => { for await (const [nm, e] of h.entries()) { if (out.length >= 800) return; if (e.kind === 'directory') { if (d < (depth || 3) && !/^(\.|node_modules$)/.test(nm)) await walk(e, pre + nm + '/', d + 1); } else if (!re || re.test(nm)) { const f = await e.getFile(); try { if (!f.webkitRelativePath) Object.defineProperty(f, 'webkitRelativePath', { value: h === DIR ? DIR.name + '/' + pre + nm : (DIR ? DIR.name + '/' : '') + pre + nm }); } catch (x) {} out.push({ path: pre + nm, size: f.size, handle: e, file: f }); } } };
     if (DIR) await walk(DIR, '', 1); return out; };
   const findFiles = async names => { const all = await listDir(null, 4); const got = [];
     for (const n of names) { const k = String(n).replace(/\\/g, '/').toLowerCase(); const f = all.find(x => x.path.toLowerCase() === k) || all.find(x => x.path.toLowerCase().endsWith('/' + k) || x.path.split('/').pop().toLowerCase() === k); if (!f) throw new Error('file not found in folder: ' + n); got.push(f); } return got; };
@@ -437,7 +437,11 @@
     }
     if (name === 'use_files') {
       if (!DIR && !DIRFILES && !(await pickDir(b))) return 'The user did not choose a folder.';
-      const got = await findFiles(i.paths || []);
+      let got;
+      if (i.folder != null) { const pre = String(i.folder).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').toLowerCase(); const re = new RegExp('\\.(' + String(i.filter || 'ply,stl,obj').replace(/[^a-z0-9_,]/gi, '').split(',').filter(Boolean).join('|') + ')$', 'i');
+        got = (await listDir(null, 5)).filter(x => (!pre || x.path.toLowerCase().startsWith(pre + '/')) && re.test(x.path)); if (!got.length) throw new Error('no matching files under folder ' + (i.folder || '(root)'));
+        got.forEach(x => { x.handle = null; }); }   // 폴더째 넘길 때는 숨은 input(webkitdirectory) 길로 — 상대 경로로 세션을 나눔
+      else got = await findFiles(i.paths || []);
       if ((i.mode || 'next_dialog') === 'open') { dropFiles(got); return 'opened by drop: ' + got.map(x => x.path).join(', ') + '. ' + await after(1500); }
       QUEUE = { items: got, until: Date.now() + 120000 };
       return 'Queued ' + got.length + ' file(s). The next file dialog the CAD opens (File > Open, Insert > Existing Component, scan import, …) will receive them instead of asking the user. Now click the menu or button that opens that dialog.';
@@ -462,8 +466,8 @@
     { name: 'wait', description: 'Wait for something to finish (ms, max 15000), then report status.', input_schema: { type: 'object', properties: { ms: { type: 'integer' } }, additionalProperties: false } },
     { name: 'files', description: 'List files in a folder on the user\'s computer. The first time (or with action choose_folder) the user is shown a button to choose the folder; afterwards the folder is remembered. filter = extensions like "stl,ply,stp".',
       input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'choose_folder'] }, filter: { type: 'string' }, depth: { type: 'integer' } }, additionalProperties: false } },
-    { name: 'use_files', description: 'Use files from the chosen folder. mode next_dialog (default): queue them so the next file dialog the CAD opens receives them (then click the menu/button that opens the dialog, e.g. Insert > Existing Component to add STL scans to the current Product). mode open: open them directly as if dropped on the window.',
-      input_schema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, mode: { type: 'string', enum: ['next_dialog', 'open'] } }, required: ['paths'], additionalProperties: false } },
+    { name: 'use_files', description: 'Use files from the chosen folder. Give paths (files), or folder (a subfolder path, "" = the whole chosen folder; filter default "ply,stl,obj") to hand over a whole folder, e.g. to the scan toolbar\'s Scan Project Folder button (sc_project). mode next_dialog (default): queue them so the next file dialog the CAD opens receives them (then click the menu/button that opens the dialog, e.g. Insert > Existing Component to add STL scans to the current Product). mode open: open them directly as if dropped on the window.',
+      input_schema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, folder: { type: 'string' }, filter: { type: 'string' }, mode: { type: 'string', enum: ['next_dialog', 'open'] } }, additionalProperties: false } },
   ];
   const TOOLS = [
     { name: 'cad_run', description: 'Run one or more Starworks Craft CAD text commands (separate with ; or newlines) in the user\'s open CAD. Execution stops at the first ERR. Returns one OK/ERR line per command plus the current workbench and the end of the model tree.',
