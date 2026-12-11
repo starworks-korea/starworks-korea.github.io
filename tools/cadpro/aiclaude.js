@@ -85,7 +85,14 @@
   const relayout = () => { requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
   const show = on => { P.hidden = !on; btn.classList.toggle('on', on); LS.set('open', on ? '1' : null); relayout(); if (on) { refreshMode(); setTimeout(() => { IN.focus(); if (mode() === 'none' && sampleChecked) chromeCard(); }, 0); } };
   // V230 대표님 12/11 "크롬처럼 옆에 창이 열리게": 단추 = 옆 Claude 창 열기·닫기 (안내 작은 창 아님)
-  btn.onclick = () => { if (!P.hidden) { LS.set('panel', null); return show(false); } LS.set('panel', '1'); show(true); };   // V226.2 대표님: 옆 API 대화 창이 아니라 크롬의 Claude 가 기본 → 단추는 시작 안내 작은 창
+  // V231 대표님 12/11 17:00 "API 대화 창 말고, 로그인해서 쓰는 Claude 창이 오른쪽에 뜨게": 
+  //  - claude.ai 안(아티팩트)이면 구독 Claude 가 이 창에서 바로 → 옆 창
+  //  - 그 밖(홈페이지·설치판)은 로그인한 claude.ai 를 화면 오른쪽에 붙인 작은 창으로 엶. API 키 창은 Shift+클릭(고급)으로만
+  btn.onclick = e => {
+    if (!P.hidden) { LS.set('panel', null); return show(false); }
+    if ((e && e.shiftKey) || (sample && sampleTools)) { LS.set('panel', '1'); return show(true); }
+    openClaudeSide();
+  };   // V226.2 대표님: 옆 API 대화 창이 아니라 크롬의 Claude 가 기본 → 단추는 시작 안내 작은 창
   A('x').onclick = () => show(false);
   A('set').onclick = () => { SET.hidden = !SET.hidden; };
 
@@ -731,6 +738,17 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     return location.href;
   }
   function openTab() { let w = null; try { w = window.open(tabUrl(), '_blank'); } catch (e) {} return !!w; }
+  // 로그인한 claude.ai 를 화면 오른쪽에 붙인 작은 창으로 (같은 이름 창이면 다시 씀)
+  let sideWin = null;
+  function openClaudeSide() {
+    const sc = window.screen || {}, aw = sc.availWidth || 1600, ah = sc.availHeight || 900, al = sc.availLeft || 0, at = sc.availTop || 0;
+    const w = Math.max(420, Math.min(560, Math.round(aw * 0.3)));
+    const feat = 'popup=yes,width=' + w + ',height=' + ah + ',left=' + (al + aw - w) + ',top=' + at;
+    try { if (sideWin && !sideWin.closed) { sideWin.focus(); } else sideWin = window.open('https://claude.ai/new', 'swclaude', feat); } catch (x) { sideWin = null; }
+    const d = toast(sideWin ? T('오른쪽에 **Claude 창**(로그인한 구독)을 열었습니다. CAD 를 Claude 가 직접 움직이게 하려면 크롬 오른쪽 위 **Claude 아이콘**(또는 단축키 Alt+C)으로 여는 옆 창을 쓰세요.', 'Opened a **Claude window** (your signed-in plan) on the right. For Claude to drive the CAD itself, use the Chrome **Claude icon** side panel (or Alt+C).')
+      : T('Claude 창을 열지 못했습니다(팝업 차단). 주소창 오른쪽에서 팝업을 허용해 주세요.', 'Could not open the Claude window (popup blocked). Allow popups for this site.'), 12000);
+    return !!sideWin;
+  }
   function toast(msg, ms) {
     const o = document.getElementById('swai-toast'); if (o) o.remove();
     const d = el('div'); d.id = 'swai-toast'; md(d, msg); document.body.append(d);
@@ -776,9 +794,10 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // 설치판을 바탕화면 아이콘으로 켜면(start_url ?source=app) 한 번 바로 크롬 탭을 엶. 파일을 더블 클릭해 켠 경우(?source=file)는 그대로 앱 창
   if (STANDALONE && /[?&]source=app\b/.test(location.search) && LS.get('autotab') !== '0') {
     setTimeout(() => {
-      if (openTab()) toast(T('크롬 탭에서 열었습니다. 크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요. 이 창은 닫으셔도 됩니다.', 'Opened in a Chrome tab. Open **Claude** there and say the task. You may close this window.'), 9000);
+      // V231 대표님 12/11 "아이콘 더블 클릭하면 창이 두 개 뜬다, 딱 하나만": 크롬 탭이 열리면 이 설치판 창은 스스로 닫음(기록 1개인 창이라 window.close 가 됨)
+      if (openTab()) { toast(T('크롬 탭으로 옮겨 엽니다…', 'Moving to a Chrome tab…'), 3000); window.__swaiClosing = true; setTimeout(() => { try { window.close(); } catch (e) {} }, 1200); }
       else toast(T('아래 **크롬 탭에서 Claude** 단추를 누르면 크롬 탭으로 열립니다.', 'Press **Claude in Chrome tab** below to open it in a Chrome tab.'), 7000);
-    }, 900);
+    }, 300);
   }
   // 설치판 창: 단추 이름도 "크롬 탭에서 Claude" 로
   window.CAD = Object.freeze({
