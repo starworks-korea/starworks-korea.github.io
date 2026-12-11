@@ -130,6 +130,26 @@
   def('plane', '평면', 'xy|yz|zx|Plane.N offset=mm', ['띄운 평면(GSD)', 'Offset plane (GSD)'], o => { const r = need(o.pos[0], T('기준 평면', 'reference plane')); const off = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['offset', '거리'], 'offset'), 'offset');
     gsd('GsdPlane', { type: 0, ref: /^(xy|yz|zx)$/i.test(r) ? r.toLowerCase() : featId(r), offset: Math.abs(off), reverse: off < 0 }); });
 
+  // ---- 어셈블리 (53번, 12/11 대표님 "어셈블리에서도 글로"). Product 문서에서만. 면을 찍어야 하는 구속(Contact·Coincidence·Offset·Angle)은 아직 글로 못 함
+  const asmOp = (op, o) => SW.send(Object.assign({ t: 'asm', op }, o || {}));
+  const isProd = () => { const s = st(); const k = (s.docKinds || {})[s.active]; return k ? k === 'prod' : /^Product/.test(String((s.tree || {}).label || '')); };
+  const needProd = v => { if (!isProd()) throw new Error(T(`${v}: Product(조립) 문서에서 쓰는 명령입니다 — back 으로 조립으로 돌아가거나 new product`, `${v}: works in a Product (assembly) — use back or new product`)); };
+  const findComp = nm => { const s = String(nm).toLowerCase(); return find(nm) || flat().find(n => { const m = /^(.*?) \((.*)\)$/.exec(String(n.label)); return m && (m[1].toLowerCase() === s || m[2].toLowerCase() === s); }) || null; };
+  const compId = nm => { const n = findComp(nm); if (!n) throw new Error(T(`트리에 "${nm}" 이(가) 없습니다 — tree 로 이름을 확인하세요`, `"${nm}" is not in the tree — use "tree"`)); const id = n.comp != null ? +n.comp : typeof n.id === 'number' ? n.id : +String(n.id).replace(/\D/g, ''); if (!isFinite(id)) throw new Error(T(`"${nm}" 은(는) 부품이 아닙니다`, `"${nm}" is not a component`)); return id; };
+  const pickComp = nm => { const id = compId(nm); SW.cmd('SelectFeature', id); asmOp('pickInst', { inst: id }); return id; };
+  const compArg = o => need(o.pos[0], T('부품 이름', 'component name'));
+  def('newpart', '새부품', '[enter]', ['조립 안에 새 Part (enter = 바로 고치기)', 'New Part inside the Product (enter = edit it now)'], o => { needProd('newpart'); asmOp('newIn', { enter: flag(o, 'enter') || flag(o, '편집') }); });
+  def('editpart', '부품편집', '<부품이름>', ['조립 안 부품을 제자리에서 고치기(Part Design)', 'Edit a component in place (Part Design)'], o => { needProd('editpart'); pickComp(compArg(o)); asmOp('enterPart', { wb: 'PartDesign' }); });
+  def('back', '조립으로', '', ['부품 편집을 마치고 조립(Product)으로', 'Return from part editing to the Product'], () => SW.cmd('AsmBack'));
+  def('fix', '고정', '<부품이름>', ['부품 고정(Fix)', 'Fix a component'], o => { needProd('fix'); pickComp(compArg(o)); SW.cmd('AsmStartCommand', 'Fix'); });
+  def('fixtogether', '함께고정', '<부품> <부품> …', ['부품들을 지금 자리 그대로 묶기', 'Fix components together as they are'], o => { needProd('fixtogether'); if (o.pos.length < 2) throw new Error(T('부품을 둘 이상 쓰세요', 'name two or more components')); SW.cmd('AsmFixTogether', o.pos.map(compId)); });
+  def('multi', '여러개', '<부품> count=N spacing=mm axis=x|y|z', ['부품을 같은 간격으로 여러 개(Multi Instantiation)', 'Copy a component N times at a spacing'], o => { needProd('multi'); pickComp(compArg(o));
+    const count = Math.round(need(firstNum({ kv: o.kv, pos: [] }, ['count', '개수', 'n'], 'count'), 'count')), spacing = need(firstNum({ kv: o.kv, pos: [] }, ['spacing', '간격', 'gap'], 'spacing'), 'spacing');
+    const axis = { x: 0, y: 1, z: 2 }[String(o.kv.axis || o.kv['방향'] || 'x').toLowerCase()]; if (axis === undefined) throw new Error('axis: x | y | z');
+    SW.cmd('AsmMultiInstantiate', { count, spacing, axis }); });
+  def('explode', '분해', '[coef=1.2] | off', ['분해 장면(자동) 켜기·끄기', 'Auto exploded view on/off'], o => { needProd('explode'); if (flag(o, 'off') || flag(o, '끄기')) asmOp('sceneOff'); else asmOp('sceneNew', { auto: true, coef: firstNum(o, ['coef', '배율'], 'coef') || 1.2 }); });
+  def('subproduct', '하위조립', '', ['조립 안에 하위 Product', 'New sub-Product inside the Product'], () => { needProd('subproduct'); SW.cmd('NewProduct'); });
+
   def('cmd', '명령', '<엔진명령> [JSON]', ['엔진 명령 직접(고급)', 'Raw engine command (advanced)'], o => { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); SW.cmd(need(o.pos[0], 'name'), raw ? JSON.parse(raw) : null); }, { raw: true });
   def('ipc', 'ipc', '<JSON>', ['매크로가 기록한 한 줄(고급)', 'One recorded macro line (advanced)'], o => { const v = JSON.parse(o.raw.replace(/^\S+\s*/, '')); SW.send(v); }, { raw: true });
   def('wait', '기다림', 'ms', ['잠시 기다리기', 'Wait'], o => new Promise(ok => setTimeout(ok, Math.min(10000, num(o.pos[0] || 300, 'ms')))));
