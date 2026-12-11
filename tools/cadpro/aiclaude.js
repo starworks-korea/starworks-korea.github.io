@@ -79,10 +79,13 @@
     const pa = document.createElementNS(ns, 'path'); pa.setAttribute('d', 'M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'); pa.setAttribute('fill', 'none'); pa.setAttribute('stroke', 'currentColor'); pa.setAttribute('stroke-width', '2'); pa.setAttribute('stroke-linejoin', 'round');
     const dt = document.createElementNS(ns, 'path'); dt.setAttribute('d', 'M8 10.5h.01M12 10.5h.01M16 10.5h.01'); dt.setAttribute('stroke', 'currentColor'); dt.setAttribute('stroke-width', '3'); dt.setAttribute('stroke-linecap', 'round');
     sv.append(pa, dt); btn.append(sv, el('span', 'bl', 'Claude')); }
-  const power = $('#power'); if (power && power.parentNode) power.parentNode.insertBefore(btn, power); else ($('#status') || document.body).append(btn);
+  // V230 대표님 12/11 "Claude 로 작업은 위에": 위쪽 문서 탭 줄 오른쪽(작업대 아이콘 앞). 없으면 예전처럼 상태줄
+  const placeBtn = () => { const wb = $('#wbs'), tb = $('#tabbar'); if (tb && wb && wb.parentNode === tb) { if (btn.nextSibling !== wb) tb.insertBefore(btn, wb); return; } const power = $('#power'); if (power && power.parentNode) power.parentNode.insertBefore(btn, power); else ($('#status') || document.body).append(btn); };
+  placeBtn(); { const tb = $('#tabbar'); if (tb) new MutationObserver(() => { if (!btn.isConnected) placeBtn(); }).observe(tb, { childList: true }); }
   const relayout = () => { requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
   const show = on => { P.hidden = !on; btn.classList.toggle('on', on); LS.set('open', on ? '1' : null); relayout(); if (on) { refreshMode(); setTimeout(() => { IN.focus(); if (mode() === 'none' && sampleChecked) chromeCard(); }, 0); } };
-  btn.onclick = () => { if (!P.hidden) return show(false); togglePop(); };   // V226.2 대표님: 옆 API 대화 창이 아니라 크롬의 Claude 가 기본 → 단추는 시작 안내 작은 창
+  // V230 대표님 12/11 "크롬처럼 옆에 창이 열리게": 단추 = 옆 Claude 창 열기·닫기 (안내 작은 창 아님)
+  btn.onclick = () => { if (!P.hidden) { LS.set('panel', null); return show(false); } LS.set('panel', '1'); show(true); };   // V226.2 대표님: 옆 API 대화 창이 아니라 크롬의 Claude 가 기본 → 단추는 시작 안내 작은 창
   A('x').onclick = () => show(false);
   A('set').onclick = () => { SET.hidden = !SET.hidden; };
 
@@ -105,7 +108,7 @@
     R('confl').textContent = T('지우기 명령은 실행 전에 물어보기', 'Ask before delete commands');
     IN.placeholder = T('예) 100×50 판 두께 10 만들고 모서리 R3 필렛', 'e.g. make a 100×50 plate, 10 thick, fillet R3');
     R('hint').textContent = T('Enter 보내기 · Shift+Enter 줄바꿈', 'Enter to send · Shift+Enter newline');
-    btn.querySelector('.bl').textContent = T('Claude 로 작업', 'Work with Claude'); btn.title = T('크롬의 Claude 로 이 CAD 를 조작하는 방법', 'How to drive this CAD with Claude in Chrome');
+    btn.querySelector('.bl').textContent = T('Claude 로 작업', 'Work with Claude'); btn.title = T('옆에 Claude 창 열기·닫기', 'Open or close the Claude side panel');
     refreshMode();
   };
   addEventListener('sw-lang', texts);
@@ -737,10 +740,12 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   function chromeCard(force) {
     if (cardEl && cardEl.isConnected) { if (force) { cardEl.classList.remove('flash'); void cardEl.offsetWidth; cardEl.classList.add('flash'); scroll(); } return; }
     const b = bubble('s', ''); cardEl = b.d; b.d.classList.add('cc');
-    md(b.t, STANDALONE ? T('**크롬의 Claude 로 쓰기 (키 필요 없음)**\n아래 [크롬 탭으로 열기] → 크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요.', '**Use Claude in Chrome (no key)**\nPress [Open in a Chrome tab], open **Claude** in Chrome and just say the task.')
-      : T('**크롬의 Claude 로 쓰기 (키 필요 없음)**\n크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요. 사용법은 Claude 가 이 페이지에서 스스로 읽습니다.', '**Use Claude in Chrome (no key)**\nOpen **Claude** in Chrome and just say the task. Claude reads how to use this page by itself.'));
+    md(b.t, sample ? T('**이 창에서 바로 대화합니다 (구독, 키 필요 없음)**', '**Chat right here (your plan, no key)**') : STANDALONE ? T('**크롬의 Claude 로 쓰기 (키 필요 없음)**\n아래 [크롬 탭으로 열기] → 크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요.', '**Use Claude in Chrome (no key)**\nPress [Open in a Chrome tab], open **Claude** in Chrome and just say the task.')
+      : T('**크롬의 Claude 옆 창으로 쓰기 (키 필요 없음)**\n크롬의 Claude 옆 창은 크롬 보안 규칙 때문에 웹 페이지가 직접 열 수 없습니다. 가장 빠른 길:\n1. 크롬 오른쪽 위 **Claude 아이콘** 한 번 클릭 → 오른쪽에 옆 창이 열립니다. 할 일만 말씀하세요.\n2. 한 번만: 주소창에 **chrome://extensions/shortcuts** → Claude 의 "확장 프로그램 활성화" 에 **Alt+C** 를 지정하면, 다음부터는 Alt+C 로 옆 창이 열립니다.\n이 왼쪽 창에서 바로 대화하려면 아래 [API 키로 쓰기] 를 쓰세요(사용한 만큼 결제).', '**Use the Claude in Chrome side panel (no key)**\nChrome does not let a web page open an extension side panel. Fastest way:\n1. Click the **Claude icon** at the top right of Chrome; the side panel opens. Just say the task.\n2. Once: open **chrome://extensions/shortcuts** and set **Alt+C** for Claude "Activate the extension"; then Alt+C opens it.\nTo chat in this left panel, use [Use an API key] below (billed per use).'));
     const row = el('div', 'ask');
+    if (sample) { b.d.append(row); LOG.prepend(b.d); return; }
     if (STANDALONE) { const op = el('button', 'go', T('크롬 탭으로 열기', 'Open in a Chrome tab')); op.type = 'button'; op.onclick = () => openTab(); row.append(op); }
+    else { const sc = el('button', 'go', T('단축키 설정 주소 복사', 'Copy shortcut-settings address')); sc.type = 'button'; sc.onclick = async () => { let okc = false; try { await navigator.clipboard.writeText('chrome://extensions/shortcuts'); okc = true; } catch (e) {} sc.textContent = okc ? T('복사됨 ✓ 새 탭 주소창에 붙여 넣으세요', 'Copied ✓ paste into a new tab') : 'chrome://extensions/shortcuts'; }; row.append(sc); }
     const ks = el('button', '', T('API 키로 쓰기(선택)', 'Use an API key (optional)')); ks.type = 'button'; ks.onclick = () => { SET.hidden = false; }; row.append(ks);
     b.d.append(row); LOG.prepend(b.d); LOG.scrollTop = 0;
   }
@@ -776,7 +781,6 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     }, 900);
   }
   // 설치판 창: 단추 이름도 "크롬 탭에서 Claude" 로
-  if (STANDALONE) { try { btn.title = T('크롬 탭으로 열어 크롬의 Claude 로 작업', 'Open in a Chrome tab to work with Claude in Chrome'); const lb = btn.querySelector('span') || btn; if (lb.textContent.includes('Claude')) lb.textContent = T('크롬 탭에서 Claude', 'Claude in Chrome tab'); } catch (e) {} }
   window.CAD = Object.freeze({
     help: async () => { const r = AIR(); let x = ''; if (r && typeof r.first === 'function') { try { const t = await r.first('chrome'); x = t ? '\n\n=== STARWORKS DESIGN RULES (built into this CAD; follow them for the whole session) ===\n' + t : '\n\n(The Starworks design rules were returned by the first CAD.help() call. Keep following them; run await CAD.rules() to read them again.)'; } catch (e) {} } return CHROME_HELP() + x; },
     rules: async () => { const r = AIR(); if (!r) return ''; try { return (await r.text()) || ''; } catch (e) { return ''; } },
