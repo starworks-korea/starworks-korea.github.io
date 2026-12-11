@@ -81,7 +81,8 @@
     sv.append(pa, dt); btn.append(sv, el('span', 'bl', 'Claude')); }
   // V230 대표님 12/11 "Claude 로 작업은 위에": 위쪽 문서 탭 줄 오른쪽(작업대 아이콘 앞). 없으면 예전처럼 상태줄
   const placeBtn = () => { const wb = $('#wbs'), tb = $('#tabbar'); if (tb && wb && wb.parentNode === tb) { if (btn.nextSibling !== wb) tb.insertBefore(btn, wb); return; } const power = $('#power'); if (power && power.parentNode) power.parentNode.insertBefore(btn, power); else ($('#status') || document.body).append(btn); };
-  placeBtn(); { const tb = $('#tabbar'); if (tb) new MutationObserver(() => { if (!btn.isConnected) placeBtn(); }).observe(tb, { childList: true }); }
+  // V232 대표님 12/11 17:20 "Claude 로 작업 단추 없애라": 단추는 화면에 넣지 않음(크롬 오른쪽 위 Claude 아이콘으로 씀). 고급 API 옆 창은 SWClaude.open() 으로만
+  if (LS.get('btn') === '1') { placeBtn(); const tb = $('#tabbar'); if (tb) new MutationObserver(() => { if (!btn.isConnected) placeBtn(); }).observe(tb, { childList: true }); }
   const relayout = () => { requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
   const show = on => { P.hidden = !on; btn.classList.toggle('on', on); LS.set('open', on ? '1' : null); relayout(); if (on) { refreshMode(); setTimeout(() => { IN.focus(); if (mode() === 'none' && sampleChecked) chromeCard(); }, 0); } };
   // V230 대표님 12/11 "크롬처럼 옆에 창이 열리게": 단추 = 옆 Claude 창 열기·닫기 (안내 작은 창 아님)
