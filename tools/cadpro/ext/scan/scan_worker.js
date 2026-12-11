@@ -60,20 +60,32 @@ function makeCalc(inst) {
     cloudload(u8) { const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8); const n = E.dc_cloud_load(p, u8.length); E.dc_free(p, u8.length); return { ok: n > 0, n }; },
     cloudthin(max) { const n = E.dc_cloud_thin(max >>> 0); return { ok: n > 0, n, pos: new Float32Array(mem(), E.dc_rec_pos(), n * 3).slice() }; },
     solid2(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [], R = o.rounds || [];
-      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
+      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0, +p.rim || 0, +p.floor || 0, +p.rc_top || 0, +p.rc_bot || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
       const nt = E.dc_solid2(P.length, K.length, B.length, R.length, +o.fillet || 0); const q = out(8); const nv = q[1];
       return { ok: nt > 0, nt, nv, open: q[2], liters: q[3], multi: q[4], fold: q[5], cut: q[6], minang: q[7], pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
     txt() { const n = E.dc_txt_len(); return new TextDecoder().decode(new Uint8Array(mem(), E.dc_txt_ptr(), n)); },
     edges(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [];
-      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0]).flat(), ...B.flat()]);
+      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0, +p.rim || 0, +p.floor || 0, +p.rc_top || 0, +p.rc_bot || 0]).flat(), ...B.flat()]);
       const n = E.dc_edges(o.slot >>> 0, P.length, K.length, B.length); let list = []; try { list = n ? JSON.parse(this.txt()) : []; } catch (e) { } return { ok: true, n, list }; },
     deform(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [], R = o.rounds || [];
-      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
+      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0, +p.rim || 0, +p.floor || 0, +p.rc_top || 0, +p.rc_bot || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
       const nt = E.dc_deform(o.slot >>> 0, o.cslot == null ? -1 : o.cslot | 0, P.length, K.length, B.length, R.length, +o.fillet || 0, +o.cell || 10); if (!nt) return { ok: false };
       const q = out(7), nv = q[1];
       return { ok: true, nt, nv, open: q[2], liters: q[3], liters0: q[4], maxmove: q[5], scale: q[6], report: this.txt(),
         pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice(),
         flat: Float32Array.from(new Float64Array(mem(), E.dc_rec_ptr(), nv * 3)), dev: new Uint8Array(mem(), E.dc_rec_bytes(), nt * 3).slice(), cls: new Uint8Array(mem(), E.dc_rec_bytes() + nt * 3, nt * 3).slice() }; },
+    /* V229: 역설계 기준(12/12) — 각도 맞춤·활 구배·반복 형상·좌표 정렬·판정 (현장 scanfix snap·crown·pattern·align 이식) */
+    pk14(K) { return K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0, +p.rim || 0, +p.floor || 0, +p.rc_top || 0, +p.rc_bot || 0]).flat(); },
+    snap(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || []; inp([...P.flat(), ...this.pk14(K), ...B.flat()]);
+      const n = E.dc_snap(P.length, K.length, B.length, o.nodraft ? 1 : 0); if (!n) return { ok: false, error: 'planes ≥ 4' }; return Object.assign({ ok: true }, JSON.parse(this.txt())); },
+    crown(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [], R = o.rounds || [];
+      inp([...P.flat(), ...this.pk14(K), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
+      const nt = E.dc_crown(o.slot >>> 0, o.cslot == null ? -1 : o.cslot | 0, P.length, K.length, B.length, R.length, +o.fillet || 0, +o.cell || 10); if (!nt) return { ok: false };
+      const q = out(4), nv = q[1]; const j = JSON.parse(this.txt());
+      return { ok: true, nt, nv, open: q[2], maxmove: q[3], result: j.result, report: j.report, pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
+    pattern(o) { const P = o.points || []; inp([...P.map(p => [+p[0], +p[1]]).flat(), ...(o.box ? o.box.map(Number) : [])]); const n = E.dc_pattern(P.length, o.box ? 1 : 0); return Object.assign({ ok: true, n }, JSON.parse(this.txt())); },
+    align(o) { inp([...o.top, ...o.hint]); E.dc_align(o.slot == null ? 3 : o.slot >>> 0); return { ok: true, m: out(12) }; },
+    judge(o) { inp([...o.scores.map(Number), o.deform ? 1 : 0]); E.dc_judge(); return Object.assign({ ok: true }, JSON.parse(this.txt())); },
     loopclose(o) { const sl = o.slot | 0; const k = E.dc_loop_close(sl, o.axis | 0, o.seam == null || o.seam === '' ? NaN : +o.seam, o.dedup === false ? 0 : 1); if (k !== 0) return { ok: false, code: k }; const q = out(21);
       return Object.assign({ ok: true, open: !!q[0], radius: q[1], axis: [q[2], q[3], q[4]], center: [q[5], q[6], q[7]], seam: q[8], overlap: q[9], before: [q[10], q[11]], after: [q[12], q[13]], rot: q[14], trans: q[15], deleted: q[16], lv: [q[17], q[18], q[19]], pairs: q[20], undo: E.dc_undo_n(sl) }, meshOf(sl)); },
     // 스캔 메쉬 고치기(V224): 고르기·지우기·되돌리기. 돌려줌 {n 고른 수, sel 그리기 목록, undo 되돌리기 수, (지우기·되돌리기 뒤) 새 메쉬}
@@ -146,6 +158,11 @@ if (isWorker) {
           case 'solid2': r = C.solid2(m); break;
           case 'edges': r = C.edges(m); break;
           case 'deform': r = C.deform(m); break;
+          case 'snap': r = C.snap(m); break;
+          case 'crown': r = C.crown(m); break;
+          case 'pattern': r = C.pattern(m); break;
+          case 'align': r = C.align(m); break;
+          case 'judge': r = C.judge(m); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }

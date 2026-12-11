@@ -191,7 +191,7 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); }
+    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': case 'snap': case 'crown': case 'pattern': case 'align': case 'judge': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
@@ -1843,6 +1843,11 @@ async function scanOps(spec) {
       else if (op === 'solid') r = await rcSolid(q);
       else if (op === 'edges') { AI.edges = { rules: q.rules || [], measured: q.measured || [] }; r = (q.planes || RCN.model) ? await rcEdges(q) : { recorded: (q.rules || []).length + (q.measured || []).length }; }
       else if (op === 'deform') r = await rcDeform(q);
+      else if (op === 'snap') r = await rcSnap(q);
+      else if (op === 'crown') r = await rcCrown(q);
+      else if (op === 'pattern') r = await rcPattern(q);
+      else if (op === 'align') r = await rcAlign(q);
+      else if (op === 'judge') r = await rcJudge(q);
       else if (op === 'note') r = q.text || '';
       else r = 'unknown op';
       log.push({ i: k, op, ok: r != null && !/not found|unknown/.test(String(r)), r: Array.isArray(r) ? r.slice(0, 40) : typeof r === 'object' && r ? Object.fromEntries(Object.entries(r).filter(([kk]) => !/^(pos|idx|nrm|report)$/.test(kk)).slice(0, 12)) : r });
@@ -1860,20 +1865,20 @@ async function aiSummary() {
     seam_fix: LC.last && !LC.last.err ? { before_rms: LC.last.before[0], after_rms: LC.last.after[0] } : null, conditions: aiConds(),
     original_cloud: CLD.n ? { file: CLD.name, points: CLD.n, note: 'model.ply = 융합 전 원본 점(층·겹 그대로). Fused 가 메우거나 뭉갠 곳은 이것으로 확인' } : null,
     mesh_planes: CLD.mplanes || null, cloud_planes: CLD.planes || null,
-    model: RCN.model || null, edges: RCN.edges ? RCN.edges.list.map(e => ({ i: e.i, edge: e.name, concave: e.concave, r: e.r, used: e.used + '/' + e.slices, verdict: e.verdict })) : null };
+    model: RCN.model || null, snap: RCN.snap ? RCN.snap.rows : null, crown: RCN.crown ? RCN.crown.result : null, patterns: RCN.pattern ? RCN.pattern.map(p => ({ name: p.name, kind: p.kind })) : null, judge: RCN.judge || null, edges: RCN.edges ? RCN.edges.list.map(e => ({ i: e.i, edge: e.name, concave: e.concave, r: e.r, used: e.used + '/' + e.slices, verdict: e.verdict })) : null };
 }
 const AI = { keep: true, prim: true, round: 0.5, sym: true, auto: 15, text: '', lastLog: null, guide: null };
 function aiConds() { return { edge_rules: '오목=R(안쪽 단 실측 R10), 상자 윗부분 볼록=작은 R(R5~6), 아래 판 쪽=날카롭게; R 은 단면에서 잼', keep_real_openings: AI.keep, prefer_primitives: AI.prim, round_mm: AI.round, use_symmetry: AI.sym, auto_fill_max_mm: AI.auto, free_text: AI.text }; }
 async function aiGuide() { if (AI.guide) return AI.guide; let g = ''; try { const base = (document.currentScript && document.currentScript.src) || ''; g = await (await fetch(new URL('ext/scan/ai_guide.md', location.href))).text(); } catch (e) { } AI.guide = g || '(guide missing)'; return AI.guide; }
-async function aiPrompt() {
-  const s = await aiSummary(); const g = await aiGuide();
-  return T('[Creality to Claude] 3D 스캔 메쉬를 지침서대로 판단해 고쳐 주세요.\n', '[Creality to Claude] Repair this 3D scan mesh following the guide.\n')
+async function aiPrompt(withRules) {
+  const s = await aiSummary(); const g = await aiGuide(); let rules = ''; try { rules = withRules && window.SWAIRules ? await SWAIRules.first('api') : ''; } catch (e) { }
+  return (rules ? rules + '\n\n---\n\n' : '') + T('[Creality to Claude] 3D 스캔 메쉬를 지침서대로 판단해 고쳐 주세요.\n', '[Creality to Claude] Repair this 3D scan mesh following the guide.\n')
     + T('도구: 글 명령 `scaninfo`(요약 JSON), `look`(화면 그림, 필요하면 view iso/front/top 으로 돌려 보기), 그리고 판단이 서면 `scanops {JSON}` 로 명령 목록을 실행하세요. 실행 뒤 `scaninfo` 로 결과를 확인하고 한국어로 짧게 보고하세요.\n\n', 'Tools: text commands `scaninfo` (summary JSON), `look` (screen picture; rotate with view iso/front/top), then run your op list with `scanops {JSON}`. Check with `scaninfo` afterwards and report briefly.\n\n')
     + '## 지침서 / Guide\n' + g + '\n\n## summary.json\n```json\n' + JSON.stringify(s) + '\n```\n';
 }
 async function aiSendClaude() {
   if (!window.SWClaude) return tell(T('Claude 대화 창이 없습니다 — [다른 AI 용 묶음]을 저장해 올려 주십시오', 'Claude chat is not available — save the pack for another AI')), null;
-  const p = await aiPrompt(); SWClaude.open(); return SWClaude.send(p);
+  const p = await aiPrompt(true); SWClaude.open(); return SWClaude.send(p);
 }
 /* ── 재구성(현장 scanfix 이식, Rust recon.rs): 평면 찾기·덮임 그림·평면 메움·높이 분포·홈 벽·새 입체 ── */
 const RCN = { planes: [], img: null, imgName: '' };
@@ -1944,9 +1949,12 @@ const AILIM = { file: 9.5 * 1048576, files: 20 };
 async function aiFiles() {
   const m = M[1]; if (!m) return null; const s = await aiSummary(); const g = await aiGuide(); const files = [];
   const add = (n, d) => files.push({ name: n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d });
-  const task = T('# 할 일 (Creality to Claude)\n\n1. 이 폴더의 `ai_guide.md`(지침서)를 먼저 읽으십시오.\n2. 실물 사진 `photo_*.jpg` 를 먼저 보고 형상 기준으로 삼으십시오(`reference.*`·`drawing_*` 도 있으면 같이). 스캔은 빈 곳·겹이 있어 사진 없이 물체 범위를 정하지 않습니다.\n3. 세 자료를 비교하십시오: ① 사진(무엇이 있는지의 기준) ② `L1_*.obj`·`L2_*.obj`·`views.png` = 스캔 앱이 고친 Fused 메쉬(겉면은 깨끗하나 구멍·메운 곳이 있음) ③ `C1_cloud_*.obj` = 융합 전 원본 점구름(겹·층이 그대로라 메쉬가 메우거나 뭉갠 곳, 메쉬에 없는 옆면을 확인). `planes.json` 은 CAD 가 메쉬와 점구름에서 각각 찾은 평면(RMS 작은 쪽을 씀), `summary.json` 은 크기·구멍·조건.\n4. 답은 지침서의 JSON 명령 목록 하나 `{"ops":[...]}` 로 주십시오. 새 입체는 `solid`(planes·pockets·base, 둥글기는 `"rounds":"auto","fillet":"auto"` 이면 CAD 가 원본 단면에서 R 을 재서 대표님 규칙대로 넣음) 다음에 `deform`(변형 반영 둘째 모델)을 넣으십시오.\n   모서리 R 규칙: 오목 모서리(안쪽 단)는 R, 상자 윗부분 볼록 모서리는 작은 R, 아래 판 쪽 모서리는 날카롭게. R 을 직접 정하려면 `rounds:[[0,i,j,R]]`, `fillet:R`.\n5. 그 답을 CAD 의 Creality to Claude 창 [AI 답 적용] 칸에 붙여 넣으면 원본 스캔에 실행됩니다.\n\n', '# Task (Creality to Claude)\n\n1. Read `ai_guide.md` first.\n2. Look at the real photos `photo_*.jpg` first and treat them (plus `reference.*`/`drawing_*`) as the shape reference; the scan has gaps and layers.\n3. Compare three sources: (1) photos (what really exists), (2) `L1/L2_*.obj`, `views.png` = Fused mesh repaired by the scan app (clean but with holes and filled areas), (3) `C1_cloud_*.obj` = original point cloud before fusion (layers kept; shows what the mesh filled or smoothed and faces missing in the mesh). `planes.json` holds planes found in mesh and cloud.\n4. Answer with one JSON op list `{"ops":[...]}`. For a new body use `solid` (with `"rounds":"auto","fillet":"auto"` the CAD measures R in sections and applies the rules), then `deform` for the deformation model.\n   Edge R rules: concave edges get R, convex edges at the box top a small R, edges toward the base plate sharp. Or give `rounds:[[0,i,j,R]]`, `fillet:R` yourself.\n5. Paste it into [Apply AI answer] in the CAD.\n\n')
+  const task = T('# 할 일 (Creality to Claude)\n\n1. 이 폴더의 `design_rules.md`(스타웍스 설계 지침 묶음, CAD 내장)와 `ai_guide.md`(지침서)를 먼저 읽고 끝까지 지키십시오.\n2. 실물 사진 `photo_*.jpg` 를 먼저 보고 형상 기준으로 삼으십시오(`reference.*`·`drawing_*` 도 있으면 같이). 스캔은 빈 곳·겹이 있어 사진 없이 물체 범위를 정하지 않습니다.\n3. 세 자료를 비교하십시오: ① 사진(무엇이 있는지의 기준) ② `L1_*.obj`·`L2_*.obj`·`views.png` = 스캔 앱이 고친 Fused 메쉬(겉면은 깨끗하나 구멍·메운 곳이 있음) ③ `C1_cloud_*.obj` = 융합 전 원본 점구름(겹·층이 그대로라 메쉬가 메우거나 뭉갠 곳, 메쉬에 없는 옆면을 확인). `planes.json` 은 CAD 가 메쉬와 점구름에서 각각 찾은 평면(RMS 작은 쪽을 씀), `summary.json` 은 크기·구멍·조건.\n4. 답은 지침서의 JSON 명령 목록 하나 `{"ops":[...]}` 로 주십시오. 새 입체는 `solid`(planes·pockets·base, 둥글기는 `"rounds":"auto","fillet":"auto"` 이면 CAD 가 원본 단면에서 R 을 재서 대표님 규칙대로 넣음) 다음에 `deform`(변형 반영 둘째 모델)을 넣으십시오.\n   모서리 R 규칙: 오목 모서리(안쪽 단)는 R, 상자 윗부분 볼록 모서리는 작은 R, 아래 판 쪽 모서리는 날카롭게. R 을 직접 정하려면 `rounds:[[0,i,j,R]]`, `fillet:R`.\n   역설계 순서(대표님 12/12): 사진 → 큰 형상(`snap` 각도 맞춤: 수평·수직 ±3° → 30/45/60 ±2° → 1° 단위, 벽 구배 0/1/2/3/5°) → 작은 형상(반복은 `pattern` 으로 먼저 분석) → R·필렛·`crown`(활 구배) 마지막 → `deform` → `align`(밑면 Z=0) → 도면. 차이가 오차인지 의도인지는 `judge`(8가지 기준). 0.2 mm 아래는 잡음, 구역 평균으로 판정.\n5. 그 답을 CAD 의 Creality to Claude 창 [AI 답 적용] 칸에 붙여 넣으면 원본 스캔에 실행됩니다.\n\n', '# Task (Creality to Claude)\n\n1. Read `design_rules.md` (Starworks design rules built into the CAD) and `ai_guide.md` first, and follow them throughout.\n2. Look at the real photos `photo_*.jpg` first and treat them (plus `reference.*`/`drawing_*`) as the shape reference; the scan has gaps and layers.\n3. Compare three sources: (1) photos (what really exists), (2) `L1/L2_*.obj`, `views.png` = Fused mesh repaired by the scan app (clean but with holes and filled areas), (3) `C1_cloud_*.obj` = original point cloud before fusion (layers kept; shows what the mesh filled or smoothed and faces missing in the mesh). `planes.json` holds planes found in mesh and cloud.\n4. Answer with one JSON op list `{"ops":[...]}`. For a new body use `solid` (with `"rounds":"auto","fillet":"auto"` the CAD measures R in sections and applies the rules), then `deform` for the deformation model.\n   Edge R rules: concave edges get R, convex edges at the box top a small R, edges toward the base plate sharp. Or give `rounds:[[0,i,j,R]]`, `fillet:R` yourself.\n   Order: photos → big shape (`snap`: H/V ±3° → 30/45/60 ±2° → 1° steps, wall draft 0/1/2/3/5°) → small features (`pattern` first) → R/fillet/`crown` last → `deform` → `align` (bottom Z=0) → drawing. Use `judge` (8 criteria) for error vs intent. Below 0.2 mm is noise; judge by zone averages.\n5. Paste it into [Apply AI answer] in the CAD.\n\n')
     + '## ' + T('조건', 'Conditions') + '\n```json\n' + JSON.stringify(aiConds(), null, 1) + '\n```\n' + (ATT.length ? '\n## ' + T('첨부', 'Attachments') + '\n' + ATT.map(a => '- `' + a.name + '` (' + a.kind + ', ' + a.orig + ')').join('\n') + '\n' : '');
   add('00_README_AI.md', task); add('ai_guide.md', g); add('summary.json', JSON.stringify(s, null, 1));
+  // V229: 스타웍스 설계 지침 묶음(CAD 내장 ext/ai/rules) — 다른 AI 에 넘기는 묶음마다 한 번
+  if (window.SWAIRules) { try { const rt = await SWAIRules.text(); if (rt) add('design_rules.md', rt); } catch (e) { } }
+  { const parts = []; if (RCN.snap) parts.push('# 각도 맞춤\n\n' + RCN.snap.report); if (RCN.crown) parts.push('# 활 구배\n\n' + RCN.crown.report); (RCN.pattern || []).forEach(p => parts.push('# 반복 형상 ' + p.name + '\n\n' + p.report)); if (RCN.judge) parts.push('# 오차/의도 판정\n\n' + JSON.stringify(RCN.judge, null, 1)); if (parts.length) add('rev_analysis.md', parts.join('\n\n')); }
   // V228: 원본 점구름(솎음, 점만 OBJ)·평면 표·R 표·단면 그림·변형 보고
   if (CLD.n) { const t = await call('cloudthin', { max: 120000 }); if (t && t.ok) { const L = ['# original point cloud (before fusion), thinned ' + t.n + ' of ' + CLD.n + ' points, mm']; for (let i = 0; i < t.n; i++) L.push('v ' + t.pos[i * 3].toFixed(1) + ' ' + t.pos[i * 3 + 1].toFixed(1) + ' ' + t.pos[i * 3 + 2].toFixed(1)); add('C1_cloud_' + t.n + 'pts.obj', L.join('\n') + '\n'); } }
   if (CLD.mplanes || CLD.planes) add('planes.json', JSON.stringify({ mesh_planes: CLD.mplanes || [], cloud_planes: CLD.planes || [], note: 'plane = [nx,ny,nz,d] 바깥 법선, n·p = d' }, null, 1));
@@ -1978,7 +1986,7 @@ async function aiPack(o) {
 /* 크롬 Claude 에게 줄 말(복사). 크롬 Claude 는 이 페이지를 보고 글 명령 칸(#power) 또는 window.SW.run(...) 으로 scaninfo·scanops 를 씀 */
 /* 대표님 12/11 "사진을 꼭 첨부": AI 에 넘기기 전에 실물 사진 필수 */
 function needPhoto() { if (ATT.some(a => a.kind === 'photo')) return true; tell(T('실물 사진을 먼저 넣어 주십시오 — 2~3장(위·옆·반대편). [+ 첨부…] 단추', 'Attach real photos first — 2–3 shots (top, side, opposite). Use [+ Attach…]')); C2C.needPhoto = true; buildWin('c2c'); return false; }
-function c2cAsk() { return T('이 탭의 Starworks Craft CAD 에 3D 스캔이 열려 있습니다(Creality to Claude 창). 지침서는 창의 "지침서·요약" 칸(#c2c-prompt)에 있습니다. 창의 실물 사진을 먼저 보고 형상 기준으로 삼으세요(사진이 없으면 사용자에게 2~3장을 먼저 달라고 하세요). 스캔은 세 가지를 비교하세요: 사진(무엇이 있는지), Fused 메쉬(앱이 고친 겉면, 구멍·메운 곳 있음), 원본 점구름 model.ply(융합 전, 겹·층 그대로; scaninfo 의 cloud_planes·original_cloud). 순서는 지침서대로 평면 → 홈·벽 → `solid`(rounds:"auto", fillet:"auto" 면 CAD 가 단면에서 R 을 재서 대표님 규칙으로 넣음) → `deform`(변형 반영 둘째 모델). 상태줄 글 명령 칸이나 JavaScript `await SW.run("scaninfo")` 로 요약을 읽고, 화면을 돌려 보며(view iso/front/top) 판단한 뒤 `SW.run("scanops " + JSON.stringify({ops:[...]}))` 로 고치고, 새 입체는 solid 명령으로 만드세요. 끝나면 무엇을 했는지 한국어로 짧게 알려 주세요.', 'This tab has Starworks Craft CAD open with a 3D scan (Creality to Claude window). The guide is in the window\'s "guide & summary" box (#c2c-prompt). If photos are shown there, use them as the shape reference first. Compare photos, the Fused mesh (app-repaired, with holes) and the original pre-fusion cloud model.ply (cloud_planes in scaninfo); follow the guide: planes → pockets/walls → solid (rounds:"auto", fillet:"auto" lets the CAD measure R) → deform. Read the summary with the status-bar command box or `await SW.run("scaninfo")`, look around (view iso/front/top), then repair with `SW.run("scanops " + JSON.stringify({ops:[...]}))`; build a clean body with the solid op. Report briefly when done.'); }
+function c2cAsk() { return T('이 탭의 Starworks Craft CAD 에 3D 스캔이 열려 있습니다(Creality to Claude 창). 맨 처음 한 번 JavaScript `await SWAIRules.text()` 로 CAD 에 들어 있는 스타웍스 설계 지침 묶음을 읽고 이 대화 끝까지 지키세요(다시 보내지 않음). 지침서는 창의 "지침서·요약" 칸(#c2c-prompt)에 있습니다. 창의 실물 사진을 먼저 보고 형상 기준으로 삼으세요(사진이 없으면 사용자에게 2~3장을 먼저 달라고 하세요). 스캔은 세 가지를 비교하세요: 사진(무엇이 있는지), Fused 메쉬(앱이 고친 겉면, 구멍·메운 곳 있음), 원본 점구름 model.ply(융합 전, 겹·층 그대로; scaninfo 의 cloud_planes·original_cloud). 순서는 지침서대로 평면 → `snap`(각도 맞춤: 수평·수직 ±3° → 30/45/60 ±2° → 1° 단위) → 홈·벽(반복은 `pattern` 먼저) → `solid`(rounds:"auto", fillet:"auto" 면 CAD 가 단면에서 R 을 재서 대표님 규칙으로 넣음) → `crown`(활 구배) → `deform`(변형 반영 둘째 모델) → `align`(밑면 Z=0). 오차인지 의도인지는 `judge`. 상태줄 글 명령 칸이나 JavaScript `await SW.run("scaninfo")` 로 요약을 읽고, 화면을 돌려 보며(view iso/front/top) 판단한 뒤 `SW.run("scanops " + JSON.stringify({ops:[...]}))` 로 고치고, 새 입체는 solid 명령으로 만드세요. 끝나면 무엇을 했는지 한국어로 짧게 알려 주세요.', 'This tab has Starworks Craft CAD open with a 3D scan (Creality to Claude window). First, once, read the Starworks design rules built into the CAD with `await SWAIRules.text()` and follow them for the whole session. The guide is in the window\'s "guide & summary" box (#c2c-prompt). If photos are shown there, use them as the shape reference first. Compare photos, the Fused mesh (app-repaired, with holes) and the original pre-fusion cloud model.ply (cloud_planes in scaninfo); follow the guide: planes → snap → pockets/walls (pattern first) → solid (rounds:"auto", fillet:"auto" lets the CAD measure R) → crown → deform → align (bottom Z=0); judge for error vs intent. Read the summary with the status-bar command box or `await SW.run("scaninfo")`, look around (view iso/front/top), then repair with `SW.run("scanops " + JSON.stringify({ops:[...]}))`; build a clean body with the solid op. Report briefly when done.'); }
 async function c2cCopy() { if (!needPhoto()) return null; const t = c2cAsk(); C2C.prompt = await aiPrompt().catch(() => ''); buildWin('c2c'); try { await navigator.clipboard.writeText(t); tell(T('크롬 Claude 에게 줄 말을 복사했습니다 — 크롬 오른쪽 Claude 창에 붙여 넣으십시오', 'Copied — paste it into Claude in Chrome')); } catch (e) { tell(T('복사가 막혔습니다 — 창 아래 글을 직접 복사하십시오', 'Clipboard blocked — copy the text in the window')); } return t; }
 /* AI 답 적용: JSON 명령 또는 AI 가 준 STL·OBJ·PLY 파일(새 부품) */
 async function c2cApplyFile() { const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.json,.txt,.stl,.ply,.obj'; i.onchange = () => res([...i.files]); i.click(); }); const out = [];
@@ -2052,6 +2060,13 @@ function buildC2cWin(w) {
     + '<button class="b" data-a="analyze"' + (on || CLD.n ? '' : ' disabled') + '>' + T('평면 찾기(메쉬·점구름)', 'Find planes (mesh & cloud)') + '</button>'
     + '<button class="b" data-a="redges"' + (RCN.model ? '' : ' disabled') + ' title="' + esc(T('solid 로 모델을 정한 뒤', 'after solid')) + '">' + T('모서리 R 재기', 'Measure edge R') + '</button>'
     + '<button class="b" data-a="rdeform"' + (RCN.model ? '' : ' disabled') + '>' + T('변형 모델', 'Deformation model') + '</button>'
+    + '<button class="b" data-a="rsnap"' + (RCN.model ? '' : ' disabled') + ' title="' + esc(T('수평·수직 ±3° → 30/45/60 ±2° → 1° 단위, 벽 구배 0/1/2/3/5°', 'H/V ±3° → 30/45/60 ±2° → 1° steps, wall draft 0/1/2/3/5°')) + '">' + T('각도 맞춤', 'Snap angles') + '</button>'
+    + '<button class="b" data-a="rcrown"' + (RCN.model ? '' : ' disabled') + '>' + T('활 구배', 'Crown') + '</button>'
+    + '<button class="b" data-a="ralign"' + (RCN.solid ? '' : ' disabled') + '>' + T('좌표 정렬(Z=0)', 'Align (Z=0)') + '</button>'
+    + (RCN.snap ? '<details><summary style="font-size:11px">' + T('각도 맞춤 표', 'Angle snap table') + '</summary><pre style="white-space:pre-wrap;font-size:10px;max-height:180px;overflow:auto">' + esc(RCN.snap.report) + '</pre><button class="b" data-a="rsnapapply">' + T('맞춘 각도로 모델 다시 그리기', 'Rebuild model with snapped angles') + '</button></details>' : '')
+    + (RCN.crown ? '<details><summary style="font-size:11px">' + T('활 구배 보고', 'Crown report') + '</summary><pre style="white-space:pre-wrap;font-size:10px;max-height:200px;overflow:auto">' + esc(RCN.crown.report) + '</pre></details>' : '')
+    + (RCN.pattern ? '<details><summary style="font-size:11px">' + T('반복 형상 ', 'Patterns ') + RCN.pattern.length + '</summary><pre style="white-space:pre-wrap;font-size:10px;max-height:200px;overflow:auto">' + esc(RCN.pattern.map(p => '## ' + p.name + '\n' + p.report).join('\n')) + '</pre></details>' : '')
+    + (RCN.judge ? '<details><summary style="font-size:11px">' + T('오차/의도 판정 ', 'Error/intent verdicts ') + RCN.judge.length + '</summary><div style="font-size:10px">' + RCN.judge.map(j => esc(j.item) + ': ' + esc(j.verdict) + ' (' + j.score + ', ' + esc(j.confidence) + ')').join('<br>') + '</div></details>' : '')
     + '<div style="font-size:11px">' + T('메쉬 평면 ', 'Mesh planes ') + (CLD.mplanes ? CLD.mplanes.length : '-') + T(' · 점구름 평면 ', ' · cloud planes ') + (CLD.planes ? CLD.planes.length : '-') + (RCN.model ? T(' · 모델: 평면 ', ' · model: planes ') + RCN.model.planes.length + (RCN.model.base && RCN.model.base.length ? T(' + 아래 판 ', ' + base ') + RCN.model.base.length : '') + T(' · R ', ' · R ') + ((RCN.model.rounds || []).length || 0) + T('곳', '') + (RCN.model.fillet ? T(' · 안쪽 단 R', ' · inner R') + RCN.model.fillet : '') : '') + '</div>'
     + (RCN.edges ? '<details><summary style="font-size:11px">' + T('모서리 R 표 ', 'Edge R table ') + RCN.edges.list.length + '</summary><div style="font-size:10px;max-height:140px;overflow:auto">' + RCN.edges.list.map(e => '#' + e.i + ' ' + esc(e.name) + ' — ' + (e.r != null ? 'R ' + e.r.toFixed(1) : '?') + ' (' + e.used + '/' + e.slices + ') ' + esc(e.verdict)).join('<br>') + '</div></details>' : '')
     + (RCN.deformPics ? '<div style="display:flex;gap:3px">' + RCN.deformPics.map(d => '<img src="' + d.url + '" title="' + esc(d.name) + '" style="width:49%;border:1px solid #ccc">').join('') + '</div>' : '')
@@ -2087,6 +2102,10 @@ function buildC2cWin(w) {
     else if (a === 'cloud') cloudPick(); else if (a === 'analyze') c2cAnalyze();
     else if (a === 'redges') { try { await rcEdges({}); } catch (e) { tell(String(e.message || e)); } buildWin('c2c'); }
     else if (a === 'rdeform') { try { await rcDeform({}); } catch (e) { tell(String(e.message || e)); } }
+    else if (a === 'rsnap') { try { await rcSnap({}); } catch (e) { tell(String(e.message || e)); } }
+    else if (a === 'rsnapapply') { try { await rcSnap({ apply: true }); await rcSolid(Object.assign({}, RCN.model, { rounds: RCN.model.rounds || [], fillet: RCN.model.fillet || 0 })); } catch (e) { tell(String(e.message || e)); } }
+    else if (a === 'rcrown') { try { await rcCrown({}); } catch (e) { tell(String(e.message || e)); } }
+    else if (a === 'ralign') { try { await rcAlign({}); } catch (e) { tell(String(e.message || e)); } }
     else if (a === 'deformstl' && RCN.deform) pjSave(RCN.deform.name.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(RCN.deform.pos, RCN.deform.idx, RCN.deform.nt));
     else if (a === 'solidstl' && RCN.solid) pjSave(RCN.solid.name.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(RCN.solid.pos, RCN.solid.idx, RCN.solid.nt)); }; });
 }
@@ -2108,10 +2127,10 @@ function cloudOf(list, d) {
   const c = list.filter(x => /(^|\/)model\.ply$/i.test(n(x)) && !n(x).split('/').some(s => s.startsWith('_')));
   return c.find(x => d && n(x).startsWith(d + '/')) || c[0] || null;
 }
-/* 모델 정의 읽기: planes, pockets([면,hx,hy,hz,u0,v0,u1,v1,깊이,기울기] 또는 {face,hint,rect,depth,taper}), base, rounds([묶음,i,j,R,조각] 또는 "0,0,2,6;…"), fillet */
+/* 모델 정의 읽기: planes, pockets([면,hx,hy,hz,u0,v0,u1,v1,깊이,기울기,테두리R,바닥R,입구구석R,바닥구석R] 또는 {face,hint,rect,depth,taper}), base, rounds([묶음,i,j,R,조각] 또는 "0,0,2,6;…"), fillet */
 function rcModel(q) {
   const planes = (q.planes || []).map(x => pv(x, 4)).filter(Boolean);
-  const pockets = (q.pockets || []).map(k => Array.isArray(k) || typeof k === 'string' ? (a => a && ({ face: a[0], hint: a.slice(1, 4), rect: a.slice(4, 8), depth: a[8], taper: a[9] || 0 }))(pv(k, 9)) : { face: +k.face, hint: pv(k.hint, 3), rect: pv(k.rect, 4), depth: +k.depth, taper: +k.taper || 0 }).filter(Boolean);
+  const pockets = (q.pockets || []).map(k => Array.isArray(k) || typeof k === 'string' ? (a => a && ({ face: a[0], hint: a.slice(1, 4), rect: a.slice(4, 8), depth: a[8], taper: a[9] || 0, rim: a[10] || 0, floor: a[11] || 0, rc_top: a[12] || 0, rc_bot: a[13] || 0 }))(pv(k, 9)) : { face: +k.face, hint: pv(k.hint, 3), rect: pv(k.rect, 4), depth: +k.depth, taper: +k.taper || 0, rim: +k.rim || 0, floor: +k.floor || 0, rc_top: +k.rc_top || 0, rc_bot: +k.rc_bot || 0 }).filter(Boolean);
   const base = (q.base || []).map(x => pv(x, 4)).filter(Boolean);
   let rounds = q.rounds; if (typeof rounds === 'string' && rounds !== 'auto') rounds = rounds.split(';').filter(s => s.trim()).map(s => s.split(',').map(Number));
   rounds = Array.isArray(rounds) ? rounds.map(r => pv(r, 4)).filter(Boolean).map(r => [r[0], r[1], r[2], r[3], r[4] || 0]) : rounds;
@@ -2200,6 +2219,84 @@ async function rcDeform(q) {
   if (!WINS.c2c.open) openWin('c2c'); else buildWin('c2c');
   return { name: nm, triangles: r.nt, open_edges: r.open, volume_L: +r.liters.toFixed(2), plane_model_L: +r.liters0.toFixed(2), max_move_mm: +r.maxmove.toFixed(2), color_scale_mm: r.scale, cloud_used: cslot === 2, report: r.report };
 }
+/* ───── V229 역설계 기준(대표님 12/12): 각도 맞춤·활 구배·반복 형상·좌표 정렬·오차/의도 판정 (현장 scanfix snap·crown·pattern·align 이식) ───── */
+const mdOf = q => { const md = q && q.planes ? rcModel(q) : RCN.model; if (!md || !md.planes || md.planes.length < 4) throw new Error(T('먼저 solid 로 모델을 정하십시오(planes ≥ 4)', 'Run solid first (planes ≥ 4)')); return md; };
+/* 각도 맞춤: 수평·수직 ±3° → 30/45/60 ±2° → 1° 단위(5° 규칙 없음). 벽 구배 0/1/2/3/5°. apply 면 맞춘 평면으로 RCN.model 을 바꿈(그 뒤 solid 다시) */
+async function rcSnap(q) {
+  q = q || {}; const md = mdOf(q);
+  busy(true, T('각도 맞추는 중…', 'Snapping angles…')); await tick();
+  let r; try { r = await call('snap', { planes: md.planes, pockets: md.pockets || [], base: md.base || [], nodraft: !!q.nodraft }); } finally { busy(false); }
+  if (!r || !r.ok) throw new Error('snap failed: ' + (r && r.error || ''));
+  const pk = (r.pockets || []).map(a => ({ face: a[0], hint: a.slice(1, 4), rect: a.slice(4, 8), depth: a[8], taper: a[9], rim: a[10], floor: a[11], rc_top: a[12], rc_bot: a[13] }));
+  RCN.snap = { rows: r.rows, report: r.report, planes: r.planes, base: r.base, pockets: pk, hint: r.hint };
+  if (q.apply) RCN.model = Object.assign({}, md, { planes: r.planes, base: r.base, pockets: pk, snapped: true });
+  tell(T('각도 맞춤: 면 ', 'Angle snap: ') + r.rows.length + (q.apply ? T(' · 모델에 반영(solid 다시 그리기)', ' · applied (rebuild solid)') : ''));
+  if (WINS.c2c.open) buildWin('c2c');
+  return { rows: r.rows, planes: r.planes, base: r.base, pockets: r.pockets, hint: r.hint, applied: !!q.apply, report: r.report };
+}
+/* 활 구배: 면마다 평면 → 활 1개 → 물결 2·3개 중 가장 단순한 것. 띠 평균 ≥ 0.2 mm 이고 흩어짐 2배 이상이면 있음. 구역 3곳(1 m 넘으면 5곳) */
+async function rcCrown(q) {
+  q = q || {}; const md = mdOf(q); const rounds = Array.isArray(md.rounds) ? md.rounds : [], fillet = +md.fillet || 0;
+  const slot = rcSlot(q), cslot = q.cloud === false || !CLD.n || slot === 2 ? -1 : 2;
+  if (slot === 2 && !CLD.n) throw new Error(T('스캔 메쉬나 원본 점구름이 있어야 합니다', 'Need the scan mesh or the original cloud'));
+  busy(true, T('활 구배 재는 중…', 'Measuring crown…')); await tick();
+  let r; try { r = await call('crown', { slot, cslot, planes: md.planes, pockets: md.pockets || [], base: md.base || [], rounds, fillet, cell: +q.cell || 10 }); } finally { busy(false); }
+  if (!r || !r.ok) throw new Error('crown failed');
+  RCN.crown = { report: r.report, result: r.result };
+  const c = compOf(SCC); const nm = String(q.name || ((c && (c.src || c.name)) || C2C.file || 'scan').replace(/\.(stl|ply|obj)$/i, '') + '_crown').replace(/[^\w.-]+/g, '_') + '.ply';
+  const any = (r.result.faces || []).some(f => (f.dirs || []).some(d => d.arcs > 0));
+  if (any && q.insert !== false) { RCN.crownMesh = { name: nm, pos: r.pos, idx: r.idx, nv: r.nv, nt: r.nt }; await insertFiles([{ name: nm, u8: pjPly(r.pos, r.idx, r.nv, r.nt) }]); if (q.save) pjSave(nm.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(r.pos, r.idx, r.nt)); }
+  tell(T('활 구배: ', 'Crown: ') + (any ? T('있는 면이 있음 → ', 'found → ') + nm : T('모든 면 평면(0.2 mm 아래)', 'all faces flat (< 0.2 mm)')) + ' · ' + T('가장 많이 옮긴 점 ', 'max move ') + r.maxmove.toFixed(2) + ' mm');
+  if (WINS.c2c.open) buildWin('c2c');
+  return { faces: r.result.faces, model: any ? nm : null, open_edges: r.open, max_move_mm: +r.maxmove.toFixed(2), report: r.report };
+}
+/* 반복 형상: 점(구멍 중심 등, 면 위 2D 좌표 mm) → 직선/원형(PCD·N 등분·빠진 자리)/등비/불규칙, 옮긴 구멍·늘린 간격·기준점 */
+async function rcPattern(q) {
+  q = q || {}; let pts = q.points || q.pts; if (typeof pts === 'string') pts = pts.split(';').map(s => s.split(',').map(Number)).filter(a => a.length >= 2 && a.every(isFinite));
+  if ((!pts || !pts.length) && q.holes) pts = HO.list.filter(h => !h.border && (q.holes === 'all' || q.holes.includes(h.id))).map(h => h.rc ? [h.rc[0], h.rc[1]] : [h.c[0], h.c[1]]);
+  if (!pts || pts.length < 3) throw new Error(T('pattern: 점이 3개 이상 필요합니다(points:[[x,y],…])', 'pattern: need ≥ 3 points'));
+  const box = q.box ? pv(q.box, 4) : null;
+  const r = await call('pattern', { points: pts, box });
+  RCN.pattern = (RCN.pattern || []).concat([{ name: q.name || ('pattern' + ((RCN.pattern || []).length + 1)), points: pts, kind: r.kind, report: r.report }]);
+  tell(T('반복 형상: ', 'Pattern: ') + r.kind + ' · ' + T('자리 ', 'slots ') + r.slots + T(' · 빠짐 ', ' · missing ') + r.missing + T(' · 옮김 ', ' · shifted ') + r.shifted.length + T(' · 늘린 간격 ', ' · stretched ') + r.stretched);
+  if (WINS.c2c.open) buildWin('c2c');
+  return { kind: r.kind, slots: r.slots, missing: r.missing, shifted: r.shifted, stretched: r.stretched, pitch: r.pitch, report: r.report };
+}
+/* 좌표 정렬: 밑면 Z=0, 긴 쪽 X, 너비 Y, 원점 바닥 모서리. 방금 만든 모델들(solid·crown·deform)을 정렬해 _aligned 부품으로 */
+async function rcAlign(q) {
+  q = q || {}; const md = mdOf(q); const top = pv(q.top, 4) || md.planes[0]; const hint = pv(q.hint, 3) || (RCN.snap && RCN.snap.hint) || (md.pockets && md.pockets[0] && md.pockets[0].hint) || (Math.abs(top[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
+  const list = [RCN.solid, RCN.crownMesh, RCN.deform].filter(Boolean); if (!list.length) throw new Error(T('먼저 solid 로 모델을 만드십시오', 'Build the solid first'));
+  // 기준 모델(solid)의 점으로 밑을 0 에 맞춘 행렬을 받아 모두 같은 행렬로
+  const base = list[0]; const lo = [1e18, 1e18, 1e18]; const l = Math.hypot(top[0], top[1], top[2]) || 1, n = top.slice(0, 3).map(v => v / l);
+  const hd = hint[0] * n[0] + hint[1] * n[1] + hint[2] * n[2]; let u = [hint[0] - n[0] * hd, hint[1] - n[1] * hd, hint[2] - n[2] * hd]; const ul = Math.hypot(...u) || 1; u = u.map(v => v / ul);
+  const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const rows = [v, u.map(x => -x), n], off = [0, 0, -top[3] / l];
+  const r = await call('align', { top: [n[0], n[1], n[2], top[3] / l], hint: u, slot: 99 });
+  for (let i = 0; i < base.nv; i++) for (let k = 0; k < 3; k++) { const p = base.pos; lo[k] = Math.min(lo[k], rows[k][0] * p[i * 3] + rows[k][1] * p[i * 3 + 1] + rows[k][2] * p[i * 3 + 2] + off[k]); }
+  const m = r && r.m && r.m.length === 12 ? r.m.slice() : null; const M3 = [0, 1, 2].map(k => [rows[k][0], rows[k][1], rows[k][2], off[k] - lo[k]]);
+  const out = [];
+  for (const g of list) { const P = new Float32Array(g.pos.length); for (let i = 0; i < g.nv; i++) for (let k = 0; k < 3; k++) P[i * 3 + k] = M3[k][0] * g.pos[i * 3] + M3[k][1] * g.pos[i * 3 + 1] + M3[k][2] * g.pos[i * 3 + 2] + M3[k][3];
+    const nm = g.name.replace(/\.ply$/, '') + '_aligned.ply'; await insertFiles([{ name: nm, u8: pjPly(P, g.idx, g.nv, g.nt) }]); if (q.save) pjSave(nm.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(P, g.idx, g.nt));
+    let hi = [-1e18, -1e18, -1e18], lo2 = [1e18, 1e18, 1e18]; for (let i = 0; i < g.nv; i++) for (let k = 0; k < 3; k++) { hi[k] = Math.max(hi[k], P[i * 3 + k]); lo2[k] = Math.min(lo2[k], P[i * 3 + k]); }
+    out.push({ name: nm, min: lo2.map(x => +x.toFixed(3)), max: hi.map(x => +x.toFixed(3)) }); }
+  RCN.align = { matrix: M3, rust_check: m, parts: out };
+  tell(T('좌표 정렬: 밑면 Z=0, 긴 쪽 X → ', 'Aligned: bottom Z=0, long side X → ') + out.map(o => o.name).join(', '));
+  return { matrix: M3, parts: out };
+}
+/* 오차/의도 판정: 8 기준 점수(-1/0/+1) → 설계 의도/변형/판단 보류/측정 오차 + 확신도 */
+const JUDGE_KEYS = ['repeat', 'size', 'regular', 'symmetry', 'neighbor', 'round', 'photo', 'process'];
+async function rcJudge(q) {
+  q = q || {}; const items = Array.isArray(q.items) ? q.items : [q]; const out = [];
+  for (const it of items) { const sc = Array.isArray(it.scores) ? it.scores.map(Number) : JUDGE_KEYS.map(k => { const x = +it[k]; return isFinite(x) ? Math.max(-1, Math.min(1, Math.round(x))) : 0; });
+    if (it.value_mm != null && Math.abs(+it.value_mm) < (it.gap ? 0.3 : 0.2) && it.size == null && !Array.isArray(it.scores)) sc[1] = -1;
+    const deform = it.process === 'deform' || it.deform === true; if (it.process === 'deform') sc[7] = 0;
+    const r = await call('judge', { scores: sc, deform });
+    out.push({ item: it.item || it.name || '', value: it.value_mm, scores: Object.fromEntries(JUDGE_KEYS.map((k, i) => [k, sc[i]])), score: r.score, verdict: r.verdict, confidence: r.confidence, why: it.why || '' }); }
+  RCN.judge = (RCN.judge || []).concat(out);
+  tell(T('판정 ', 'Judged ') + out.length + ': ' + out.map(o => (o.item ? o.item + ' ' : '') + o.verdict).join(' · '));
+  if (WINS.c2c.open) buildWin('c2c');
+  return out;
+}
 /* 상자 윗면(평면 0) 기준으로 위에서 본 그림, 삼각형마다 색. 높은 것을 나중에 그림 */
 function flatPng(P, I, nt, col, pl, hint, cap) {
   const l = Math.hypot(pl[0], pl[1], pl[2]) || 1, n = [pl[0] / l, pl[1] / l, pl[2] / l]; let h = hint || (Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]); const hd = h[0] * n[0] + h[1] * n[1] + h[2] * n[2];
@@ -2251,7 +2348,7 @@ window.SWScan = {
   ops: spec => scanOps(spec),
   ai: { summary: () => aiSummary(), prompt: () => aiPrompt(), send: () => aiSendClaude(), pack: o => aiPack(o), conds: o => { if (o) Object.assign(AI, o); return aiConds(); }, log: () => AI.lastLog },
   c2c: { open: () => openWin('c2c'), folder: list => c2cFolder(list), byName: n => c2cByName(n), rememberRoot: () => rootPick(), attach: files => attAdd(files), attachments: () => ATT.map(a => ({ kind: a.kind, name: a.name, orig: a.orig, bytes: a.u8.length })), ask: () => c2cAsk(), files: () => aiFiles(), state: () => ({ stage: C2C.stage, file: C2C.file, root: C2C.root, packed: C2C.packed, holes: HO.list.filter(h => !h.border).length, faces: M[1] && M[1].nt, solid: RCN.solid && { name: RCN.solid.name, nt: RCN.solid.nt }, deform: RCN.deform && { name: RCN.deform.name, nt: RCN.deform.nt }, cloud: CLD.n ? { file: CLD.name, points: CLD.n } : null }) },
-  recon: { edges: q => rcEdges(q || {}), deform: q => rcDeform(q), analyze: () => c2cAnalyze(), cloud: { load: (f, n) => cloudLoad(f, n), state: () => ({ name: CLD.name, points: CLD.n, planes: CLD.planes, mesh_planes: CLD.mplanes }) }, model: () => RCN.model, report: () => RCN.report, planes: o => rcPlanes(o), cover: q => rcCover(q), probe: q => rcProbe(q), walls: q => rcWalls(q), pview: q => rcPview(q), fillPlane: q => rcFillPlane(q), solid: q => rcSolid(q) },
+  recon: { snap: q => rcSnap(q), crown: q => rcCrown(q), pattern: q => rcPattern(q), align: q => rcAlign(q), judge: q => rcJudge(q), edges: q => rcEdges(q || {}), deform: q => rcDeform(q), analyze: () => c2cAnalyze(), cloud: { load: (f, n) => cloudLoad(f, n), state: () => ({ name: CLD.name, points: CLD.n, planes: CLD.planes, mesh_planes: CLD.mplanes }) }, model: () => RCN.model, report: () => RCN.report, planes: o => rcPlanes(o), cover: q => rcCover(q), probe: q => rcProbe(q), walls: q => rcWalls(q), pview: q => rcPview(q), fillPlane: q => rcFillPlane(q), solid: q => rcSolid(q) },
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
 };
