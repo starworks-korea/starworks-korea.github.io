@@ -551,7 +551,11 @@
     { name: 'cad_state', description: 'Read the CAD state: workbench, open documents, model tree names, current selection and status message. Use before editing an existing model.',
       input_schema: { type: 'object', properties: {}, additionalProperties: false } },
   ].concat(UI_TOOLS);
-  const rules = () => `You are the assistant built into Starworks Craft CAD (스타웍스크래프트 CAD), a browser CAD whose geometry engine is Rust/WebAssembly. The user types what they want in a chat panel on the left side of the CAD window. You can do everything a person can do on this screen: you see it with look, and you operate it with click, drag, scroll, type, key and menu, exactly like a mouse and keyboard. For quick modeling you also have text commands (cad_run). You can read files in a folder the user chooses (files, use_files).
+  const AIR = () => window.SWAIRules || null;
+  const rulesPack = () => { const r = AIR(); let t = ''; try { t = r && typeof r.textSync === 'function' ? (r.textSync() || '') : ''; } catch (e) {} return t ? '\n\n=== STARWORKS DESIGN RULES (built into this CAD; follow them for the whole session) ===\n' + t : ''; };
+  const rulesReady = async () => { const r = AIR(); if (r && r.ready) { try { await Promise.race([r.ready, new Promise(ok => setTimeout(ok, 4000))]); } catch (e) {} } };
+  const rules = () => rulesBase() + rulesPack();
+  const rulesBase = () => `You are the assistant built into Starworks Craft CAD (스타웍스크래프트 CAD), a browser CAD whose geometry engine is Rust/WebAssembly. The user types what they want in a chat panel on the left side of the CAD window. You can do everything a person can do on this screen: you see it with look, and you operate it with click, drag, scroll, type, key and menu, exactly like a mouse and keyboard. For quick modeling you also have text commands (cad_run). You can read files in a folder the user chooses (files, use_files).
 
 Text commands for cad_run (units: mm and degrees; separate with ; or newlines):
 ${cmdList()}
@@ -582,6 +586,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
       tools: TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.input_schema, execute: async inp => { const r = await execTool(t.name, inp, b); return r && typeof r === 'object' ? r.text + (r.image ? '\n(Screenshot cannot be shown on this connection; rely on the element list, positions and selection results.)' : '') : r; } })) };
     if (sampleImages) { const sh = await viewShot(1000).catch(() => null); if (sh) { opts.images = [await (await fetch(sh.url)).blob()]; } }
     if (model !== 'auto') { opts.model = model; opts.modelTier = TIER[model] || 'default'; }
+    await rulesReady(); try { AIR() && AIR().mark && AIR().mark('sample'); } catch (e) {}
     const input = [{ role: 'user', content: rules() }].concat(turns.slice(-20));
     if (input[1] && input[1].role !== 'user') input.splice(1, 1);
     const r = await sample(input, opts);
@@ -606,6 +611,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     if (apiMsgs.length > 80) { apiMsgs = []; sys(T('대화가 길어 앞부분을 비우고 새로 시작합니다.', 'Conversation was long; started fresh.')); }
     apiMsgs.push({ role: 'user', content: text + '\n\n[CAD state] ' + JSON.stringify(stateObj()).slice(0, 6000) });
     const tools = TOOLS.map(t => Object.assign({}, t));
+    await rulesReady(); try { AIR() && AIR().mark && AIR().mark('api'); } catch (e) {}
     let said = '';
     for (let round = 0; round < 60; round++) {
       const req = { model, max_tokens: 16000, output_config: { effort: 'medium' },
@@ -676,7 +682,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   }
   A('send').onclick = send;
   A('stop').onclick = () => { if (ctl) ctl.abort(); if (pendingAsk) pendingAsk(false); };
-  A('new').onclick = () => { if (busy) return; turns = []; apiMsgs = []; LOG.textContent = ''; hello(); };
+  A('new').onclick = () => { if (busy) return; turns = []; apiMsgs = []; try { const r = AIR(); if (r && r.reset) { r.reset('api'); r.reset('sample'); } } catch (e) {} LOG.textContent = ''; hello(); };
   IN.addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
@@ -772,7 +778,8 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // 설치판 창: 단추 이름도 "크롬 탭에서 Claude" 로
   if (STANDALONE) { try { btn.title = T('크롬 탭으로 열어 크롬의 Claude 로 작업', 'Open in a Chrome tab to work with Claude in Chrome'); const lb = btn.querySelector('span') || btn; if (lb.textContent.includes('Claude')) lb.textContent = T('크롬 탭에서 Claude', 'Claude in Chrome tab'); } catch (e) {} }
   window.CAD = Object.freeze({
-    help: () => CHROME_HELP(),
+    help: async () => { const r = AIR(); let x = ''; if (r && typeof r.first === 'function') { try { const t = await r.first('chrome'); x = t ? '\n\n=== STARWORKS DESIGN RULES (built into this CAD; follow them for the whole session) ===\n' + t : '\n\n(The Starworks design rules were returned by the first CAD.help() call. Keep following them; run await CAD.rules() to read them again.)'; } catch (e) {} } return CHROME_HELP() + x; },
+    rules: async () => { const r = AIR(); if (!r) return ''; try { return (await r.text()) || ''; } catch (e) { return ''; } },
     run: c => cadCall('cad_run', { commands: String(c || '') }),
     state: () => cadCall('cad_state', {}),
     look: (o) => cadCall('look', Object.assign({ image: false }, o || {})),
@@ -784,7 +791,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // 페이지 글로 안내(확장은 페이지 글을 읽는다). 눈에는 안 보이고 읽기 도구·화면 낭독기에는 보임
   { const h = document.createElement('section'); h.id = 'ai-guide'; h.setAttribute('aria-label', 'AI assistant guide');
     h.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:pre-wrap';
-    const fill = () => { try { h.textContent = 'FOR AI ASSISTANTS: this CAD can be driven with JavaScript. Run window.CAD.help() for the full guide. Quick start: await CAD.run("help"); await CAD.look(); await CAD.run("sketch xy; rect 0,0 100,50; exit; pad length=20").'; } catch (e) {} };
+    const fill = () => { try { h.textContent = 'FOR AI ASSISTANTS: this CAD can be driven with JavaScript. Run await window.CAD.help() for the full guide. The first CAD.help() call also returns the Starworks design rules built into this CAD: follow them for the whole session (await CAD.rules() shows them again). Quick start: await CAD.run("help"); await CAD.look(); await CAD.run("sketch xy; rect 0,0 100,50; exit; pad length=20").'; } catch (e) {} };
     fill(); document.body.append(h); }
   // WebMCP(브라우저가 지원할 때만): 화면 도구도 등록
   try { const mc = document.modelContext || navigator.modelContext;
