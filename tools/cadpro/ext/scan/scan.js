@@ -1840,6 +1840,7 @@ async function scanOps(spec) {
       else if (op === 'pview') r = await rcPview(q);
       else if (op === 'fill_plane' || op === 'fillplane') r = await rcFillPlane(q);
       else if (op === 'solid') r = await rcSolid(q);
+      else if (op === 'edges') { AI.edges = { rules: q.rules || [], measured: q.measured || [] }; r = { recorded: (q.rules || []).length + (q.measured || []).length, note: 'R 은 기록만(solid R 그리기는 다음 판)' }; }
       else if (op === 'note') r = q.text || '';
       else r = 'unknown op';
       log.push({ i: k, op, ok: r != null && !/not found|unknown/.test(String(r)), r: Array.isArray(r) ? r.slice(0, 40) : typeof r === 'object' && r ? Object.fromEntries(Object.entries(r).filter(([kk]) => !/^(pos|idx|nrm)$/.test(kk)).slice(0, 12)) : r });
@@ -1857,7 +1858,7 @@ async function aiSummary() {
     seam_fix: LC.last && !LC.last.err ? { before_rms: LC.last.before[0], after_rms: LC.last.after[0] } : null, conditions: aiConds() };
 }
 const AI = { keep: true, prim: true, round: 0.5, sym: true, auto: 15, text: '', lastLog: null, guide: null };
-function aiConds() { return { keep_real_openings: AI.keep, prefer_primitives: AI.prim, round_mm: AI.round, use_symmetry: AI.sym, auto_fill_max_mm: AI.auto, free_text: AI.text }; }
+function aiConds() { return { edge_rules: '오목=R(안쪽 단 실측 R10), 상자 윗부분 볼록=작은 R(R5~6), 아래 판 쪽=날카롭게; R 은 단면에서 잼', keep_real_openings: AI.keep, prefer_primitives: AI.prim, round_mm: AI.round, use_symmetry: AI.sym, auto_fill_max_mm: AI.auto, free_text: AI.text }; }
 async function aiGuide() { if (AI.guide) return AI.guide; let g = ''; try { const base = (document.currentScript && document.currentScript.src) || ''; g = await (await fetch(new URL('ext/scan/ai_guide.md', location.href))).text(); } catch (e) { } AI.guide = g || '(guide missing)'; return AI.guide; }
 async function aiPrompt() {
   const s = await aiSummary(); const g = await aiGuide();
@@ -1950,7 +1951,7 @@ const AILIM = { file: 9.5 * 1048576, files: 20 };
 async function aiFiles() {
   const m = M[1]; if (!m) return null; const s = await aiSummary(); const g = await aiGuide(); const files = [];
   const add = (n, d) => files.push({ name: n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d });
-  const task = T('# 할 일 (Creality to Claude)\n\n1. 이 폴더의 `ai_guide.md`(지침서)를 먼저 읽으십시오.\n2. 실물 사진 `photo_*.jpg` 를 먼저 보고 형상 기준으로 삼으십시오(`reference.*`·`drawing_*` 도 있으면 같이). 스캔은 빈 곳·겹이 있어 사진 없이 물체 범위를 정하지 않습니다.\n3. `views.png`(네 방향)·`L1_*.obj`(대략)·`L2_*.obj`(자세히)·`summary.json`(크기·구멍·조건)을 보고 판단하십시오.\n4. 답은 지침서의 JSON 명령 목록 하나 `{"ops":[...]}` 로 주십시오. 새 입체가 맞으면 `solid` 명령을 쓰십시오.\n5. 그 답을 CAD 의 Creality to Claude 창 [AI 답 적용] 칸에 붙여 넣으면 원본 스캔에 실행됩니다.\n\n', '# Task (Creality to Claude)\n\n1. Read `ai_guide.md` first.\n2. Look at the real photos `photo_*.jpg` first and treat them (plus `reference.*`/`drawing_*`) as the shape reference; the scan has gaps and layers.\n3. Judge from `views.png`, `L1_*.obj`, `L2_*.obj` and `summary.json`.\n4. Answer with one JSON op list `{"ops":[...]}` from the guide. Use `solid` for a clean new body.\n5. Paste it into [Apply AI answer] in the CAD.\n\n')
+  const task = T('# 할 일 (Creality to Claude)\n\n1. 이 폴더의 `ai_guide.md`(지침서)를 먼저 읽으십시오.\n2. 실물 사진 `photo_*.jpg` 를 먼저 보고 형상 기준으로 삼으십시오(`reference.*`·`drawing_*` 도 있으면 같이). 스캔은 빈 곳·겹이 있어 사진 없이 물체 범위를 정하지 않습니다.\n3. `views.png`(네 방향)·`L1_*.obj`(대략)·`L2_*.obj`(자세히)·`summary.json`(크기·구멍·조건)을 보고 판단하십시오.\n4. 답은 지침서의 JSON 명령 목록 하나 `{"ops":[...]}` 로 주십시오. 새 입체가 맞으면 `solid` 명령을 쓰십시오.\n   모서리 R: 오목 모서리(안쪽 단·홈 구석)는 R, 상자 윗부분 볼록 모서리는 작은 R, 아래 판 쪽 모서리는 날카롭게. R 은 메쉬 단면에서 재서(지침서 4-1) `edges` 명령으로 적으십시오.\n5. 그 답을 CAD 의 Creality to Claude 창 [AI 답 적용] 칸에 붙여 넣으면 원본 스캔에 실행됩니다.\n\n', '# Task (Creality to Claude)\n\n1. Read `ai_guide.md` first.\n2. Look at the real photos `photo_*.jpg` first and treat them (plus `reference.*`/`drawing_*`) as the shape reference; the scan has gaps and layers.\n3. Judge from `views.png`, `L1_*.obj`, `L2_*.obj` and `summary.json`.\n4. Answer with one JSON op list `{"ops":[...]}` from the guide. Use `solid` for a clean new body.\n   Edge R: concave edges get R, convex edges at the box top a small R, edges toward the base plate stay sharp. Measure R from mesh sections (guide 4-1) and give it in an `edges` op.\n5. Paste it into [Apply AI answer] in the CAD.\n\n')
     + '## ' + T('조건', 'Conditions') + '\n```json\n' + JSON.stringify(aiConds(), null, 1) + '\n```\n' + (ATT.length ? '\n## ' + T('첨부', 'Attachments') + '\n' + ATT.map(a => '- `' + a.name + '` (' + a.kind + ', ' + a.orig + ')').join('\n') + '\n' : '');
   add('00_README_AI.md', task); add('ai_guide.md', g); add('summary.json', JSON.stringify(s, null, 1));
   for (const [k, tg] of [['L1', 5000], ['L2', 20000]]) { const d = await call('dec', { slot: 1, target: tg }); if (d && d.ok) add(k + '_' + d.nt + 'f.obj', objOf(d.pos, d.idx, d.nv, d.nt, s.file + ' ' + k)); }
