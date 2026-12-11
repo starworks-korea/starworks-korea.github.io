@@ -25,6 +25,7 @@
 #swai .m.u{align-self:flex-end;background:var(--navy,#1e3a5f);color:#fff}
 #swai .m.a{align-self:flex-start;background:#fff;border:1px solid var(--line,#d5dce7)}
 #swai .m.s{align-self:stretch;background:#fffbe8;border:1px solid #e8d9a0;font-size:12px}
+#swai .m code{font:11.5px var(--mono,monospace);background:#eef2f7;padding:0 3px;border-radius:3px}#swai .run.ui{border-left-color:#ea580c;color:#475569}
 #swai .run{font:11.5px/1.4 var(--mono,monospace);background:#f8fafc;border-left:3px solid #94a3b8;padding:3px 6px;margin-top:5px;white-space:pre-wrap}
 #swai .run .ok{color:var(--ok,#16a34a)}#swai .run .er{color:var(--cancel,#dc2626)}
 #swai .think{color:var(--ink-2,#475569);font-style:italic}
@@ -34,12 +35,14 @@
 #swai .go{background:var(--navy,#1e3a5f)!important;color:#fff;border-color:var(--navy,#1e3a5f)!important}
 #swai .set{padding:8px;border-bottom:1px solid var(--line,#b9c4d6);background:#fff;display:flex;flex-direction:column;gap:6px;font-size:12px}
 #swai .set[hidden]{display:none}#swai .set input,#swai .set select{font:12px var(--ui,sans-serif);padding:3px 5px;border:1px solid var(--field-line,#b9c4d6);border-radius:3px}
-#swai .set .k{display:flex;gap:4px}#swai .set .k input{flex:1;min-width:0}
+#swai .set .k{display:flex;gap:4px;margin-top:3px}#swai .set .k [data-a=filekey]{flex:1}#swai .set .kf{font-size:11px;opacity:.7;margin-top:2px}#swai .set .k input{flex:1;min-width:0}
 #swai .set p{margin:0;color:var(--ink-2,#475569)}
 #swai .grip{position:absolute;top:0;right:-3px;width:6px;height:100%;cursor:ew-resize;z-index:5}
 #swai .ask{display:flex;gap:6px;margin-top:6px}
-#swaibtn{border:1px solid var(--field-line,#b9c4d6);background:#fff;border-radius:10px;cursor:pointer;font:11px var(--ui,sans-serif);padding:0 8px;margin:0 4px;white-space:nowrap}
-#swaibtn.on{background:var(--navy,#1e3a5f);color:#fff}`;
+#swaibtn{display:inline-flex;align-items:center;gap:6px;height:26px;border:1px solid #c2410c;background:#ea580c;color:#fff;border-radius:6px;cursor:pointer;font:600 13px var(--ui,sans-serif);padding:0 12px 0 9px;margin:0 6px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.25);flex:none}
+#swaibtn:hover{background:#c2410c}#swaibtn svg{width:16px;height:16px;flex:none}
+#swaibtn.on{background:var(--navy,#1e3a5f);border-color:var(--navy,#1e3a5f)}
+#swai .hd button{min-width:28px;min-height:24px;font-size:13px}`;
   document.head.append(css);
 
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -47,7 +50,7 @@
   P.innerHTML = `<div class="hd"><b>Claude</b><small data-r="mode"></small><button data-a="new" type="button"></button><button data-a="set" type="button" title="Settings">⚙</button><button data-a="x" type="button" title="Close">×</button></div>
 <div class="set" hidden>
   <p data-r="how"></p>
-  <label data-r="keyl"></label><div class="k"><input data-r="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."><button data-a="savekey" type="button"></button><button data-a="delkey" type="button"></button></div>
+  <label data-r="keyl"></label><div class="k"><input data-r="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."><button data-a="savekey" type="button"></button><button data-a="delkey" type="button"></button></div><div class="k"><button data-a="filekey" type="button"></button><input data-r="keyfile" type="file" accept=".txt,text/plain" hidden></div><div class="kf" data-r="kfinfo"></div>
   <label><span data-r="modell"></span> <select data-r="model"><option value="auto"></option><option value="claude-opus-5-5">Claude Opus 5.5</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5</option><option value="claude-haiku-5-5">Claude Haiku 5.5</option></select></label>
   <label><input data-r="confirm" type="checkbox"> <span data-r="confl"></span></label>
 </div>
@@ -60,7 +63,11 @@
   const w0 = +LS.get('w'); if (w0 > 200) P.style.setProperty('--swai-w', w0 + 'px');
 
   // 상태줄 단추
-  const btn = el('button', '', 'Claude'); btn.id = 'swaibtn'; btn.type = 'button';
+  const btn = el('button'); btn.id = 'swaibtn'; btn.type = 'button';
+  { const ns = 'http://www.w3.org/2000/svg', sv = document.createElementNS(ns, 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('aria-hidden', 'true');
+    const pa = document.createElementNS(ns, 'path'); pa.setAttribute('d', 'M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'); pa.setAttribute('fill', 'none'); pa.setAttribute('stroke', 'currentColor'); pa.setAttribute('stroke-width', '2'); pa.setAttribute('stroke-linejoin', 'round');
+    const dt = document.createElementNS(ns, 'path'); dt.setAttribute('d', 'M8 10.5h.01M12 10.5h.01M16 10.5h.01'); dt.setAttribute('stroke', 'currentColor'); dt.setAttribute('stroke-width', '3'); dt.setAttribute('stroke-linecap', 'round');
+    sv.append(pa, dt); btn.append(sv, el('span', 'bl', 'Claude')); }
   const power = $('#power'); if (power && power.parentNode) power.parentNode.insertBefore(btn, power); else ($('#status') || document.body).append(btn);
   const relayout = () => { requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
   const show = on => { P.hidden = !on; btn.classList.toggle('on', on); LS.set('open', on ? '1' : null); relayout(); if (on) { refreshMode(); setTimeout(() => IN.focus(), 0); } };
@@ -81,12 +88,13 @@
     A('new').textContent = T('새 대화', 'New chat');
     A('send').textContent = T('보내기', 'Send'); A('stop').textContent = T('멈춤', 'Stop');
     A('savekey').textContent = T('저장', 'Save'); A('delkey').textContent = T('지우기', 'Delete');
+    A('filekey').textContent = T('파일에서 키 불러오기 (.txt)', 'Load key from file (.txt)'); A('filekey').title = T('키를 적어 둔 txt 파일을 한 번 고르면 이 브라우저에 저장합니다. 키 글은 화면·기록에 나오지 않습니다.', 'Pick the txt file holding your key once; it is stored in this browser and never shown or logged.'); kfInfo();
     R('keyl').textContent = T('본인 Anthropic API 키 (이 브라우저에만 저장, 사용한 만큼 결제)', 'Your Anthropic API key (kept in this browser only, billed per use)');
     R('modell').textContent = T('모델', 'Model'); R('model').options[0].textContent = T('자동 (구독: 기본 / 키: Opus 5.5)', 'Auto (plan: default / key: Opus 5.5)');
     R('confl').textContent = T('지우기 명령은 실행 전에 물어보기', 'Ask before delete commands');
     IN.placeholder = T('예) 100×50 판 두께 10 만들고 모서리 R3 필렛', 'e.g. make a 100×50 plate, 10 thick, fillet R3');
     R('hint').textContent = T('Enter 보내기 · Shift+Enter 줄바꿈', 'Enter to send · Shift+Enter newline');
-    btn.title = T('Claude 대화 창 — 글로 지시하면 CAD 를 조작합니다', 'Claude chat — tell it what to model');
+    btn.querySelector('.bl').textContent = T('Claude 대화', 'Claude chat'); btn.title = T('Claude 대화 창 — 글로 지시하면 CAD 를 조작합니다', 'Claude chat — tell it what to model');
     refreshMode();
   };
   addEventListener('sw-lang', texts);
@@ -95,24 +103,91 @@
   R('model').onchange = () => LS.set('model', R('model').value);
   R('confirm').checked = LS.get('confirm') !== '0';
   R('confirm').onchange = () => LS.set('confirm', R('confirm').checked ? '1' : '0');
-  A('savekey').onclick = () => { const v = R('key').value.trim(); if (!v) return; LS.set('key', v); R('key').value = ''; client = null; SET.hidden = true; refreshMode(); sys(T('API 키를 이 브라우저에 저장했습니다.', 'API key saved in this browser.')); };
-  A('delkey').onclick = () => { LS.set('key', null); R('key').value = ''; client = null; refreshMode(); sys(T('API 키를 지웠습니다.', 'API key deleted.')); };
+  A('savekey').onclick = () => { const raw = R('key').value; const v = keyFromText(raw.replace(/^\uFEFF/, '').replace(/^\s*(ANTHROPIC_API_KEY\s*[=:]\s*)?/i, '').replace(/["'`]/g, '')); if (!v) { if (raw.trim()) sys(T('붙여 넣은 글에서 API 키(sk-ant-…)를 찾지 못했습니다. 키 전체를 복사했는지 확인해 주세요.', 'No API key (sk-ant-…) found in what you pasted.')); return; } LS.set('key', v); LS.set('keyfile', null); kfHandle = null; idb('del'); kfInfo(); R('key').value = ''; client = null; SET.hidden = true; refreshMode(); sys(T('API 키를 이 브라우저에 저장했습니다.', 'API key saved in this browser.')); };
+  A('delkey').onclick = () => { LS.set('key', null); LS.set('keyfile', null); kfHandle = null; idb('del'); kfInfo(); R('key').value = ''; client = null; refreshMode(); sys(T('API 키를 지웠습니다.', 'API key deleted.')); };
+  // ── 키 파일(txt) 불러오기: 키 글은 화면·기록·외부 어디에도 내보내지 않음 ──
+  function keyFromText(t) {
+    const m = String(t || '').replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '').match(/sk-ant-[A-Za-z0-9_\-]{6,}/);
+    if (m) return m[0];
+    const line = String(t || '').split(/\r?\n/).map(x => x.trim()).find(x => x && !x.startsWith('#'));
+    return line && line.length >= 8 && line.length <= 400 && !/\s/.test(line) ? line : '';
+  }
+  function idb(op, val) {   // 파일 핸들(내용 아님)을 기억해 키가 바뀌면 다시 읽음
+    return new Promise(ok => {
+      try {
+        const rq = indexedDB.open('swai', 1);
+        rq.onupgradeneeded = () => rq.result.createObjectStore('h');
+        rq.onerror = () => ok(null);
+        rq.onsuccess = () => {
+          try {
+            const tx = rq.result.transaction('h', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('h');
+            const r = op === 'get' ? st.get('keyfile') : op === 'put' ? st.put(val, 'keyfile') : st.delete('keyfile');
+            r.onsuccess = () => ok(op === 'get' ? r.result || null : true); r.onerror = () => ok(null);
+          } catch (e) { ok(null); }
+        };
+      } catch (e) { ok(null); }
+    });
+  }
+  let kfHandle = null;
+  function kfInfo() { const n = LS.get('keyfile'); R('kfinfo').textContent = n ? T('키 파일: ', 'Key file: ') + n : ''; }
+  function takeKey(text, name, quiet) {
+    const k = keyFromText(text);
+    if (!k) { if (!quiet) sys(T('파일에서 API 키(sk-ant-…)를 찾지 못했습니다.', 'No API key (sk-ant-…) found in that file.')); return false; }
+    const changed = k !== LS.get('key');
+    LS.set('key', k); LS.set('keyfile', name || 'key.txt'); if (changed) client = null;
+    kfInfo(); refreshMode();
+    if (!quiet) { SET.hidden = true; sys(T('키 파일 "' + name + '" 에서 API 키를 불러와 이 브라우저에 저장했습니다.', 'API key loaded from "' + name + '" and saved in this browser.')); }
+    else if (changed) sys(T('키 파일이 바뀌어 새 키로 바꿨습니다.', 'Key file changed; using the new key.'));
+    return true;
+  }
+  A('filekey').onclick = async () => {
+    if (typeof window.showOpenFilePicker === 'function') {
+      try {
+        const [h] = await window.showOpenFilePicker({ multiple: false });
+        const file = await h.getFile();
+        if (file.size > 4096) { sys(T('파일이 너무 큽니다(키 파일은 한 줄 txt).', 'File too large (expected a one-line txt).')); return; }
+        if (takeKey(await file.text(), file.name)) { kfHandle = h; idb('put', h); }
+        return;
+      } catch (e) { if (e && e.name === 'AbortError') return; }   // 틀 안 등에서 막히면 아래 옛 방식
+    }
+    R('keyfile').value = ''; R('keyfile').click();
+  };
+  R('keyfile').onchange = async () => {
+    const file = R('keyfile').files && R('keyfile').files[0]; if (!file) return;
+    if (file.size > 4096) { sys(T('파일이 너무 큽니다(키 파일은 한 줄 txt).', 'File too large (expected a one-line txt).')); return; }
+    takeKey(await file.text(), file.name); R('keyfile').value = ''; kfHandle = null; idb('del');
+  };
+  async function refreshKeyFile() {   // 보낼 때마다: 허락이 살아 있으면 파일을 다시 읽어 키가 바뀌었는지 봄(묻는 창은 띄우지 않음)
+    if (!LS.get('keyfile')) return;
+    const h = kfHandle || await idb('get'); if (!h || !h.queryPermission) return;
+    try { if (await h.queryPermission({ mode: 'read' }) !== 'granted') return; const f = await h.getFile(); if (f.size <= 4096) takeKey(await f.text(), f.name, true); } catch (e) {}
+  }
 
   // ------------------------------------------------------------------ 대화 칸
   const scroll = () => { LOG.scrollTop = LOG.scrollHeight; };
   const hideCmdLog = () => { const c = document.getElementById('swcmdlog'); if (c) c.hidden = true; };
   const bubble = (cls, txt) => { const d = el('div', 'm ' + cls); const t = el('div', '', txt); d.append(t); LOG.append(d); scroll(); return { d, t }; };
   const sys = txt => bubble('s', txt);
+  // 답 글의 **굵게**·`코드`·목록·제목을 보기 좋게 (글은 textContent 로만 넣음)
+  const md = (t, text) => { t.textContent = ''; String(text || '').split('\n').forEach(line => { const d = el('div', 'ln'); let L = line;
+      const h = /^\s{0,3}#{1,4}\s+/.exec(L); if (h) { L = L.slice(h[0].length); d.style.fontWeight = '700'; }
+      if (!L.trim()) { d.style.height = '6px'; t.append(d); return; }
+      const li = /^(\s*)([-*•]|\d+[.)])\s+/.exec(L); if (li) { d.style.paddingLeft = (li[1].length * 6 + 14) + 'px'; d.style.textIndent = '-10px'; L = (/\d/.test(li[2]) ? li[2] + ' ' : '• ') + L.slice(li[0].length); }
+      L.split(/(\*\*[^*]+\*\*|`[^`]+`)/).forEach(p => { if (!p) return; if (/^\*\*[^*]+\*\*$/.test(p)) d.append(el('b', '', p.slice(2, -2))); else if (/^`[^`]+`$/.test(p)) d.append(el('code', '', p.slice(1, -1))); else d.append(document.createTextNode(p)); });
+      t.append(d); }); };
+  const uiLog = (b, name, i, r) => { let box = b.d.lastElementChild; if (!box || !box.classList.contains('ui')) { box = el('div', 'run ui'); b.d.append(box); }
+    const d = i || {}; const t = name === 'click' ? 'click ' + (d.ref != null ? '[' + d.ref + ']' : d.x + ',' + d.y) + (d.button && d.button !== 'left' ? ' ' + d.button : '') : name === 'drag' ? 'drag ' + d.x1 + ',' + d.y1 + ' → ' + d.x2 + ',' + d.y2 : name === 'menu' ? 'menu ' + (d.path || []).join(' > ') : name === 'type' ? 'type [' + d.ref + '] ' + String(d.text).slice(0, 30) : name === 'key' ? 'key ' + d.key : name === 'use_files' ? 'files ' + (d.paths || []).join(', ').slice(0, 80) : name;
+    box.append(el('div', '', '• ' + t)); while (box.children.length > 12) box.firstChild.remove(); scroll(); };
   const runBox = (b, lines) => { const box = el('div', 'run'); lines.forEach(l => { const r = el('div'); r.append(el('span', l.ok ? 'ok' : 'er', (l.ok ? 'OK ' : 'ERR ')), document.createTextNode(l.line + (l.msg ? ' → ' + l.msg : '') + (l.created && l.created.length ? '  [+ ' + l.created.join(', ') + ']' : ''))); box.append(r); }); b.d.append(box); scroll(); };
 
   // ------------------------------------------------------------------ 연결 길 고르기
-  let sample = null, sampleTools = false, sampleChecked = false;
+  let sample = null, sampleTools = false, sampleImages = false, sampleChecked = false;
   const sampleReady = (async () => {
     try {
       if (!window.claude || typeof claude.use !== 'function') return;
       const s = await claude.use('sample'); if (!s) return;
       const lim = await s.limits().catch(() => null);
-      sample = s; sampleTools = !!(lim && lim.tools);
+      sample = s; sampleTools = !!(lim && lim.tools); sampleImages = !!(lim && lim.images);
     } catch (e) {} finally { sampleChecked = true; refreshMode(); }
   })();
   function mode() { return (sample && sampleTools) ? 'plan' : LS.get('key') ? 'key' : 'none'; }
@@ -156,27 +231,264 @@
       out.push('workbench=' + s.workbench + ' tree=' + JSON.stringify(s.tree.slice(-40)));
       return out.join('\n').slice(0, 30000);
     }
+    if (UI_TOOLS.some(t => t.name === name)) { const r = await uiExec(name, input, b); uiLog(b, name, input, r); return r; }
     throw new Error('unknown tool ' + name);
   };
+  // ------------------------------------------------------------------ 화면 도구 (V223): Claude in Chrome 처럼 화면을 보고, 누르고, 끌고, 글을 넣는다
+  //   사람이 화면으로 하는 일은 모두 대화 창 Claude 도 할 수 있게. 실제 사람 입력처럼 신호를 만들어 원래 화면 코드가 그대로 받는다
+  const sleep = ms => new Promise(z => setTimeout(z, ms));
+  const frames = n => new Promise(z => { const f = () => (--n <= 0 ? z() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+  let REFS = new Map(), CUR = null;   // ref 번호 → 요소 (마지막 look 기준)
+  const VIEW = () => $('#view');
+  const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 3 || r.height < 3 || r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) return null;
+    const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < .05) return null;
+    const cx = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)), top = document.elementFromPoint(cx, cy);
+    if (!top || !(top === e || e.contains(top) || top.contains(e))) return null; return r; };
+  const isAct = e => { const t = e.tagName; if (/^(BUTTON|INPUT|SELECT|TEXTAREA|A|SUMMARY)$/.test(t)) return true;
+    const ro = e.getAttribute('role'); if (ro && /^(button|menuitem|menuitemcheckbox|tab|option|checkbox|radio|treeitem|link|switch)$/.test(ro)) return true;
+    if (e.onclick || e.onpointerdown || e.onmousedown || e.hasAttribute('tabindex') || e.dataset.n || e.dataset.a || e.dataset.m) return true;
+    return getComputedStyle(e).cursor === 'pointer'; };
+  const labelOf = e => {
+    let s = e.getAttribute('aria-label') || e.dataset.en || '';
+    const own = (e.innerText || '').trim().replace(/\s+/g, ' ');
+    if (own && own !== s) s = s ? s + ' | ' + own : own;
+    if (!s) s = e.title || e.getAttribute('placeholder') || (e.dataset.n ? 'icon:' + e.dataset.n : '') || (e.querySelector('img') ? 'icon:' + (e.querySelector('img').getAttribute('src') || '').replace(/^.*\/|\.svg.*$/g, '') : '');
+    if (e.title && s.indexOf(e.title) < 0) s += ' (tip: ' + e.title.slice(0, 60) + ')';
+    return s.slice(0, 90); };
+  const areaOf = e => { const d = e.closest('.dlg,[role=dialog]'); if (d) { const h = d.querySelector('.hd,.title,h1,h2,h3'); return 'dialog' + (h ? ' "' + (h.innerText || '').trim().slice(0, 40) + '"' : ''); }
+    if (e.closest('.menu')) return 'menu'; if (e.closest('#menubar')) return 'menubar'; if (e.closest('#tree')) return 'tree'; if (e.closest('#status')) return 'statusbar';
+    const p = e.closest('[id]'); return p && p !== document.body ? '#' + p.id : ''; };
+  const outline = () => {
+    REFS = new Map(); const lines = [], seen = new Set(); let n = 0;
+    for (const e of document.body.querySelectorAll('*')) {
+      if (n >= 400) { lines.push('… (more elements not listed)'); break; }
+      if (P.contains(e) || e === btn || btn.contains(e)) continue;
+      if (/^(CANVAS|SCRIPT|STYLE|svg|path|OPTION)$/i.test(e.tagName)) continue;
+      if (!isAct(e)) continue;
+      const anc = e.parentElement && e.parentElement.closest('*'); let inside = false; for (let a = e.parentElement; a; a = a.parentElement) if (seen.has(a)) { inside = !/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName); break; }
+      if (inside) continue;
+      const r = vis(e); if (!r) continue;
+      seen.add(e); n++; REFS.set(n, e);
+      let d = `[${n}] ${e.tagName.toLowerCase()}${e.type && e.tagName === 'INPUT' ? ':' + e.type : ''} "${labelOf(e)}"`;
+      if (/^(INPUT|TEXTAREA)$/.test(e.tagName) && e.type !== 'password' && e.type !== 'file') d += e.type === 'checkbox' || e.type === 'radio' ? (e.checked ? ' [checked]' : ' [unchecked]') : ` value="${String(e.value).slice(0, 60)}"`;
+      if (e.tagName === 'SELECT') d += ` value="${e.value}" options=[${[...e.options].slice(0, 15).map(o => o.textContent.trim()).join(' / ')}]`;
+      if (e.disabled || e.classList.contains('dis') || e.getAttribute('aria-disabled') === 'true') d += ' (disabled)';
+      if (e.classList.contains('on') || e.getAttribute('aria-pressed') === 'true') d += ' (active)';
+      d += ` @${Math.round(r.left + r.width / 2)},${Math.round(r.top + r.height / 2)} ${areaOf(e)}`;
+      lines.push(d);
+    }
+    return lines; };
+  // 3D 화면 그림: 엔진은 바뀔 때만 그리고, 캔버스는 그린 그 프레임에만 읽힌다 → 몇 프레임 동안 잉크가 있는 그림을 기다린다
+  const shotCv = document.createElement('canvas'), shotG = shotCv.getContext('2d', { willReadFrequently: true });
+  const inked = c => { try { const w = 64, h = 40; shotCv.width = w; shotCv.height = h; shotG.drawImage(c, 0, 0, w, h); const d = shotG.getImageData(0, 0, w, h).data; for (let i = 0; i < d.length; i += 4 * 7) if (d[i + 3] && d[i] + d[i + 1] + d[i + 2] > 24) return true; } catch (e) {} return false; };
+  const viewShot = async (maxW) => {
+    const v = VIEW(); if (!v) return null; const r = v.getBoundingClientRect(); if (r.width < 40) return null;
+    const k = Math.min(1, (maxW || 1100) / r.width), w = Math.round(r.width * k), h = Math.round(r.height * k);
+    const cvs = [...v.querySelectorAll('canvas')].filter(c => c.width && vis(c) !== null || c.width && c.getBoundingClientRect().width > 40);
+    for (let i = 0; i < 40; i++) {
+      await frames(1);
+      const ink = cvs.filter(inked);
+      if (ink.length || i === 39) {
+        shotCv.width = w; shotCv.height = h; shotG.fillStyle = getComputedStyle(v).backgroundColor || '#6f86b5'; shotG.fillRect(0, 0, w, h);
+        for (const c of cvs) { const cr = c.getBoundingClientRect(); try { shotG.drawImage(c, (cr.left - r.left) * k, (cr.top - r.top) * k, cr.width * k, cr.height * k); } catch (e) {} }
+        return { url: shotCv.toDataURL('image/jpeg', .75), k, w, h, vw: Math.round(r.width), vh: Math.round(r.height) };
+      }
+      if (i === 6 || i === 20) try { SW.send({ t: 'drag', dx: 0, dy: 0, buttons: 1, ts: performance.now() }); } catch (e) {}   // 그림이 없으면 한 번 더 그리게
+    }
+    return null; };
+  const brief = () => { const s = stateObj(); const dl = [...document.querySelectorAll('.dlg,[role=dialog]')].filter(d => vis(d)).map(d => ((d.querySelector('.hd,.title,h1,h2,h3') || d).innerText || '').trim().split('\n')[0].slice(0, 50));
+    const mn = [...document.querySelectorAll('.menu')].filter(m => vis(m)).length;
+    return `workbench=${s.workbench} status="${s.status_message}" selection=${JSON.stringify(s.selection.slice(0, 12))}` + (dl.length ? ` open_dialogs=${JSON.stringify(dl)}` : '') + (mn ? ` open_menus=${mn}` : '') + ` tree_count=${s.tree.length}`; };
+  const look = async (inp) => {
+    const v = VIEW(), vr = v && v.getBoundingClientRect();
+    const out = ['# Screen ' + innerWidth + 'x' + innerHeight + ' CSS px. ' + brief()];
+    if (vr) out.push(`3D/2D view area: left=${Math.round(vr.left)} top=${Math.round(vr.top)} width=${Math.round(vr.width)} height=${Math.round(vr.height)}. view_click/view_drag x,y are measured inside this area (0,0 = its top-left), the same pixels as the screenshot.`);
+    out.push('Model tree: ' + JSON.stringify(stateObj().tree));
+    out.push('# Clickable elements (use ref with click/type):', ...outline());
+    const res = { text: out.join('\n').slice(0, 24000) };
+    if (!(inp && inp.image === false)) { const s = await viewShot(1100); if (s) { res.image = s.url; res.text += `\n# Screenshot of the view area attached (${s.w}x${s.h} image; image px × ${(1 / s.k).toFixed(3)} = view px).`; } }
+    return res; };
+  // 신호 만들기: setPointerCapture 는 진짜 포인터가 아니면 오류 → 그동안만 빈 함수로
+  const withCap = fn => { const P1 = Element.prototype.setPointerCapture, P2 = Element.prototype.releasePointerCapture; Element.prototype.setPointerCapture = function () {}; Element.prototype.releasePointerCapture = function () {}; try { return fn(); } finally { Element.prototype.setPointerCapture = P1; Element.prototype.releasePointerCapture = P2; } };
+  const BTN = { left: [0, 1], middle: [1, 4], right: [2, 2] };
+  const ptr = (t, type, x, y, b, bs, m) => withCap(() => { try { t.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'mouse', isPrimary: true, button: b, buttons: bs, clientX: x, clientY: y, screenX: x, screenY: y, bubbles: true, cancelable: true, composed: true, view: window, ctrlKey: !!m.ctrl, shiftKey: !!m.shift, altKey: !!m.alt, metaKey: !!m.meta })); } catch (e) {} });
+  const mouse = (t, type, x, y, b, bs, m, detail) => t.dispatchEvent(new MouseEvent(type, { button: b, buttons: bs, clientX: x, clientY: y, screenX: x, screenY: y, bubbles: true, cancelable: true, composed: true, view: window, detail: detail || 1, ctrlKey: !!m.ctrl, shiftKey: !!m.shift, altKey: !!m.alt, metaKey: !!m.meta }));
+  const clickAt = async (x, y, how, m, target) => {
+    const [b, bs] = BTN[how || 'left'] || BTN.left; const t = target || document.elementFromPoint(x, y); if (!t) throw new Error('nothing at ' + x + ',' + y);
+    ptr(t, 'pointerover', x, y, -1, 0, m); ptr(t, 'pointermove', x, y, -1, 0, m); mouse(t, 'mousemove', x, y, 0, 0, m);
+    ptr(t, 'pointerdown', x, y, b, bs, m); mouse(t, 'mousedown', x, y, b, bs, m);
+    if (t.focus && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName)) t.focus();
+    await frames(1);
+    ptr(t, 'pointerup', x, y, b, 0, m); mouse(t, 'mouseup', x, y, b, 0, m);
+    if (b === 0) mouse(t, 'click', x, y, 0, 0, m); else if (b === 2) { const t2 = document.elementFromPoint(x, y) || t; if (!(t2.closest && t2.closest('#view'))) mouse(t2, 'contextmenu', x, y, 2, 0, m); }
+    else mouse(t, 'auxclick', x, y, 1, 0, m);
+    return t; };
+  const dragAt = async (x1, y1, x2, y2, how, m) => {
+    const [b, bs] = BTN[how || 'left'] || BTN.left; const t = document.elementFromPoint(x1, y1); if (!t) throw new Error('nothing at start point');
+    ptr(t, 'pointermove', x1, y1, -1, 0, m); ptr(t, 'pointerdown', x1, y1, b, bs, m); mouse(t, 'mousedown', x1, y1, b, bs, m);
+    const N = Math.max(6, Math.min(30, Math.round(Math.hypot(x2 - x1, y2 - y1) / 12)));
+    for (let i = 1; i <= N; i++) { const x = x1 + (x2 - x1) * i / N, y = y1 + (y2 - y1) * i / N; ptr(t, 'pointermove', x, y, -1, bs, m); const o = document.elementFromPoint(x, y) || t; mouse(o, 'mousemove', x, y, b, bs, m); await frames(1); }
+    ptr(t, 'pointerup', x2, y2, b, 0, m); mouse(document.elementFromPoint(x2, y2) || t, 'mouseup', x2, y2, b, 0, m); };
+  const refEl = ref => { const e = REFS.get(+ref); if (!e || !e.isConnected) throw new Error('ref ' + ref + ' is gone; call look again'); return e; };
+  const center = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const toPage = (x, y) => { const r = VIEW().getBoundingClientRect(); return [r.left + (+x || 0), r.top + (+y || 0)]; };
+  const setVal = (e, v) => { const pr = e.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : e.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype; const d = Object.getOwnPropertyDescriptor(pr, 'value'); d.set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  const keyEv = (t, type, k, m) => t.dispatchEvent(new KeyboardEvent(type, { key: k, code: k.length === 1 ? (/[a-z]/i.test(k) ? 'Key' + k.toUpperCase() : /\d/.test(k) ? 'Digit' + k : '') : k, bubbles: true, cancelable: true, composed: true, ctrlKey: !!m.ctrl, shiftKey: !!m.shift, altKey: !!m.alt, metaKey: !!m.meta }));
+  const pressKey = (k, m) => { const t = (document.activeElement && document.activeElement !== document.body && !P.contains(document.activeElement)) ? document.activeElement : document.body; keyEv(t, 'keydown', k, m); keyEv(t, 'keyup', k, m); };
+  const after = async (ms) => { await sleep(ms || 350); await frames(2); return brief(); };
+  const menuPath = async path => {
+    if (!Array.isArray(path) || !path.length) throw new Error('path must be a list like ["File","Open..."]');
+    const norm = s => String(s || '').replace(/\s+/g, ' ').replace(/[.…]+$/, '').trim().toLowerCase();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await frames(1);
+    const top = [...document.querySelectorAll('#menubar .mbtn')].find(b => norm(b.dataset.m) === norm(path[0]) || norm(b.innerText) === norm(path[0]) || norm(b.innerText).startsWith(norm(path[0])));
+    if (!top) throw new Error('menu "' + path[0] + '" not found. Menus: ' + [...document.querySelectorAll('#menubar .mbtn')].map(b => b.dataset.m || b.innerText).join(', '));
+    await clickAt(...center(top), 'left', {}, top); await frames(2);
+    for (let i = 1; i < path.length; i++) {
+      const menus = [...document.querySelectorAll('.menu')].filter(m => vis(m)); const m = menus[menus.length - 1];
+      if (!m) throw new Error('menu did not open at "' + path[i - 1] + '"');
+      const items = [...m.children].filter(x => !x.classList.contains('msep'));
+      const txt = x => [x.dataset.en, x.getAttribute('aria-label'), (x.innerText || '').split('\n')[0]].filter(Boolean).map(norm);
+      const it = items.find(x => txt(x).some(t => t === norm(path[i]))) || items.find(x => txt(x).some(t => t.startsWith(norm(path[i]))));
+      if (!it) throw new Error('item "' + path[i] + '" not found. Items here: ' + items.map(x => (x.dataset.en || (x.innerText || '').split('\n')[0]).trim()).filter(Boolean).join(' / '));
+      if (i < path.length - 1) { it.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); it.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true })); it.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })); await frames(2);
+        if ([...document.querySelectorAll('.menu')].filter(x => vis(x)).length <= menus.length) { await clickAt(...center(it), 'left', {}, it); await frames(2); } }
+      else await clickAt(...center(it), 'left', {}, it);
+    }
+  };
+
+  // ---- 파일·폴더: 처음 한 번은 대표님이 [폴더 고르기] 를 눌러야 함(브라우저 보안). 그 뒤 Claude 가 폴더 안 파일을 골라 화면의 파일 창에 넣는다
+  let DIR = null, DIRFILES = null, QUEUE = null;   // DIR: 폴더 핸들, DIRFILES: 폴더 고르기(옛 방식)로 받은 File 목록, QUEUE: 다음 파일 창에 넣을 파일
+  const FSOK = (() => { try { return typeof window.showDirectoryPicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
+  const idbK = (op, key, val) => new Promise(ok => { try { const rq = indexedDB.open('swai', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('h'); rq.onerror = () => ok(null);
+    rq.onsuccess = () => { try { const tx = rq.result.transaction('h', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('h'); const r = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); r.onsuccess = () => ok(op === 'get' ? r.result || null : true); r.onerror = () => ok(null); } catch (e) { ok(null); } }; } catch (e) { ok(null); } });
+  const askClick = (b, text, label) => new Promise(ok => {
+    const box = el('div', 'ask'); const y = el('button', 'go', label), n = el('button', '', T('취소', 'Cancel')); y.type = n.type = 'button';
+    box.append(el('span', '', text), y, n); b.d.append(box); scroll();
+    const done = v => { box.remove(); pendingAsk = null; ok(v); }; pendingAsk = done;
+    y.onclick = () => done(true); n.onclick = () => done(false);
+  });
+  const pickDir = async b => {
+    if (FSOK) {
+      const old = DIR || await idbK('get', 'folder');
+      if (old && old.queryPermission && (await old.queryPermission({ mode: 'read' })) === 'granted') { DIR = old; return true; }
+      if (!(await askClick(b, old ? T('폴더 "' + old.name + '" 를 다시 열까요?', 'Re-open folder "' + old.name + '"?') : T('파일을 읽을 폴더를 골라 주세요.', 'Choose the folder to read files from.'), old ? T('폴더 다시 열기', 'Re-open folder') : T('폴더 고르기', 'Choose folder')))) return false;
+      try {
+        if (old && old.requestPermission && (await old.requestPermission({ mode: 'read' })) === 'granted') { DIR = old; return true; }
+        DIR = await window.showDirectoryPicker({ id: 'swai', mode: 'read' }); DIRFILES = null; idbK('put', 'folder', DIR); return true;
+      } catch (e) { if (e && e.name === 'AbortError') return false; }
+    } else if (!(await askClick(b, T('파일을 읽을 폴더를 골라 주세요(브라우저가 "업로드" 확인을 물을 수 있습니다. 파일은 이 컴퓨터 밖으로 나가지 않습니다).', 'Choose the folder to read files from.'), T('폴더 고르기', 'Choose folder')))) return false;
+    return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.style.display = 'none'; document.body.append(i);
+      i.onchange = () => { DIRFILES = [...i.files]; DIR = null; i.remove(); ok(DIRFILES.length > 0); }; i.oncancel = () => { i.remove(); ok(false); }; HTMLInputElement.prototype.click.__orig ? HTMLInputElement.prototype.click.__orig.call(i) : i.click(); });
+  };
+  const listDir = async (filter, depth) => {
+    const out = [], re = filter ? new RegExp('\\.(' + String(filter).replace(/[^a-z0-9_,|]/gi, '').split(/[,|]/).filter(Boolean).join('|') + ')$', 'i') : null;
+    if (DIRFILES) { for (const f of DIRFILES) { const p = f.webkitRelativePath.split('/').slice(1).join('/') || f.name; if (!re || re.test(p)) out.push({ path: p, size: f.size, file: f }); if (out.length >= 800) break; } return out; }
+    const walk = async (h, pre, d) => { for await (const [nm, e] of h.entries()) { if (out.length >= 800) return; if (e.kind === 'directory') { if (d < (depth || 3) && !/^(\.|node_modules$)/.test(nm)) await walk(e, pre + nm + '/', d + 1); } else if (!re || re.test(nm)) { const f = await e.getFile(); out.push({ path: pre + nm, size: f.size, handle: e, file: f }); } } };
+    if (DIR) await walk(DIR, '', 1); return out; };
+  const findFiles = async names => { const all = await listDir(null, 4); const got = [];
+    for (const n of names) { const k = String(n).replace(/\\/g, '/').toLowerCase(); const f = all.find(x => x.path.toLowerCase() === k) || all.find(x => x.path.toLowerCase().endsWith('/' + k) || x.path.split('/').pop().toLowerCase() === k); if (!f) throw new Error('file not found in folder: ' + n); got.push(f); } return got; };
+  // 화면의 파일 창(숨은 input 또는 showOpenFilePicker)을 가로채, 줄 세운 파일을 넣는다
+  const fileInputClick = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    if (this.type === 'file' && QUEUE && QUEUE.items.length && Date.now() < QUEUE.until) {
+      const take = this.multiple ? QUEUE.items.splice(0) : QUEUE.items.splice(0, 1); const dt = new DataTransfer(); take.forEach(x => dt.items.add(x.file)); this.files = dt.files;
+      QUEUE.used = (QUEUE.used || 0) + take.length; setTimeout(() => { this.dispatchEvent(new Event('input', { bubbles: true })); this.dispatchEvent(new Event('change', { bubbles: true })); }, 0); return;
+    }
+    return fileInputClick.call(this); };
+  HTMLInputElement.prototype.click.__orig = fileInputClick;
+  if (typeof window.showOpenFilePicker === 'function') { const sofp = window.showOpenFilePicker; window.showOpenFilePicker = function (o) {
+    if (QUEUE && QUEUE.items.length && Date.now() < QUEUE.until) { const multi = o && o.multiple; const take = multi ? QUEUE.items.splice(0) : QUEUE.items.splice(0, 1); QUEUE.used = (QUEUE.used || 0) + take.length;
+      if (take.every(x => x.handle)) return Promise.resolve(take.map(x => x.handle));
+      QUEUE.items.unshift(...take); QUEUE.used -= take.length; return Promise.reject(new TypeError('use file input'));   // 핸들이 없으면 숨은 input 길로 (bridge 가 그쪽으로 다시 감)
+    } return sofp.apply(this, arguments); }; }
+  const dropFiles = files => { const dt = new DataTransfer(); files.forEach(x => dt.items.add(x.file)); const t = VIEW() || document.body; const r = t.getBoundingClientRect(); const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    t.dispatchEvent(new DragEvent('dragenter', o)); t.dispatchEvent(new DragEvent('dragover', o)); t.dispatchEvent(new DragEvent('drop', o)); };
+
+  const uiExec = async (name, i, b) => {
+    i = i || {}; const m = { ctrl: i.ctrl, shift: i.shift, alt: i.alt };
+    if (name === 'look') return look(i);
+    if (name === 'click') {
+      let x, y, t = null;
+      if (i.ref != null) { t = refEl(i.ref); t.scrollIntoView && t.scrollIntoView({ block: 'nearest' }); [x, y] = center(t); }
+      else if (i.x != null && i.y != null) [x, y] = toPage(i.x, i.y); else throw new Error('give ref, or x,y inside the view');
+      await clickAt(x, y, i.button, m, t);
+      if (i.double) { await frames(1); await clickAt(x, y, i.button, m, t); (t || document.elementFromPoint(x, y)).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 2 })); }
+      return 'clicked. ' + await after(i.wait);
+    }
+    if (name === 'drag') { const [x1, y1] = toPage(i.x1, i.y1), [x2, y2] = toPage(i.x2, i.y2); await dragAt(x1, y1, x2, y2, i.button, m); return 'dragged. ' + await after(i.wait); }
+    if (name === 'scroll') { const [x, y] = toPage(i.x, i.y); const t = document.elementFromPoint(x, y) || VIEW(); for (let k = 0; k < Math.max(1, Math.min(20, Math.abs(i.clicks || 1))); k++) { t.dispatchEvent(new WheelEvent('wheel', { deltaY: (i.clicks || 1) < 0 ? -100 : 100, deltaMode: 0, clientX: x, clientY: y, bubbles: true, cancelable: true, ctrlKey: !!i.ctrl })); await frames(1); } return 'scrolled. ' + await after(); }
+    if (name === 'type') {
+      let e = i.ref != null ? refEl(i.ref) : document.activeElement;
+      if (!e || !/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || P.contains(e)) throw new Error('give the ref of an input box (from look)');
+      e.focus(); if (e.tagName === 'SELECT') { const o = [...e.options].find(o => o.value === i.text || o.textContent.trim() === i.text); if (!o) throw new Error('option not found'); setVal(e, o.value); }
+      else if (e.type === 'checkbox' || e.type === 'radio') { const want = /^(1|true|on|yes|check)/i.test(String(i.text)); if (e.checked !== want) e.click(); }
+      else setVal(e, String(i.text));
+      if (i.enter) { keyEv(e, 'keydown', 'Enter', {}); keyEv(e, 'keyup', 'Enter', {}); }
+      return 'typed. ' + await after(i.wait);
+    }
+    if (name === 'key') { const parts = String(i.key || '').split('+'); const k = parts.pop(); const mm = { ctrl: parts.some(p => /ctrl|control/i.test(p)), shift: parts.some(p => /shift/i.test(p)), alt: parts.some(p => /alt/i.test(p)) }; pressKey(k === 'Space' ? ' ' : k, mm); return 'pressed ' + i.key + '. ' + await after(i.wait); }
+    if (name === 'menu') { await menuPath(i.path); return 'menu chosen: ' + i.path.join(' > ') + '. ' + await after(i.wait || 500); }
+    if (name === 'wait') { await sleep(Math.min(15000, +i.ms || 1000)); return await after(1); }
+    if (name === 'files') {
+      const act = i.action || 'list';
+      if (act === 'choose_folder' || (!DIR && !DIRFILES)) { if (!(await pickDir(b))) return 'The user did not choose a folder.'; }
+      const list = await listDir(i.filter, i.depth);
+      return (DIR ? 'Folder "' + DIR.name + '"' : 'Chosen folder') + ': ' + list.length + ' files' + (list.length >= 800 ? ' (first 800)' : '') + '\n' + list.map(x => x.path + '  (' + (x.size / 1024).toFixed(0) + ' KB)').join('\n').slice(0, 20000);
+    }
+    if (name === 'use_files') {
+      if (!DIR && !DIRFILES && !(await pickDir(b))) return 'The user did not choose a folder.';
+      const got = await findFiles(i.paths || []);
+      if ((i.mode || 'next_dialog') === 'open') { dropFiles(got); return 'opened by drop: ' + got.map(x => x.path).join(', ') + '. ' + await after(1500); }
+      QUEUE = { items: got, until: Date.now() + 120000 };
+      return 'Queued ' + got.length + ' file(s). The next file dialog the CAD opens (File > Open, Insert > Existing Component, scan import, …) will receive them instead of asking the user. Now click the menu or button that opens that dialog.';
+    }
+    throw new Error('unknown tool ' + name);
+  };
+  const UI_TOOLS = [
+    { name: 'look', description: 'See the screen: returns the status, model tree, a numbered list of every visible clickable element (menus, toolbar buttons, dialog fields, tree rows) with its ref and page position, and a screenshot of the 3D/2D view area. Call it before clicking and again after anything that opens a dialog or changes the view.',
+      input_schema: { type: 'object', properties: { image: { type: 'boolean', description: 'false = skip the screenshot' } }, additionalProperties: false } },
+    { name: 'click', description: 'Click like a mouse. Either ref (an element from look) or x,y inside the view area (to pick a face, edge, point or mesh triangle in 3D, or a point in a sketch/drawing). button left (default, selects in 3D), right (context menu), middle. ctrl/shift add to the selection. double for double-click (e.g. edit a tree feature).',
+      input_schema: { type: 'object', properties: { ref: { type: 'integer' }, x: { type: 'number' }, y: { type: 'number' }, button: { type: 'string', enum: ['left', 'right', 'middle'] }, double: { type: 'boolean' }, ctrl: { type: 'boolean' }, shift: { type: 'boolean' }, alt: { type: 'boolean' }, wait: { type: 'integer', description: 'ms to wait after, default 350' } }, additionalProperties: false } },
+    { name: 'drag', description: 'Drag inside the view area from x1,y1 to x2,y2. In 3D: left drag = box selection (e.g. select scan mesh triangles), right drag = rotate, middle drag = pan. In sketches/drawings left drag draws or moves.',
+      input_schema: { type: 'object', properties: { x1: { type: 'number' }, y1: { type: 'number' }, x2: { type: 'number' }, y2: { type: 'number' }, button: { type: 'string', enum: ['left', 'right', 'middle'] }, ctrl: { type: 'boolean' }, shift: { type: 'boolean' }, alt: { type: 'boolean' } }, required: ['x1', 'y1', 'x2', 'y2'], additionalProperties: false } },
+    { name: 'scroll', description: 'Mouse wheel at x,y inside the view area: clicks < 0 zooms in, > 0 zooms out (3D view), or scrolls a list.',
+      input_schema: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, clicks: { type: 'integer' }, ctrl: { type: 'boolean' } }, required: ['x', 'y', 'clicks'], additionalProperties: false } },
+    { name: 'type', description: 'Put text into an input box, number field, text area or select (ref from look). For a checkbox give "true"/"false". enter=true presses Enter after.',
+      input_schema: { type: 'object', properties: { ref: { type: 'integer' }, text: { type: 'string' }, enter: { type: 'boolean' } }, required: ['text'], additionalProperties: false } },
+    { name: 'key', description: 'Press a key or shortcut on the CAD, e.g. "Escape", "Delete", "Enter", "Ctrl+Z", "Space" (hide), "Shift+Space".',
+      input_schema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'], additionalProperties: false } },
+    { name: 'menu', description: 'Choose a menu command by its path in the top menu bar, e.g. ["File","Open..."], ["Insert","Existing Component..."], ["Insert","Constraints","Contact Constraint"]. English menu names work in either language.',
+      input_schema: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } } }, required: ['path'], additionalProperties: false } },
+    { name: 'wait', description: 'Wait for something to finish (ms, max 15000), then report status.', input_schema: { type: 'object', properties: { ms: { type: 'integer' } }, additionalProperties: false } },
+    { name: 'files', description: 'List files in a folder on the user\'s computer. The first time (or with action choose_folder) the user is shown a button to choose the folder; afterwards the folder is remembered. filter = extensions like "stl,ply,stp".',
+      input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'choose_folder'] }, filter: { type: 'string' }, depth: { type: 'integer' } }, additionalProperties: false } },
+    { name: 'use_files', description: 'Use files from the chosen folder. mode next_dialog (default): queue them so the next file dialog the CAD opens receives them (then click the menu/button that opens the dialog, e.g. Insert > Existing Component to add STL scans to the current Product). mode open: open them directly as if dropped on the window.',
+      input_schema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, mode: { type: 'string', enum: ['next_dialog', 'open'] } }, required: ['paths'], additionalProperties: false } },
+  ];
   const TOOLS = [
     { name: 'cad_run', description: 'Run one or more Starworks Craft CAD text commands (separate with ; or newlines) in the user\'s open CAD. Execution stops at the first ERR. Returns one OK/ERR line per command plus the current workbench and the end of the model tree.',
       input_schema: { type: 'object', properties: { commands: { type: 'string', description: 'Commands, e.g. "sketch xy; rect 0,0 100,50; pad length=20"' } }, required: ['commands'], additionalProperties: false } },
     { name: 'cad_state', description: 'Read the CAD state: workbench, open documents, model tree names, current selection and status message. Use before editing an existing model.',
       input_schema: { type: 'object', properties: {}, additionalProperties: false } },
-  ];
-  const rules = () => `You are the assistant built into Starworks Craft CAD (스타웍스크래프트 CAD), a browser CAD whose geometry engine is Rust/WebAssembly. The user types what they want in a chat panel on the left side of the CAD window; you carry it out by calling the cad_run tool with the CAD's text commands, then report briefly.
+  ].concat(UI_TOOLS);
+  const rules = () => `You are the assistant built into Starworks Craft CAD (스타웍스크래프트 CAD), a browser CAD whose geometry engine is Rust/WebAssembly. The user types what they want in a chat panel on the left side of the CAD window. You can do everything a person can do on this screen: you see it with look, and you operate it with click, drag, scroll, type, key and menu, exactly like a mouse and keyboard. For quick modeling you also have text commands (cad_run). You can read files in a folder the user chooses (files, use_files).
 
-Text commands (units: mm and degrees; one command per line or separated by ;):
+Text commands for cad_run (units: mm and degrees; separate with ; or newlines):
 ${cmdList()}
-Points in sketches are x,y. Typical flow: "sketch xy; rect 0,0 100,50; exit; pad length=20; fillet r=3". A pad uses the last closed sketch. Names in the tree look like Sketch.1, Pad.1, Pocket.1.
-Assembly: the CAD usually starts in a Product (Product1 containing Part1). In a Product, "sketch xy" edits the current part in place. To build several parts: "editpart Part1; sketch xy; ...; pad length=10; back; newpart; editpart Part2; ...; back". Components are named like "Part2 (Part2.3)" and can be referred to as Part2.3 (instance) or Part2 (first one). Then fix, fixtogether, multi (copies at a spacing along x/y/z), explode. Constraints that need picking faces (contact, coincidence, offset, angle) and moving a component to exact coordinates are not text commands yet: tell the user to use the toolbar for those.
+Points in sketches are x,y. Typical flow: "sketch xy; rect 0,0 100,50; exit; pad length=20; fillet r=3". A pad uses the last closed sketch. Tree names look like Sketch.1, Pad.1, Pocket.1.
+Assembly: the CAD usually starts in a Product (Product1 containing Part1). In a Product, "sketch xy" edits the current part in place. Several parts: "editpart Part1; sketch xy; ...; pad length=10; back; newpart; editpart Part2; ...; back". Components are named like "Part2 (Part2.3)" (instance Part2.3). Text commands also cover fix, fixtogether, multi, explode.
 
-How to work:
-- Plan the steps, then call cad_run with several commands at once when they are simple. Read each OK/ERR line. On ERR, read the message, fix the command and try again (at most twice), or explain what blocked you.
-- Call cad_state first when the request refers to the existing model.
-- Only these commands exist. If the user asks for something they cannot do (for example lofts, drawings, assembly constraints), say it is not yet available as a text command and point to the menu or toolbar.
-- Do not delete things or start a new document unless the user asked for it. Undo is available with the undo command.
-- Reply in the user's language. In Korean, use polite 존댓말. Keep replies short: what you made, key dimensions, and anything that failed.`;
+Everything else (and anything the text commands cannot do) you do through the screen, like Claude in Chrome:
+- look first. It lists each clickable element with a ref number, its page position and area (menubar, menu, dialog, tree, toolbar ids), plus the tree, status message, selection, and (when available) a screenshot of the 3D/2D view.
+- Prefer menu with an English path for menu commands, click with ref for toolbar buttons and dialog buttons, type with ref for dialog fields, then click the dialog's OK.
+- In the 3D view (CATIA-like mouse): left click selects a face/edge/point/mesh (ctrl adds), left drag = box selection, right drag = rotate, middle drag = pan, wheel = zoom, right click without moving = context menu. Coordinates for click/drag/scroll are pixels inside the view area, the same as the screenshot (scale given by look).
+- Assembly constraints (Contact, Coincidence, Offset, Angle, Fix): start the constraint command from the Constraints toolbar or Insert menu, then click the two faces in the view one after the other; check the status message and the tree's Constraints after each click. To move a component, use the Manipulation / Snap tools or drag with the compass as a person would, or enter values in the dialog the tool opens.
+- Scan meshes (STL/PLY): load them with use_files + the matching menu (e.g. Insert > Existing Component in a Product, or the scan tools), then use the scan workbench/tools on screen for alignment (reference picks, best-fit) and for selecting and deleting mesh areas (box-select with drag, then the delete button or Delete key).
+- Files: call files to list the user's folder (the first time the user must click a button to choose it). For a file dialog, call use_files with mode next_dialog, then click the menu/button that opens the dialog; the queued files are delivered without asking the user.
+- After each action read the returned status. look again after opening dialogs, menus or changing the view. If something does not respond, look, then try the next most likely control. Do not guess blindly more than twice; tell the user what you saw.
+- Do not delete things, close documents or start a new document unless the user asked. Ctrl+Z undoes.
+
+Reply in the user's language. In Korean, use polite 존댓말. Keep replies short: what you did, key values, and anything that failed or needs the user.`;
 
   // ------------------------------------------------------------------ 길 A: 구독 (아티팩트 sample)
   let turns = [];          // [{role, content:string}] — 길 A 기록
@@ -186,8 +498,9 @@ How to work:
   async function askPlan(text, b) {
     turns.push({ role: 'user', content: text + '\n\n[CAD state] ' + JSON.stringify(stateObj()).slice(0, 6000) });
     const model = R('model').value;
-    const opts = { signal: ctl.signal, onText: ({ text }) => { b.t.textContent = text; b.t.classList.remove('think'); scroll(); },
-      tools: TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.input_schema, execute: inp => execTool(t.name, inp, b) })) };
+    const opts = { signal: ctl.signal, onText: ({ text }) => { md(b.t, text); b.t.classList.remove('think'); scroll(); },
+      tools: TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.input_schema, execute: async inp => { const r = await execTool(t.name, inp, b); return r && typeof r === 'object' ? r.text + (r.image ? '\n(Screenshot cannot be shown on this connection; rely on the element list, positions and selection results.)' : '') : r; } })) };
+    if (sampleImages) { const sh = await viewShot(1000).catch(() => null); if (sh) { opts.images = [await (await fetch(sh.url)).blob()]; } }
     if (model !== 'auto') { opts.model = model; opts.modelTier = TIER[model] || 'default'; }
     const input = [{ role: 'user', content: rules() }].concat(turns.slice(-20));
     if (input[1] && input[1].role !== 'user') input.splice(1, 1);
@@ -206,6 +519,7 @@ How to work:
     document.head.append(s);
   }));
   async function askKey(text, b) {
+    await refreshKeyFile();
     const Anthropic = await loadSdk();
     if (!client) client = new Anthropic({ apiKey: LS.get('key'), dangerouslyAllowBrowser: true, maxRetries: 2 });
     const model = R('model').value === 'auto' ? 'claude-opus-5-5' : R('model').value;
@@ -213,7 +527,7 @@ How to work:
     apiMsgs.push({ role: 'user', content: text + '\n\n[CAD state] ' + JSON.stringify(stateObj()).slice(0, 6000) });
     const tools = TOOLS.map(t => Object.assign({}, t));
     let said = '';
-    for (let round = 0; round < 20; round++) {
+    for (let round = 0; round < 60; round++) {
       const req = { model, max_tokens: 16000, output_config: { effort: 'medium' },
         system: [{ type: 'text', text: rules(), cache_control: { type: 'ephemeral' } }], tools, messages: apiMsgs };
       let resp;
@@ -222,13 +536,14 @@ How to work:
       if (resp.stop_reason === 'refusal') { apiMsgs.pop(); throw new Error(T('Claude 가 이 요청을 거절했습니다. 표현을 바꿔 주세요.', 'Claude declined this request. Try rephrasing.')); }
       apiMsgs.push({ role: 'assistant', content: resp.content });
       const txt = resp.content.filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
-      if (txt) { said = said ? said + '\n\n' + txt : txt; b.t.textContent = said; b.t.classList.remove('think'); scroll(); }
+      if (txt) { said = said ? said + '\n\n' + txt : txt; md(b.t, said); b.t.classList.remove('think'); scroll(); }
       if (resp.stop_reason === 'pause_turn') continue;
       const uses = resp.content.filter(c => c.type === 'tool_use');
       if (resp.stop_reason !== 'tool_use' || !uses.length) { if (resp.stop_reason === 'max_tokens') said += T('\n(답이 길어 잘렸습니다)', '\n(reply cut short)'); break; }
       const results = [];
       for (const u of uses) {
-        try { results.push({ type: 'tool_result', tool_use_id: u.id, content: String(await execTool(u.name, u.input, b)) }); }
+        try { const r = await execTool(u.name, u.input, b);
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: r && typeof r === 'object' ? [{ type: 'text', text: r.text }].concat(r.image ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.image.split(',')[1] } }] : []) : String(r) }); }
         catch (e) { results.push({ type: 'tool_result', tool_use_id: u.id, content: 'Error: ' + (e && e.message || e), is_error: true }); }
       }
       apiMsgs.push({ role: 'user', content: results });
@@ -237,11 +552,13 @@ How to work:
   }
   const apiErr = e => {
     const A_ = window.SWAnthropic;
-    if (A_ && e instanceof A_.AuthenticationError) return T('API 키가 맞지 않습니다. ⚙ 에서 다시 넣어 주세요.', 'The API key was rejected. Re-enter it under ⚙.');
+    const em = String((e && e.error && e.error.error && e.error.error.message) || (e && e.message) || '');
+    if (/credit balance/i.test(em)) return T('API 키는 맞지만 API 계정에 크레딧이 없습니다. console.anthropic.com 의 Plans & Billing(결제)에서 충전한 뒤 다시 해 주세요. (Claude 구독과 API 크레딧은 따로입니다)', 'Your key works, but the API account has no credit. Add credit at console.anthropic.com > Plans & Billing.');
+    if (A_ && e instanceof A_.AuthenticationError) return T('API 키가 맞지 않습니다. ⚙ 에서 다시 넣거나 "파일에서 키 불러오기"를 써 주세요(키는 sk-ant- 로 시작).', 'The API key was rejected. Re-enter it under ⚙.');
     if (A_ && e instanceof A_.PermissionDeniedError) return T('이 키로는 이 모델을 쓸 수 없습니다.', 'This key cannot use that model.');
     if (A_ && e instanceof A_.RateLimitError) return T('사용 한도에 걸렸습니다. 잠시 뒤 다시 해 주세요.', 'Rate limited. Try again shortly.');
     if (A_ && e instanceof A_.APIConnectionError) return T('Anthropic 에 연결하지 못했습니다(인터넷 확인).', 'Could not reach Anthropic (check the connection).');
-    if (A_ && e instanceof A_.APIError) return T('API 오류: ', 'API error: ') + (e.status || '') + ' ' + (e.message || '');
+    if (A_ && e instanceof A_.APIError) return T('API 오류: ', 'API error: ') + (e.status || '') + ' ' + em.replace(/^\d{3}\s+/, '').replace(/\s*\(request_id[\s\S]*$/, '').slice(0, 300);
     return String(e && e.message || e);
   };
   const planErr = e => {
@@ -267,13 +584,13 @@ How to work:
     ctl = new AbortController(); setBusy(true);
     try {
       const said = m === 'plan' ? await askPlan(text, b) : await askKey(text, b);
-      b.t.classList.remove('think'); b.t.textContent = said || T('(끝)', '(done)');
+      b.t.classList.remove('think'); md(b.t, said || T('(끝)', '(done)'));
     } catch (e) {
       if (pendingAsk) pendingAsk(false);
       const cancelled = (e && e.code === 'cancelled') || (e && e.name === 'AbortError') || (window.SWAnthropic && e instanceof SWAnthropic.APIUserAbortError);
       b.t.classList.remove('think');
       if (cancelled) b.t.textContent = (e && e.text) || T('멈췄습니다.', 'Stopped.');
-      else { if (e && e.text) b.t.textContent = e.text; else b.t.textContent = ''; sys(m === 'plan' ? planErr(e) : apiErr(e)); }
+      else { if (e && e.text) b.t.textContent = e.text; else b.d.remove(); sys(m === 'plan' ? planErr(e) : apiErr(e)); }
       if (m === 'key' && apiMsgs.length && apiMsgs[apiMsgs.length - 1].role === 'user') apiMsgs = [];   // 짝이 안 맞는 기록은 비움
     } finally { setBusy(false); scroll(); }
   }
