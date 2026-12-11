@@ -1145,7 +1145,7 @@
       if (r && r.missing && r.missing.length) say('로봇 파일을 찾지 못했습니다: ' + r.missing.join(', ') + ' — 로봇과 위치만 열렸습니다');
       return !!(r && (r.ok || r === true)); } });
   const extraRows = prod => { const out = []; for (const p of EXTRA) { try { (p.rows(prod) || []).forEach(r => out.push(Object.assign({ id: p.id }, r))); } catch (e) {} } return out; };
-  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
+  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw|scancmp_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
   let exSeq = 0, exBusy = false, exT0 = 0, cellPicked = null;
   const readDir = async path => { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); return new Uint8Array(await (await (await d.getFileHandle(segs[segs.length - 1])).getFile()).arrayBuffer()); };
   /* Product 를 열 때 옆의 로봇 셀 파일 자동으로 읽기 (대표 12/06 12:24 "로봇 파일이 같이 있었는데 제대로 열리지 않았다"):
@@ -1158,6 +1158,7 @@
       for (const path of [sub && sub + nm.split('/').pop(), sub && sub + nm, base + nm, nm, nm.split('/').pop()].filter(Boolean)) { try { u8 = await readDir(path); break; } catch (e) {} }
       if (u8) got.push({ id: m.id, file: m.file, u8 }); else lost.push(m); }
     return { got, lost }; };
+  const xLabel = names => (names || []).every(n => /\.scancmp_sw$/i.test(String(n))) ? '3D 스캔 비교 파일' : (names || []).some(n => /\.scancmp_sw$/i.test(String(n))) ? '곁들이 파일(로봇 셀·3D 스캔 비교)' : '로봇 셀 파일';   // V230
   const loadExtras = async (X, list, lost, t0) => {
     let ok = 0, bad = [], wait = false; t0 = t0 || performance.now();
     const ids = [...new Set(list.map(f => f.id))];
@@ -1170,14 +1171,15 @@
     if (wait) return void setTimeout(() => loadExtras(X, list, lost, t0), 500);   // 그 모듈이 아직 안 떴으면 조금 뒤 다시
     asm('extrasAck', { seq: X.seq });   // 다 읽은 뒤에 비움 (비우기 전에는 엔진이 로봇 자리 부품을 지우지 않음)
     const ln = lost.map(m => m.file || m);
-    const msg = [ok ? `로봇 셀을 함께 열었습니다 (${ok}개: 로봇·위치·티칭 포인트·프로그램)` : '', bad.length && !(ln.length && !ok) ? `되살리지 못함: ${bad.join(', ')}` : '', ln.length ? `파일을 찾지 못함: ${ln.join(', ')} — Product 가 있는 폴더를 연결하거나(저장 관리 창의 폴더 줄), File > Open 에서 Product 와 함께 고르세요` : ''].filter(Boolean).join(' · ');
-    if (msg) say(msg); if ((bad.length || ln.length) && window.notice) window.notice('로봇 셀 파일', msg); else if (window.notice && document.querySelector('#notice[data-ex]')) window.notice();
+    const onlyScan = ids.length && ids.every(i => i === 'scan');   // V230: 3D 스캔 비교 파일만이면 그쪽이 알림을 냄
+    const msg = [ok && !onlyScan ? (ids.includes('robot') ? `로봇 셀을 함께 열었습니다 (${ok}개: 로봇·위치·티칭 포인트·프로그램)` : `곁들이 파일을 함께 열었습니다 (${ok}개)`) : '', bad.length && !(ln.length && !ok) ? `되살리지 못함: ${bad.join(', ')}` : '', ln.length ? `파일을 찾지 못함: ${ln.join(', ')} — Product 가 있는 폴더를 연결하거나(저장 관리 창의 폴더 줄), File > Open 에서 Product 와 함께 고르세요` : ''].filter(Boolean).join(' · ');
+    if (msg) say(msg); if ((bad.length || ln.length) && window.notice) window.notice(xLabel(list.map(f => f.file).concat(ln)), msg); else if (window.notice && document.querySelector('#notice[data-ex]')) window.notice();
   };
   // 폴더 권한이 없어 못 읽은 것: 단추 한 번(폴더 허락 또는 폴더 고르기)으로 마저 읽고 연다. Cancel 이면 있는 것만
   const askExtraFolder = (X, list, lost) => {
     const names = lost.map(m => m.file), saved = SAVEDDIR && !DIR ? SAVEDDIR.name : '';
     if (!window.notice) return void loadExtras(X, list, lost);
-    window.notice('로봇 셀 파일', `Product 옆의 로봇 셀 파일(${names.join(', ')})을 읽으려면 ` + (saved ? `저장 폴더 '${saved}' 를 이번에도 쓰도록 허락해 주세요 (한 번만 누르면 됩니다).` : 'Product 가 있는 폴더를 한 번 골라 주세요.'), () => loadExtras(X, list, lost));
+    window.notice(xLabel(names), `Product 옆의 ${xLabel(names)}(${names.join(', ')})을 읽으려면 ` + (saved ? `저장 폴더 '${saved}' 를 이번에도 쓰도록 허락해 주세요 (한 번만 누르면 됩니다).` : 'Product 가 있는 폴더를 한 번 골라 주세요.'), () => loadExtras(X, list, lost));
     const n = document.getElementById('notice'); if (!n) return; n.dataset.ex = '1'; const nb = n.querySelector('.nb'), cancel = nb && nb.querySelector('button');
     const go = async usePick => { let okd = false; if (!usePick && saved) okd = await useSaved(true); if (!okd) okd = !!(await pickDir()); if (!okd) return;
       window.notice(); const r = await readExtraFiles(lost, A.links && A.links.file);
