@@ -9,7 +9,11 @@
   const $ = s => document.querySelector(s);
   const KO = () => !(window.SWLang && SWLang.ko === false);
   const T = (ko, en) => (KO() ? ko : en);
-  const LS = { get: k => { try { return localStorage.getItem('swai.' + k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('swai.' + k) : localStorage.setItem('swai.' + k, v); } catch (e) {} } };
+  // 키는 localStorage 와 IndexedDB 두 곳에 둔다(같은 주소의 홈페이지·설치판이 같이 씀, 판이 바뀌어도 이름 'swai.key' 그대로). 한쪽이 비면 다른 쪽에서 되살림
+  const KV = (op, key, val) => new Promise(ok => { try { const rq = indexedDB.open('swai', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('h'); rq.onerror = () => ok(null);
+    rq.onsuccess = () => { try { const tx = rq.result.transaction('h', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('h'); const r = op === 'get' ? st.get(key) : op === 'put' ? st.put(val, key) : st.delete(key); r.onsuccess = () => ok(op === 'get' ? (r.result == null ? null : r.result) : true); r.onerror = () => ok(null); } catch (e) { ok(null); } }; } catch (e) { ok(null); } });
+  const KEEP = { key: 'apikey', keyfile: 'keyfilename' };
+  const LS = { get: k => { try { return localStorage.getItem('swai.' + k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('swai.' + k) : localStorage.setItem('swai.' + k, v); } catch (e) {} if (KEEP[k]) KV(v == null ? 'del' : 'put', KEEP[k], v); } };
   const VER = (($('#ver') || {}).textContent || '').replace(/\D/g, '') || '0';
 
   // ------------------------------------------------------------------ 모양
@@ -50,7 +54,7 @@
   P.innerHTML = `<div class="hd"><b>Claude</b><small data-r="mode"></small><button data-a="new" type="button"></button><button data-a="set" type="button" title="Settings">⚙</button><button data-a="x" type="button" title="Close">×</button></div>
 <div class="set" hidden>
   <p data-r="how"></p>
-  <label data-r="keyl"></label><div class="k"><input data-r="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."><button data-a="savekey" type="button"></button><button data-a="delkey" type="button"></button></div><div class="k"><button data-a="filekey" type="button"></button><input data-r="keyfile" type="file" accept=".txt,text/plain" hidden></div><div class="kf" data-r="kfinfo"></div>
+  <label data-r="keyl"></label><div class="k"><input data-r="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."><button data-a="savekey" type="button"></button><button data-a="delkey" type="button"></button></div><div class="k"><button data-a="filekey" type="button"></button><input data-r="keyfile" type="file" accept=".txt,text/plain" hidden></div><div class="kf" data-r="kfinfo"></div><button type="button" data-a="kfre" hidden></button>
   <label><span data-r="modell"></span> <select data-r="model"><option value="auto"></option><option value="claude-opus-5-5">Claude Opus 5.5</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5</option><option value="claude-haiku-5-5">Claude Haiku 5.5</option></select></label>
   <label><input data-r="confirm" type="checkbox"> <span data-r="confl"></span></label>
 </div>
@@ -88,7 +92,7 @@
     A('new').textContent = T('새 대화', 'New chat');
     A('send').textContent = T('보내기', 'Send'); A('stop').textContent = T('멈춤', 'Stop');
     A('savekey').textContent = T('저장', 'Save'); A('delkey').textContent = T('지우기', 'Delete');
-    A('filekey').textContent = T('파일에서 키 불러오기 (.txt)', 'Load key from file (.txt)'); A('filekey').title = T('키를 적어 둔 txt 파일을 한 번 고르면 이 브라우저에 저장합니다. 키 글은 화면·기록에 나오지 않습니다.', 'Pick the txt file holding your key once; it is stored in this browser and never shown or logged.'); kfInfo();
+    A('kfre').textContent = T('키 파일 다시 읽기 (한 번 허용)', 'Re-read key file (allow once)'); A('filekey').textContent = T('파일에서 키 불러오기 (.txt)', 'Load key from file (.txt)'); A('filekey').title = T('키를 적어 둔 txt 파일을 한 번 고르면 이 브라우저에 저장합니다. 키 글은 화면·기록에 나오지 않습니다.', 'Pick the txt file holding your key once; it is stored in this browser and never shown or logged.'); kfInfo();
     R('keyl').textContent = T('본인 Anthropic API 키 (이 브라우저에만 저장, 사용한 만큼 결제)', 'Your Anthropic API key (kept in this browser only, billed per use)');
     R('modell').textContent = T('모델', 'Model'); R('model').options[0].textContent = T('자동 (구독: 기본 / 키: Opus 5.5)', 'Auto (plan: default / key: Opus 5.5)');
     R('confl').textContent = T('지우기 명령은 실행 전에 물어보기', 'Ask before delete commands');
@@ -129,7 +133,7 @@
     });
   }
   let kfHandle = null;
-  function kfInfo() { const n = LS.get('keyfile'); R('kfinfo').textContent = n ? T('키 파일: ', 'Key file: ') + n : ''; }
+  function kfInfo() { const n = LS.get('keyfile'), k = LS.get('key'); R('kfinfo').textContent = (k ? T('저장된 키: 끝 ', 'Saved key: ends ') + k.slice(-4) + T(' (이 컴퓨터에 계속 보관, 새 판이 나와도 유지)', ' (kept on this computer across updates)') : T('저장된 키 없음', 'No key saved')) + (n ? T(' · 키 파일: ', ' · key file: ') + n : ''); }
   function takeKey(text, name, quiet) {
     const k = keyFromText(text);
     if (!k) { if (!quiet) sys(T('파일에서 API 키(sk-ant-…)를 찾지 못했습니다.', 'No API key (sk-ant-…) found in that file.')); return false; }
@@ -161,7 +165,16 @@
     if (!LS.get('keyfile')) return;
     const h = kfHandle || await idb('get'); if (!h || !h.queryPermission) return;
     try { if (await h.queryPermission({ mode: 'read' }) !== 'granted') return; const f = await h.getFile(); if (f.size <= 4096) takeKey(await f.text(), f.name, true); } catch (e) {}
-  }
+  }  // 시작할 때: 저장소를 지워지지 않게 부탁하고, 비어 있으면 IndexedDB 에서 키를 되살리고, 키 파일은 허락이 살아 있으면 다시 읽는다
+  const keyBoot = (async () => {
+    try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch (e) {}
+    for (const k of Object.keys(KEEP)) { const a = LS.get(k), b = await KV('get', KEEP[k]); if (!a && b) { try { localStorage.setItem('swai.' + k, b); } catch (e) {} } else if (a && a !== b) KV('put', KEEP[k], a); }
+    const h = await idb('get'); if (h) { kfHandle = h; let st = 'denied'; try { st = await h.queryPermission({ mode: 'read' }); } catch (e) {}
+      if (st === 'granted') await refreshKeyFile(); else if (st === 'prompt' && !LS.get('key')) R('kfre').hidden = false; }
+    kfInfo(); refreshMode();
+  })();
+  A('kfre').onclick = async () => { const h = kfHandle || await idb('get'); if (!h) return; try { if ((await h.requestPermission({ mode: 'read' })) === 'granted') { const f = await h.getFile(); takeKey(await f.text(), f.name); R('kfre').hidden = true; } } catch (e) { sys(T('키 파일을 다시 읽지 못했습니다. "파일에서 키 불러오기"로 다시 골라 주세요.', 'Could not re-read the key file; pick it again.')); } };
+
 
   // ------------------------------------------------------------------ 대화 칸
   const scroll = () => { LOG.scrollTop = LOG.scrollHeight; };
