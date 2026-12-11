@@ -166,6 +166,8 @@
   def('scanfill', '스캔메움', '[id] [max=15] [mode=auto|flat|curved|smooth]', ['구멍 메우기(번호 없으면 max 이하 모두)', 'Fill holes (all ≤ max if no id)'], async o => { needEd(); const id = o.pos.find(p => /^\d+$/.test(p)); const r = await SWScan.holes.fill(id == null ? null : +id, o.kv.mode || 'auto', id == null ? +(o.kv.max || 15) : 0); return { text: JSON.stringify(r ? { filled: r.n, added: r.added, modes: r.modes } : null) }; });
   def('scanrect', '스캔사각', 'id=<번호> [w=] [h=] [depth=2]', ['구멍을 메운 뒤 정확한 사각 구멍으로 뚫기', 'Fill a hole, then cut an exact rectangle'], async o => { needEd(); const r = await SWScan.holes.rect({ id: o.kv.id != null ? +o.kv.id : null, w: +o.kv.w || 0, h: +o.kv.h || 0, depth: +o.kv.depth || 2 }); return { text: JSON.stringify(r && { w: r.w, h: r.h, removed: r.removed }) }; });
   def('scanflat', '스캔평면', '', ['고른 곳을 평면으로 펴기', 'Flatten the selection to a plane'], async () => { needEd(); return { text: JSON.stringify(await SWScan.holes.flat()) }; });
+  def('scanedges', '스캔R', '', ['모서리마다 R 재기(solid 로 정한 모델, 원본 단면)', 'Measure edge radii (model from solid, scan sections)'], async () => { if (!window.SWScan) throw new Error('scan'); return { text: JSON.stringify(await SWScan.recon.edges({})) }; });
+  def('scandeform', '스캔변형', '[cell=10]', ['변형 보고 + 변형 반영 둘째 모델(부품)', 'Deformation report + deformed second model (component)'], async o => { if (!window.SWScan) throw new Error('scan'); const r = await SWScan.recon.deform({ cell: +(o.kv.cell || o.pos[0]) || 10 }); return { text: JSON.stringify(Object.assign({}, r, { report: undefined })) + '\n' + r.report }; });
   def('scanops', '스캔명령', '<JSON>', ['AI 답 JSON {"ops":[...]} 실행(지침서 형식)', 'Run an AI answer JSON {"ops":[...]} (guide format)'], async o => { needEd(); const r = await SWScan.ops(o.raw.replace(/^\S+\s*/, '')); return { text: JSON.stringify(r) }; }, { raw: true });
 
   def('cmd', '명령', '<엔진명령> [JSON]', ['엔진 명령 직접(고급)', 'Raw engine command (advanced)'], o => { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); SW.cmd(need(o.pos[0], 'name'), raw ? JSON.parse(raw) : null); }, { raw: true });
@@ -307,7 +309,7 @@
     if (mc && typeof mc.registerTool === 'function' && window.top === window) {
       mc.registerTool({
         name: 'starworks_cad_command',
-        description: 'Run Starworks Craft CAD text commands (separate with ;). Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt).',
+        description: 'Run Starworks Craft CAD text commands (separate with ;). Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt); solid with rounds:"auto" draws measured edge R, scandeform builds the deformation model.',
         inputSchema: { type: 'object', properties: { commands: { type: 'string', description: 'One or more commands separated by ; or newlines' } }, required: ['commands'] },
         execute: async a => { const r = await runRec(a && a.commands); return { content: [{ type: 'text', text: r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg }] }; },
       });

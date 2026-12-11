@@ -56,6 +56,24 @@ function makeCalc(inst) {
     probe(o) { inp([...o.plane, ...o.hint, ...o.rect]); const n = E.dc_probe(o.slot | 0); const q = new Float64Array(mem(), E.dc_rec_ptr(), n * 2).slice(); const L = []; for (let i = 0; i < n; i++) L.push({ h0: q[i * 2], h1: q[i * 2] + 2, n: q[i * 2 + 1] }); return { ok: true, list: L }; },
     walls(o) { inp([...o.plane, ...o.hint, ...o.rect, ...(o.h || [-7, -2])]); E.dc_walls(o.slot | 0); const len = E.dc_rec_len(); const q = new Float64Array(mem(), E.dc_rec_ptr(), len).slice(); let k = 0; const rd = () => { const n = q[k++]; const L = []; for (let i = 0; i < n; i++) { L.push([q[k], q[k + 1]]); k += 2; } return L; }; const u = rd(), v = rd(); return { ok: true, u, v }; },
     solid(o) { const P = o.planes || [], K = o.pockets || []; inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth]).flat()]); const nt = E.dc_solid(P.length, K.length); const q = out(4); const nv = q[1]; return { ok: nt > 0, nt, nv, open: q[2], liters: q[3], pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
+    /* V228: 원본 점구름·둥글기 입체·모서리 R·변형 (현장 scanfix solid.rs·deform.rs 이식) */
+    cloudload(u8) { const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8); const n = E.dc_cloud_load(p, u8.length); E.dc_free(p, u8.length); return { ok: n > 0, n }; },
+    cloudthin(max) { const n = E.dc_cloud_thin(max >>> 0); return { ok: n > 0, n, pos: new Float32Array(mem(), E.dc_rec_pos(), n * 3).slice() }; },
+    solid2(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [], R = o.rounds || [];
+      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
+      const nt = E.dc_solid2(P.length, K.length, B.length, R.length, +o.fillet || 0); const q = out(8); const nv = q[1];
+      return { ok: nt > 0, nt, nv, open: q[2], liters: q[3], multi: q[4], fold: q[5], cut: q[6], minang: q[7], pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
+    txt() { const n = E.dc_txt_len(); return new TextDecoder().decode(new Uint8Array(mem(), E.dc_txt_ptr(), n)); },
+    edges(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [];
+      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0]).flat(), ...B.flat()]);
+      const n = E.dc_edges(o.slot >>> 0, P.length, K.length, B.length); let list = []; try { list = n ? JSON.parse(this.txt()) : []; } catch (e) { } return { ok: true, n, list }; },
+    deform(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [], R = o.rounds || [];
+      inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
+      const nt = E.dc_deform(o.slot >>> 0, o.cslot == null ? -1 : o.cslot | 0, P.length, K.length, B.length, R.length, +o.fillet || 0, +o.cell || 10); if (!nt) return { ok: false };
+      const q = out(7), nv = q[1];
+      return { ok: true, nt, nv, open: q[2], liters: q[3], liters0: q[4], maxmove: q[5], scale: q[6], report: this.txt(),
+        pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice(),
+        flat: Float32Array.from(new Float64Array(mem(), E.dc_rec_ptr(), nv * 3)), dev: new Uint8Array(mem(), E.dc_rec_bytes(), nt * 3).slice(), cls: new Uint8Array(mem(), E.dc_rec_bytes() + nt * 3, nt * 3).slice() }; },
     loopclose(o) { const sl = o.slot | 0; const k = E.dc_loop_close(sl, o.axis | 0, o.seam == null || o.seam === '' ? NaN : +o.seam, o.dedup === false ? 0 : 1); if (k !== 0) return { ok: false, code: k }; const q = out(21);
       return Object.assign({ ok: true, open: !!q[0], radius: q[1], axis: [q[2], q[3], q[4]], center: [q[5], q[6], q[7]], seam: q[8], overlap: q[9], before: [q[10], q[11]], after: [q[12], q[13]], rot: q[14], trans: q[15], deleted: q[16], lv: [q[17], q[18], q[19]], pairs: q[20], undo: E.dc_undo_n(sl) }, meshOf(sl)); },
     // 스캔 메쉬 고치기(V224): 고르기·지우기·되돌리기. 돌려줌 {n 고른 수, sel 그리기 목록, undo 되돌리기 수, (지우기·되돌리기 뒤) 새 메쉬}
@@ -123,12 +141,17 @@ if (isWorker) {
           case 'probe': r = C.probe(m); break;
           case 'walls': r = C.walls(m); break;
           case 'solid': r = C.solid(m); break;
+          case 'cloudload': r = C.cloudload(new Uint8Array(m.buf)); break;
+          case 'cloudthin': r = C.cloudthin(m.max); break;
+          case 'solid2': r = C.solid2(m); break;
+          case 'edges': r = C.edges(m); break;
+          case 'deform': r = C.deform(m); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
       r.id = m.id;
       const tr = [];
-      ['pos', 'nrm', 'idx', 'dev', 'sel', 'list', 'grid'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
+      ['pos', 'nrm', 'idx', 'dev', 'sel', 'list', 'grid', 'cls', 'flat'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
       self.postMessage(r, tr);
     }, e => self.postMessage({ id: m.id, ok: false, error: String(e && e.message || e) }));
   };

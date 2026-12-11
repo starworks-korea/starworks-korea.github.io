@@ -34,6 +34,7 @@
 #swai-pop{position:fixed;left:8px;bottom:36px;z-index:9000;width:min(380px,calc(100vw - 16px));background:#fff;border:1px solid #fdba74;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:10px 12px;font:13px/1.5 var(--ui,sans-serif);color:#0f172a}
 #swai-pop .pr{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}#swai-pop button{border:1px solid #cbd5e1;background:#fff;border-radius:5px;padding:4px 10px;cursor:pointer;font:13px var(--ui,sans-serif)}#swai-pop button.go{background:#ea580c;border-color:#c2410c;color:#fff;font-weight:600}
 #swai-pop .adv{font-size:11px;color:#64748b}
+#swai-toast{position:fixed;left:8px;bottom:36px;z-index:9001;max-width:min(420px,calc(100vw - 16px));background:#0f172a;color:#fff;border-radius:8px;padding:9px 12px;font:13px/1.5 var(--ui,sans-serif);box-shadow:0 6px 24px rgba(0,0,0,.3)}
 #swai-float{position:fixed;left:8px;bottom:36px;z-index:9001;max-width:min(440px,calc(100vw - 16px));background:#fff7ed;border:2px solid #ea580c;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:8px 10px;font:13px/1.5 var(--ui,sans-serif)}
 #swai-float .ask{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}#swai-float button{border:1px solid #cbd5e1;background:#fff;border-radius:5px;padding:4px 10px;cursor:pointer}#swai-float button.go{background:#ea580c;color:#fff;border-color:#c2410c;font-weight:600}
 #swai .run{font:11.5px/1.4 var(--mono,monospace);background:#f8fafc;border-left:3px solid #94a3b8;padding:3px 6px;margin-top:5px;white-space:pre-wrap}
@@ -713,39 +714,63 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // 키가 없을 때 대화 창 맨 위에 띄우는 안내: 크롬 Claude 로 쓰는 법 (대표님 12/11 "API 방식 말고 크롬 Claude 로")
   const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches; } catch (e) { return false; } })();
   const STARTER = () => T('이 탭은 스타웍스크래프트 CAD 입니다. 먼저 이 페이지에서 자바스크립트로 CAD.help() 를 실행해 사용법을 읽고, 그 방법(CAD.run·CAD.look·CAD.click 등)과 화면 조작으로 작업해 주세요. 할 일: ', 'This tab is Starworks Craft CAD. First run CAD.help() in this page with JavaScript, then work with CAD.run / CAD.look / CAD.click and the screen. Task: ');
+  // V228 대표님 12/11 "기본이 크롬 탭으로, 불편한 단계 없이": 설치판 창에서 단추 = 바로 크롬 탭으로 열기.
+  // 크롬 탭에서는 첫 말 복사가 필요 없음 — 크롬의 Claude 가 이 페이지의 #ai-guide 글과 window.CAD 를 스스로 읽음.
+  function tabUrl() {
+    // 설치판 범위(/tools/cadpro/) 밖 페이지를 거쳐 열어야 앱 창이 아니라 크롬 탭으로 뜸
+    try { const u = new URL(location.href); if (/\/tools\/cadpro\//.test(u.pathname)) return new URL('../cadpro_tab.html', u).href; } catch (e) {}
+    return location.href;
+  }
+  function openTab() { let w = null; try { w = window.open(tabUrl(), '_blank'); } catch (e) {} return !!w; }
+  function toast(msg, ms) {
+    const o = document.getElementById('swai-toast'); if (o) o.remove();
+    const d = el('div'); d.id = 'swai-toast'; md(d, msg); document.body.append(d);
+    setTimeout(() => d.remove(), ms || 6000); return d;
+  }
   let cardEl = null;
   function chromeCard(force) {
     if (cardEl && cardEl.isConnected) { if (force) { cardEl.classList.remove('flash'); void cardEl.offsetWidth; cardEl.classList.add('flash'); scroll(); } return; }
     const b = bubble('s', ''); cardEl = b.d; b.d.classList.add('cc');
-    md(b.t, T('**크롬의 Claude 로 쓰기 (키 필요 없음)**\n1. 크롬 오른쪽 위 확장 단추에서 **Claude** 를 열고 이 탭을 고릅니다.' + (STANDALONE ? ' 설치판 창에서는 확장이 안 보이므로 아래 [크롬 탭으로 열기] 를 누르세요.' : '') + '\n2. 아래 [첫 말 복사] 를 눌러 Claude 에 붙여 넣고, 뒤에 할 일을 적습니다. 예) "바탕화면 스캔 폴더 파일들을 조립해 줘"\n3. 폴더가 필요하면 이 창에 [폴더 고르기] 가 뜹니다. 한 번 눌러 주시면 됩니다.',
-      '**Use Claude in Chrome (no key)**\n1. Open Claude from the Chrome extensions button and pick this tab.' + (STANDALONE ? ' Extensions are hidden in the installed-app window: press [Open in a Chrome tab].' : '') + '\n2. Press [Copy starter], paste it into Claude and add your task.\n3. If a folder is needed, a [Choose folder] button appears here once.'));
-    const row = el('div', 'ask'); const cp = el('button', 'go', T('첫 말 복사', 'Copy starter')); cp.type = 'button';
-    cp.onclick = async () => { const t = STARTER(); try { await navigator.clipboard.writeText(t); cp.textContent = T('복사됨 ✓', 'Copied ✓'); } catch (e) { const ta = el('textarea'); ta.value = t; row.append(ta); ta.select(); try { document.execCommand('copy'); cp.textContent = T('복사됨 ✓', 'Copied ✓'); } catch (x) {} } setTimeout(() => { cp.textContent = T('첫 말 복사', 'Copy starter'); }, 2500); };
-    row.append(cp);
-    if (STANDALONE) { const op = el('button', '', T('크롬 탭으로 열기', 'Open in a Chrome tab')); op.type = 'button'; op.onclick = () => window.open(location.href, '_blank', 'noopener'); row.append(op); }
+    md(b.t, STANDALONE ? T('**크롬의 Claude 로 쓰기 (키 필요 없음)**\n아래 [크롬 탭으로 열기] → 크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요.', '**Use Claude in Chrome (no key)**\nPress [Open in a Chrome tab], open **Claude** in Chrome and just say the task.')
+      : T('**크롬의 Claude 로 쓰기 (키 필요 없음)**\n크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요. 사용법은 Claude 가 이 페이지에서 스스로 읽습니다.', '**Use Claude in Chrome (no key)**\nOpen **Claude** in Chrome and just say the task. Claude reads how to use this page by itself.'));
+    const row = el('div', 'ask');
+    if (STANDALONE) { const op = el('button', 'go', T('크롬 탭으로 열기', 'Open in a Chrome tab')); op.type = 'button'; op.onclick = () => openTab(); row.append(op); }
     const ks = el('button', '', T('API 키로 쓰기(선택)', 'Use an API key (optional)')); ks.type = 'button'; ks.onclick = () => { SET.hidden = false; }; row.append(ks);
     b.d.append(row); LOG.prepend(b.d); LOG.scrollTop = 0;
   }
-  // 상태줄 단추 → 작은 시작 안내 창 (크롬 Claude 쓰는 법). API 대화 창은 맨 아래 작은 "고급" 줄로만
+  // 상태줄 단추: 설치판 창 = 바로 크롬 탭, 크롬 탭 = 한 줄 안내(단계 없음). API 대화 창은 안내 줄의 작은 "고급" 글로만
   let POP = null;
+  function closePop() { if (POP) { POP.remove(); POP = null; } btn.classList.remove('on'); }
   function togglePop() {
-    if (POP && POP.isConnected) { POP.remove(); POP = null; btn.classList.remove('on'); return; }
+    if (POP && POP.isConnected) return closePop();
+    if (STANDALONE) {
+      const ok = openTab();
+      toast(ok ? T('크롬 탭에서 열었습니다. 크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요.', 'Opened in a Chrome tab. Open **Claude** there and just say the task.')
+        : T('크롬 탭을 열지 못했습니다(팝업 차단). 주소창 오른쪽의 팝업 허용을 눌러 주세요.', 'Could not open a Chrome tab (popup blocked). Allow popups for this site.'), 7000);
+      return;
+    }
     POP = el('div'); POP.id = 'swai-pop'; btn.classList.add('on');
     const t = el('div', 'pt'); POP.append(t);
-    md(t, T('**크롬의 Claude 로 작업하기**\n1. 크롬 오른쪽 위 확장 단추에서 **Claude** 를 열고 이 탭을 고르세요.' + (STANDALONE ? ' (설치판 창에서는 확장이 안 보입니다 → [크롬 탭으로 열기])' : '') + '\n2. [첫 말 복사] → Claude 에 붙여 넣고 뒤에 할 일을 적으세요.\n3. 폴더가 필요하면 화면 아래에 [폴더 고르기] 가 뜹니다. 한 번 눌러 주세요.',
-      '**Work with Claude in Chrome**\n1. Open Claude from the Chrome extensions button and pick this tab.' + (STANDALONE ? ' (Not visible in the installed-app window → [Open in a Chrome tab])' : '') + '\n2. [Copy starter] → paste into Claude and add your task.\n3. If a folder is needed, a [Choose folder] button appears at the bottom.'));
-    const row = el('div', 'pr'); const cp = el('button', 'go', T('첫 말 복사', 'Copy starter')); cp.type = 'button';
-    cp.onclick = async () => { const s0 = STARTER(); let okc = false; try { await navigator.clipboard.writeText(s0); okc = true; } catch (e) { const ta = el('textarea'); ta.value = s0; POP.append(ta); ta.select(); try { okc = document.execCommand('copy'); } catch (x) {} ta.remove(); } cp.textContent = okc ? T('복사됨 ✓ 크롬 Claude 에 붙여 넣으세요', 'Copied ✓ paste into Claude') : T('복사 안 됨', 'Copy failed'); setTimeout(() => { cp.textContent = T('첫 말 복사', 'Copy starter'); }, 3000); };
-    row.append(cp);
-    if (STANDALONE) { const op = el('button', '', T('크롬 탭으로 열기', 'Open in a Chrome tab')); op.type = 'button'; op.onclick = () => window.open(location.href, '_blank', 'noopener'); row.append(op); }
-    if (sample && sampleTools) { const here = el('button', '', T('여기서 대화(구독)', 'Chat here (your plan)')); here.type = 'button'; here.onclick = () => { LS.set('panel', '1'); togglePop(); show(true); }; row.append(here); }
-    POP.append(row);
+    md(t, T('크롬 오른쪽 위 **Claude** 를 열고 **할 일만** 말씀하세요.\n예) "바탕화면 CTT-02 폴더 스캔 파일들을 조립해 줘"\n폴더가 필요하면 화면 아래에 [폴더 고르기] 가 한 번 뜹니다.',
+      'Open **Claude** in Chrome (top right) and **just say the task**.\nIf a folder is needed, a [Choose folder] button appears once at the bottom.'));
+    const row = el('div', 'pr');
+    if (sample && sampleTools) { const here = el('button', '', T('여기서 대화(구독)', 'Chat here (your plan)')); here.type = 'button'; here.onclick = () => { LS.set('panel', '1'); closePop(); show(true); }; row.append(here); }
+    if (row.childNodes.length) POP.append(row);
     const adv = el('a', 'adv', T('고급: API 키로 쓰는 옆 대화 창 (선택, 사용한 만큼 결제)', 'Advanced: side chat with your own API key (optional, billed per use)')); adv.href = '#';
-    adv.onclick = e => { e.preventDefault(); LS.set('panel', '1'); togglePop(); show(true); }; POP.append(adv);
+    adv.onclick = e => { e.preventDefault(); LS.set('panel', '1'); closePop(); show(true); }; POP.append(adv);
     document.body.append(POP);
-    const close = e => { if (POP && !POP.contains(e.target) && !btn.contains(e.target)) { POP.remove(); POP = null; btn.classList.remove('on'); document.removeEventListener('pointerdown', close, true); } };
+    const close = e => { if (POP && !POP.contains(e.target) && !btn.contains(e.target)) { closePop(); document.removeEventListener('pointerdown', close, true); } };
     setTimeout(() => document.addEventListener('pointerdown', close, true), 0);
   }
+  // 설치판을 바탕화면 아이콘으로 켜면(start_url ?source=app) 한 번 바로 크롬 탭을 엶. 파일을 더블 클릭해 켠 경우(?source=file)는 그대로 앱 창
+  if (STANDALONE && /[?&]source=app\b/.test(location.search) && LS.get('autotab') !== '0') {
+    setTimeout(() => {
+      if (openTab()) toast(T('크롬 탭에서 열었습니다. 크롬 오른쪽 위 **Claude** 를 열고 할 일만 말씀하세요. 이 창은 닫으셔도 됩니다.', 'Opened in a Chrome tab. Open **Claude** there and say the task. You may close this window.'), 9000);
+      else toast(T('아래 **크롬 탭에서 Claude** 단추를 누르면 크롬 탭으로 열립니다.', 'Press **Claude in Chrome tab** below to open it in a Chrome tab.'), 7000);
+    }, 900);
+  }
+  // 설치판 창: 단추 이름도 "크롬 탭에서 Claude" 로
+  if (STANDALONE) { try { btn.title = T('크롬 탭으로 열어 크롬의 Claude 로 작업', 'Open in a Chrome tab to work with Claude in Chrome'); const lb = btn.querySelector('span') || btn; if (lb.textContent.includes('Claude')) lb.textContent = T('크롬 탭에서 Claude', 'Claude in Chrome tab'); } catch (e) {} }
   window.CAD = Object.freeze({
     help: () => CHROME_HELP(),
     run: c => cadCall('cad_run', { commands: String(c || '') }),

@@ -191,7 +191,7 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': return CALC[op](a); }
+    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
@@ -1818,7 +1818,7 @@ function hoLabels() {
 /* ── AI 명령 실행기 (모든 AI 답이 같은 길) ── */
 async function scanOps(spec) {
   let o = spec; if (typeof o === 'string') { const t = o.replace(/^[\s\S]*?```(?:json)?\s*/i, m => m).match(/\{[\s\S]*\}/); o = JSON.parse(t ? t[0] : o); }
-  const ops = Array.isArray(o) ? o : (o.ops || []); if (!M[1] && ops.some(q => !/^(solid|note)$/.test(String(q.op)))) throw new Error(T('스캔 고치기 창이 열려 있어야 합니다', 'The scan edit window must be open'));
+  const ops = Array.isArray(o) ? o : (o.ops || []); if (!M[1] && ops.some(q => !/^(solid|note|deform|edges|cloud_planes)$/.test(String(q.op)) && !(q.op === 'planes' && q.source === 'cloud'))) throw new Error(T('스캔 고치기 창이 열려 있어야 합니다', 'The scan edit window must be open'));
   const base = !M[1] ? [] : HO.list.length ? HO.list.slice() : (await hoFind(true)) || [];
   const byOrig = id => { const h0 = base[id]; if (!h0) return null; let bi = -1, bd = 1e18; HO.list.forEach((h, i) => { const d = Math.hypot(h.c[0] - h0.c[0], h.c[1] - h0.c[1], h.c[2] - h0.c[2]); if (!h.border && d < bd) { bd = d; bi = i; } }); return bd <= Math.max(1, h0.diam * 0.25) ? bi : null; };
   const log = []; const n0 = M[1] ? edTotal() : 0;
@@ -1833,6 +1833,7 @@ async function scanOps(spec) {
       else if (op === 'flatten_selection') r = await hoFlat();
       else if (op === 'delete_selection') r = ED.n ? (await edDel(), 'deleted') : 'nothing selected';
       else if (op === 'loop_close') { LC.axis = { x: 1, y: 2, z: 3 }[String(q.axis || '').toLowerCase()] || 0; LC.seam = q.seam == null ? '' : String(q.seam); r = (await lcRun(), LC.last); }
+      else if (op === 'planes' && q.source === 'cloud' || op === 'cloud_planes') r = (await c2cAnalyze(), CLD.planes);
       else if (op === 'planes') r = await rcPlanes(q);
       else if (op === 'cover') r = await rcCover(q);
       else if (op === 'probe') r = await rcProbe(q);
@@ -1840,10 +1841,11 @@ async function scanOps(spec) {
       else if (op === 'pview') r = await rcPview(q);
       else if (op === 'fill_plane' || op === 'fillplane') r = await rcFillPlane(q);
       else if (op === 'solid') r = await rcSolid(q);
-      else if (op === 'edges') { AI.edges = { rules: q.rules || [], measured: q.measured || [] }; r = { recorded: (q.rules || []).length + (q.measured || []).length, note: 'R 은 기록만(solid R 그리기는 다음 판)' }; }
+      else if (op === 'edges') { AI.edges = { rules: q.rules || [], measured: q.measured || [] }; r = (q.planes || RCN.model) ? await rcEdges(q) : { recorded: (q.rules || []).length + (q.measured || []).length }; }
+      else if (op === 'deform') r = await rcDeform(q);
       else if (op === 'note') r = q.text || '';
       else r = 'unknown op';
-      log.push({ i: k, op, ok: r != null && !/not found|unknown/.test(String(r)), r: Array.isArray(r) ? r.slice(0, 40) : typeof r === 'object' && r ? Object.fromEntries(Object.entries(r).filter(([kk]) => !/^(pos|idx|nrm)$/.test(kk)).slice(0, 12)) : r });
+      log.push({ i: k, op, ok: r != null && !/not found|unknown/.test(String(r)), r: Array.isArray(r) ? r.slice(0, 40) : typeof r === 'object' && r ? Object.fromEntries(Object.entries(r).filter(([kk]) => !/^(pos|idx|nrm|report)$/.test(kk)).slice(0, 12)) : r });
     } catch (e) { log.push({ i: k, op: q.op, ok: false, error: String(e && e.message || e) }); }
   }
   AI.lastLog = log; tell(T('AI 명령 ', 'AI ops ') + log.filter(x => x.ok).length + '/' + log.length + T(' 실행 · 면 ', ' done · faces ') + n0.toLocaleString() + ' → ' + (M[1] ? edTotal() : 0).toLocaleString());
@@ -1855,7 +1857,10 @@ async function aiSummary() {
   const c = compOf(SCC), r2 = v => Math.round(v * 100) / 100;
   return { file: (c && (c.src || c.name)) || m.name, faces: m.nt, verts: m.nv, bbox_mm: { min: m.lo.map(r2), max: m.hi.map(r2), size: m.hi.map((v, k) => r2(v - m.lo[k])) },
     holes: HO.list.map(h => ({ id: h.id, border: h.border, center: h.c.map(r2), normal: h.n.map(v => Math.round(v * 1000) / 1000), size_mm: r2(h.diam), rect_mm: h.rect.map(r2), rect_center: h.rc.map(r2), rect_axis: h.rax.map(v => Math.round(v * 1000) / 1000), area_mm2: r2(h.area), perimeter_mm: r2(h.perim), boundary_points: h.nv })).filter(h => h.border || h.size_mm >= 1).slice(0, 80),
-    seam_fix: LC.last && !LC.last.err ? { before_rms: LC.last.before[0], after_rms: LC.last.after[0] } : null, conditions: aiConds() };
+    seam_fix: LC.last && !LC.last.err ? { before_rms: LC.last.before[0], after_rms: LC.last.after[0] } : null, conditions: aiConds(),
+    original_cloud: CLD.n ? { file: CLD.name, points: CLD.n, note: 'model.ply = 융합 전 원본 점(층·겹 그대로). Fused 가 메우거나 뭉갠 곳은 이것으로 확인' } : null,
+    mesh_planes: CLD.mplanes || null, cloud_planes: CLD.planes || null,
+    model: RCN.model || null, edges: RCN.edges ? RCN.edges.list.map(e => ({ i: e.i, edge: e.name, concave: e.concave, r: e.r, used: e.used + '/' + e.slices, verdict: e.verdict })) : null };
 }
 const AI = { keep: true, prim: true, round: 0.5, sym: true, auto: 15, text: '', lastLog: null, guide: null };
 function aiConds() { return { edge_rules: '오목=R(안쪽 단 실측 R10), 상자 윗부분 볼록=작은 R(R5~6), 아래 판 쪽=날카롭게; R 은 단면에서 잼', keep_real_openings: AI.keep, prefer_primitives: AI.prim, round_mm: AI.round, use_symmetry: AI.sym, auto_fill_max_mm: AI.auto, free_text: AI.text }; }
@@ -1908,18 +1913,6 @@ async function rcPview(q) { const p = plv(q); if (!M[1] || !p) return null; cons
   const png = rvViews(P, d.idx, d.nt, 'plane ' + p.join(','), ['u,v,h frame']); const cv = await new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); res(c); }; im.src = URL.createObjectURL(new Blob([png], { type: 'image/png' })); });
   rcShow(cv, 'pview.png'); return { shown: true };
 }
-async function rcSolid(q) {
-  const planes = (q.planes || []).map(x => pv(x, 4)).filter(Boolean); if (planes.length < 4) throw new Error('solid: planes ≥ 4');
-  const pockets = (q.pockets || []).map(k => Array.isArray(k) || typeof k === 'string' ? (a => ({ face: a[0], hint: a.slice(1, 4), rect: a.slice(4, 8), depth: a[8] }))(pv(k, 9)) : { face: +k.face, hint: pv(k.hint, 3), rect: pv(k.rect, 4), depth: +k.depth });
-  const base = (q.base || []).map(x => pv(x, 4)).filter(Boolean);
-  const r = await call('solid', { planes, pockets, base }); if (!r || !r.ok) throw new Error('solid failed');
-  const c = compOf(SCC); const nm = String(q.name || ((c && (c.src || c.name)) || 'scan').replace(/\.(stl|ply|obj)$/i, '') + '_solid').replace(/[^\w.-]+/g, '_') + '.ply';
-  const ply = pjPly(r.pos, r.idx, r.nv, r.nt); RCN.solid = { name: nm, pos: r.pos, idx: r.idx, nv: r.nv, nt: r.nt };
-  await insertFiles([{ name: nm, u8: ply }]);
-  if (q.save) pjSave(nm.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(r.pos, r.idx, r.nt));
-  tell(T('새 입체 ', 'New solid ') + nm + ': ' + r.nt + T(' 삼각형 · ', ' triangles · ') + (r.open ? T('안 닫힘(열린 변 ', 'OPEN (') + r.open + ')' : T('닫힘', 'closed')) + ' · ' + r.liters.toFixed(1) + ' L');
-  return { name: nm, triangles: r.nt, vertices: r.nv, open_edges: r.open, volume_L: +r.liters.toFixed(4) };
-}
 function stlOf(pos, idx, nt) { const b = new ArrayBuffer(84 + nt * 50), dv = new DataView(b); dv.setUint32(80, nt, true);
   for (let t = 0; t < nt; t++) { const o = 84 + t * 50; const P = [0, 1, 2].map(k => [pos[idx[t * 3 + k] * 3], pos[idx[t * 3 + k] * 3 + 1], pos[idx[t * 3 + k] * 3 + 2]]); const a = P[1].map((v, k) => v - P[0][k]), c = P[2].map((v, k) => v - P[0][k]); const nn = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]]; const l = Math.hypot(...nn) || 1;
     nn.forEach((v, k) => dv.setFloat32(o + k * 4, v / l, true)); P.forEach((p, i) => p.forEach((v, k) => dv.setFloat32(o + 12 + i * 12 + k * 4, v, true))); }
@@ -1951,9 +1944,15 @@ const AILIM = { file: 9.5 * 1048576, files: 20 };
 async function aiFiles() {
   const m = M[1]; if (!m) return null; const s = await aiSummary(); const g = await aiGuide(); const files = [];
   const add = (n, d) => files.push({ name: n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d });
-  const task = T('# 할 일 (Creality to Claude)\n\n1. 이 폴더의 `ai_guide.md`(지침서)를 먼저 읽으십시오.\n2. 실물 사진 `photo_*.jpg` 를 먼저 보고 형상 기준으로 삼으십시오(`reference.*`·`drawing_*` 도 있으면 같이). 스캔은 빈 곳·겹이 있어 사진 없이 물체 범위를 정하지 않습니다.\n3. `views.png`(네 방향)·`L1_*.obj`(대략)·`L2_*.obj`(자세히)·`summary.json`(크기·구멍·조건)을 보고 판단하십시오.\n4. 답은 지침서의 JSON 명령 목록 하나 `{"ops":[...]}` 로 주십시오. 새 입체가 맞으면 `solid` 명령을 쓰십시오.\n   모서리 R: 오목 모서리(안쪽 단·홈 구석)는 R, 상자 윗부분 볼록 모서리는 작은 R, 아래 판 쪽 모서리는 날카롭게. R 은 메쉬 단면에서 재서(지침서 4-1) `edges` 명령으로 적으십시오.\n5. 그 답을 CAD 의 Creality to Claude 창 [AI 답 적용] 칸에 붙여 넣으면 원본 스캔에 실행됩니다.\n\n', '# Task (Creality to Claude)\n\n1. Read `ai_guide.md` first.\n2. Look at the real photos `photo_*.jpg` first and treat them (plus `reference.*`/`drawing_*`) as the shape reference; the scan has gaps and layers.\n3. Judge from `views.png`, `L1_*.obj`, `L2_*.obj` and `summary.json`.\n4. Answer with one JSON op list `{"ops":[...]}` from the guide. Use `solid` for a clean new body.\n   Edge R: concave edges get R, convex edges at the box top a small R, edges toward the base plate stay sharp. Measure R from mesh sections (guide 4-1) and give it in an `edges` op.\n5. Paste it into [Apply AI answer] in the CAD.\n\n')
+  const task = T('# 할 일 (Creality to Claude)\n\n1. 이 폴더의 `ai_guide.md`(지침서)를 먼저 읽으십시오.\n2. 실물 사진 `photo_*.jpg` 를 먼저 보고 형상 기준으로 삼으십시오(`reference.*`·`drawing_*` 도 있으면 같이). 스캔은 빈 곳·겹이 있어 사진 없이 물체 범위를 정하지 않습니다.\n3. 세 자료를 비교하십시오: ① 사진(무엇이 있는지의 기준) ② `L1_*.obj`·`L2_*.obj`·`views.png` = 스캔 앱이 고친 Fused 메쉬(겉면은 깨끗하나 구멍·메운 곳이 있음) ③ `C1_cloud_*.obj` = 융합 전 원본 점구름(겹·층이 그대로라 메쉬가 메우거나 뭉갠 곳, 메쉬에 없는 옆면을 확인). `planes.json` 은 CAD 가 메쉬와 점구름에서 각각 찾은 평면(RMS 작은 쪽을 씀), `summary.json` 은 크기·구멍·조건.\n4. 답은 지침서의 JSON 명령 목록 하나 `{"ops":[...]}` 로 주십시오. 새 입체는 `solid`(planes·pockets·base, 둥글기는 `"rounds":"auto","fillet":"auto"` 이면 CAD 가 원본 단면에서 R 을 재서 대표님 규칙대로 넣음) 다음에 `deform`(변형 반영 둘째 모델)을 넣으십시오.\n   모서리 R 규칙: 오목 모서리(안쪽 단)는 R, 상자 윗부분 볼록 모서리는 작은 R, 아래 판 쪽 모서리는 날카롭게. R 을 직접 정하려면 `rounds:[[0,i,j,R]]`, `fillet:R`.\n5. 그 답을 CAD 의 Creality to Claude 창 [AI 답 적용] 칸에 붙여 넣으면 원본 스캔에 실행됩니다.\n\n', '# Task (Creality to Claude)\n\n1. Read `ai_guide.md` first.\n2. Look at the real photos `photo_*.jpg` first and treat them (plus `reference.*`/`drawing_*`) as the shape reference; the scan has gaps and layers.\n3. Compare three sources: (1) photos (what really exists), (2) `L1/L2_*.obj`, `views.png` = Fused mesh repaired by the scan app (clean but with holes and filled areas), (3) `C1_cloud_*.obj` = original point cloud before fusion (layers kept; shows what the mesh filled or smoothed and faces missing in the mesh). `planes.json` holds planes found in mesh and cloud.\n4. Answer with one JSON op list `{"ops":[...]}`. For a new body use `solid` (with `"rounds":"auto","fillet":"auto"` the CAD measures R in sections and applies the rules), then `deform` for the deformation model.\n   Edge R rules: concave edges get R, convex edges at the box top a small R, edges toward the base plate sharp. Or give `rounds:[[0,i,j,R]]`, `fillet:R` yourself.\n5. Paste it into [Apply AI answer] in the CAD.\n\n')
     + '## ' + T('조건', 'Conditions') + '\n```json\n' + JSON.stringify(aiConds(), null, 1) + '\n```\n' + (ATT.length ? '\n## ' + T('첨부', 'Attachments') + '\n' + ATT.map(a => '- `' + a.name + '` (' + a.kind + ', ' + a.orig + ')').join('\n') + '\n' : '');
   add('00_README_AI.md', task); add('ai_guide.md', g); add('summary.json', JSON.stringify(s, null, 1));
+  // V228: 원본 점구름(솎음, 점만 OBJ)·평면 표·R 표·단면 그림·변형 보고
+  if (CLD.n) { const t = await call('cloudthin', { max: 120000 }); if (t && t.ok) { const L = ['# original point cloud (before fusion), thinned ' + t.n + ' of ' + CLD.n + ' points, mm']; for (let i = 0; i < t.n; i++) L.push('v ' + t.pos[i * 3].toFixed(1) + ' ' + t.pos[i * 3 + 1].toFixed(1) + ' ' + t.pos[i * 3 + 2].toFixed(1)); add('C1_cloud_' + t.n + 'pts.obj', L.join('\n') + '\n'); } }
+  if (CLD.mplanes || CLD.planes) add('planes.json', JSON.stringify({ mesh_planes: CLD.mplanes || [], cloud_planes: CLD.planes || [], note: 'plane = [nx,ny,nz,d] 바깥 법선, n·p = d' }, null, 1));
+  if (RCN.edges) { add('edges.json', JSON.stringify(RCN.edges.list.map(e => Object.assign({}, e, { sec: undefined })), null, 1)); add('edges_sections.png', dataU8(edgesPng(RCN.edges.list).toDataURL('image/png'))); }
+  if (RCN.report) add('deform_report.txt', RCN.report);
+  (RCN.deformPics || []).forEach(d => add(d.name, dataU8(d.url)));
   for (const [k, tg] of [['L1', 5000], ['L2', 20000]]) { const d = await call('dec', { slot: 1, target: tg }); if (d && d.ok) add(k + '_' + d.nt + 'f.obj', objOf(d.pos, d.idx, d.nv, d.nt, s.file + ' ' + k)); }
   const d2 = await call('dec', { slot: 1, target: 40000 }); if (d2 && d2.ok) add('views.png', rvViews(d2.pos, d2.idx, d2.nt, s.file, [T('구멍 ', 'holes ') + s.holes.filter(h => !h.border).length + ' · bbox ' + s.bbox_mm.size.join(' × ') + ' mm']));
   if (RCN.img) { const b = atob(RCN.img.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); add(RCN.imgName || 'analysis.png', u); }
@@ -1979,7 +1978,7 @@ async function aiPack(o) {
 /* 크롬 Claude 에게 줄 말(복사). 크롬 Claude 는 이 페이지를 보고 글 명령 칸(#power) 또는 window.SW.run(...) 으로 scaninfo·scanops 를 씀 */
 /* 대표님 12/11 "사진을 꼭 첨부": AI 에 넘기기 전에 실물 사진 필수 */
 function needPhoto() { if (ATT.some(a => a.kind === 'photo')) return true; tell(T('실물 사진을 먼저 넣어 주십시오 — 2~3장(위·옆·반대편). [+ 첨부…] 단추', 'Attach real photos first — 2–3 shots (top, side, opposite). Use [+ Attach…]')); C2C.needPhoto = true; buildWin('c2c'); return false; }
-function c2cAsk() { return T('이 탭의 Starworks Craft CAD 에 3D 스캔이 열려 있습니다(Creality to Claude 창). 지침서는 창의 "지침서·요약" 칸(#c2c-prompt)에 있습니다. 창의 실물 사진을 먼저 보고 형상 기준으로 삼으세요(사진이 없으면 사용자에게 2~3장을 먼저 달라고 하세요). 상태줄 글 명령 칸이나 JavaScript `await SW.run("scaninfo")` 로 요약을 읽고, 화면을 돌려 보며(view iso/front/top) 판단한 뒤 `SW.run("scanops " + JSON.stringify({ops:[...]}))` 로 고치고, 새 입체는 solid 명령으로 만드세요. 끝나면 무엇을 했는지 한국어로 짧게 알려 주세요.', 'This tab has Starworks Craft CAD open with a 3D scan (Creality to Claude window). The guide is in the window\'s "guide & summary" box (#c2c-prompt). If photos are shown there, use them as the shape reference first. Read the summary with the status-bar command box or `await SW.run("scaninfo")`, look around (view iso/front/top), then repair with `SW.run("scanops " + JSON.stringify({ops:[...]}))`; build a clean body with the solid op. Report briefly when done.'); }
+function c2cAsk() { return T('이 탭의 Starworks Craft CAD 에 3D 스캔이 열려 있습니다(Creality to Claude 창). 지침서는 창의 "지침서·요약" 칸(#c2c-prompt)에 있습니다. 창의 실물 사진을 먼저 보고 형상 기준으로 삼으세요(사진이 없으면 사용자에게 2~3장을 먼저 달라고 하세요). 스캔은 세 가지를 비교하세요: 사진(무엇이 있는지), Fused 메쉬(앱이 고친 겉면, 구멍·메운 곳 있음), 원본 점구름 model.ply(융합 전, 겹·층 그대로; scaninfo 의 cloud_planes·original_cloud). 순서는 지침서대로 평면 → 홈·벽 → `solid`(rounds:"auto", fillet:"auto" 면 CAD 가 단면에서 R 을 재서 대표님 규칙으로 넣음) → `deform`(변형 반영 둘째 모델). 상태줄 글 명령 칸이나 JavaScript `await SW.run("scaninfo")` 로 요약을 읽고, 화면을 돌려 보며(view iso/front/top) 판단한 뒤 `SW.run("scanops " + JSON.stringify({ops:[...]}))` 로 고치고, 새 입체는 solid 명령으로 만드세요. 끝나면 무엇을 했는지 한국어로 짧게 알려 주세요.', 'This tab has Starworks Craft CAD open with a 3D scan (Creality to Claude window). The guide is in the window\'s "guide & summary" box (#c2c-prompt). If photos are shown there, use them as the shape reference first. Compare photos, the Fused mesh (app-repaired, with holes) and the original pre-fusion cloud model.ply (cloud_planes in scaninfo); follow the guide: planes → pockets/walls → solid (rounds:"auto", fillet:"auto" lets the CAD measure R) → deform. Read the summary with the status-bar command box or `await SW.run("scaninfo")`, look around (view iso/front/top), then repair with `SW.run("scanops " + JSON.stringify({ops:[...]}))`; build a clean body with the solid op. Report briefly when done.'); }
 async function c2cCopy() { if (!needPhoto()) return null; const t = c2cAsk(); C2C.prompt = await aiPrompt().catch(() => ''); buildWin('c2c'); try { await navigator.clipboard.writeText(t); tell(T('크롬 Claude 에게 줄 말을 복사했습니다 — 크롬 오른쪽 Claude 창에 붙여 넣으십시오', 'Copied — paste it into Claude in Chrome')); } catch (e) { tell(T('복사가 막혔습니다 — 창 아래 글을 직접 복사하십시오', 'Clipboard blocked — copy the text in the window')); } return t; }
 /* AI 답 적용: JSON 명령 또는 AI 가 준 STL·OBJ·PLY 파일(새 부품) */
 async function c2cApplyFile() { const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.json,.txt,.stl,.ply,.obj'; i.onchange = () => res([...i.files]); i.click(); }); const out = [];
@@ -2018,13 +2017,17 @@ async function c2cFolder(list) {
   if (mesh.length === 1) { const it = mesh[0]; name = (it.d.split('/').filter(Boolean).slice(-1)[0] || 'scan') + '_' + it.nm; const src = it.f._src; u8 = src.u8 || new Uint8Array(await src.file.arrayBuffer()); }
   else { const r = await pjRun(list, { save: false, insert: false }); if (!r || !PJ.out) return null; name = PJ.out.name.replace(/\.stl$/i, '.ply'); u8 = pjPly(PJ.out.P, PJ.out.I, PJ.out.nv, PJ.out.nt); }
   name = name.replace(/[^\w.-]+/g, '_');
+  // V228: 같은 세션의 원본 점구름(model.ply, 융합 전)도 — 메쉬가 메운 곳·겹을 원본과 비교
+  const cl = mesh.length === 1 && !/model\.ply$/i.test(mesh[0].nm) ? cloudOf(list, mesh[0].d) : null;
+  if (cl) { try { const src = cl.file || cl; await cloudLoad(src.u8 || src, cl.name || 'model.ply'); } catch (e) { tell(T('원본 점구름을 읽지 못했습니다: ', 'Could not read the original cloud: ') + (e.message || e)); } }
   C2C.file = name; C2C.stage = T('부품으로 넣는 중…', 'Inserting…'); buildWin('c2c');
   await insertFiles([{ name, u8 }]);
   let comp = null; for (let i = 0; i < 160 && !comp; i++) { comp = CMP.find(c => (c.src || c.name) === name); if (!comp) await new Promise(r => setTimeout(r, 250)); }
   if (!comp) { tell(T('부품으로 넣지 못했습니다', 'Could not insert')); return null; }
   await setRole('scan', comp.id); openWin('edit'); await edStart(); if (!ED.on || !M[1]) return null;
-  await hoFind(true); C2C.prompt = await aiPrompt().catch(() => ''); C2C.stage = T('준비됨 — 사진·조건을 넣고 AI 에 맡기십시오', 'Ready — add photos/conditions and hand to AI'); buildWin('c2c');
-  return { file: name, faces: M[1].nt, points_only: !M[1].nt, holes: HO.list.filter(h => !h.border).length };
+  await hoFind(true); if (M[1].nt) await c2cAnalyze().catch(() => null);
+  C2C.prompt = await aiPrompt().catch(() => ''); C2C.stage = T('준비됨 — 사진·조건을 넣고 AI 에 맡기십시오', 'Ready — add photos/conditions and hand to AI'); buildWin('c2c');
+  return { file: name, faces: M[1].nt, points_only: !M[1].nt, holes: HO.list.filter(h => !h.border).length, cloud: CLD.n ? { file: CLD.name, points: CLD.n } : null, mesh_planes: (CLD.mplanes || []).length, cloud_planes: (CLD.planes || []).length };
 }
 function buildC2cWin(w) {
   const ch = (k, ko, en) => '<label><input type="checkbox" data-ai="' + k + '"' + (AI[k] ? ' checked' : '') + '> ' + T(ko, en) + '</label><br>';
@@ -2036,7 +2039,8 @@ function buildC2cWin(w) {
     + '<button class="b pri" data-a="folder">' + T('폴더 고르기…', 'Choose folder…') + '</button>'
     + '<button class="b" data-a="root" title="' + esc(T('Creality 결과가 모이는 위쪽 폴더(예: 바탕화면)를 한 번 고르면 다음부터 이름만으로 찾습니다', 'Pick the parent folder once; then find projects by name')) + '">' + T('뿌리 폴더 기억', 'Remember root') + '</button>'
     + '<div class="g"><span>' + T('이름으로', 'By name') + (C2C.root ? ' (' + esc(C2C.root) + ')' : '') + '</span><input data-c2="name" placeholder="CTT-02" style="width:90px"><button class="b" data-a="byname"' + (C2C.root ? '' : ' disabled') + '>' + T('찾기', 'Find') + '</button></div>'
-    + (C2C.stage ? '<div class="res" style="font-size:11px">' + esc(C2C.stage) + (C2C.file ? '<br><b>' + esc(C2C.file) + '</b>' : '') + '</div>' : '') + '</fieldset>'
+    + (C2C.stage ? '<div class="res" style="font-size:11px">' + esc(C2C.stage) + (C2C.file ? '<br><b>' + esc(C2C.file) + '</b>' : '') + '</div>' : '')
+    + '<div style="font-size:11px;margin-top:3px">' + T('원본 점구름(model.ply): ', 'Original cloud (model.ply): ') + (CLD.n ? '<b>' + esc(CLD.name) + '</b> ' + CLD.n.toLocaleString() + T(' 점', ' pts') : T('없음', 'none')) + ' <button class="b" data-a="cloud">' + T('넣기…', 'Load…') + '</button></div>' + '</fieldset>'
     + '<fieldset' + (!photos.length ? ' style="border-color:#f97316"' : '') + '><legend>' + T('② 실물 사진 (필수 2~3장: 위·옆·반대편) · 기준 모델·도면', '② Real photos (required, 2–3: top · side · opposite) · reference model · drawing') + '</legend>' + (!photos.length ? '<div style="font-size:11px;color:#c2410c">' + T('사진이 있어야 AI 가 바닥·아래 판·실제 구멍을 바르게 구별합니다.', 'Photos let the AI tell floor, base plate and real openings apart.') + '</div>' : '')
     + '<button class="b" data-a="att">' + T('+ 첨부…', '+ Attach…') + '</button>' + (ATT.length ? '<button class="b" data-a="attclr">' + T('첨부 비우기', 'Clear') + '</button>' : '')
     + (photos.length ? '<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px">' + photos.map(a => '<img src="' + a.url + '" title="' + esc(a.orig) + '" style="height:64px;border:1px solid #ccc">').join('') + '</div>' : '')
@@ -2044,6 +2048,15 @@ function buildC2cWin(w) {
     + '<fieldset><legend>' + T('③ 조건', '③ Conditions') + '</legend>' + ch('keep', '실제 구멍은 메우지 않음', 'Keep real openings') + ch('prim', '평면·사각·원통 기본형으로 다듬기', 'Prefer primitives (plane/rect/cylinder)') + ch('sym', '대칭·반복으로 빠진 형상 추정', 'Use symmetry/repetition')
     + '<div class="g"><span>' + T('치수 반올림 mm', 'Round dims mm') + '</span><input type="number" step="0.1" min="0" data-aiv="round" value="' + AI.round + '" style="width:52px"><span>' + T('자동 메움 ≤ mm', 'Auto fill ≤ mm') + '</span><input type="number" min="0" data-aiv="auto" value="' + AI.auto + '" style="width:52px"></div>'
     + '<textarea data-aiv="text" rows="2" style="width:100%" placeholder="' + esc(T('더 할 말 (예: 2단 형상, 사각 홈 셋은 49×49)', 'Extra notes (e.g. two-step body, three 49×49 pockets)')) + '">' + esc(AI.text) + '</textarea></fieldset>'
+    + '<fieldset><legend>' + T('CAD 분석 (현장 방식: 메쉬·원본 점구름 비교)', 'CAD analysis (site method: mesh vs original cloud)') + '</legend>'
+    + '<button class="b" data-a="analyze"' + (on || CLD.n ? '' : ' disabled') + '>' + T('평면 찾기(메쉬·점구름)', 'Find planes (mesh & cloud)') + '</button>'
+    + '<button class="b" data-a="redges"' + (RCN.model ? '' : ' disabled') + ' title="' + esc(T('solid 로 모델을 정한 뒤', 'after solid')) + '">' + T('모서리 R 재기', 'Measure edge R') + '</button>'
+    + '<button class="b" data-a="rdeform"' + (RCN.model ? '' : ' disabled') + '>' + T('변형 모델', 'Deformation model') + '</button>'
+    + '<div style="font-size:11px">' + T('메쉬 평면 ', 'Mesh planes ') + (CLD.mplanes ? CLD.mplanes.length : '-') + T(' · 점구름 평면 ', ' · cloud planes ') + (CLD.planes ? CLD.planes.length : '-') + (RCN.model ? T(' · 모델: 평면 ', ' · model: planes ') + RCN.model.planes.length + (RCN.model.base && RCN.model.base.length ? T(' + 아래 판 ', ' + base ') + RCN.model.base.length : '') + T(' · R ', ' · R ') + ((RCN.model.rounds || []).length || 0) + T('곳', '') + (RCN.model.fillet ? T(' · 안쪽 단 R', ' · inner R') + RCN.model.fillet : '') : '') + '</div>'
+    + (RCN.edges ? '<details><summary style="font-size:11px">' + T('모서리 R 표 ', 'Edge R table ') + RCN.edges.list.length + '</summary><div style="font-size:10px;max-height:140px;overflow:auto">' + RCN.edges.list.map(e => '#' + e.i + ' ' + esc(e.name) + ' — ' + (e.r != null ? 'R ' + e.r.toFixed(1) : '?') + ' (' + e.used + '/' + e.slices + ') ' + esc(e.verdict)).join('<br>') + '</div></details>' : '')
+    + (RCN.deformPics ? '<div style="display:flex;gap:3px">' + RCN.deformPics.map(d => '<img src="' + d.url + '" title="' + esc(d.name) + '" style="width:49%;border:1px solid #ccc">').join('') + '</div>' : '')
+    + (RCN.report ? '<details><summary style="font-size:11px">' + T('변형 보고', 'Deformation report') + '</summary><pre style="white-space:pre-wrap;font-size:10px;max-height:200px;overflow:auto">' + esc(RCN.report) + '</pre></details>' : '')
+    + '</fieldset>'
     + '<fieldset><legend>' + T('④ AI 에 맡기기', '④ Hand to AI') + '</legend>'
     + '<button class="b pri" data-a="chrome"' + dis + '>' + T('크롬 Claude 로 (말 복사)', 'Claude in Chrome (copy ask)') + '</button>'
     + '<button class="b" data-a="pack"' + dis + '>' + T('첨부 묶음 만들기 (+ 로 올림)', 'Make attach pack (for +)') + '</button>'
@@ -2054,7 +2067,7 @@ function buildC2cWin(w) {
     + '<button class="b" data-a="apply"' + dis + '>' + T('AI 답 적용', 'Apply AI answer') + '</button><button class="b" data-a="applyf"' + dis + '>' + T('답 파일(JSON·STL)…', 'Answer file (JSON/STL)…') + '</button>'
     + (AI.lastLog ? '<div class="res" style="font-size:11px">' + AI.lastLog.map(l => (l.ok ? '✓ ' : '✗ ') + esc(l.op)).join(' · ') + '</div>' : '') + '</fieldset>'
     + (RCN.img ? '<fieldset><legend>' + T('AI 분석 그림', 'AI analysis picture') + ' (' + esc(RCN.imgName) + ')</legend><img src="' + RCN.img + '" style="width:100%;border:1px solid #ccc"></fieldset>' : '')
-    + '<fieldset><legend>' + T('⑤ 결과', '⑤ Result') + '</legend><button class="b" data-a="stl"' + dis + '>' + T('고친 스캔 STL 저장', 'Save repaired scan STL') + '</button><button class="b" data-a="applyc"' + dis + '>' + T('부품에 반영', 'Apply to component') + '</button>' + (RCN.solid ? '<button class="b pri" data-a="solidstl">' + T('새 입체 STL 저장', 'Save new solid STL') + '</button><div style="font-size:11px">' + esc(RCN.solid.name) + ' · ' + RCN.solid.nt + T(' 삼각형', ' triangles') + '</div>' : '') + '</fieldset>'
+    + '<fieldset><legend>' + T('⑤ 결과', '⑤ Result') + '</legend><button class="b" data-a="stl"' + dis + '>' + T('고친 스캔 STL 저장', 'Save repaired scan STL') + '</button><button class="b" data-a="applyc"' + dis + '>' + T('부품에 반영', 'Apply to component') + '</button>' + (RCN.solid ? '<button class="b pri" data-a="solidstl">' + T('새 입체 STL 저장', 'Save new solid STL') + '</button><div style="font-size:11px">' + esc(RCN.solid.name) + ' · ' + RCN.solid.nt + T(' 삼각형', ' triangles') + '</div>' : '') + (RCN.deform ? '<button class="b" data-a="deformstl">' + T('변형 모델 STL 저장', 'Save deformation STL') + '</button><div style="font-size:11px">' + esc(RCN.deform.name) + ' · ' + RCN.deform.nt.toLocaleString() + T(' 삼각형', ' triangles') + '</div>' : '') + '</fieldset>'
     + '<details><summary style="font-size:11px">' + T('지침서·요약 (AI 가 읽는 글)', 'Guide & summary (text for AI)') + '</summary><pre id="c2c-prompt" style="white-space:pre-wrap;font-size:10px;max-height:200px;overflow:auto">' + esc(C2C.prompt || '') + '</pre></details>'
     + '</div>';
   if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 660); w.el.style.left = w.x + 'px'; }
@@ -2071,9 +2084,147 @@ function buildC2cWin(w) {
     else if (a === 'apply') { try { await scanOps(C2C.answer); } catch (e) { tell(T('AI 답을 읽지 못했습니다: ', 'Could not read the AI answer: ') + (e.message || e)); } buildWin('c2c'); }
     else if (a === 'applyf') c2cApplyFile();
     else if (a === 'stl') edSave('stl'); else if (a === 'applyc') edApply(false);
+    else if (a === 'cloud') cloudPick(); else if (a === 'analyze') c2cAnalyze();
+    else if (a === 'redges') { try { await rcEdges({}); } catch (e) { tell(String(e.message || e)); } buildWin('c2c'); }
+    else if (a === 'rdeform') { try { await rcDeform({}); } catch (e) { tell(String(e.message || e)); } }
+    else if (a === 'deformstl' && RCN.deform) pjSave(RCN.deform.name.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(RCN.deform.pos, RCN.deform.idx, RCN.deform.nt));
     else if (a === 'solidstl' && RCN.solid) pjSave(RCN.solid.name.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(RCN.solid.pos, RCN.solid.idx, RCN.solid.nt)); }; });
 }
 
+/* ───── V228 (12/11 대표님): 원본 점구름(model.ply)·사진·Fused 비교, 모서리 R 재기, R 면 입체, 변형 모델 — 현장 scanfix solid.rs·deform.rs 를 Rust(devcalc recon.rs·deform.rs)로 ───── */
+const CLD = { name: '', n: 0, planes: null, mplanes: null, busy: false };
+/* 원본 점구름 넣기: 융합 전 점(층·겹이 그대로 남은 자료). 메쉬 칸과 따로 Rust 에 둠(칸 2) */
+async function cloudLoad(file, name) {
+  const buf = file instanceof Uint8Array ? file.slice().buffer : await file.arrayBuffer();
+  busy(true, T('원본 점구름 읽는 중…', 'Reading original point cloud…')); await tick();
+  try { const r = await call('cloudload', { buf }); if (!r || !r.ok) { tell(T('점구름을 읽지 못했습니다', 'Could not read the point cloud')); return null; }
+    CLD.name = name || (file && file.name) || 'model.ply'; CLD.n = r.n; CLD.planes = null;
+    tell(T('원본 점구름 ', 'Original point cloud ') + CLD.name + ': ' + r.n.toLocaleString() + T(' 점', ' points')); if (WINS.c2c.open) buildWin('c2c'); return { name: CLD.name, points: r.n };
+  } finally { busy(false); } }
+function cloudPick() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.ply,.obj,.stl'; i.onchange = () => i.files[0] && cloudLoad(i.files[0], i.files[0].name); i.click(); }
+/* 같은 세션 폴더의 model.ply 찾기 */
+function cloudOf(list, d) {
+  const n = x => String(x.path || x.name).replace(/\\/g, '/');
+  const c = list.filter(x => /(^|\/)model\.ply$/i.test(n(x)) && !n(x).split('/').some(s => s.startsWith('_')));
+  return c.find(x => d && n(x).startsWith(d + '/')) || c[0] || null;
+}
+/* 모델 정의 읽기: planes, pockets([면,hx,hy,hz,u0,v0,u1,v1,깊이,기울기] 또는 {face,hint,rect,depth,taper}), base, rounds([묶음,i,j,R,조각] 또는 "0,0,2,6;…"), fillet */
+function rcModel(q) {
+  const planes = (q.planes || []).map(x => pv(x, 4)).filter(Boolean);
+  const pockets = (q.pockets || []).map(k => Array.isArray(k) || typeof k === 'string' ? (a => a && ({ face: a[0], hint: a.slice(1, 4), rect: a.slice(4, 8), depth: a[8], taper: a[9] || 0 }))(pv(k, 9)) : { face: +k.face, hint: pv(k.hint, 3), rect: pv(k.rect, 4), depth: +k.depth, taper: +k.taper || 0 }).filter(Boolean);
+  const base = (q.base || []).map(x => pv(x, 4)).filter(Boolean);
+  let rounds = q.rounds; if (typeof rounds === 'string' && rounds !== 'auto') rounds = rounds.split(';').filter(s => s.trim()).map(s => s.split(',').map(Number));
+  rounds = Array.isArray(rounds) ? rounds.map(r => pv(r, 4)).filter(Boolean).map(r => [r[0], r[1], r[2], r[3], r[4] || 0]) : rounds;
+  return { planes, pockets, base, rounds, fillet: q.fillet };
+}
+const rcSlot = q => (q && (q.source === 'cloud' || q.slot === 2)) || !M[1] ? 2 : 1;
+/* 모서리 R 재기(현장 edges): 단면 그림 + 표 */
+async function rcEdges(q) {
+  const md = rcModel(q); if (md.planes.length < 4) md.planes = (RCN.model && RCN.model.planes) || md.planes;
+  if (md.planes.length < 4) throw new Error('edges: planes ≥ 4');
+  if (!q.pockets && RCN.model) md.pockets = RCN.model.pockets; if (!q.base && RCN.model) md.base = RCN.model.base;
+  const slot = rcSlot(q); if (slot === 2 && !CLD.n) throw new Error(T('스캔 메쉬나 원본 점구름이 있어야 합니다', 'Need the scan mesh or the original cloud'));
+  busy(true, T('모서리 R 재는 중…', 'Measuring edge radii…')); await tick();
+  try { const r = await call('edges', { slot, planes: md.planes, pockets: md.pockets, base: md.base }); const L = (r && r.list) || [];
+    RCN.edges = { list: L, src: slot === 2 ? CLD.name : (M[1] && M[1].name) }; if (L.length) rcShow(edgesPng(L), 'edges_sections.png');
+    tell(T('모서리 ', 'Edges ') + L.length + T('개 R 잼', ' measured'));
+    return L.map(e => ({ i: e.i, edge: e.name, kind: e.concave ? 'concave' : 'convex', len_mm: Math.round(e.len), angle_deg: Math.round(e.angle), used: e.used + '/' + e.slices, gap_mm: e.gap, r_mm: e.r == null ? null : +e.r.toFixed(1), r_spread: e.r_mad == null ? null : +e.r_mad.toFixed(1), verdict: e.verdict }));
+  } finally { busy(false); } }
+/* 단면 그림: 칸마다 점(검정), 두 면(회색), 맞춘 원호(빨강). 칸 왼쪽 위 = 번호, 옆 = R */
+function edgesPng(L) { // 현장 render_sections 와 같은 그림: 칸 420px, 1 mm = 12px, 모서리 선 = 왼쪽 위에서 90px
+  const tw = 420, sc = 12, org = 90, cols = 4, rows = Math.max(1, Math.ceil(L.length / cols)); const cv = document.createElement('canvas'); cv.width = tw * cols; cv.height = tw * rows; const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  L.forEach((e, k) => { const ox = (k % cols) * tw, oy = Math.floor(k / cols) * tw, X = x => ox + org + x * sc, Y = y => oy + org - y * sc;
+    g.save(); g.beginPath(); g.rect(ox + 1, oy + 1, tw - 2, tw - 2); g.clip();
+    g.strokeStyle = '#e1e1e1'; for (let q = -5; q <= 25; q += 5) { g.beginPath(); g.moveTo(X(q), Y(7)); g.lineTo(X(q), Y(-27)); g.moveTo(X(-7), Y(-q)); g.lineTo(X(27), Y(-q)); g.stroke(); }
+    g.strokeStyle = '#787878'; g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(27), Y(0)); g.moveTo(X(0), Y(0)); g.lineTo(X(e.dj[0] * 27), Y(e.dj[1] * 27)); g.stroke();
+    g.fillStyle = '#000'; (e.sec || []).forEach(p => g.fillRect(X(p[0]) - 1, Y(p[1]) - 1, 2, 2));
+    if (e.r != null && e.r > 0.2 && e.cosn != null) { const c = e.cosn; let nj = [-e.dj[1], e.dj[0]]; if (Math.abs(nj[1] - c) > Math.abs(-nj[1] - c)) nj = [-nj[0], -nj[1]];
+      const al = e.r / (1 + c), cen = [-al * nj[0], -al - al * nj[1]]; g.fillStyle = '#e61e1e';
+      for (let s2 = 0; s2 < 2000; s2++) { const th = s2 * Math.PI * 2 / 2000, d = [Math.cos(th), Math.sin(th)]; if (d[1] >= c - 1e-6 && d[0] * nj[0] + d[1] * nj[1] >= c - 1e-6) g.fillRect(X(cen[0] + e.r * d[0]) - 1, Y(cen[1] + e.r * d[1]) - 1, 3, 3); } }
+    g.restore(); g.strokeStyle = '#aaa'; g.strokeRect(ox + .5, oy + .5, tw - 1, tw - 1);
+    g.font = 'bold 15px sans-serif'; g.fillStyle = '#000'; g.fillText('#' + e.i + (e.concave ? T(' 오목', ' concave') : T(' 볼록', ' convex')) + (e.r != null ? '  R ' + e.r.toFixed(1) : '  R ?') + '  (' + e.used + '/' + e.slices + ')', ox + 8, oy + tw - 34);
+    g.font = '13px sans-serif'; g.fillStyle = '#444'; g.fillText(String(e.name).slice(0, 44), ox + 8, oy + tw - 14); });
+  return cv;
+}
+/* 대표님 R 규칙으로 둥글기 고르기: 상자 볼록 모서리 = 잰 R(3 mm 미만·자료 부족이면 날카롭게), 아래 판 쪽 = 날카롭게, 안쪽 단(오목) = 잰 R 의 가운데 값 */
+function autoRounds(L) {
+  const rounds = [], inner = [];
+  for (const e of L) { if (e.r == null || e.used < 3) continue;
+    if (/안쪽 단/.test(e.name)) { inner.push(e.r); continue; }
+    const m = String(e.name).match(/^상자 면 (\d+) x 상자 면 (\d+)$/); if (!m || e.r < 3) continue;
+    rounds.push([0, +m[1], +m[2], Math.max(1, Math.round(e.r)), 3]); }
+  inner.sort((a, b) => a - b); const fillet = inner.length ? Math.round(inner[inner.length >> 1]) : 0;
+  return { rounds, fillet };
+}
+/* 새 입체(현장 solid): 둥글기 rounds·안쪽 단 fillet·홈 기울기 taper. rounds:"auto"·fillet:"auto" 면 먼저 모서리를 재서 대표님 R 규칙으로 고름 */
+async function rcSolid(q) {
+  const md = rcModel(q); if (md.planes.length < 4) throw new Error('solid: planes ≥ 4');
+  let rounds = Array.isArray(md.rounds) ? md.rounds : [], fillet = +md.fillet || 0, auto = null;
+  if (md.rounds === 'auto' || md.fillet === 'auto') {
+    if (!M[1] && !CLD.n) throw new Error(T('R 자동은 스캔이 있어야 합니다', 'Auto R needs the scan'));
+    RCN.model = { planes: md.planes, pockets: md.pockets, base: md.base }; await rcEdges({ source: q.r_source });
+    auto = autoRounds(RCN.edges.list); if (md.rounds === 'auto') rounds = auto.rounds; if (md.fillet === 'auto') fillet = md.base.length ? auto.fillet : 0;
+  }
+  busy(true, T('새 입체 그리는 중…', 'Building solid…')); await tick();
+  let r; try { r = await call('solid2', { planes: md.planes, pockets: md.pockets, base: md.base, rounds, fillet }); } finally { busy(false); }
+  if (!r || !r.ok) throw new Error('solid failed');
+  const c = compOf(SCC); const nm = String(q.name || ((c && (c.src || c.name)) || C2C.file || 'scan').replace(/\.(stl|ply|obj)$/i, '') + (rounds.length || fillet ? '_solid_R' : '_solid')).replace(/[^\w.-]+/g, '_') + '.ply';
+  RCN.model = { planes: md.planes, pockets: md.pockets, base: md.base, rounds, fillet };
+  RCN.solid = { name: nm, pos: r.pos, idx: r.idx, nv: r.nv, nt: r.nt };
+  await insertFiles([{ name: nm, u8: pjPly(r.pos, r.idx, r.nv, r.nt) }]);
+  if (q.save) pjSave(nm.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(r.pos, r.idx, r.nt));
+  const bad = r.multi + r.fold + r.cut;
+  tell(T('새 입체 ', 'New solid ') + nm + ': ' + r.nt + T(' 삼각형 · ', ' triangles · ') + (r.open ? T('안 닫힘(열린 변 ', 'OPEN (') + r.open + ')' : T('닫힘', 'closed')) + ' · ' + r.liters.toFixed(1) + ' L' + (rounds.length ? ' · R ' + rounds.length + T('곳', ' edges') : '') + (fillet ? T(' · 안쪽 단 R', ' · inner R') + fillet : '') + (bad ? T(' · 검사 문제 ', ' · check issues ') + bad : T(' · 검사 이상 없음', ' · check OK')));
+  if (WINS.c2c.open) buildWin('c2c');
+  return { name: nm, triangles: r.nt, vertices: r.nv, open_edges: r.open, volume_L: +r.liters.toFixed(4), rounds, fillet, check: { multi_edges: r.multi, folded: r.fold, self_cut: r.cut, min_angle_deg: +r.minang.toFixed(2) }, auto_from_edges: auto ? true : undefined };
+}
+/* 변형(현장 deform): 스캔과 평면 모델 차이를 면마다 칸으로 재서 보고서 + 편차·판정 그림 + 변형을 따라가는 둘째 모델(부품) */
+async function rcDeform(q) {
+  q = q || {}; const md = q.planes ? rcModel(q) : RCN.model; if (!md || !md.planes || md.planes.length < 4) throw new Error(T('먼저 solid 로 모델을 정하십시오', 'Run solid first'));
+  const rounds = Array.isArray(md.rounds) ? md.rounds : [], fillet = +md.fillet || 0;
+  const slot = rcSlot(q), cslot = q.cloud === false || !CLD.n || slot === 2 ? -1 : 2;
+  busy(true, T('변형 재는 중…', 'Measuring deformation…')); await tick();
+  let r; try { r = await call('deform', { slot, cslot, planes: md.planes, pockets: md.pockets || [], base: md.base || [], rounds, fillet, cell: +q.cell || 10 }); } finally { busy(false); }
+  if (!r || !r.ok) throw new Error('deform failed');
+  RCN.report = r.report;
+  const hint = (md.pockets && md.pockets[0] && md.pockets[0].hint) || null;
+  const pics = [['deform_dev.png', r.dev, T('편차(파랑 = 오목, 빨강 = 볼록) ±', 'deviation (blue concave, red convex) ±') + r.scale + ' mm'], ['deform_class.png', r.cls, T('판정: 초록 정상·회색 자료 없음·보라 층 겹침·빨강 튐·주황 법선·하늘 모서리 띠', 'class: green ok · gray no data · purple layers · red spike · orange normal · sky edge band')]];
+  RCN.deformPics = pics.map(([n, col, cap]) => ({ name: n, url: flatPng(r.flat, r.idx, r.nt, col, md.planes[0], hint, cap).toDataURL('image/png') }));
+  RCN.img = RCN.deformPics[0].url; RCN.imgName = 'deform_dev.png';
+  const c = compOf(SCC); const nm = String(q.name || ((c && (c.src || c.name)) || C2C.file || 'scan').replace(/\.(stl|ply|obj)$/i, '') + '_deform').replace(/[^\w.-]+/g, '_') + '.ply';
+  RCN.deform = { name: nm, pos: r.pos, idx: r.idx, nv: r.nv, nt: r.nt };
+  if (q.insert !== false) await insertFiles([{ name: nm, u8: pjPly(r.pos, r.idx, r.nv, r.nt) }]);
+  if (q.save) pjSave(nm.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(r.pos, r.idx, r.nt));
+  tell(T('변형 모델 ', 'Deformation model ') + nm + ': ' + r.nt.toLocaleString() + T(' 삼각형 · 열린 변 ', ' triangles · open edges ') + r.open + ' · ' + r.liters.toFixed(1) + ' L (' + T('평면 모델 ', 'plane model ') + r.liters0.toFixed(1) + ' L) · ' + T('가장 많이 옮긴 점 ', 'max move ') + r.maxmove.toFixed(2) + ' mm');
+  if (!WINS.c2c.open) openWin('c2c'); else buildWin('c2c');
+  return { name: nm, triangles: r.nt, open_edges: r.open, volume_L: +r.liters.toFixed(2), plane_model_L: +r.liters0.toFixed(2), max_move_mm: +r.maxmove.toFixed(2), color_scale_mm: r.scale, cloud_used: cslot === 2, report: r.report };
+}
+/* 상자 윗면(평면 0) 기준으로 위에서 본 그림, 삼각형마다 색. 높은 것을 나중에 그림 */
+function flatPng(P, I, nt, col, pl, hint, cap) {
+  const l = Math.hypot(pl[0], pl[1], pl[2]) || 1, n = [pl[0] / l, pl[1] / l, pl[2] / l]; let h = hint || (Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]); const hd = h[0] * n[0] + h[1] * n[1] + h[2] * n[2];
+  let u = [h[0] - n[0] * hd, h[1] - n[1] * hd, h[2] - n[2] * hd]; const ul = Math.hypot(...u) || 1; u = u.map(x => x / ul); const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const nv = P.length / 3, U = new Float32Array(nv), V = new Float32Array(nv), H = new Float32Array(nv); let u0 = 1e18, u1 = -1e18, v0 = 1e18, v1 = -1e18;
+  for (let i = 0; i < nv; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; U[i] = x * u[0] + y * u[1] + z * u[2]; V[i] = x * v[0] + y * v[1] + z * v[2]; H[i] = x * n[0] + y * n[1] + z * n[2]; u0 = Math.min(u0, U[i]); u1 = Math.max(u1, U[i]); v0 = Math.min(v0, V[i]); v1 = Math.max(v1, V[i]); }
+  const W = 1000, s = (W - 40) / Math.max(u1 - u0, v1 - v0, 1), cw = Math.ceil((u1 - u0) * s) + 40, ch = Math.ceil((v1 - v0) * s) + 70;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);
+  const ord = new Uint32Array(nt); for (let t = 0; t < nt; t++) ord[t] = t; const th = new Float32Array(nt);
+  for (let t = 0; t < nt; t++) { const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2]; th[t] = H[a] + H[b] + H[c]; } ord.sort((a, b) => th[a] - th[b]);
+  for (const t of ord) { const a = I[t * 3], b = I[t * 3 + 1], c = I[t * 3 + 2]; g.fillStyle = 'rgb(' + col[t * 3] + ',' + col[t * 3 + 1] + ',' + col[t * 3 + 2] + ')'; g.strokeStyle = g.fillStyle;
+    g.beginPath(); g.moveTo(20 + (U[a] - u0) * s, 20 + (v1 - V[a]) * s); g.lineTo(20 + (U[b] - u0) * s, 20 + (v1 - V[b]) * s); g.lineTo(20 + (U[c] - u0) * s, 20 + (v1 - V[c]) * s); g.closePath(); g.fill(); g.stroke(); }
+  g.fillStyle = '#000'; g.font = '14px sans-serif'; g.fillText(cap, 20, ch - 26);
+  if (/±/.test(cap)) for (let x = 0; x < 300; x++) { const t = (x - 150) / 150; const cc = t < 0 ? [245 + 205 * t, 245 + 155 * t, 245 + 25 * t] : [245 - 25 * t, 245 - 195 * t, 245 - 205 * t]; g.fillStyle = 'rgb(' + cc.map(Math.round).join(',') + ')'; g.fillRect(20 + x, ch - 18, 1, 12); }
+  return cv;
+}
+/* CAD 사전 분석(현장 방식 1단계): 메쉬 평면 + 원본 점구름 평면. AI 묶음·요약에 들어감 */
+async function c2cAnalyze() {
+  const out = {}; if (M[1]) { out.mesh_planes = await rcPlanes({}); CLD.mplanes = out.mesh_planes; }
+  if (CLD.n) { busy(true, T('원본 점구름 평면 찾는 중…', 'Finding planes in the original cloud…')); await tick();
+    try { const r = await call('planes', { slot: 2, frac: 0, want: 600000 }); CLD.planes = ((r && r.list) || []).map(p => ({ id: p.id, plane: p.plane.map((v, k) => +v.toFixed(k < 3 ? 4 : 2)), share_pct: +(p.frac * 100).toFixed(1), rms_mm: +p.rms.toFixed(2), lo: p.lo.map(v => Math.round(v)), hi: p.hi.map(v => Math.round(v)) })); out.cloud_planes = CLD.planes; } finally { busy(false); } }
+  tell(T('사전 분석: 메쉬 평면 ', 'Pre-analysis: mesh planes ') + ((out.mesh_planes || []).length) + T(' · 점구름 평면 ', ' · cloud planes ') + ((out.cloud_planes || []).length));
+  if (WINS.c2c.open) buildWin('c2c'); return out;
+}
+const dataU8 = url => { const b = atob(url.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
   enter: () => scanOn(), off: () => scanOff(), insert: (name, u8) => insertFiles([{ name, u8 }]), role: (r, id) => setRole(r, id), roles: () => ({ ref: RC, scan: SCC }), pickRole: r => pickRole(r), comps: () => CMP.slice(), note: on => showNote(on),
@@ -2099,8 +2250,8 @@ window.SWScan = {
   holes: { find: () => hoFind(true), fill: (which, mode, maxd) => hoFill(which, mode, maxd), rect: o => hoRect(o), flat: () => hoFlat(), box: o => hoBox(o), list: () => HO.list.slice() },
   ops: spec => scanOps(spec),
   ai: { summary: () => aiSummary(), prompt: () => aiPrompt(), send: () => aiSendClaude(), pack: o => aiPack(o), conds: o => { if (o) Object.assign(AI, o); return aiConds(); }, log: () => AI.lastLog },
-  c2c: { open: () => openWin('c2c'), folder: list => c2cFolder(list), byName: n => c2cByName(n), rememberRoot: () => rootPick(), attach: files => attAdd(files), attachments: () => ATT.map(a => ({ kind: a.kind, name: a.name, orig: a.orig, bytes: a.u8.length })), ask: () => c2cAsk(), files: () => aiFiles(), state: () => ({ stage: C2C.stage, file: C2C.file, root: C2C.root, packed: C2C.packed, holes: HO.list.filter(h => !h.border).length, faces: M[1] && M[1].nt, solid: RCN.solid && { name: RCN.solid.name, nt: RCN.solid.nt } }) },
-  recon: { planes: o => rcPlanes(o), cover: q => rcCover(q), probe: q => rcProbe(q), walls: q => rcWalls(q), pview: q => rcPview(q), fillPlane: q => rcFillPlane(q), solid: q => rcSolid(q) },
+  c2c: { open: () => openWin('c2c'), folder: list => c2cFolder(list), byName: n => c2cByName(n), rememberRoot: () => rootPick(), attach: files => attAdd(files), attachments: () => ATT.map(a => ({ kind: a.kind, name: a.name, orig: a.orig, bytes: a.u8.length })), ask: () => c2cAsk(), files: () => aiFiles(), state: () => ({ stage: C2C.stage, file: C2C.file, root: C2C.root, packed: C2C.packed, holes: HO.list.filter(h => !h.border).length, faces: M[1] && M[1].nt, solid: RCN.solid && { name: RCN.solid.name, nt: RCN.solid.nt }, deform: RCN.deform && { name: RCN.deform.name, nt: RCN.deform.nt }, cloud: CLD.n ? { file: CLD.name, points: CLD.n } : null }) },
+  recon: { edges: q => rcEdges(q || {}), deform: q => rcDeform(q), analyze: () => c2cAnalyze(), cloud: { load: (f, n) => cloudLoad(f, n), state: () => ({ name: CLD.name, points: CLD.n, planes: CLD.planes, mesh_planes: CLD.mplanes }) }, model: () => RCN.model, report: () => RCN.report, planes: o => rcPlanes(o), cover: q => rcCover(q), probe: q => rcProbe(q), walls: q => rcWalls(q), pview: q => rcPview(q), fillPlane: q => rcFillPlane(q), solid: q => rcSolid(q) },
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
 };
