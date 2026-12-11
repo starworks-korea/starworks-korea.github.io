@@ -40,6 +40,22 @@ function makeCalc(inst) {
     mesh(slot) { return Object.assign({ ok: true }, meshOf(slot)); },
     // V226: 검토용 줄이기(원본 그대로) · 한 바퀴 이음매 보정(되돌리기 기록, 새 메쉬)
     dec(slot, target) { const nt = E.dc_decimate(slot | 0, target >>> 0); const nv = E.dc_dec_nv(); return { ok: nt > 0, nt, nv, cell: E.dc_dec_cell(), pos: new Float32Array(mem(), E.dc_dec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_dec_idx(), nt * 3).slice() }; },
+    // V227: 구멍·형상 복원
+    holes(slot) { const n = E.dc_holes(slot | 0); const q = new Float64Array(mem(), E.dc_holes_ptr(), n * 20).slice(); const np = E.dc_holes_npts(); const pts = new Float32Array(mem(), E.dc_holes_pts(), np * 3).slice();
+      const list = []; for (let i = 0; i < n; i++) { const o = i * 20; list.push({ id: i, c: [q[o], q[o + 1], q[o + 2]], n: [q[o + 3], q[o + 4], q[o + 5]], perim: q[o + 6], diam: q[o + 7], area: q[o + 8], nv: q[o + 9], border: !!q[o + 10], ps: q[o + 11], rect: [q[o + 12], q[o + 13]], rc: [q[o + 14], q[o + 15], q[o + 16]], rax: [q[o + 17], q[o + 18], q[o + 19]] }); }
+      return { ok: true, n, list, pts }; },
+    fill(o) { const sl = o.slot | 0; const k = E.dc_fill_holes(sl, o.which == null || o.which < 0 ? 0xFFFFFFFF : o.which >>> 0, o.mode | 0, +o.maxd || 0); const q = out(5); if (!k) return { ok: false, n: 0 }; return Object.assign({ ok: true, n: q[0], added: q[1], modes: { flat: q[2], curved: q[3], smooth: q[4] }, undo: E.dc_undo_n(sl) }, meshOf(sl)); },
+    rectcut(o) { const sl = o.slot | 0; inp([...o.c, ...o.n, ...o.ax, +o.w, +o.h, +o.dep || 2]); const k = E.dc_rect_cut(sl); if (k <= 0) return { ok: false, n: k }; return Object.assign({ ok: true, n: k, undo: E.dc_undo_n(sl) }, meshOf(sl)); },
+    selplane(slot) { if (!E.dc_sel_plane(slot | 0)) return { ok: false }; const q = out(13); return { ok: true, c: q.slice(0, 3), n: q.slice(3, 6), ax: q.slice(6, 9), w: q[9], h: q[10], rms: q[11], nv: q[12] }; },
+    flatten(slot) { const sl = slot | 0; const k = E.dc_sel_flatten(sl); if (!k) return { ok: false }; return Object.assign({ ok: true, n: k, undo: E.dc_undo_n(sl) }, meshOf(sl)); },
+    obox(o) { const sl = o.slot | 0; inp([...o.c, ...o.ax, ...o.ay, +o.h[0], +o.h[1], +o.h[2]]); const n = E.dc_sel_obox(sl, o.mode | 0); const p = E.dc_sel_list(sl), k = E.dc_sel_len(); return { ok: true, n, sel: new Uint32Array(mem(), p, k).slice() }; },
+    // V227 재구성(현장 scanfix 이식): plane=[nx,ny,nz,d] hint=[ux,uy,uz] rect=[u0,v0,u1,v1]
+    planes(o) { const n = E.dc_planes(o.slot | 0, +o.frac || 0, o.want >>> 0 || 600000); const q = new Float64Array(mem(), E.dc_rec_ptr(), n * 12).slice(); const L = []; for (let i = 0; i < n; i++) { const b = i * 12; L.push({ id: i, plane: [q[b], q[b + 1], q[b + 2], q[b + 3]], frac: q[b + 4], rms: q[b + 5], lo: [q[b + 6], q[b + 7], q[b + 8]], hi: [q[b + 9], q[b + 10], q[b + 11]] }); } return { ok: n > 0, list: L }; },
+    cover(o) { inp([...o.plane, ...o.hint, ...(o.win || [0, 0, 0, 0])]); const n = E.dc_cover(o.slot | 0, +o.tol || 0, +o.cell || 0, o.win ? 1 : 0); const q = out(5); return { ok: n > 0, i0: q[0], j0: q[1], nc: q[2], nr: q[3], cell: q[4], grid: new Uint8Array(mem(), E.dc_rec_bytes(), n).slice() }; },
+    fillplane(o) { const sl = o.slot | 0; const cl = o.clips || [], kp = o.keeps || []; inp([...o.plane, ...o.hint, ...(o.rect || [0, 0, 0, 0]), ...cl.flat(), ...kp.map(k => [k[0], k[1], k[2], k[3], k[4] || 0]).flat()]); const k = E.dc_fillplane(sl, o.rect ? 1 : 0, cl.length, kp.length, +o.tol || 0, +o.cell || 0); const q = out(2); if (k <= 0) return { ok: false, added: 0 }; return Object.assign({ ok: true, added: q[0], pockets: q[1], undo: E.dc_undo_n(sl) }, meshOf(sl)); },
+    probe(o) { inp([...o.plane, ...o.hint, ...o.rect]); const n = E.dc_probe(o.slot | 0); const q = new Float64Array(mem(), E.dc_rec_ptr(), n * 2).slice(); const L = []; for (let i = 0; i < n; i++) L.push({ h0: q[i * 2], h1: q[i * 2] + 2, n: q[i * 2 + 1] }); return { ok: true, list: L }; },
+    walls(o) { inp([...o.plane, ...o.hint, ...o.rect, ...(o.h || [-7, -2])]); E.dc_walls(o.slot | 0); const len = E.dc_rec_len(); const q = new Float64Array(mem(), E.dc_rec_ptr(), len).slice(); let k = 0; const rd = () => { const n = q[k++]; const L = []; for (let i = 0; i < n; i++) { L.push([q[k], q[k + 1]]); k += 2; } return L; }; const u = rd(), v = rd(); return { ok: true, u, v }; },
+    solid(o) { const P = o.planes || [], K = o.pockets || []; inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth]).flat()]); const nt = E.dc_solid(P.length, K.length); const q = out(4); const nv = q[1]; return { ok: nt > 0, nt, nv, open: q[2], liters: q[3], pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
     loopclose(o) { const sl = o.slot | 0; const k = E.dc_loop_close(sl, o.axis | 0, o.seam == null || o.seam === '' ? NaN : +o.seam, o.dedup === false ? 0 : 1); if (k !== 0) return { ok: false, code: k }; const q = out(21);
       return Object.assign({ ok: true, open: !!q[0], radius: q[1], axis: [q[2], q[3], q[4]], center: [q[5], q[6], q[7]], seam: q[8], overlap: q[9], before: [q[10], q[11]], after: [q[12], q[13]], rot: q[14], trans: q[15], deleted: q[16], lv: [q[17], q[18], q[19]], pairs: q[20], undo: E.dc_undo_n(sl) }, meshOf(sl)); },
     // 스캔 메쉬 고치기(V224): 고르기·지우기·되돌리기. 돌려줌 {n 고른 수, sel 그리기 목록, undo 되돌리기 수, (지우기·되돌리기 뒤) 새 메쉬}
@@ -95,12 +111,24 @@ if (isWorker) {
           case 'mesh': r = C.mesh(m.slot); break;
           case 'dec': r = C.dec(m.slot, m.target); break;
           case 'loopclose': r = C.loopclose(m); break;
+          case 'holes': r = C.holes(m.slot); break;
+          case 'fill': r = C.fill(m); break;
+          case 'rectcut': r = C.rectcut(m); break;
+          case 'selplane': r = C.selplane(m.slot); break;
+          case 'flatten': r = C.flatten(m.slot); break;
+          case 'obox': r = C.obox(m); break;
+          case 'planes': r = C.planes(m); break;
+          case 'cover': r = C.cover(m); break;
+          case 'fillplane': r = C.fillplane(m); break;
+          case 'probe': r = C.probe(m); break;
+          case 'walls': r = C.walls(m); break;
+          case 'solid': r = C.solid(m); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
       r.id = m.id;
       const tr = [];
-      ['pos', 'nrm', 'idx', 'dev', 'sel', 'list'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
+      ['pos', 'nrm', 'idx', 'dev', 'sel', 'list', 'grid'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
       self.postMessage(r, tr);
     }, e => self.postMessage({ id: m.id, ok: false, error: String(e && e.message || e) }));
   };

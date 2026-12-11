@@ -157,6 +157,16 @@
     const ax = String(o.kv && o.kv.axis || 'auto').toLowerCase(), sm = o.kv && o.kv.seam, dd = String(o.kv && o.kv.dedup || 'on').toLowerCase();
     const r = await SWScan.seam.run({ axis: { x: 1, y: 2, z: 3 }[ax] || 0, seam: sm == null ? '' : String(sm), dedup: !/^(off|0|no|끄기)$/.test(dd) }); return { text: JSON.stringify(r && (r.err ? { error: r.err } : { open_overlap: r.open, overlap_deg: r.overlap, seam_deg: r.seam, radius: r.radius, step_before_rms: r.before[0], step_after_rms: r.after[0], loop_rot_deg: r.rot, loop_trans_mm: r.trans, level_rms: r.lv, removed: r.deleted })) }; });
   def('scanreview', '스캔검토', '[project]', ['검토 묶음 zip 저장(5천·2만·8만 면 + 네 방향 그림 + 수치)', 'Save review pack zip (5k/20k/80k faces + 4 views + numbers)'], async o => { if (!window.SWScan || !SWScan.review) throw new Error(T('3D 스캔 모듈이 없습니다', '3D Scan module missing')); const r = await (o.pos[0] === 'project' ? SWScan.review.project() : SWScan.review.edit()); return { text: r ? JSON.stringify({ file: r.file, bytes: r.bytes, files: r.files }) : '-' }; });
+  // 12/11 V227 Creality to Claude: 구멍·형상 복원 + AI JSON 명령(지침서 ext/scan/ai_guide.md)
+  const needEd = () => { if (!window.SWScan || !SWScan.holes) throw new Error(T('3D 스캔 모듈이 없습니다', '3D Scan module missing')); if (!SWScan.edit.state().on) throw new Error(T('먼저 스캔 고치기 창을 여십시오(sc_edit 또는 c2c)', 'Open the scan edit window first (sc_edit or c2c)')); };
+  def('c2c', '크리얼리티', '', ['Creality to Claude 창 열기(폴더 고르기 → AI 수정)', 'Open Creality to Claude (pick folder → AI repair)'], () => { if (!window.SWScan || !SWScan.c2c) throw new Error(T('3D 스캔 모듈이 없습니다', '3D Scan module missing')); SWScan.c2c.open(); return { text: T('Creality to Claude 창을 열었습니다', 'Creality to Claude opened') }; });
+  def('c2cfind', '스캔찾기', '<폴더이름>', ['기억한 스캔 뿌리 폴더에서 이름으로 찾아 넣기(예: CTT-02)', 'Find a scan project by name under the remembered root (e.g. CTT-02)'], async o => { if (!window.SWScan || !SWScan.c2c) throw new Error(T('3D 스캔 모듈이 없습니다', '3D Scan module missing')); const r = await SWScan.c2c.byName(o.pos.join(' ')); return { text: JSON.stringify(r) }; });
+  def('scaninfo', '스캔요약', '', ['고치는 스캔 요약 JSON(크기·구멍 목록·조건)', 'Summary JSON of the scan being edited (size, holes, conditions)'], async () => { needEd(); return { text: JSON.stringify(await SWScan.ai.summary()) }; }, { read: true });
+  def('scanholes', '스캔구멍', '', ['구멍 찾기(번호·크기·사각 W×H)', 'Find holes (id, size, rect W×H)'], async () => { needEd(); const L = await SWScan.holes.find(); return { text: JSON.stringify((L || []).filter(h => !h.border).map(h => ({ id: h.id, size: +h.diam.toFixed(2), rect: h.rect.map(v => +v.toFixed(2)), c: h.c.map(v => +v.toFixed(2)) }))) }; });
+  def('scanfill', '스캔메움', '[id] [max=15] [mode=auto|flat|curved|smooth]', ['구멍 메우기(번호 없으면 max 이하 모두)', 'Fill holes (all ≤ max if no id)'], async o => { needEd(); const id = o.pos.find(p => /^\d+$/.test(p)); const r = await SWScan.holes.fill(id == null ? null : +id, o.kv.mode || 'auto', id == null ? +(o.kv.max || 15) : 0); return { text: JSON.stringify(r ? { filled: r.n, added: r.added, modes: r.modes } : null) }; });
+  def('scanrect', '스캔사각', 'id=<번호> [w=] [h=] [depth=2]', ['구멍을 메운 뒤 정확한 사각 구멍으로 뚫기', 'Fill a hole, then cut an exact rectangle'], async o => { needEd(); const r = await SWScan.holes.rect({ id: o.kv.id != null ? +o.kv.id : null, w: +o.kv.w || 0, h: +o.kv.h || 0, depth: +o.kv.depth || 2 }); return { text: JSON.stringify(r && { w: r.w, h: r.h, removed: r.removed }) }; });
+  def('scanflat', '스캔평면', '', ['고른 곳을 평면으로 펴기', 'Flatten the selection to a plane'], async () => { needEd(); return { text: JSON.stringify(await SWScan.holes.flat()) }; });
+  def('scanops', '스캔명령', '<JSON>', ['AI 답 JSON {"ops":[...]} 실행(지침서 형식)', 'Run an AI answer JSON {"ops":[...]} (guide format)'], async o => { needEd(); const r = await SWScan.ops(o.raw.replace(/^\S+\s*/, '')); return { text: JSON.stringify(r) }; }, { raw: true });
 
   def('cmd', '명령', '<엔진명령> [JSON]', ['엔진 명령 직접(고급)', 'Raw engine command (advanced)'], o => { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); SW.cmd(need(o.pos[0], 'name'), raw ? JSON.parse(raw) : null); }, { raw: true });
   def('ipc', 'ipc', '<JSON>', ['매크로가 기록한 한 줄(고급)', 'One recorded macro line (advanced)'], o => { const v = JSON.parse(o.raw.replace(/^\S+\s*/, '')); SW.send(v); }, { raw: true });
@@ -207,7 +217,9 @@
   };
   // 여러 줄(; 또는 줄바꿈). ERR 가 나면 거기서 멈춘다
   const run = text => (busy = busy.then(async () => {
-    const lines = String(text || '').split(/[;\n]/).map(s => s.trim()).filter(s => s && !/^#/.test(s));
+    // ; ·줄바꿈으로 나누되 JSON 괄호·따옴표 안은 나누지 않음(V227 scanops {JSON})
+    const parts = []; { let cur = '', dep = 0, q = ''; for (const ch of String(text || '')) { if (q) { cur += ch; if (ch === q && cur[cur.length - 2] !== '\\') q = ''; continue; } if (ch === '"' && dep > 0) { q = ch; cur += ch; continue; } if (ch === '{' || ch === '[') dep++; else if ((ch === '}' || ch === ']') && dep > 0) dep--; if ((ch === ';' || ch === '\n') && dep === 0) { parts.push(cur); cur = ''; } else cur += ch; } parts.push(cur); }
+    const lines = parts.map(s => s.trim()).filter(s => s && !/^#/.test(s));
     const out = []; let ok = true;
     for (const l of lines) { const r = await runOne(l); if (!r) continue; out.push(r); log(r); rec(l, r); if (!r.ok) { ok = false; break; } }
     const last = out[out.length - 1] || { msg: '' };
@@ -295,7 +307,7 @@
     if (mc && typeof mc.registerTool === 'function' && window.top === window) {
       mc.registerTool({
         name: 'starworks_cad_command',
-        description: 'Run Starworks Craft CAD text commands (separate with ;). Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3',
+        description: 'Run Starworks Craft CAD text commands (separate with ;). Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt).',
         inputSchema: { type: 'object', properties: { commands: { type: 'string', description: 'One or more commands separated by ; or newlines' } }, required: ['commands'] },
         execute: async a => { const r = await runRec(a && a.commands); return { content: [{ type: 'text', text: r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg }] }; },
       });

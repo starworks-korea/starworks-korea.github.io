@@ -30,13 +30,14 @@ const ICONS = {
   sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['스캔·STL 넣기 (STL·PLY·OBJ, Product 안 부품으로)', 'Insert Scan/STL (STL·PLY·OBJ, as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
   sc_edit: ['스캔 메쉬 고치기 (골라 지우기·되돌리기)', 'Edit Scan Mesh (select · delete · undo)'],
   sc_project: ['스캔 프로젝트 폴더 → 자동 조립 → STL 하나', 'Scan Project Folder → Auto Assembly → one STL'],
+  sc_c2c: ['Creality to Claude — 스캔 폴더 → AI 가 빈 곳 메우고 형상 다듬기', 'Creality to Claude — scan folder → AI fills gaps and repairs shape'],
   sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL·점구름은 PLY)', 'Save Aligned Scan (STL, point cloud as PLY)'],
 };
 /* 대표님 12/10: 따로 화면을 띄우지 말고 어셈블리 창 안에서. Start > 3D Scan(=setWB('scan'))은 어셈블리 작업대로 가서 스캔 모드를 켠다.
    스캔 모드에서는 어셈블리 도구 막대 뒤에 스캔 묶음이 붙는다. 기준·스캔 STL 은 Product 안 부품(엔진 Component)이고, 3D 는 엔진이 그린다.
    이 파일은 3D 위 겹 캔버스에 편차 색·데이텀 면·찍은 점만 그린다(카메라는 엔진 nativeCamFull). 부품 자리는 cad-shell/src/scan.rs(N.ext.scan)로 읽고 고친다. */
 WB.scan = { name: '3D Scan', icon: 'wb_scan', ins: 'Assembly', mode: '3d', doc: 'Product1.CATProduct', tb: '' };
-const SCAN_TB = 'sc_note sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
+const SCAN_TB = 'sc_note sc_c2c sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
 const SCAN_TBN = ['3D Scan', 'Scan Alignment', 'Deviation', 'Inspection'];
 let SCAN_ON = false;
 const inScan = () => SCAN_ON && typeof S !== 'undefined' && S.wb === 'asm';
@@ -72,7 +73,7 @@ function scanOn() {
 function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); applyTb(); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('3D 스캔 모드를 껐습니다 (Start > 3D Scan 으로 다시 켭니다)', '3D Scan mode off (Start > 3D Scan to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open) || (n === 'sc_c2c' && WINS.c2c && WINS.c2c.open));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -190,7 +191,7 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); }
+    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': return CALC[op](a); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
@@ -482,6 +483,7 @@ function placeLabels() {
   PAIRS.forEach((q, i) => { if (q.s && M[1]) { const s = project(xp(X, q.s)); if (s) h += '<div class="pp s" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px">' + (i + 1) + '</div>'; }
     if (q.r) { const s = project(q.r); if (s) h += '<div class="pp r" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px">' + (i + 1) + '</div>'; } });
   ['A', 'B', 'C'].forEach(k => { const d = DATUM[k]; [['r', d.r, null], ['s', d.s, X]].forEach(([sd, pl, x]) => { if (!pl || (sd === 'r' ? !REFVIS : !SCANVIS)) return; const q = planeQuad(pl, x); const s2 = project(add3(q.c, add3(mul3(q.u, q.h), mul3(q.v, q.h)))); if (s2) h += '<div class="pp ' + (sd === 's' ? 's' : 'r') + '" style="left:' + s2[0].toFixed(1) + 'px;top:' + s2[1].toFixed(1) + 'px;border-radius:3px;width:20px">' + k + '</div>'; }); });
+  if (typeof hoLabels === 'function') h += hoLabels();
   host.innerHTML = h;
   host.querySelectorAll('[data-del]').forEach(u => { u.onclick = e => { e.stopPropagation(); PROBES.splice(+u.dataset.del, 1); SEL = null; refreshUI(); draw(); }; });
 }
@@ -1185,7 +1187,7 @@ function dragHead(w, hd) { hd.onpointerdown = e => { if (e.target.closest('butto
   hd.onpointerup = () => { hd.onpointermove = null; }; }; }
 function buildWin(k) {
   const w = WINS[k]; if (!w || !w.el || !w.open) return;
-  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w); if (k === 'proj') return buildProjWin(w);
+  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w); if (k === 'proj') return buildProjWin(w); if (k === 'c2c') return buildC2cWin(w);
   if (k !== 'align') return;
   G.icpIt = G.icpIt == null ? 50 : G.icpIt; G.icpN = G.icpN == null ? 30000 : G.icpN; G.icpKeep = G.icpKeep == null ? 90 : G.icpKeep; G.icpMax = G.icpMax == null ? 0 : G.icpMax;
   const full = PAIRS.filter(p => p.s && p.r).length;
@@ -1407,6 +1409,7 @@ function buildEditWin(w) {
     + '<br><button class="b' + (ED.dirty ? ' pri' : '') + '" data-a="apply"' + (ED.dirty ? '' : ' disabled') + '>' + T('부품에 반영', 'Apply to component') + '</button>'
     + (pts ? '' : '<button class="b" data-a="stl">' + T('STL 저장', 'Save STL') + '</button>') + '<button class="b" data-a="ply">' + T('PLY 저장', 'Save PLY') + '</button>'
     + (pts ? '' : lcHtml())
+    + (pts ? '' : hoHtml())
     + '<div style="opacity:.7;font-size:11px;margin-top:4px">' + T('저장 좌표는 스캔 파일 원래 좌표입니다(정렬된 자리는 [정렬된 스캔 저장]).', 'Saved in the scan file\'s own coordinates (use [Save Aligned Scan] for the aligned position).') + '</div></fieldset>'
     + '</div>';
   if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 300); w.el.style.left = w.x + 'px'; }
@@ -1415,8 +1418,8 @@ function buildEditWin(w) {
   w.el.querySelectorAll('[data-t]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); ED.tool = b.dataset.t; if (TOOL !== 'edit') setTool('edit'); edTask(); buildWin('edit'); }; });
   w.el.querySelectorAll('[data-e]').forEach(i => { i.onchange = () => { ED[i.dataset.e] = num(i.value, ED[i.dataset.e]); }; });
   w.el.querySelectorAll('[data-c]').forEach(i => { i.onchange = () => { ED[i.dataset.c] = i.checked; }; });
-  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); return ({ small: edSmall, invert: () => edSimple('invert', T('반대로', 'Inverted')), clear: () => edSimple('clear', T('풀었습니다', 'Cleared')), del: edDel, undo: edUndo, apply: () => edApply(false), stl: () => edSave('stl'), ply: () => edSave('ply'), loop: lcRun, review: rvFromEdit })[b.dataset.a](); }; });
-  lcWire(w);
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = e => { setTimeout(() => edFocus(e.pointerType), 0); return ({ small: edSmall, invert: () => edSimple('invert', T('반대로', 'Inverted')), clear: () => edSimple('clear', T('풀었습니다', 'Cleared')), del: edDel, undo: edUndo, apply: () => edApply(false), stl: () => edSave('stl'), ply: () => edSave('ply'), loop: lcRun, review: rvFromEdit, hfind: () => hoFind(), hfillall: () => hoFill(null, HO.mode, HO.maxd), hfillone: () => hoFill(HO.cur, HO.mode, 0), hrect: () => hoRect({ id: HO.cur, w: HO.w, h: HO.h }), hflat: hoFlat })[b.dataset.a](); }; });
+  lcWire(w); hoWire(w);
 }
 /* 고른 것 그리기 (drawNow 끝에서) */
 function edDrawSel() {
@@ -1632,6 +1635,7 @@ function buildProjWin(w) {
   w.el.querySelectorAll('[data-p]').forEach(i => { i.onchange = () => { PJ[i.dataset.p] = num(i.value, PJ[i.dataset.p]); }; });
   w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { if (b.dataset.a === 'folder') pjFolder(); else if (b.dataset.a === 'save' && PJ.out) pjSave(PJ.out.name, 'model/stl', PJ.out.stl); else if (b.dataset.a === 'review') rvFromProject(); }; });
 }
+ACT.sc_c2c = () => { if (WINS.c2c.open) closeWin('c2c'); else openWin('c2c'); };
 ACT.sc_project = () => { if (!WINS.proj.open) openWin('proj'); pjFolder(); };
 
 /* ───── V226: 한 바퀴 이음매 보정 · Claude 검토 묶음(zip) ─────
@@ -1743,6 +1747,332 @@ async function rvPack(src, o) {
 function rvFromEdit() { const m = M[1]; if (!m) return tell(T('스캔이 없습니다', 'No scan')); const c = compOf(SCC); return rvPack({ name: (c && (c.src || c.name)) || m.name, slot: 1, nt: m.nt, nv: m.nv }); }
 function rvFromProject() { if (!PJ.out) return tell(T('먼저 조립하십시오', 'Assemble first')); return rvPack({ name: PJ.out.name, pos: PJ.out.P, idx: PJ.out.I, nv: PJ.out.nv, nt: PJ.out.nt, info: { sessions: PJ.rows.map(r => ({ dir: r.dir, file: r.file, faces: r.nt, markers: r.mk, how: r.how, marker_rms: r.mrms, icp_rms: r.rms })) } }); }
 
+/* ───── V227: 구멍·형상 복원 · AI 명령 묶음 · Creality to Claude ─────
+   계산은 devcalc(Rust): dc_holes·dc_fill_holes·dc_rect_cut·dc_sel_plane·dc_sel_flatten·dc_sel_obox.
+   AI(Claude·Gemini·GPT)는 지침서(ai_guide.md)+그림+요약을 보고 JSON 명령 목록으로 답 → scanOps 가 원본에 실행. */
+const HO = { list: [], show: true, maxd: 15, mode: 0, cur: -1, w: '', h: '' };
+const HMODE = ['auto', 'flat', 'curved', 'smooth'];
+async function hoFind(quiet) {
+  if (!M[1] || !M[1].nt) return null;
+  const r = await call('holes', { slot: 1 }); if (!r || !r.ok) return null;
+  HO.list = r.list; if (HO.cur >= HO.list.length) HO.cur = -1;
+  if (!quiet) { const nb = HO.list.filter(h => !h.border); tell(T('구멍 ', 'Holes: ') + nb.length + T('개 (바깥 테두리 빼고)', ' (excluding the outer border)')); }
+  buildWin('edit'); draw(); return HO.list;
+}
+const modeNo = m => typeof m === 'number' ? m : Math.max(0, HMODE.indexOf(String(m || 'auto')));
+async function hoFill(which, mode, maxd) {
+  if (!M[1]) return null; if (!HO.list.length) await hoFind(true);
+  busy(true, T('구멍 메우는 중…', 'Filling holes…')); await tick();
+  try { const r = await call('fill', { slot: 1, which: which == null ? -1 : which, mode: modeNo(mode), maxd: +maxd || 0 });
+    if (!r || !r.ok) { tell(T('메울 구멍이 없습니다', 'No holes to fill')); return null; }
+    edMesh(r); tell(T('구멍 ', 'Filled ') + r.n + T('개 메움 (+', ' holes (+') + (+r.added).toLocaleString() + T(' 면, 평면 ', ' faces, flat ') + r.modes.flat + T(' · 곡면 ', ' · curved ') + r.modes.curved + T(' · 매끈 ', ' · smooth ') + r.modes.smooth + ')' + T(' · Ctrl+Z 되돌리기', ' · Ctrl+Z to undo'));
+    HO.cur = -1; await hoFind(true); return r; } finally { busy(false); }
+}
+async function hoRect(o) {
+  if (!M[1]) return null; o = o || {}; let h = null;
+  if (o.id != null) { if (!HO.list.length) await hoFind(true); h = HO.list[o.id]; }
+  const c = o.c || (h && h.rc), n = o.n || (h && h.n), ax = o.ax || (h && h.rax), w = +o.w || (h && h.rect[0]), hh = +o.h || (h && h.rect[1]);
+  if (!c || !n || !ax || !(w > 0) || !(hh > 0)) { tell(T('사각 구멍: 가운데·방향·크기가 필요합니다(구멍을 고르거나 값을 넣으십시오)', 'Rectangular hole: needs center, direction and size (pick a hole or enter values)')); return null; }
+  // 메운 뒤 뚫기: 구멍 번호가 있으면 먼저 평면으로 메움
+  if (h && o.fill !== false) { const f = await call('fill', { slot: 1, which: o.id, mode: 1, maxd: 0 }); if (f && f.ok) edMesh(f); }
+  const r = await call('rectcut', { slot: 1, c, n, ax, w, h: hh, dep: +o.depth || 2 });
+  if (!r || !r.ok) { tell(T('자를 면이 없습니다', 'Nothing to cut')); return null; }
+  edMesh(r); tell(T('사각 구멍 ', 'Rectangular hole ') + (+w).toFixed(2) + ' × ' + (+hh).toFixed(2) + T(' mm 로 다듬음', ' mm cut') + T(' · Ctrl+Z 되돌리기', ' · Ctrl+Z to undo'));
+  HO.cur = -1; await hoFind(true); return { w, h: hh, c, n, ax, removed: r.n };
+}
+async function hoFlat() {
+  if (!M[1] || !ED.n) return tell(T('먼저 펼 곳을 고르십시오', 'Select the area to flatten first')), null;
+  const p = await call('selplane', { slot: 1 }); const r = await call('flatten', { slot: 1 }); if (!r || !r.ok) return null;
+  edMesh(r); tell(T('고른 곳을 평면으로 폄 (꼭짓점 ', 'Flattened selection (') + r.n.toLocaleString() + T('개, 원래 흩어짐 ', ' vertices, was RMS ') + (p && p.ok ? p.rms.toFixed(3) : '—') + ' mm)'); return { n: r.n, rms: p && p.rms };
+}
+async function hoBox(o) { if (!M[1]) return null; const r = await call('obox', { slot: 1, c: o.c, ax: o.ax || [1, 0, 0], ay: o.ay || [0, 1, 0], h: o.half || o.h, mode: ({ new: 0, add: 1, sub: 2 })[o.mode] || 0 }); edGot(r, T('상자로 고름', 'Box selected')); return r && r.n; }
+function hoHtml() {
+  const f = (v, d) => isFinite(v) ? (+v).toFixed(d == null ? 1 : d) : '—';
+  const L = HO.list.map((h, i) => ({ h, i })).filter(x => !x.h.border);
+  const rows = L.slice(0, 60).map(({ h, i }) => '<tr data-h="' + i + '" style="cursor:pointer' + (HO.cur === i ? ';background:#fde68a' : '') + '"><td>H' + i + '</td><td style="text-align:right">' + f(h.diam) + '</td><td style="text-align:right">' + f(h.rect[0]) + '×' + f(h.rect[1]) + '</td><td><button class="b" data-hf="' + i + '" style="padding:0 4px">' + T('메움', 'Fill') + '</button></td></tr>').join('');
+  const cur = HO.list[HO.cur];
+  return '<fieldset><legend>' + T('구멍·형상 복원', 'Holes & shape repair') + '</legend>'
+    + '<button class="b" data-a="hfind">' + T('구멍 찾기', 'Find holes') + '</button>'
+    + (HO.list.length ? ' <span style="font-size:11px">' + L.length + T('개', '') + '</span>' : '')
+    + (L.length ? '<div style="max-height:150px;overflow:auto"><table style="width:100%;font-size:11px"><tr><th>#</th><th>' + T('크기', 'Size') + '</th><th>' + T('사각 W×H', 'Rect W×H') + '</th><th></th></tr>' + rows + '</table></div>' : '')
+    + '<div class="g"><span>' + T('모양', 'Shape') + '</span><select data-ho="mode">' + [T('자동', 'Auto'), T('평면', 'Flat'), T('곡면', 'Curved'), T('매끈', 'Smooth')].map((n, i) => '<option value="' + i + '"' + (HO.mode === i ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>'
+    + '<span>' + T('이하 mm', '≤ mm') + '</span><input type="number" min="0" step="1" data-ho="maxd" value="' + HO.maxd + '" style="width:52px"></div>'
+    + '<button class="b pri" data-a="hfillall">' + T('작은 구멍 모두 메우기', 'Fill all small holes') + '</button>'
+    + (cur ? '<div style="margin-top:4px;padding:4px;border:1px solid #fbbf24;border-radius:4px">H' + HO.cur + ': ' + T('크기 ', 'size ') + f(cur.diam) + ' mm<br>'
+      + '<div class="g"><span>W</span><input type="number" step="0.1" data-ho="w" style="width:60px" value="' + (HO.w || f(cur.rect[0], 2)) + '"><span>H</span><input type="number" step="0.1" data-ho="h" style="width:60px" value="' + (HO.h || f(cur.rect[1], 2)) + '"></div>'
+      + '<button class="b" data-a="hfillone">' + T('이 구멍 메우기', 'Fill this hole') + '</button><button class="b" data-a="hrect">' + T('사각 구멍으로 다듬기', 'Trim to rectangle') + '</button></div>' : '')
+    + '<br><button class="b" data-a="hflat"' + (ED.n ? '' : ' disabled') + '>' + T('고른 곳 평면으로 펴기', 'Flatten selection') + '</button>'
+    + '</fieldset>';
+}
+function hoWire(w) {
+  w.el.querySelectorAll('[data-ho]').forEach(i => { i.onchange = () => { const k = i.dataset.ho; HO[k] = k === 'mode' ? +i.value : (k === 'w' || k === 'h') ? i.value : num(i.value, HO[k]); }; });
+  w.el.querySelectorAll('tr[data-h]').forEach(r => { r.onclick = e => { if (e.target.dataset.hf != null) return; HO.cur = +r.dataset.h; HO.w = HO.h = ''; buildWin('edit'); draw(); }; });
+  w.el.querySelectorAll('[data-hf]').forEach(b => { b.onclick = e => { e.stopPropagation(); hoFill(+b.dataset.hf, HO.mode, 0); }; });
+}
+/* 구멍 번호 꼬리표(3D 위) */
+function hoLabels() {
+  if (!ED.on || !HO.show || !M[1]) return '';
+  let h = ''; HO.list.forEach((q, i) => { if (q.border) return; const s = project(xp(X, q.c)); if (!s) return; h += '<div class="pp ' + (HO.cur === i ? 'r' : 's') + '" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px;width:auto;padding:0 3px;font-size:10px">H' + i + '</div>'; });
+  return h;
+}
+/* ── AI 명령 실행기 (모든 AI 답이 같은 길) ── */
+async function scanOps(spec) {
+  let o = spec; if (typeof o === 'string') { const t = o.replace(/^[\s\S]*?```(?:json)?\s*/i, m => m).match(/\{[\s\S]*\}/); o = JSON.parse(t ? t[0] : o); }
+  const ops = Array.isArray(o) ? o : (o.ops || []); if (!M[1] && ops.some(q => !/^(solid|note)$/.test(String(q.op)))) throw new Error(T('스캔 고치기 창이 열려 있어야 합니다', 'The scan edit window must be open'));
+  const base = !M[1] ? [] : HO.list.length ? HO.list.slice() : (await hoFind(true)) || [];
+  const byOrig = id => { const h0 = base[id]; if (!h0) return null; let bi = -1, bd = 1e18; HO.list.forEach((h, i) => { const d = Math.hypot(h.c[0] - h0.c[0], h.c[1] - h0.c[1], h.c[2] - h0.c[2]); if (!h.border && d < bd) { bd = d; bi = i; } }); return bd <= Math.max(1, h0.diam * 0.25) ? bi : null; };
+  const log = []; const n0 = M[1] ? edTotal() : 0;
+  for (const [k, q] of ops.entries()) {
+    try {
+      let r = null; const op = String(q.op || '');
+      if (op === 'remove_small') { ED.ratio = +q.ratio || 5; await edSmall(); r = ED.n ? (await edDel(), 'removed') : 'none'; }
+      else if (op === 'fill_holes') r = await hoFill(null, q.mode, +q.max_diam || HO.maxd);
+      else if (op === 'fill_hole') { const id = byOrig(+q.id); r = id == null ? 'hole not found' : await hoFill(id, q.mode, 0); }
+      else if (op === 'rect_hole') { const id = q.id != null ? byOrig(+q.id) : null; r = await hoRect(Object.assign({}, q, { id })); }
+      else if (op === 'select_box') r = await hoBox(q);
+      else if (op === 'flatten_selection') r = await hoFlat();
+      else if (op === 'delete_selection') r = ED.n ? (await edDel(), 'deleted') : 'nothing selected';
+      else if (op === 'loop_close') { LC.axis = { x: 1, y: 2, z: 3 }[String(q.axis || '').toLowerCase()] || 0; LC.seam = q.seam == null ? '' : String(q.seam); r = (await lcRun(), LC.last); }
+      else if (op === 'planes') r = await rcPlanes(q);
+      else if (op === 'cover') r = await rcCover(q);
+      else if (op === 'probe') r = await rcProbe(q);
+      else if (op === 'walls') r = await rcWalls(q);
+      else if (op === 'pview') r = await rcPview(q);
+      else if (op === 'fill_plane' || op === 'fillplane') r = await rcFillPlane(q);
+      else if (op === 'solid') r = await rcSolid(q);
+      else if (op === 'note') r = q.text || '';
+      else r = 'unknown op';
+      log.push({ i: k, op, ok: r != null && !/not found|unknown/.test(String(r)), r: Array.isArray(r) ? r.slice(0, 40) : typeof r === 'object' && r ? Object.fromEntries(Object.entries(r).filter(([kk]) => !/^(pos|idx|nrm)$/.test(kk)).slice(0, 12)) : r });
+    } catch (e) { log.push({ i: k, op: q.op, ok: false, error: String(e && e.message || e) }); }
+  }
+  AI.lastLog = log; tell(T('AI 명령 ', 'AI ops ') + log.filter(x => x.ok).length + '/' + log.length + T(' 실행 · 면 ', ' done · faces ') + n0.toLocaleString() + ' → ' + (M[1] ? edTotal() : 0).toLocaleString());
+  return { log, faces: [n0, M[1] ? edTotal() : 0] };
+}
+/* ── AI 에 줄 요약 ── */
+async function aiSummary() {
+  const m = M[1]; if (!m) return null; await hoFind(true);
+  const c = compOf(SCC), r2 = v => Math.round(v * 100) / 100;
+  return { file: (c && (c.src || c.name)) || m.name, faces: m.nt, verts: m.nv, bbox_mm: { min: m.lo.map(r2), max: m.hi.map(r2), size: m.hi.map((v, k) => r2(v - m.lo[k])) },
+    holes: HO.list.map(h => ({ id: h.id, border: h.border, center: h.c.map(r2), normal: h.n.map(v => Math.round(v * 1000) / 1000), size_mm: r2(h.diam), rect_mm: h.rect.map(r2), rect_center: h.rc.map(r2), rect_axis: h.rax.map(v => Math.round(v * 1000) / 1000), area_mm2: r2(h.area), perimeter_mm: r2(h.perim), boundary_points: h.nv })).filter(h => h.border || h.size_mm >= 1).slice(0, 80),
+    seam_fix: LC.last && !LC.last.err ? { before_rms: LC.last.before[0], after_rms: LC.last.after[0] } : null, conditions: aiConds() };
+}
+const AI = { keep: true, prim: true, round: 0.5, sym: true, auto: 15, text: '', lastLog: null, guide: null };
+function aiConds() { return { keep_real_openings: AI.keep, prefer_primitives: AI.prim, round_mm: AI.round, use_symmetry: AI.sym, auto_fill_max_mm: AI.auto, free_text: AI.text }; }
+async function aiGuide() { if (AI.guide) return AI.guide; let g = ''; try { const base = (document.currentScript && document.currentScript.src) || ''; g = await (await fetch(new URL('ext/scan/ai_guide.md', location.href))).text(); } catch (e) { } AI.guide = g || '(guide missing)'; return AI.guide; }
+async function aiPrompt() {
+  const s = await aiSummary(); const g = await aiGuide();
+  return T('[Creality to Claude] 3D 스캔 메쉬를 지침서대로 판단해 고쳐 주세요.\n', '[Creality to Claude] Repair this 3D scan mesh following the guide.\n')
+    + T('도구: 글 명령 `scaninfo`(요약 JSON), `look`(화면 그림, 필요하면 view iso/front/top 으로 돌려 보기), 그리고 판단이 서면 `scanops {JSON}` 로 명령 목록을 실행하세요. 실행 뒤 `scaninfo` 로 결과를 확인하고 한국어로 짧게 보고하세요.\n\n', 'Tools: text commands `scaninfo` (summary JSON), `look` (screen picture; rotate with view iso/front/top), then run your op list with `scanops {JSON}`. Check with `scaninfo` afterwards and report briefly.\n\n')
+    + '## 지침서 / Guide\n' + g + '\n\n## summary.json\n```json\n' + JSON.stringify(s) + '\n```\n';
+}
+async function aiSendClaude() {
+  if (!window.SWClaude) return tell(T('Claude 대화 창이 없습니다 — [다른 AI 용 묶음]을 저장해 올려 주십시오', 'Claude chat is not available — save the pack for another AI')), null;
+  const p = await aiPrompt(); SWClaude.open(); return SWClaude.send(p);
+}
+/* ── 재구성(현장 scanfix 이식, Rust recon.rs): 평면 찾기·덮임 그림·평면 메움·높이 분포·홈 벽·새 입체 ── */
+const RCN = { planes: [], img: null, imgName: '' };
+const pv = (x, n) => { if (x == null) return null; const a = Array.isArray(x) ? x.map(Number) : String(x).split(',').map(Number); return n && a.length < n ? null : a; };
+const plv = q => pv(q.plane || q.pl, 4), hnt = q => pv(q.hint || q.u, 3) || (() => { const p = plv(q); return Math.abs(p[0]) < 0.7 ? [1, 0, 0] : [0, 1, 0]; })();
+async function rcPlanes(o) { if (!M[1]) return null; o = o || {}; busy(true, T('평면 찾는 중…', 'Finding planes…')); await tick();
+  try { const r = await call('planes', { slot: 1, frac: +o.frac || 0, want: +o.want || 600000 }); RCN.planes = (r && r.list) || [];
+    tell(T('평면 ', 'Planes: ') + RCN.planes.length + T('개 찾음', ' found')); return RCN.planes.map(p => ({ id: p.id, plane: p.plane.map((v, k) => +v.toFixed(k < 3 ? 4 : 2)), share_pct: +(p.frac * 100).toFixed(1), rms_mm: +p.rms.toFixed(2), lo: p.lo.map(v => Math.round(v)), hi: p.hi.map(v => Math.round(v)) })); } finally { busy(false); } }
+function rcShow(cv, name) { RCN.img = cv.toDataURL('image/png'); RCN.imgName = name; if (!WINS.c2c.open) openWin('c2c'); else buildWin('c2c'); }
+async function rcCover(q) {
+  const p = plv(q); if (!M[1] || !p) return null; const h = hnt(q);
+  const r = await call('cover', { slot: 1, plane: p, hint: h, tol: +q.tol || 4, cell: +q.cell || 3, win: pv(q.window || q.win, 4) });
+  if (!r || !r.ok) return { empty: 0, note: 'nothing on this plane' };
+  const { nc, nr, i0, j0, cell, grid } = r, ppc = Math.max(1, Math.min(12, Math.floor(1400 / Math.max(nc, nr)))), mg = 50;
+  const cv = document.createElement('canvas'); cv.width = nc * ppc + mg + 10; cv.height = nr * ppc + 40; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+  const col = ['#ffffff', '#aaafb9', '#ffa032', '#6e96ff']; let cnt = [0, 0, 0, 0];
+  for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) { const c = grid[j * nc + i]; cnt[c]++; if (!c) continue; g.fillStyle = col[c]; g.fillRect(mg + i * ppc, 5 + (nr - 1 - j) * ppc, ppc, ppc); }
+  const step = nc * cell < 450 ? 20 : 100; g.strokeStyle = '#444'; g.fillStyle = '#000'; g.font = '12px sans-serif'; g.setLineDash([2, 2]);
+  for (let u = Math.ceil(i0 * cell / step) * step; u <= (i0 + nc) * cell; u += step) { const x = mg + (u / cell - i0) * ppc; g.beginPath(); g.moveTo(x, 5); g.lineTo(x, 5 + nr * ppc); g.stroke(); g.fillText(String(u), x - 10, 20 + nr * ppc); }
+  for (let v = Math.ceil(j0 * cell / step) * step; v <= (j0 + nr) * cell; v += step) { const y = 5 + (j0 + nr - v / cell) * ppc; g.beginPath(); g.moveTo(mg, y); g.lineTo(mg + nc * ppc, y); g.stroke(); g.fillText(String(v), 2, y + 4); }
+  g.setLineDash([]); g.fillText(T('회색=면 · 흰=빈 곳 · 주황=아래 다른 면 · 파랑=위 다른 면 · 눈금 ', 'gray=surface · white=empty · orange=other surface below · blue=above · grid ') + step + ' mm', mg, cv.height - 6);
+  rcShow(cv, 'cover.png'); return { u_range: [i0 * cell, (i0 + nc) * cell], v_range: [j0 * cell, (j0 + nr) * cell], cell, covered_cells: cnt[1], empty_cells: cnt[0], below: cnt[2], above: cnt[3] };
+}
+async function rcFillPlane(q) {
+  const p = plv(q); if (!M[1] || !p) return null;
+  const clips = (q.clips || []).map(c => pv(c, 5)).filter(Boolean), keeps = (q.keeps || q.keep || []).map(k => pv(k, 4)).filter(Boolean).map(k => [k[0], k[1], k[2], k[3], k[4] || 0]);
+  busy(true, T('평면 메우는 중…', 'Filling plane…')); await tick();
+  try { const r = await call('fillplane', { slot: 1, plane: p, hint: hnt(q), rect: pv(q.rect, 4), clips, keeps, tol: +q.tol || 4, cell: +q.cell || 3 });
+    if (!r || !r.ok) return { added: 0 }; edMesh(r); tell(T('평면 메움 +', 'Plane filled +') + r.added.toLocaleString() + T(' 면', ' faces') + (r.pockets ? T(' · 사각 홈 ', ' · pockets ') + r.pockets : '') + T(' · Ctrl+Z 되돌리기', ' · Ctrl+Z to undo')); HO.list = []; return { added: r.added, pockets: r.pockets }; } finally { busy(false); } }
+async function rcProbe(q) { const p = plv(q); if (!M[1] || !p) return null; const r = await call('probe', { slot: 1, plane: p, hint: hnt(q), rect: pv(q.rect, 4) }); return r && r.list; }
+async function rcWalls(q) { const p = plv(q); if (!M[1] || !p) return null; const r = await call('walls', { slot: 1, plane: p, hint: hnt(q), rect: pv(q.rect || q.window, 4), h: pv(q.h || q.height, 2) || [-7, -2] }); return r && { u_peaks: r.u, v_peaks: r.v }; }
+async function rcPview(q) { const p = plv(q); if (!M[1] || !p) return null; const h = hnt(q);
+  const d = await call('dec', { slot: 1, target: 40000 }); if (!d || !d.ok) return null;
+  const n = (() => { const l = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / l, p[1] / l, p[2] / l]; })(); const hd = h[0] * n[0] + h[1] * n[1] + h[2] * n[2];
+  let u = [h[0] - n[0] * hd, h[1] - n[1] * hd, h[2] - n[2] * hd]; const ul = Math.hypot(...u) || 1; u = u.map(x => x / ul); const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const P = new Float32Array(d.pos.length); for (let i = 0; i < P.length; i += 3) { const x = d.pos[i], y = d.pos[i + 1], z = d.pos[i + 2]; P[i] = x * u[0] + y * u[1] + z * u[2]; P[i + 1] = x * v[0] + y * v[1] + z * v[2]; P[i + 2] = x * n[0] + y * n[1] + z * n[2] - p[3]; }
+  const png = rvViews(P, d.idx, d.nt, 'plane ' + p.join(','), ['u,v,h frame']); const cv = await new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); res(c); }; im.src = URL.createObjectURL(new Blob([png], { type: 'image/png' })); });
+  rcShow(cv, 'pview.png'); return { shown: true };
+}
+async function rcSolid(q) {
+  const planes = (q.planes || []).map(x => pv(x, 4)).filter(Boolean); if (planes.length < 4) throw new Error('solid: planes ≥ 4');
+  const pockets = (q.pockets || []).map(k => Array.isArray(k) || typeof k === 'string' ? (a => ({ face: a[0], hint: a.slice(1, 4), rect: a.slice(4, 8), depth: a[8] }))(pv(k, 9)) : { face: +k.face, hint: pv(k.hint, 3), rect: pv(k.rect, 4), depth: +k.depth });
+  const base = (q.base || []).map(x => pv(x, 4)).filter(Boolean);
+  const r = await call('solid', { planes, pockets, base }); if (!r || !r.ok) throw new Error('solid failed');
+  const c = compOf(SCC); const nm = String(q.name || ((c && (c.src || c.name)) || 'scan').replace(/\.(stl|ply|obj)$/i, '') + '_solid').replace(/[^\w.-]+/g, '_') + '.ply';
+  const ply = pjPly(r.pos, r.idx, r.nv, r.nt); RCN.solid = { name: nm, pos: r.pos, idx: r.idx, nv: r.nv, nt: r.nt };
+  await insertFiles([{ name: nm, u8: ply }]);
+  if (q.save) pjSave(nm.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(r.pos, r.idx, r.nt));
+  tell(T('새 입체 ', 'New solid ') + nm + ': ' + r.nt + T(' 삼각형 · ', ' triangles · ') + (r.open ? T('안 닫힘(열린 변 ', 'OPEN (') + r.open + ')' : T('닫힘', 'closed')) + ' · ' + r.liters.toFixed(1) + ' L');
+  return { name: nm, triangles: r.nt, vertices: r.nv, open_edges: r.open, volume_L: +r.liters.toFixed(4) };
+}
+function stlOf(pos, idx, nt) { const b = new ArrayBuffer(84 + nt * 50), dv = new DataView(b); dv.setUint32(80, nt, true);
+  for (let t = 0; t < nt; t++) { const o = 84 + t * 50; const P = [0, 1, 2].map(k => [pos[idx[t * 3 + k] * 3], pos[idx[t * 3 + k] * 3 + 1], pos[idx[t * 3 + k] * 3 + 2]]); const a = P[1].map((v, k) => v - P[0][k]), c = P[2].map((v, k) => v - P[0][k]); const nn = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0]]; const l = Math.hypot(...nn) || 1;
+    nn.forEach((v, k) => dv.setFloat32(o + k * 4, v / l, true)); P.forEach((p, i) => p.forEach((v, k) => dv.setFloat32(o + 12 + i * 12 + k * 4, v, true))); }
+  return new Uint8Array(b); }
+function objOf(pos, idx, nv, nt, title) { const L = ['# ' + title, '# mm, scan file coordinates']; for (let i = 0; i < nv; i++) L.push('v ' + pos[i * 3].toFixed(2) + ' ' + pos[i * 3 + 1].toFixed(2) + ' ' + pos[i * 3 + 2].toFixed(2)); for (let t = 0; t < nt; t++) L.push('f ' + (idx[t * 3] + 1) + ' ' + (idx[t * 3 + 1] + 1) + ' ' + (idx[t * 3 + 2] + 1)); return new TextEncoder().encode(L.join('\n') + '\n'); }
+
+/* ── 첨부(실물 사진·기준 모델·도면): 대표님 12/11 "기준 모델이 있으면 사진을 같이" ── */
+const ATT = [];
+async function attAdd(files) {
+  for (const f of files) { const nm = f.name, ext = (nm.split('.').pop() || '').toLowerCase();
+    if (/^(jpe?g|png|webp|heic|bmp)$/.test(ext)) { // 사진은 긴 변 1600px JPEG 로 줄여 첨부 한도 안에
+      const url = URL.createObjectURL(f); const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }).catch(() => null);
+      if (!im) { tell(T('사진을 읽지 못했습니다: ', 'Could not read photo: ') + nm); continue; }
+      const s = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      const durl = c.toDataURL('image/jpeg', 0.85), bin = atob(durl.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      ATT.push({ kind: 'photo', name: 'photo_' + (ATT.filter(a => a.kind === 'photo').length + 1) + '.jpg', orig: nm, u8, url: durl });
+    } else if (/^(stl|ply|obj|step|stp|igs|iges|part_sw|catpart)$/.test(ext)) {
+      const u8 = new Uint8Array(await f.arrayBuffer()); ATT.push({ kind: 'ref', name: 'reference.' + ext, orig: nm, u8 });
+      if (/^(stl|ply|obj)$/.test(ext)) { try { await insertFiles([{ name: nm, u8 }]); let comp = null; for (let i = 0; i < 80 && !comp; i++) { comp = CMP.find(c => (c.src || c.name) === nm); if (!comp) await new Promise(r => setTimeout(r, 250)); } if (comp) await setRole('ref', comp.id); } catch (e) { } }
+      else if (window.SW && SW.send) { try { SW.send({ t: 'file', op: 'component', name: nm, b64: b64of(u8) }); } catch (e) { } }
+    } else ATT.push({ kind: 'doc', name: 'drawing_' + nm.replace(/[^\w.-]+/g, '_'), orig: nm, u8: new Uint8Array(await f.arrayBuffer()) });
+  }
+  buildWin('c2c'); return ATT.map(a => ({ kind: a.kind, name: a.name, orig: a.orig, bytes: a.u8.length }));
+}
+function attPick() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/*,.stl,.ply,.obj,.step,.stp,.igs,.iges,.Part_SW,.CATPart,.pdf,.dxf,.dwg'; i.onchange = () => attAdd([...i.files]); i.click(); }
+
+/* ── AI 첨부 묶음: 크롬 Claude 의 [+] 로 바로 올릴 수 있게 (파일마다 10 MB 아래, 20개 아래, 글로 읽히는 OBJ) ── */
+const AILIM = { file: 9.5 * 1048576, files: 20 };
+async function aiFiles() {
+  const m = M[1]; if (!m) return null; const s = await aiSummary(); const g = await aiGuide(); const files = [];
+  const add = (n, d) => files.push({ name: n, data: typeof d === 'string' ? new TextEncoder().encode(d) : d });
+  const task = T('# 할 일 (Creality to Claude)\n\n1. 이 폴더의 `ai_guide.md`(지침서)를 먼저 읽으십시오.\n2. 실물 사진 `photo_*.jpg` 를 먼저 보고 형상 기준으로 삼으십시오(`reference.*`·`drawing_*` 도 있으면 같이). 스캔은 빈 곳·겹이 있어 사진 없이 물체 범위를 정하지 않습니다.\n3. `views.png`(네 방향)·`L1_*.obj`(대략)·`L2_*.obj`(자세히)·`summary.json`(크기·구멍·조건)을 보고 판단하십시오.\n4. 답은 지침서의 JSON 명령 목록 하나 `{"ops":[...]}` 로 주십시오. 새 입체가 맞으면 `solid` 명령을 쓰십시오.\n5. 그 답을 CAD 의 Creality to Claude 창 [AI 답 적용] 칸에 붙여 넣으면 원본 스캔에 실행됩니다.\n\n', '# Task (Creality to Claude)\n\n1. Read `ai_guide.md` first.\n2. Look at the real photos `photo_*.jpg` first and treat them (plus `reference.*`/`drawing_*`) as the shape reference; the scan has gaps and layers.\n3. Judge from `views.png`, `L1_*.obj`, `L2_*.obj` and `summary.json`.\n4. Answer with one JSON op list `{"ops":[...]}` from the guide. Use `solid` for a clean new body.\n5. Paste it into [Apply AI answer] in the CAD.\n\n')
+    + '## ' + T('조건', 'Conditions') + '\n```json\n' + JSON.stringify(aiConds(), null, 1) + '\n```\n' + (ATT.length ? '\n## ' + T('첨부', 'Attachments') + '\n' + ATT.map(a => '- `' + a.name + '` (' + a.kind + ', ' + a.orig + ')').join('\n') + '\n' : '');
+  add('00_README_AI.md', task); add('ai_guide.md', g); add('summary.json', JSON.stringify(s, null, 1));
+  for (const [k, tg] of [['L1', 5000], ['L2', 20000]]) { const d = await call('dec', { slot: 1, target: tg }); if (d && d.ok) add(k + '_' + d.nt + 'f.obj', objOf(d.pos, d.idx, d.nv, d.nt, s.file + ' ' + k)); }
+  const d2 = await call('dec', { slot: 1, target: 40000 }); if (d2 && d2.ok) add('views.png', rvViews(d2.pos, d2.idx, d2.nt, s.file, [T('구멍 ', 'holes ') + s.holes.filter(h => !h.border).length + ' · bbox ' + s.bbox_mm.size.join(' × ') + ' mm']));
+  if (RCN.img) { const b = atob(RCN.img.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); add(RCN.imgName || 'analysis.png', u); }
+  const skipped = [];
+  ATT.forEach(a => { if (a.u8.length > AILIM.file) skipped.push(a.orig); else add(a.name, a.u8); });
+  while (files.length > AILIM.files) skipped.push(files.pop().name);
+  return { files, summary: s, skipped };
+}
+async function aiPack(o) {
+  o = o || {}; if (!o.noPhoto && !needPhoto()) return null; const r = await aiFiles(); if (!r) return null; const base = String(r.summary.file).replace(/\.(stl|ply|obj)$/i, '').replace(/[^\w.-]+/g, '_') + '_AI';
+  // 홈페이지·설치판: 폴더째 쓰기(크롬 Claude [+] 로 파일을 한꺼번에 고르기 쉬움). 아티팩트 틀 안 등은 zip.
+  let how = 'zip';
+  if (!o.zip && window.showDirectoryPicker && window.top === window) {
+    try { const root = await window.showDirectoryPicker({ id: 'swscan-ai', mode: 'readwrite' }); const dir = await root.getDirectoryHandle(base, { create: true });
+      for (const f of r.files) { const fh = await dir.getFileHandle(f.name, { create: true }); const w = await fh.createWritable(); await w.write(f.data); await w.close(); }
+      how = 'folder'; tell(T('AI 첨부 폴더: ', 'AI folder: ') + root.name + '/' + base + ' (' + r.files.length + T('개 파일', ' files') + ')'); } catch (e) { if (e && e.name === 'AbortError') return null; how = 'zip'; }
+  }
+  if (how === 'zip') { const zip = zipStore(r.files), fname = base + '.zip'; pjSave(fname, 'application/zip', zip); tell(T('AI 묶음 저장: ', 'AI pack saved: ') + fname + ' (' + (zip.length / 1048576).toFixed(1) + ' MB) — ' + T('풀어서 파일들을 크롬 Claude [+] 로 올리십시오', 'unzip and attach the files with [+] in Chrome Claude')); }
+  if (r.skipped.length) tell(T('첨부 한도(10 MB·20개)로 뺀 것: ', 'Left out for upload limits: ') + r.skipped.join(', '));
+  C2C.packed = { how, name: base, files: r.files.map(f => f.name) }; buildWin('c2c');
+  return { how, folder: base, files: r.files.map(f => ({ name: f.name, bytes: f.data.length })), skipped: r.skipped };
+}
+/* 크롬 Claude 에게 줄 말(복사). 크롬 Claude 는 이 페이지를 보고 글 명령 칸(#power) 또는 window.SW.run(...) 으로 scaninfo·scanops 를 씀 */
+/* 대표님 12/11 "사진을 꼭 첨부": AI 에 넘기기 전에 실물 사진 필수 */
+function needPhoto() { if (ATT.some(a => a.kind === 'photo')) return true; tell(T('실물 사진을 먼저 넣어 주십시오 — 2~3장(위·옆·반대편). [+ 첨부…] 단추', 'Attach real photos first — 2–3 shots (top, side, opposite). Use [+ Attach…]')); C2C.needPhoto = true; buildWin('c2c'); return false; }
+function c2cAsk() { return T('이 탭의 Starworks Craft CAD 에 3D 스캔이 열려 있습니다(Creality to Claude 창). 지침서는 창의 "지침서·요약" 칸(#c2c-prompt)에 있습니다. 창의 실물 사진을 먼저 보고 형상 기준으로 삼으세요(사진이 없으면 사용자에게 2~3장을 먼저 달라고 하세요). 상태줄 글 명령 칸이나 JavaScript `await SW.run("scaninfo")` 로 요약을 읽고, 화면을 돌려 보며(view iso/front/top) 판단한 뒤 `SW.run("scanops " + JSON.stringify({ops:[...]}))` 로 고치고, 새 입체는 solid 명령으로 만드세요. 끝나면 무엇을 했는지 한국어로 짧게 알려 주세요.', 'This tab has Starworks Craft CAD open with a 3D scan (Creality to Claude window). The guide is in the window\'s "guide & summary" box (#c2c-prompt). If photos are shown there, use them as the shape reference first. Read the summary with the status-bar command box or `await SW.run("scaninfo")`, look around (view iso/front/top), then repair with `SW.run("scanops " + JSON.stringify({ops:[...]}))`; build a clean body with the solid op. Report briefly when done.'); }
+async function c2cCopy() { if (!needPhoto()) return null; const t = c2cAsk(); C2C.prompt = await aiPrompt().catch(() => ''); buildWin('c2c'); try { await navigator.clipboard.writeText(t); tell(T('크롬 Claude 에게 줄 말을 복사했습니다 — 크롬 오른쪽 Claude 창에 붙여 넣으십시오', 'Copied — paste it into Claude in Chrome')); } catch (e) { tell(T('복사가 막혔습니다 — 창 아래 글을 직접 복사하십시오', 'Clipboard blocked — copy the text in the window')); } return t; }
+/* AI 답 적용: JSON 명령 또는 AI 가 준 STL·OBJ·PLY 파일(새 부품) */
+async function c2cApplyFile() { const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.json,.txt,.stl,.ply,.obj'; i.onchange = () => res([...i.files]); i.click(); }); const out = [];
+  for (const f of L || []) { if (/\.(json|txt)$/i.test(f.name)) { const t = await f.text(); C2C.answer = t; out.push(await scanOps(t)); } else { const u8 = new Uint8Array(await f.arrayBuffer()); await insertFiles([{ name: f.name, u8 }]); out.push({ inserted: f.name }); tell(T('AI 가 준 모델을 부품으로 넣었습니다: ', 'Inserted AI model: ') + f.name); } }
+  buildWin('c2c'); return out; }
+
+/* ── 폴더 기억(대표님 12/11 "폴더를 알려 주면 싹 스캔해서"): 뿌리 폴더를 한 번 고르면 IndexedDB 에 핸들 저장, 다음부터 이름(CTT-02)만으로 찾음 ── */
+const idb = (mode, fn) => new Promise((res, rej) => { const q = indexedDB.open('swscan', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onerror = () => rej(q.error); q.onsuccess = () => { const tx = q.result.transaction('h', mode); const r = fn(tx.objectStore('h')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }; });
+async function rootGet() { try { return await idb('readonly', s => s.get('root')); } catch (e) { return null; } }
+async function rootPick() { if (!window.showDirectoryPicker || window.top !== window) { tell(T('이 화면(아티팩트 틀 안)에서는 폴더 기억이 안 됩니다 — 홈페이지·설치판에서 쓰십시오. 지금은 폴더를 바로 고르십시오.', 'Folder memory needs the homepage/installed app — pick the folder directly here.')); return null; }
+  const h = await window.showDirectoryPicker({ id: 'swscan-root', mode: 'read' }).catch(() => null); if (!h) return null; await idb('readwrite', s => s.put(h, 'root')); C2C.root = h.name; buildWin('c2c'); tell(T('스캔 뿌리 폴더 기억: ', 'Scan root remembered: ') + h.name); return h.name; }
+async function walk(dir, pre, out, depth) { for await (const [n, h] of dir.entries()) { if (h.kind === 'file') { if (/\.(ply|stl|obj|obscan|obmc|obproj)$/i.test(n)) out.push({ path: pre + n, h }); } else if (depth < 6 && !/^(thumbnails|temp)$/i.test(n)) await walk(h, pre + n + '/', out, depth + 1); } return out; }
+async function c2cByName(name) {
+  const root = await rootGet(); if (!root) { tell(T('먼저 [스캔 뿌리 폴더 기억]으로 폴더를 한 번 고르십시오', 'Remember a scan root folder first')); return null; }
+  if ((await root.queryPermission({ mode: 'read' })) !== 'granted' && (await root.requestPermission({ mode: 'read' })) !== 'granted') return null;
+  const want = String(name || '').trim().toLowerCase(); let hit = null;
+  const find = async (d, depth) => { for await (const [n, h] of d.entries()) { if (h.kind !== 'directory') continue; if (n.toLowerCase() === want) return h; if (!hit && n.toLowerCase().includes(want)) hit = h; if (depth < 3) { const r = await find(h, depth + 1); if (r) return r; } } return null; };
+  const dir = (await find(root, 0)) || hit; if (!dir) { tell(T('"', '"') + name + T('" 폴더를 찾지 못했습니다', '" not found')); return null; }
+  const files = await walk(dir, dir.name + '/', [], 0); const list = [];
+  for (const f of files) { const file = await f.h.getFile(); list.push({ path: f.path, file, name: file.name, lastModified: file.lastModified }); }
+  tell(T('찾음: ', 'Found: ') + dir.name + ' (' + list.length + T('개 파일)', ' files)')); return c2cFolder(list);
+}
+/* ── Creality to Claude 창 ── */
+WINS.c2c = { open: false, x: -1, y: 60, el: null };
+const C2C = { stage: '', file: '', answer: '', prompt: '', root: '', packed: null };
+rootGet().then(h => { if (h) C2C.root = h.name; }).catch(() => { });
+async function c2cFolder(list) {
+  if (!inScan()) scanOn();
+  if (!list) { const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.webkitdirectory = true; i.setAttribute('webkitdirectory', ''); i.onchange = () => res([...i.files]); i.click(); }); if (!L || !L.length) return null; list = L.map(f => ({ path: f.webkitRelativePath || f.name, file: f, name: f.name, lastModified: f.lastModified })); }
+  if (!WINS.c2c.open) openWin('c2c');
+  const sel = pjSelect(list.map(x => ({ path: x.path, name: x.name, lastModified: x.lastModified || (x.file && x.file.lastModified) || 0, _src: x })));
+  const mesh = sel.pick.filter(x => /\.(ply|stl|obj)$/i.test(x.nm));
+  if (!mesh.length) { tell(T('이 폴더에서 스캔 결과를 찾지 못했습니다', 'No scan result found in this folder')); return null; }
+  C2C.stage = T('최종본 ', 'Final files ') + mesh.length + T('개 찾음', ' found') + ' — ' + mesh.map(x => x.p).join(', '); buildWin('c2c');
+  let name, u8;
+  if (mesh.length === 1) { const it = mesh[0]; name = (it.d.split('/').filter(Boolean).slice(-1)[0] || 'scan') + '_' + it.nm; const src = it.f._src; u8 = src.u8 || new Uint8Array(await src.file.arrayBuffer()); }
+  else { const r = await pjRun(list, { save: false, insert: false }); if (!r || !PJ.out) return null; name = PJ.out.name.replace(/\.stl$/i, '.ply'); u8 = pjPly(PJ.out.P, PJ.out.I, PJ.out.nv, PJ.out.nt); }
+  name = name.replace(/[^\w.-]+/g, '_');
+  C2C.file = name; C2C.stage = T('부품으로 넣는 중…', 'Inserting…'); buildWin('c2c');
+  await insertFiles([{ name, u8 }]);
+  let comp = null; for (let i = 0; i < 160 && !comp; i++) { comp = CMP.find(c => (c.src || c.name) === name); if (!comp) await new Promise(r => setTimeout(r, 250)); }
+  if (!comp) { tell(T('부품으로 넣지 못했습니다', 'Could not insert')); return null; }
+  await setRole('scan', comp.id); openWin('edit'); await edStart(); if (!ED.on || !M[1]) return null;
+  await hoFind(true); C2C.prompt = await aiPrompt().catch(() => ''); C2C.stage = T('준비됨 — 사진·조건을 넣고 AI 에 맡기십시오', 'Ready — add photos/conditions and hand to AI'); buildWin('c2c');
+  return { file: name, faces: M[1].nt, points_only: !M[1].nt, holes: HO.list.filter(h => !h.border).length };
+}
+function buildC2cWin(w) {
+  const ch = (k, ko, en) => '<label><input type="checkbox" data-ai="' + k + '"' + (AI[k] ? ' checked' : '') + '> ' + T(ko, en) + '</label><br>';
+  const on = !!M[1], dis = on ? '' : ' disabled';
+  const photos = ATT.filter(a => a.kind === 'photo');
+  w.el.innerHTML = '<div class="hd"><span>Creality to Claude</span><button data-x title="' + esc(T('닫기', 'Close')) + '">×</button></div><div class="bd" style="max-width:340px;max-height:78vh;overflow:auto">'
+    + '<div style="font-size:12px">' + T('스캔 폴더를 고르면 최종 파일을 찾아 넣고, AI(크롬 Claude 등)가 지침서대로 빈 곳을 메우거나 깨끗한 새 입체를 만듭니다.', 'Pick a scan folder: the final file is inserted, then an AI (e.g. Claude in Chrome) repairs it or rebuilds a clean solid following the guide.') + '</div>'
+    + '<fieldset><legend>' + T('① 스캔 폴더', '① Scan folder') + '</legend>'
+    + '<button class="b pri" data-a="folder">' + T('폴더 고르기…', 'Choose folder…') + '</button>'
+    + '<button class="b" data-a="root" title="' + esc(T('Creality 결과가 모이는 위쪽 폴더(예: 바탕화면)를 한 번 고르면 다음부터 이름만으로 찾습니다', 'Pick the parent folder once; then find projects by name')) + '">' + T('뿌리 폴더 기억', 'Remember root') + '</button>'
+    + '<div class="g"><span>' + T('이름으로', 'By name') + (C2C.root ? ' (' + esc(C2C.root) + ')' : '') + '</span><input data-c2="name" placeholder="CTT-02" style="width:90px"><button class="b" data-a="byname"' + (C2C.root ? '' : ' disabled') + '>' + T('찾기', 'Find') + '</button></div>'
+    + (C2C.stage ? '<div class="res" style="font-size:11px">' + esc(C2C.stage) + (C2C.file ? '<br><b>' + esc(C2C.file) + '</b>' : '') + '</div>' : '') + '</fieldset>'
+    + '<fieldset' + (!photos.length ? ' style="border-color:#f97316"' : '') + '><legend>' + T('② 실물 사진 (필수 2~3장: 위·옆·반대편) · 기준 모델·도면', '② Real photos (required, 2–3: top · side · opposite) · reference model · drawing') + '</legend>' + (!photos.length ? '<div style="font-size:11px;color:#c2410c">' + T('사진이 있어야 AI 가 바닥·아래 판·실제 구멍을 바르게 구별합니다.', 'Photos let the AI tell floor, base plate and real openings apart.') + '</div>' : '')
+    + '<button class="b" data-a="att">' + T('+ 첨부…', '+ Attach…') + '</button>' + (ATT.length ? '<button class="b" data-a="attclr">' + T('첨부 비우기', 'Clear') + '</button>' : '')
+    + (photos.length ? '<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px">' + photos.map(a => '<img src="' + a.url + '" title="' + esc(a.orig) + '" style="height:64px;border:1px solid #ccc">').join('') + '</div>' : '')
+    + ATT.filter(a => a.kind !== 'photo').map(a => '<div style="font-size:11px">' + (a.kind === 'ref' ? T('기준 모델: ', 'Reference: ') : T('도면: ', 'Drawing: ')) + esc(a.orig) + '</div>').join('') + '</fieldset>'
+    + '<fieldset><legend>' + T('③ 조건', '③ Conditions') + '</legend>' + ch('keep', '실제 구멍은 메우지 않음', 'Keep real openings') + ch('prim', '평면·사각·원통 기본형으로 다듬기', 'Prefer primitives (plane/rect/cylinder)') + ch('sym', '대칭·반복으로 빠진 형상 추정', 'Use symmetry/repetition')
+    + '<div class="g"><span>' + T('치수 반올림 mm', 'Round dims mm') + '</span><input type="number" step="0.1" min="0" data-aiv="round" value="' + AI.round + '" style="width:52px"><span>' + T('자동 메움 ≤ mm', 'Auto fill ≤ mm') + '</span><input type="number" min="0" data-aiv="auto" value="' + AI.auto + '" style="width:52px"></div>'
+    + '<textarea data-aiv="text" rows="2" style="width:100%" placeholder="' + esc(T('더 할 말 (예: 2단 형상, 사각 홈 셋은 49×49)', 'Extra notes (e.g. two-step body, three 49×49 pockets)')) + '">' + esc(AI.text) + '</textarea></fieldset>'
+    + '<fieldset><legend>' + T('④ AI 에 맡기기', '④ Hand to AI') + '</legend>'
+    + '<button class="b pri" data-a="chrome"' + dis + '>' + T('크롬 Claude 로 (말 복사)', 'Claude in Chrome (copy ask)') + '</button>'
+    + '<button class="b" data-a="pack"' + dis + '>' + T('첨부 묶음 만들기 (+ 로 올림)', 'Make attach pack (for +)') + '</button>'
+    + (window.SWClaude ? '<button class="b" data-a="api"' + dis + ' title="' + esc(T('본인 API 키가 있을 때만', 'Only with your own API key')) + '">' + T('API 로 보내기(선택)', 'Send via API (optional)') + '</button>' : '')
+    + '<div style="font-size:11px;opacity:.85;margin-top:3px">' + T('크롬 Claude: 오른쪽 Claude 창에 붙여 넣으면 이 화면을 직접 보고 고칩니다. Gemini·GPT·claude.ai: 묶음 폴더의 파일을 [+] 로 올리고 받은 JSON 을 아래에 붙여 넣으십시오(파일마다 10 MB·20개 아래로 만듦).', 'Claude in Chrome: paste the ask in its side panel — it works on this page directly. Gemini/GPT/claude.ai: attach the pack files with [+] and paste the JSON answer below (files kept under 10 MB, ≤20).') + '</div>'
+    + (C2C.packed ? '<div class="res" style="font-size:11px">' + (C2C.packed.how === 'folder' ? T('폴더 ', 'Folder ') : 'zip ') + esc(C2C.packed.name) + ': ' + C2C.packed.files.map(esc).join(', ') + '</div>' : '')
+    + '<textarea data-c2="answer" rows="3" style="width:100%;font-family:monospace;font-size:11px" placeholder=\'{"ops":[...]}\'>' + esc(C2C.answer) + '</textarea>'
+    + '<button class="b" data-a="apply"' + dis + '>' + T('AI 답 적용', 'Apply AI answer') + '</button><button class="b" data-a="applyf"' + dis + '>' + T('답 파일(JSON·STL)…', 'Answer file (JSON/STL)…') + '</button>'
+    + (AI.lastLog ? '<div class="res" style="font-size:11px">' + AI.lastLog.map(l => (l.ok ? '✓ ' : '✗ ') + esc(l.op)).join(' · ') + '</div>' : '') + '</fieldset>'
+    + (RCN.img ? '<fieldset><legend>' + T('AI 분석 그림', 'AI analysis picture') + ' (' + esc(RCN.imgName) + ')</legend><img src="' + RCN.img + '" style="width:100%;border:1px solid #ccc"></fieldset>' : '')
+    + '<fieldset><legend>' + T('⑤ 결과', '⑤ Result') + '</legend><button class="b" data-a="stl"' + dis + '>' + T('고친 스캔 STL 저장', 'Save repaired scan STL') + '</button><button class="b" data-a="applyc"' + dis + '>' + T('부품에 반영', 'Apply to component') + '</button>' + (RCN.solid ? '<button class="b pri" data-a="solidstl">' + T('새 입체 STL 저장', 'Save new solid STL') + '</button><div style="font-size:11px">' + esc(RCN.solid.name) + ' · ' + RCN.solid.nt + T(' 삼각형', ' triangles') + '</div>' : '') + '</fieldset>'
+    + '<details><summary style="font-size:11px">' + T('지침서·요약 (AI 가 읽는 글)', 'Guide & summary (text for AI)') + '</summary><pre id="c2c-prompt" style="white-space:pre-wrap;font-size:10px;max-height:200px;overflow:auto">' + esc(C2C.prompt || '') + '</pre></details>'
+    + '</div>';
+  if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 660); w.el.style.left = w.x + 'px'; }
+  dragHead(w, w.el.querySelector('.hd'));
+  w.el.querySelector('[data-x]').onclick = () => closeWin('c2c');
+  w.el.querySelectorAll('[data-ai]').forEach(i => { i.onchange = () => { AI[i.dataset.ai] = i.checked; }; });
+  w.el.querySelectorAll('[data-aiv]').forEach(i => { i.onchange = () => { const k = i.dataset.aiv; AI[k] = k === 'text' ? i.value : num(i.value, AI[k]); }; });
+  const ta = w.el.querySelector('[data-c2="answer"]'); if (ta) ta.oninput = () => { C2C.answer = ta.value; };
+  const nmI = w.el.querySelector('[data-c2="name"]');
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = async () => { const a = b.dataset.a;
+    if (a === 'folder') c2cFolder(); else if (a === 'root') rootPick(); else if (a === 'byname') c2cByName(nmI && nmI.value);
+    else if (a === 'att') attPick(); else if (a === 'attclr') { ATT.length = 0; buildWin('c2c'); }
+    else if (a === 'chrome') c2cCopy(); else if (a === 'pack') aiPack(); else if (a === 'api') { if (needPhoto()) aiSendClaude(); }
+    else if (a === 'apply') { try { await scanOps(C2C.answer); } catch (e) { tell(T('AI 답을 읽지 못했습니다: ', 'Could not read the AI answer: ') + (e.message || e)); } buildWin('c2c'); }
+    else if (a === 'applyf') c2cApplyFile();
+    else if (a === 'stl') edSave('stl'); else if (a === 'applyc') edApply(false);
+    else if (a === 'solidstl' && RCN.solid) pjSave(RCN.solid.name.replace(/\.ply$/, '.stl'), 'model/stl', stlOf(RCN.solid.pos, RCN.solid.idx, RCN.solid.nt)); }; });
+}
+
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
   enter: () => scanOn(), off: () => scanOff(), insert: (name, u8) => insertFiles([{ name, u8 }]), role: (r, id) => setRole(r, id), roles: () => ({ ref: RC, scan: SCC }), pickRole: r => pickRole(r), comps: () => CMP.slice(), note: on => showNote(on),
@@ -1765,6 +2095,11 @@ window.SWScan = {
   review: { edit: () => rvFromEdit(), project: () => rvFromProject(), pack: (src, o) => rvPack(src, o) },
   scanProject: { folder: () => pjFolder(), run: (list, o) => pjRun(list, o), select: list => { const s = pjSelect(list); return { pick: s.pick.map(x => x.p), skip: s.skip.map(x => ({ path: x.p, why: x.why })) }; }, state: () => ({ name: PJ.name, running: PJ.running, rows: PJ.rows.map(r => Object.assign({}, r)), out: PJ.out && { name: PJ.out.name, nt: PJ.out.nt, bytes: PJ.out.bytes, sec: PJ.out.sec } }) },
   edit: { start: () => edStart(), end: () => closeWin('edit'), open: () => { openWin('edit'); return edStart(); }, tool: k => { ED.tool = k; buildWin('edit'); edTask(); }, poly: (p, mode) => edPoly(p, mode | 0), piece: (cx, cy, mode) => edPiece(cx, cy, mode | 0), small: o => { if (o) Object.assign(ED, o); return edSmall(); }, invert: () => edSimple('invert'), clear: () => edSimple('clear'), del: () => edDel(), undo: () => edUndo(), apply: () => edApply(false), front: on => { ED.front = !!on; }, state: () => ({ on: ED.on, tool: ED.tool, n: ED.n, total: edTotal(), undo: ED.undo, dirty: ED.dirty, points: !!(M[1] && !M[1].nt) }), ply: () => edPly() },
+  holes: { find: () => hoFind(true), fill: (which, mode, maxd) => hoFill(which, mode, maxd), rect: o => hoRect(o), flat: () => hoFlat(), box: o => hoBox(o), list: () => HO.list.slice() },
+  ops: spec => scanOps(spec),
+  ai: { summary: () => aiSummary(), prompt: () => aiPrompt(), send: () => aiSendClaude(), pack: o => aiPack(o), conds: o => { if (o) Object.assign(AI, o); return aiConds(); }, log: () => AI.lastLog },
+  c2c: { open: () => openWin('c2c'), folder: list => c2cFolder(list), byName: n => c2cByName(n), rememberRoot: () => rootPick(), attach: files => attAdd(files), attachments: () => ATT.map(a => ({ kind: a.kind, name: a.name, orig: a.orig, bytes: a.u8.length })), ask: () => c2cAsk(), files: () => aiFiles(), state: () => ({ stage: C2C.stage, file: C2C.file, root: C2C.root, packed: C2C.packed, holes: HO.list.filter(h => !h.border).length, faces: M[1] && M[1].nt, solid: RCN.solid && { name: RCN.solid.name, nt: RCN.solid.nt } }) },
+  recon: { planes: o => rcPlanes(o), cover: q => rcCover(q), probe: q => rcProbe(q), walls: q => rcWalls(q), pview: q => rcPview(q), fillPlane: q => rcFillPlane(q), solid: q => rcSolid(q) },
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
 };
