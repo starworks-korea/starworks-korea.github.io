@@ -51,6 +51,12 @@
         ],
         "model/stl": [
           ".stl"
+        ],
+        "application/x-ply": [
+          ".ply"
+        ],
+        "model/obj": [
+          ".obj"
         ]
       },
       "icons": [

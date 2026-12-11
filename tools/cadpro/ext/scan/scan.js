@@ -27,8 +27,8 @@ const ICONS = {
   sc_show_ref: ['기준 모델 보기 (보임·반투명·숨김)', 'Reference Display (Shown · Transparent · Hidden)'],
   sc_datum: ['데이텀 A·B·C (면 맞춤 → 3-2-1 정렬)', 'Datums A·B·C (plane fit → 3-2-1 alignment)'], sc_move: ['스캔 옮기기 (Manipulation)', 'Move Scan (Manipulation)'],
   sc_inspect: ['검사 보고서 (편차 분포·합격 판정)', 'Inspection Report (distribution · pass/fail)'],
-  sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['STL 넣기 (Product 안 부품으로)', 'Insert STL (as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
-  sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL)', 'Save Aligned Scan (STL)'],
+  sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['스캔·STL 넣기 (STL·PLY·OBJ, Product 안 부품으로)', 'Insert Scan/STL (STL·PLY·OBJ, as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
+  sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL·점구름은 PLY)', 'Save Aligned Scan (STL, point cloud as PLY)'],
 };
 /* 대표님 12/10: 따로 화면을 띄우지 말고 어셈블리 창 안에서. Start > 3D Scan(=setWB('scan'))은 어셈블리 작업대로 가서 스캔 모드를 켠다.
    스캔 모드에서는 어셈블리 도구 막대 뒤에 스캔 묶음이 붙는다. 기준·스캔 STL 은 Product 안 부품(엔진 Component)이고, 3D 는 엔진이 그린다.
@@ -221,7 +221,8 @@ const VS = `#version 300 es
 in vec3 aP; in vec3 aN; in float aV;
 uniform mat4 uPV; uniform mat4 uM; uniform mat4 uV;
 out vec3 vN; out float vVal; out vec3 vE;
-void main(){ vec4 w = uM*vec4(aP,1.0); gl_Position = uPV*w; vN = mat3(uV)*mat3(uM)*aN; vVal = aV; vE = (uV*w).xyz; }`;
+uniform float uPs;
+void main(){ vec4 w = uM*vec4(aP,1.0); gl_Position = uPV*w; gl_PointSize = uPs; vN = mat3(uV)*mat3(uM)*aN; vVal = aV; vE = (uV*w).xyz; }`;
 const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in float vVal; in vec3 vE;
@@ -254,7 +255,7 @@ function initGL() {
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
   PROG = gl.createProgram(); gl.attachShader(PROG, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(PROG, sh(gl.FRAGMENT_SHADER, FS)); gl.bindAttribLocation(PROG, 0, 'aP'); gl.bindAttribLocation(PROG, 1, 'aN'); gl.bindAttribLocation(PROG, 2, 'aV'); gl.linkProgram(PROG);
   if (!gl.getProgramParameter(PROG, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(PROG));
-  ['uPV', 'uM', 'uV', 'uMode', 'uFlat', 'uCol', 'uA', 'uMin', 'uMax', 'uSteps', 'uOut', 'uSel'].forEach(k => { LOC[k] = gl.getUniformLocation(PROG, k); });
+  ['uPs', 'uPV', 'uM', 'uV', 'uMode', 'uFlat', 'uCol', 'uA', 'uMin', 'uMax', 'uSteps', 'uOut', 'uSel'].forEach(k => { LOC[k] = gl.getUniformLocation(PROG, k); });
 }
 function upload(slot) {
   const m = M[slot]; if (!gl || !m) return;
@@ -321,7 +322,10 @@ function drawNow() {
     gl.uniform1f(LOC.uSel, (slot === 0 && SEL === 'ref') || (slot === 1 && (SEL === 'scan' || (SEL === 'dev' && !devOn))) ? 0.32 : 0);
     gl.uniform1i(LOC.uMode, devOn ? 1 : 0); gl.uniform1i(LOC.uFlat, slot === 0 ? 1 : 0);
     gl.uniform3fv(LOC.uCol, slot === 0 ? [0.72, 0.76, 0.82] : [0.93, 0.78, 0.55]); gl.uniform1f(LOC.uA, alpha);
-    gl.bindVertexArray(m.gl.vao); gl.drawElements(gl.TRIANGLES, m.idx.length, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+    gl.bindVertexArray(m.gl.vao);
+    // 점구름(PLY model.ply 등): 면이 없으면 점으로 (12/11)
+    if (!m.nt) { gl.uniform1f(LOC.uPs, Math.max(2, Math.min(5, 2 * (devicePixelRatio || 1)))); gl.drawArrays(gl.POINTS, 0, m.nv); } else gl.drawElements(gl.TRIANGLES, m.idx.length, gl.UNSIGNED_INT, 0);
+    gl.bindVertexArray(null);
   };
   // 반투명은 뒤에 (깊이 쓰기 끄고 섞기)
   const pairT = TOOL === 'pairs';
@@ -407,7 +411,7 @@ function bindInput() {
     if (e.key === 'Escape' && (TOOL || PICKROLE)) { e.preventDefault(); e.stopPropagation(); PICKROLE = null; setTool(null); buildNote(true); return; } }, true);
   // STL 을 끌어다 놓으면 Product 안 부품으로 넣기
   addEventListener('dragover', e => { if (!inScan()) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
-  addEventListener('drop', e => { if (!inScan()) return; const fs = [...(e.dataTransfer && e.dataTransfer.files || [])].filter(f => /\.stl$/i.test(f.name)); if (!fs.length) return; e.preventDefault(); e.stopImmediatePropagation();
+  addEventListener('drop', e => { if (!inScan()) return; const fs = [...(e.dataTransfer && e.dataTransfer.files || [])].filter(f => SCAN_RE.test(f.name) || RAW_RE.test(f.name)); if (!fs.length) return; e.preventDefault(); e.stopImmediatePropagation();
     (async () => { const L = []; for (const f of fs) L.push({ name: f.name, u8: new Uint8Array(await f.arrayBuffer()) }); insertFiles(L); })(); }, true);
 }
 function pan(dx, dy) { const { V } = MAT || matrices(); const s = CAM.dist * Math.tan(CAM.fov / 2) * 2 / (cv.clientHeight || 1); const x = [V[0], V[4], V[8]], y = [V[1], V[5], V[9]]; const d = add3(mul3(x, -dx * s), mul3(y, dy * s)); CAM.tx += d[0]; CAM.ty += d[1]; CAM.tz += d[2]; }
@@ -433,7 +437,8 @@ async function clickAt(cx, cy) {
     if (!M[1]) return tell(T('먼저 스캔 모델을 여십시오', 'Open a scan model first'));
     const h = await pickSlot(1, cx, cy); if (!h) return;
     let d = NaN;
-    if (DEV && DEV.length === M[1].nv) { const t = h.tri * 3, I = M[1].idx, u = h.uv[0], v = h.uv[1]; const a = DEV[I[t]], b = DEV[I[t + 1]], c = DEV[I[t + 2]]; d = (1 - u - v) * a + u * b + v * c; }
+    if (DEV && DEV.length === M[1].nv && !M[1].nt) d = DEV[h.tri];
+    else if (DEV && DEV.length === M[1].nv) { const t = h.tri * 3, I = M[1].idx, u = h.uv[0], v = h.uv[1]; const a = DEV[I[t]], b = DEV[I[t + 1]], c = DEV[I[t + 2]]; d = (1 - u - v) * a + u * b + v * c; }
     if (!isFinite(d) && M[0]) { const r = await call('pdev', { p: h.p }); d = r.d; }
     PROBES.push({ p: h.p, pl: h.pl, d, tri: h.tri }); SEL = 'probe:' + (PROBES.length - 1); refreshUI(); draw();
     tell(T('편차 ', 'Deviation ') + sg(d) + ' mm  (' + h.p.map(v => fx(v, 2)).join(', ') + ')');
@@ -489,9 +494,10 @@ function devColor(d) { const c = devRGB(d); return 'rgb(' + c.map(v => Math.roun
 /* ───── 파일 ───── */
 async function openStl(slot) {
   let f = null;
-  try { f = window.SW && SW.pickFile ? await SW.pickFile('.stl,.STL') : await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.stl'; i.onchange = () => { const x = i.files[0]; if (!x) return res(null); x.arrayBuffer().then(b => res({ name: x.name, u8: new Uint8Array(b) })); }; i.click(); }); } catch (e) { f = null; }
+  try { f = window.SW && SW.pickFile ? await SW.pickFile(SCAN_ACCEPT) : await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = SCAN_ACCEPT; i.onchange = () => { const x = i.files[0]; if (!x) return res(null); x.arrayBuffer().then(b => res({ name: x.name, u8: new Uint8Array(b) })); }; i.click(); }); } catch (e) { f = null; }
   if (!f) return;
-  if (!/\.stl$/i.test(f.name)) tell(T('STL 파일이 아닌 것 같습니다. 읽어 봅니다: ', 'This may not be an STL file. Trying: ') + f.name);
+  if (RAW_RE.test(f.name)) return tell(OBSCAN_MSG());
+  if (!SCAN_RE.test(f.name)) tell(T('STL·PLY·OBJ 파일이 아닌 것 같습니다. 읽어 봅니다: ', 'This may not be an STL, PLY or OBJ file. Trying: ') + f.name);
   await loadBytes(slot, f.name, f.u8);
 }
 async function loadFile(slot, file) { const b = new Uint8Array(await file.arrayBuffer()); await loadBytes(slot, file.name, b); }
@@ -502,7 +508,8 @@ async function loadBytes(slot, name, u8) {
   try {
     const keep = u8.slice();
     const r = await call('load', { slot, buf: u8.slice().buffer });
-    if (!r || !r.ok) { tell(T('STL 을 읽지 못했습니다: ', 'Could not read the STL: ') + name + (r && r.error ? ' (' + r.error + ')' : '')); return false; }
+    if (!r || !r.ok) { tell(r && r.error === 'obscan' ? OBSCAN_MSG() : T('파일을 읽지 못했습니다: ', 'Could not read the file: ') + name + (r && r.error ? ' (' + r.error + ')' : '')); return false; }
+    if (slot === 0 && !r.nt) { await call('clear', { slot: 0 }); tell(T('점구름은 기준이 될 수 없습니다(편차를 잴 면이 없음). 기준은 CAD 파트나 메쉬(STL·Fused.ply·Mesh.ply)로 고르고, 점구름은 스캔으로 쓰십시오: ', 'A point cloud cannot be the reference (no faces to measure against). Pick a CAD part or mesh as the reference and use the point cloud as the scan: ') + name); return false; }
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < r.pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = r.pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
     if (M[slot] && M[slot].gl && gl) { M[slot].gl.bufs.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(M[slot].gl.vao); }
@@ -511,7 +518,7 @@ async function loadBytes(slot, name, u8) {
     DEV = null; DEVST = null; PROBES.length = 0; ['A', 'B', 'C'].forEach(q => { DATUM[q][slot ? 's' : 'r'] = null; });
     upload(slot); if (slot === 1) uploadDev();
     fit(); refreshUI();
-    tell((slot ? T('스캔', 'Scan') : T('기준', 'Reference')) + ': ' + name + ' — ' + r.nt.toLocaleString() + T(' 삼각형', ' triangles'));
+    tell((slot ? T('스캔', 'Scan') : T('기준', 'Reference')) + ': ' + name + ' — ' + (r.nt ? r.nt.toLocaleString() + T(' 삼각형', ' triangles') : T('점구름 ', 'point cloud ') + r.nv.toLocaleString() + T(' 점', ' points')));
     syncX(true);
     if (M[0] && M[1]) suggestNext();
     return true;
@@ -535,7 +542,7 @@ function fromCad() {
   if (!fromCad.hooked) { fromCad.hooked = true; window.nativeRobotMesh = m => { if (cadWait) { const w = cadWait; cadWait = null; clearTimeout(w.t); w.f(m); return; } return (o0 => o0 && o0(m))(fromCad.orig); }; fromCad.orig = o; }
   busy(true, T('CAD 모델을 가져오는 중…', 'Fetching the CAD model…'));
   cadWait = { f: m => { busy(false); const b = m && (typeof m === 'string' ? m : m.b64 || m.stl); if (!b || (m && m.err)) return tell(T('지금 CAD 문서에 가져올 형상이 없습니다', 'The current CAD document has no geometry to use'));
-    const u8 = Uint8Array.from(atob(b), c => c.charCodeAt(0)); loadBytes(0, (m && m.name ? m.name.replace(/\.stl$/i, '') : 'CAD') + '.stl', u8); },
+    const u8 = Uint8Array.from(atob(b), c => c.charCodeAt(0)); loadBytes(0, (m && m.name ? m.name.replace(/\.(stl|ply|obj)$/i, '') : 'CAD') + '.stl', u8); },
     t: setTimeout(() => { if (cadWait) { cadWait = null; busy(false); tell(T('CAD 엔진이 답하지 않았습니다', 'The CAD engine did not answer')); } }, 8000) };
   try { SW.send({ t: 'robot', op: 'mesh' }); } catch (e) { clearTimeout(cadWait.t); cadWait = null; busy(false); }
 }
@@ -601,7 +608,7 @@ async function setRole(r, id) {
   const c = compOf(id); if (!c) return;
   if (r === 'ref') { if (id === SCC) SCC = RC; RC = id; } else { if (id === RC) RC = SCC; SCC = id; }
   // 기준을 고르면 남은 STL 부품이 하나뿐일 때 그것을 스캔으로
-  if (r === 'ref' && SCC == null) { const o = CMP.filter(x => x.id !== RC && /\.stl$/i.test(x.src || '')); if (o.length === 1) SCC = o[0].id; }
+  if (r === 'ref' && SCC == null) { const o = CMP.filter(x => x.id !== RC && SCAN_RE.test(x.src || '')); if (o.length === 1) SCC = o[0].id; }
   if (r === 'scan' && RC == null) { const o = CMP.filter(x => x.id !== SCC); if (o.length === 1) RC = o[0].id; }
   const tk = $id('sctask'); if (tk && !TOOL) tk.style.display = 'none';
   tell((r === 'ref' ? T('기준: ', 'Reference: ') : T('스캔: ', 'Scan: ')) + c.name);
@@ -625,18 +632,43 @@ async function loadRoles() {
   }
   onEngineState(true); buildNote(true);
 }
+/* 스캔 파일 (12/11 대표님: Creality Scan 결과 Fused.ply·Mesh.ply·model.ply 를 바로) — 읽기는 Rust(devcalc·엔진 scanio.rs) */
+const SCAN_ACCEPT = '.stl,.STL,.ply,.PLY,.obj,.OBJ';
+const SCAN_RE = /\.(stl|ply|obj)$/i, RAW_RE = /\.(obscan|obmc|obproj|obp)$/i;
+function OBSCAN_MSG() { return T('.obscan·.obmc 는 크리얼리티 스캔 앱의 원자료(촬영 데이터, 암호화된 SQLite)라 열 수 없습니다. 같은 스캔 폴더의 result\\Fused.ply(메쉬) 또는 model.ply(점구름)를 넣으십시오', '.obscan/.obmc are Creality Scan raw capture data (encrypted SQLite) and cannot be opened. Insert result\\Fused.ply (mesh) or model.ply (point cloud) from the same scan folder'); }
+/* 엔진에 보낼 큰 점구름 PLY(바이너리, 면 없음)는 고르게 솎아 보냄(엔진 화면은 150만 점까지). 편차 계산은 원본 전부(CACHE). 머리말 글자만 읽고 줄 단위로 복사 */
+const THIN_MAX = 1500000;
+function thinPly(u8) {
+  try {
+    if (u8.length < 200 || u8[0] !== 0x70 || u8[1] !== 0x6c || u8[2] !== 0x79) return u8;
+    const head = new TextDecoder().decode(u8.subarray(0, Math.min(u8.length, 8192))); const e = head.indexOf('end_header'); if (e < 0) return u8;
+    let o = e + 10; if (head[o] === '\r') o++; if (head[o] === '\n') o++;
+    const H = head.slice(0, e); if (!/format binary_/.test(H)) return u8;
+    const SZ = { char: 1, uchar: 1, int8: 1, uint8: 1, short: 2, ushort: 2, int16: 2, uint16: 2, int: 4, uint: 4, int32: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 };
+    let n = 0, rec = 0, cur = null, other = false;
+    for (const ln of H.split(/\r?\n/)) { const t = ln.trim().split(/\s+/);
+      if (t[0] === 'element') { cur = t[1]; if (cur === 'vertex') n = +t[2]; else if (+t[2] > 0) other = true; }
+      else if (t[0] === 'property' && cur === 'vertex') { if (t[1] === 'list' || !SZ[t[1]]) return u8; rec += SZ[t[1]]; } }
+    if (other || !n || !rec || n <= THIN_MAX || o + n * rec > u8.length) return u8;
+    const m = THIN_MAX, step = n / m; const nh = new TextEncoder().encode(H.replace(/element vertex\s+\d+/, 'element vertex ' + m) + 'end_header\n');
+    const out = new Uint8Array(nh.length + m * rec); out.set(nh);
+    for (let i = 0; i < m; i++) { const j = Math.min(n - 1, Math.floor((i + 0.5) * step)); out.set(u8.subarray(o + j * rec, o + (j + 1) * rec), nh.length + i * rec); }
+    return out;
+  } catch (e) { return u8; }
+}
 async function insertStl() {
   if (!inScan()) scanOn();
-  const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.stl,.STL'; i.multiple = true;
+  const L = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = SCAN_ACCEPT; i.multiple = true;
     i.onchange = async () => { const o = []; for (const f of i.files) o.push({ name: f.name, u8: new Uint8Array(await f.arrayBuffer()) }); res(o); }; i.click(); });
   if (L && L.length) insertFiles(L);
 }
 function b64of(u8) { if (window.SW && SW.b64) return SW.b64(u8); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 async function insertFiles(L) {
   if (!inScan()) scanOn();
+  if (L.some(f => RAW_RE.test(f.name))) { tell(OBSCAN_MSG()); L = L.filter(f => !RAW_RE.test(f.name)); if (!L.length) return; }
   if (!(window.SW && SW.send)) return tell(T('CAD 엔진이 아직 준비되지 않았습니다', 'The CAD engine is not ready yet'));
   const before = new Set(CMP.map(c => c.id));
-  for (const f of L) { CACHE.set(baseName(f.name), f.u8); busy(true, T('부품으로 넣는 중… ', 'Inserting… ') + f.name); try { SW.send({ t: 'file', op: 'component', name: f.name, b64: b64of(f.u8) }); await new Promise(r => setTimeout(r, 120)); } finally { busy(false); } }
+  for (const f of L) { CACHE.set(baseName(f.name), f.u8); busy(true, T('부품으로 넣는 중… ', 'Inserting… ') + f.name); try { SW.send({ t: 'file', op: 'component', name: f.name, b64: b64of(thinPly(f.u8)) }); await new Promise(r => setTimeout(r, 120)); } finally { busy(false); } }
   // 새 부품이 상태에 보일 때까지 기다린 뒤, 기준이 없으면 기준 찍기를 켬 (넣을 때 엔진이 새 부품을 골라 두므로 그 뒤부터)
   for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 100)); onEngineState(false); if (CMP.filter(c => !before.has(c.id)).length >= L.length) break; }
   const added = CMP.filter(c => !before.has(c.id));
@@ -654,7 +686,7 @@ function buildNote() {
   const rows = CMP.map(c => '<tr><td>' + (c.id === RC ? '<span class="tag ref">' + T('기준', 'REF') + '</span> ' : c.id === SCC ? '<span class="tag scan">' + T('스캔', 'SCAN') + '</span> ' : '') + esc(c.name) + (c.vis ? '' : ' <span class="muted">(' + T('숨김', 'hidden') + ')</span>') + '</td><td class="r"><button class="b' + (c.id === RC ? ' on' : '') + '" data-r="ref:' + c.id + '">' + T('기준', 'Ref') + '</button><button class="b' + (c.id === SCC ? ' on' : '') + '" data-r="scan:' + c.id + '">' + T('스캔', 'Scan') + '</button></td></tr>').join('');
   const dk = ['A', 'B', 'C'].filter(k => DATUM[k].s && DATUM[k].r);
   el.innerHTML = '<div class="nh"><span>📝 ' + T('3D 스캔 노트', '3D Scan Note') + '</span><button data-x title="' + esc(T('닫기 (도구 막대의 노트 단추로 다시 엶)', 'Close (reopen with the Note button)')) + '">×</button></div><div class="nb"><ol>'
-    + '<li class="' + (CMP.length >= 2 ? 'ok' : '') + '"><b>' + T('STL 넣기', 'Insert STL') + '</b> — ' + T('기준(설계)·스캔 STL 을 Product 안 부품으로 넣습니다. 3D 에 끌어다 놓아도 됩니다.', 'Insert the reference (design) and scan STL as components of the Product. You can also drop them on the 3D view.') + '<br><button class="b pri" data-a="ins">' + T('STL 넣기...', 'Insert STL...') + '</button></li>'
+    + '<li class="' + (CMP.length >= 2 ? 'ok' : '') + '"><b>' + T('스캔·STL 넣기', 'Insert scan/STL') + '</b> — ' + T('기준(설계)·스캔 파일(STL·PLY·OBJ, 점구름 PLY 도)을 Product 안 부품으로 넣습니다. 크리얼리티 스캔은 result 폴더의 Fused.ply·model.ply. 3D 에 끌어다 놓아도 됩니다.', 'Insert the reference (design) and scan files (STL, PLY, OBJ, point-cloud PLY too) as components of the Product. For Creality Scan use Fused.ply or model.ply in the result folder. You can also drop them on the 3D view.') + '<br><button class="b pri" data-a="ins">' + T('파일 넣기...', 'Insert Files...') + '</button></li>'
     + '<li class="' + (rc && scn ? 'ok' : '') + '"><b>' + T('기준(레퍼런스) 찍기', 'Pick the reference') + '</b> — ' + T('기준이 될 부품을 3D 나 트리에서 찍습니다. 나머지 STL 이 스캔이 됩니다. CAD 파트도 기준이 될 수 있습니다.', 'Click the component that is the reference in 3D or the tree; the other STL becomes the scan. A CAD part can be the reference too.') + '<br>'
       + '<button class="b' + (PICKROLE === 'ref' ? ' on' : '') + '" data-a="pref">' + (PICKROLE === 'ref' ? T('찍는 중… (Esc)', 'Picking… (Esc)') : T('기준 찍기', 'Pick reference')) + '</button><button class="b' + (PICKROLE === 'scan' ? ' on' : '') + '" data-a="pscan">' + (PICKROLE === 'scan' ? T('찍는 중… (Esc)', 'Picking… (Esc)') : T('스캔 찍기', 'Pick scan')) + '</button>'
       + (CMP.length ? '<table>' + rows + '</table>' : '<div class="muted">' + T('아직 부품이 없습니다', 'No components yet') + '</div>') + '</li>'
@@ -904,7 +936,7 @@ function reportCanvas() {
   x.fillStyle = '#64748b'; x.font = '13px system-ui,sans-serif'; x.fillText(T('편차 = 스캔 꼭짓점에서 기준 면까지 부호 거리(바깥 +). 색 범위 ', 'Deviation = signed distance from each scan vertex to the reference surface (outside +). Colour range ') + sg(G.min, 2) + ' ~ ' + sg(G.max, 2) + ' mm', 24, H - 24);
   return c;
 }
-function savePng() { if (!DEV) return tell(T('편차를 먼저 계산하십시오', 'Compute the deviation first')); const c = reportCanvas(); c.toBlob(b => { if (!b) return; b.arrayBuffer().then(a => dl((M[1] ? M[1].name.replace(/\.stl$/i, '') : 'scan') + '_inspection.png', 'image/png', new Uint8Array(a))); }, 'image/png'); }
+function savePng() { if (!DEV) return tell(T('편차를 먼저 계산하십시오', 'Compute the deviation first')); const c = reportCanvas(); c.toBlob(b => { if (!b) return; b.arrayBuffer().then(a => dl((M[1] ? M[1].name.replace(/\.(stl|ply|obj)$/i, '') : 'scan') + '_inspection.png', 'image/png', new Uint8Array(a))); }, 'image/png'); }
 
 /* ───── 편차 ───── */
 async function computeDev(user) {
@@ -1197,11 +1229,17 @@ function buildWin(k) {
 function dl(name, mime, u8) { if (window.SW && SW.download) return SW.download(name, mime, u8); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function exportScan() {
   const m = M[1]; if (!m) return tell(T('스캔 모델이 없습니다', 'No scan model'));
+  if (!m.nt) { // 점구름은 정렬된 점구름 PLY(바이너리, x y z + 편차 있으면 색)로
+    const nv = m.nv, col = DEV && DEV.length === nv; const h = new TextEncoder().encode('ply\nformat binary_little_endian 1.0\ncomment Starworks Craft CAD aligned scan\nelement vertex ' + nv + '\nproperty float x\nproperty float y\nproperty float z\n' + (col ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : '') + 'end_header\n');
+    const rec = col ? 15 : 12, out = new Uint8Array(h.length + nv * rec), dv = new DataView(out.buffer); out.set(h);
+    for (let i = 0; i < nv; i++) { const p = xp(X, [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]), o = h.length + i * rec; for (let k = 0; k < 3; k++) dv.setFloat32(o + k * 4, p[k], true); if (col) { const c = devRGB(DEV[i]); out[o + 12] = c[0] * 255; out[o + 13] = c[1] * 255; out[o + 14] = c[2] * 255; } }
+    return dl(m.name.replace(/\.(stl|ply|obj)$/i, '') + '_aligned.ply', 'application/octet-stream', out);
+  }
   const n = m.idx.length / 3, b = new ArrayBuffer(84 + 50 * n), dv = new DataView(b);
   const hd = 'Starworks Craft CAD aligned scan'; for (let i = 0; i < hd.length; i++) dv.setUint8(i, hd.charCodeAt(i)); dv.setUint32(80, n, true);
   for (let t = 0; t < n; t++) { const o = 84 + t * 50; const P = [0, 1, 2].map(k => { const i = m.idx[t * 3 + k] * 3; return xp(X, [m.pos[i], m.pos[i + 1], m.pos[i + 2]]); });
     const nn = nrm3(cross3(sub3(P[1], P[0]), sub3(P[2], P[0]))); [nn, ...P].forEach((v, j) => { for (let k = 0; k < 3; k++) dv.setFloat32(o + j * 12 + k * 4, isFinite(v[k]) ? v[k] : 0, true); }); }
-  dl(m.name.replace(/\.stl$/i, '') + '_aligned.stl', 'model/stl', new Uint8Array(b));
+  dl(m.name.replace(/\.(stl|ply|obj)$/i, '') + '_aligned.stl', 'model/stl', new Uint8Array(b));
 }
 function saveReport() {
   if (!M[0] || !M[1]) return tell(T('두 모델을 먼저 여십시오', 'Open both models first'));
@@ -1224,7 +1262,7 @@ function saveReport() {
     for (let k = 0; k < n + 2; k++) { const a = k === 0 ? '-inf' : (G.min + (G.max - G.min) * (k - 1) / n).toFixed(4), b = k === n + 1 ? '+inf' : (G.min + (G.max - G.min) * k / n).toFixed(4); L.push([a, b, cnt[k], (cnt[k] / Math.max(1, DEVST.n) * 100).toFixed(2)].join(',')); }
   }
   if (PROBES.length) { L.push(''); L.push(['#', 'X', 'Y', 'Z', T('편차', 'Deviation')].map(q).join(',')); PROBES.forEach((p, i) => { const w = p.pl ? xp(X, p.pl) : p.p; L.push([i + 1, ...w.map(v => v.toFixed(4)), isFinite(p.d) ? p.d.toFixed(4) : ''].join(',')); }); }
-  const txt = '﻿' + L.join('\r\n'); dl(M[1].name.replace(/\.stl$/i, '') + '_deviation.csv', 'text/csv', new TextEncoder().encode(txt));
+  const txt = '﻿' + L.join('\r\n'); dl(M[1].name.replace(/\.(stl|ply|obj)$/i, '') + '_deviation.csv', 'text/csv', new TextEncoder().encode(txt));
 }
 
 /* ───── AI·다른 모듈 창구 ───── */

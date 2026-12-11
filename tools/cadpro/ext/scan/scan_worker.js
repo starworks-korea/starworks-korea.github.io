@@ -21,7 +21,7 @@ function makeCalc(inst) {
     load(slot, u8) {
       const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8);
       const nt = E.dc_load(slot, p, u8.length); E.dc_free(p, u8.length);
-      if (nt < 0) return { ok: false, error: nt === -1 ? 'too-small' : 'parse' };
+      if (nt < 0) return { ok: false, error: nt === -1 ? 'too-small' : nt === -4 ? 'obscan' : 'parse' };
       return Object.assign({ ok: true, x: getx() }, meshOf(slot));
     },
     clear(slot) { E.dc_clear(slot); return { ok: true, x: getx() }; },
