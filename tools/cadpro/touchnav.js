@@ -62,6 +62,34 @@
 #tnav button.sel{background:#f97316;border-color:#fdba74}#tnav button.act{background:#ea580c}#tnav button.dis{opacity:.35}
 @media (max-width:420px){#tnav{bottom:26px;gap:6px}#tnav button{width:52px;height:46px}}`;
   document.head.append(css);
+
+  // ── 작은 화면(휴대폰) 대화상자 (대표님 12/13): 세로로 긴 창(정밀도 등)은 맨 아래 OK·Cancel·Close 를 누르기 어려움
+  //    → 폭 760px 이하이거나 높이 600px 이하면 모든 대화상자(.dlg)의 단추 줄(.bt)을 머리줄 바로 아래로 올리고, 내용만 넘겨 보게 한다.
+  //    단추·× 는 손가락 크기로. PC 큰 화면은 그대로(아래 단추).
+  const dcss = document.createElement('style');
+  dcss.textContent = `@media (max-width:760px),(max-height:600px){
+.dlg{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
+.dlg>*{order:3}.dlg>.dt{order:0}.dlg>.tabs{order:2}
+.dlg>.bt{order:1;border-top:0;border-bottom:2px solid var(--navy);background:var(--chrome-2,#eef2f7);padding:6px 8px;gap:6px}
+.dlg>.bt button{min-height:38px;min-width:64px;padding:4px 12px;font-weight:600}
+.dlg>.dt{padding:4px 4px 4px 10px}.dlg>.dt button{width:38px;height:32px;font-size:20px}
+}`;
+  document.head.append(dcss);
+  // 휴대폰에서는 메뉴 줄이 화면보다 넓어 innerWidth·innerHeight 가 실제 보이는 크기보다 커짐(390×844 화면에서 433×938)
+  // → win() 이 innerWidth·innerHeight 로 자리를 잡으면 창 오른쪽·아래가 화면 밖으로 나감. 보이는 크기(visualViewport)로 다시 맞춘다.
+  const small = () => matchMedia('(max-width:760px),(max-height:600px)').matches;
+  const fitDlg = d => {
+    if (!d.isConnected || !small()) return;
+    const vv = window.visualViewport, vw = vv ? vv.width : document.documentElement.clientWidth, vh = vv ? vv.height : innerHeight;
+    const ox = vv ? vv.offsetLeft : 0, oy = vv ? vv.offsetTop : 0;
+    d.style.maxWidth = Math.max(200, vw - 8) + 'px'; d.style.maxHeight = Math.max(160, vh - 12) + 'px';
+    const r = d.getBoundingClientRect();
+    if (r.right > ox + vw - 4 || r.left < ox) d.style.left = Math.max(ox + 4, ox + vw - r.width - 4) + 'px';
+    if (r.bottom > oy + vh - 4 || r.top < oy) d.style.top = Math.max(oy + 6, oy + vh - r.height - 6) + 'px';
+  };
+  const layer = document.getElementById('layer');
+  if (layer) new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList && n.classList.contains('dlg')) { requestAnimationFrame(() => requestAnimationFrame(() => fitDlg(n))); setTimeout(() => fitDlg(n), 250); } }).observe(layer, { childList: true });
+  if (window.visualViewport) visualViewport.addEventListener('resize', () => { const d = document.querySelector('.dlg'); if (d) fitDlg(d); });
   const IC = {
     zoom: '<svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg>',
     rotate: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>',
