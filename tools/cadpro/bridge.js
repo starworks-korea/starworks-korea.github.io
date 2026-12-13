@@ -136,11 +136,16 @@
   const HANDLES = new Map();   // 파일 이름(소문자) → FileSystemFileHandle
   let ASKNEXT = 0, saveQ = Promise.resolve();
   const L2 = (ko, en) => (window.SWLang && !SWLang.ko ? en : ko);
-  const pickInput = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; if (accept) i.accept = accept; i.style.display = 'none'; document.body.append(i);
-    i.onchange = () => { const f = i.files[0]; i.remove(); if (!f) return res(null); f.arrayBuffer().then(b => res({ name: f.name, u8: new Uint8Array(b) })); }; i.click(); });
-  const pickFile = async accept => { if (!FS_OK || typeof window.showOpenFilePicker !== 'function') return pickInput(accept);
-    try { const hs = await window.showOpenFilePicker(), h = hs[0], f = await h.getFile(); HANDLES.set(f.name.toLowerCase(), h); return { name: f.name, u8: new Uint8Array(await f.arrayBuffer()), handle: h }; }
-    catch (e) { if (e && e.name === 'AbortError') return null; return pickInput(accept); } };
+  /* V233.3 열기 창 형식 목록(대표님 12/13 "어셈블리 타입이 없다"): 크롬 showOpenFilePicker 는 밑줄 든 확장자(.Product_SW·.Part_SW)를 형식으로 받지 않아(TypeError)
+     형식 없이 "모든 파일"만 보였음 → 보통 파일 고르기(<input accept>)로 바꿔 형식 목록(*.Part_SW;*.Product_SW;… + 모든 파일)이 보이게.
+     휴대폰·패드는 accept 를 걸면 .bin 으로 받은 파일이 흐리게 막히므로 모든 파일을 고를 수 있게 accept 를 걸지 않음(파일 머리로 형식을 알아봄) */
+  const MOBILE = (() => { try { return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); } catch (e) { return false; } })();
+  const acceptFor = accept => (MOBILE ? '' : accept || '');
+  const pickInput = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; const ac = acceptFor(accept); if (ac) i.accept = ac; i.style.display = 'none'; document.body.append(i);
+    let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
+    i.onchange = () => { const f = i.files[0]; if (!f) return fin(null); f.arrayBuffer().then(b => fin({ name: f.name, u8: new Uint8Array(b) }), () => fin(null)); };
+    i.addEventListener('cancel', () => fin(null)); window.swPickInput = i; i.click(); });   // swPickInput: 시험에서 파일을 넣을 수 있게
+  const pickFile = async accept => pickInput(accept);   // V233.3: 연 파일 핸들은 없음 → 처음 Save 때 한 번 자리를 묻고 그 뒤로 같은 파일에 덮어씀
   const dlAnchor = (name, mime, u8) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
   const writeTo = async (h, u8) => { if (h.queryPermission && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission'); const w = await h.createWritable(); await w.write(u8); await w.close(); };
   // V233: 저장 창의 "파일 형식" 칸에 형식 이름이 나오게 (대표 12/05 "stp 로 저장하는데 속성에 아무것도 안 나온다").
@@ -172,6 +177,65 @@
   // V233 대표님(12/10): 2D 파일(DXF·DWG·SVG·AI·PDF)은 어느 작업대에서 열든 자동으로 도면(드래프팅) 새 탭으로. AI·PDF 는 선만 꺼내 SVG 로 바꿔 엶
   const CAD2D = '.dxf,.dwg,.svg,.ai,.pdf,.DXF,.DWG,.SVG,.AI,.PDF';
   const is2D = n => /\.(dxf|dwg|svg|ai|pdf|drawing_sw)$/i.test(String(n || ''));
+  // V233.3: 열기 창에 보일 형식(3D 스캔 비교·로봇 셀 같은 곁들이 파일도) — 어셈블리를 맨 앞에
+  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw|scancmp_sw)$/i;
+  const OPENACC = [...new Set(('.Product_SW,.Part_SW,.Drawing_SW,.ScanCmp_SW,.RobotCell_SW,' + CAD3D + ',.scancmp_sw,.robotcell_sw,' + CAD2D).split(','))].join(',');
+  const KNOWN = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + '|scancmp_sw|robotcell_sw|robot_sw|robotprog_sw|machine_sw)$', 'i');
+  const known = n => KNOWN.test(String(n || ''));
+  /* V233.3 파일 머리로 형식 알아보기(대표님 12/13: 휴대폰 앱이 STEP 을 .bin 으로 받음). 확장자를 모르는 파일만 앞부분을 보고 알맞은 확장자를 붙임.
+     STEP(ISO-10303-21;)·IGES(73번째 칸 S)·STL(글/이진 크기)·PLY·OFF·OBJ·GLB·3MF·Part_SW/Product_SW(zip 의 tree.json)·Drawing_SW·ScanCmp_SW(JSON)·DXF·DWG·SVG·PDF·CATIA */
+  const zipHead = async u8 => {
+    if (u8.length < 30 || u8[0] !== 0x50 || u8[1] !== 0x4b || u8[2] !== 3 || u8[3] !== 4) return null;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), meth = dv.getUint16(8, true), csz = dv.getUint32(18, true), nl = dv.getUint16(26, true), xl = dv.getUint16(28, true);
+    const name = new TextDecoder().decode(u8.subarray(30, 30 + nl)), st = 30 + nl + xl, raw = u8.subarray(st, Math.min(u8.length, st + (csz || 262144)));
+    let text = '';
+    try { if (meth === 0) text = new TextDecoder().decode(raw.subarray(0, 8192));
+      else if (meth === 8 && typeof DecompressionStream === 'function') { const rd = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(); const dec = new TextDecoder();
+        try { while (text.length < 8192) { const r = await rd.read(); if (r.done) break; text += dec.decode(r.value, { stream: true }); } } catch (e) {} try { rd.cancel(); } catch (e) {} } } catch (e) {}
+    return { name, text };
+  };
+  const sniffExt = async u8 => {
+    const head = new TextDecoder('latin1').decode(u8.subarray(0, 8192)), h = head.replace(/^\uFEFF/, '');
+    if (/^\s*ISO-10303-21\s*;/.test(h)) return '.stp';
+    if (u8[0] === 0x50 && u8[1] === 0x4b) { const z = await zipHead(u8);
+      if (z && /tree\.json$/i.test(z.name)) { if (/Starworks\.Product_SW|"kind"\s*:\s*"Product"/.test(z.text)) return '.Product_SW'; if (/Starworks\.Part_SW|"kind"\s*:\s*"Part"/.test(z.text)) return '.Part_SW'; }
+      const big = new TextDecoder('latin1').decode(u8.subarray(0, Math.min(u8.length, 1 << 20)));
+      if (/3D\/3dmodel\.model/i.test(big)) return '.3mf'; if (/tree\.json/.test(big)) return /Product/.test(z && z.text || '') ? '.Product_SW' : '.Part_SW'; return ''; }
+    if (/^\s*\{/.test(h)) { if (/"kind"\s*:\s*"StarworksScanCompare"/.test(h)) return '.ScanCmp_SW'; if (/"app"\s*:\s*"Starworks[^"]*"\s*,\s*"drawing"/.test(h) || /"drawing"\s*:\s*\{/.test(h)) return '.Drawing_SW';
+      if (/"kind"\s*:\s*"StarworksRobotCell"|"robotcell"/i.test(h)) return '.RobotCell_SW'; return ''; }
+    if (h.startsWith('glTF')) return '.glb';
+    if (/^ply\r?\n/.test(h)) return '.ply';
+    if (/^\s*[CN]?OFF\b/.test(h)) return '.off';
+    if (/^%PDF-/.test(h)) return '.pdf';
+    if (/^AC10\d\d/.test(h)) return '.dwg';
+    if (/V5_CFV2|CATIA V5/.test(h)) { const big = new TextDecoder('latin1').decode(u8.subarray(0, Math.min(u8.length, 1 << 20))); return /CATDrawing|DrawingFeature/.test(big) ? '.CATDrawing' : /CATProduct|ProductFeature/.test(big) && !/CATPart/.test(big) ? '.CATProduct' : '.CATPart'; }
+    if (u8.length >= 84) { const cnt = new DataView(u8.buffer, u8.byteOffset + 80, 4).getUint32(0, true); if (84 + cnt * 50 === u8.length) return '.stl'; }
+    if (/^\s*solid\b/.test(h) && /facet\s+normal/.test(h)) return '.stl';
+    const l0 = h.split(/\r?\n/)[0] || ''; if (l0.length >= 73 && l0.charAt(72) === 'S' && /^.{72}S\s*0*1\s*$/.test(l0.slice(0, 80))) return '.igs';
+    if (/^\s*0\s*\r?\n\s*SECTION\b/.test(h) || /^\s*999\s*\r?\n/.test(h)) return '.dxf';
+    if (/<svg[\s>]/i.test(h)) return '.svg';
+    if (/^\s*v\s+[-+\d.eE]+\s+[-+\d.eE]+\s+[-+\d.eE]+/m.test(h) && (/^\s*f\s+\d/m.test(head) || u8.length > 8192)) return '.obj';
+    return '';
+  };
+  const sniff = async (name, u8) => { name = String(name || 'file'); if (known(name)) return name;
+    let x = ''; try { x = await sniffExt(u8); } catch (e) { x = ''; } if (!x) return name;
+    const stem = name.replace(/\.[A-Za-z0-9]{1,6}$/, '') || 'file', nm = stem + x;
+    say(L2('파일 머리로 형식을 알아봤습니다: ', 'Detected the file type from its contents: ') + name + ' → ' + nm); return nm; };
+  // V233.3: 열 파일 여러 개를 한 길로(끌어 놓기·File > Open·설치판 더블 클릭). Product·3D 스캔 비교 파일이 있으면 어셈블리 열기 길(asm.js openPicked)로
+  const openList = async items => {
+    const fs = items.filter(f => known(f.name)), bad = items.filter(f => !known(f.name));
+    if (bad.length) { const m = L2('열 수 없는 파일입니다(형식을 알아보지 못함): ', 'Cannot open (unknown file type): ') + bad.map(f => f.name).join(', '); say(m); if (!fs.length && window.notice) notice(L2('파일 열기', 'Open'), m + L2('. 지원: Part_SW·Product_SW·Drawing_SW·ScanCmp_SW·STEP·IGES·STL·OBJ·PLY·OFF·3MF·GLB·CATIA·DXF·DWG·SVG·AI·PDF', '. Supported: Part_SW, Product_SW, Drawing_SW, ScanCmp_SW, STEP, IGES, STL, OBJ, PLY, OFF, 3MF, GLB, CATIA, DXF, DWG, SVG, AI, PDF')); }
+    if (!fs.length) return;
+    if (fs.some(f => /\.(product_sw|scancmp_sw)$/i.test(f.name)) && window.swAsmFiles && swAsmFiles.openPicked)
+      return swAsmFiles.openPicked(fs.map(f => ({ name: f.name, path: f.name, file: new File([f.u8], f.name), handle: f.handle })));
+    const prod = fs.find(f => /\.product_sw$/i.test(f.name));
+    if (prod) { say('읽는 중: ' + prod.name); const files = []; for (const f of fs) if (/\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)) files.push({ name: f.name, path: f.name, b64: b64(f.u8) }); send({ t: 'asm', op: 'openSet', files }); }
+    for (const f of fs) { if (prod && (/\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name))) continue;
+      if (XEXT.test(f.name)) { say(L2('곁들이 파일은 짝 Product 와 함께 엽니다: ', 'Open this with its Product: ') + f.name); continue; }
+      say('읽는 중: ' + f.name);
+      if (is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) { await open2D(f.name, f.u8); await new Promise(z => setTimeout(z, 60)); continue; }
+      send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: 'open', name: f.name, b64: b64(f.u8) }); await new Promise(z => setTimeout(z, 60)); }
+  };
   const open2D = async (name, u8) => {
     if (/\.(ai|pdf)$/i.test(name)) {
       try { const r = await window.SWPdf2Svg.convert(u8, name);
@@ -183,21 +247,14 @@
     send({ t: 'draft', c: 'open', name, into: false, b64: b64(u8) });
   };
   // V233: 파일을 화면에 끌어다 놓아 열기. Product 가 있으면 어셈블리 열기 길(asm openSet)로 넘겨 링크 부품·로봇 셀까지 되살림
-  const openDropped = async list => {
-    const ok = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + ')$', 'i');
-    const fs = list.filter(f => ok.test(f.name)); if (!fs.length) return say('열 수 없는 파일입니다: ' + (list[0] ? list[0].name : ''));
-    const rd = async f => ({ name: f.name, path: f.name, b64: b64(new Uint8Array(await f.arrayBuffer())) });
-    const prod = fs.find(f => /\.product_sw$/i.test(f.name));
-    if (prod) { say('읽는 중: ' + prod.name); const files = []; for (const f of fs) if (/\.(part_sw|product_sw)$/i.test(f.name)) files.push(await rd(f)); send({ t: 'asm', op: 'openSet', files }); }
-    for (const f of fs) { if (prod && /\.(part_sw|product_sw)$/i.test(f.name)) continue; say('읽는 중: ' + f.name);
-      if (is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) { await open2D(f.name, new Uint8Array(await f.arrayBuffer())); await new Promise(z => setTimeout(z, 60)); continue; }
-      const r = await rd(f);
-      send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: r.name, b64: r.b64 } : { t: 'file', op: 'open', name: r.name, b64: r.b64 }); await new Promise(z => setTimeout(z, 60)); }
+  const openDropped = async list => {   // V233.3: 모르는 확장자는 파일 머리로 알아보고, Product·3D 스캔 비교는 어셈블리 길로
+    const items = []; for (const f of list) { const u8 = new Uint8Array(await f.arrayBuffer()); items.push({ name: await sniff(f.name, u8), u8, handle: f.handle }); }
+    return openList(items);
   };
   const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', e => { if (!hasFiles(e)) return; if (e.defaultPrevented) return; e.preventDefault(); openDropped([...e.dataTransfer.files]); });   // 도면 작업대는 draft.js 가 먼저 받음
-  const openFile = op => pickFile((op || 'open') === 'open' ? CAD3D + ',' + CAD2D : CAD3D).then(f => { if (f) { say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
+  const openFile = op => pickFile((op || 'open') === 'open' ? OPENACC : CAD3D).then(async f => { if (f) { f.name = await sniff(f.name, f.u8); if ((op || 'open') === 'open') return openList([f]); say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
   const saveFile = ext => { if (/^(stp|step|stl)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V233: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
@@ -366,7 +423,7 @@
     state: () => N,                                  // 엔진이 마지막으로 보낸 상태 (N.ext.asm 처럼 모듈 상태 포함)
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
-    pickFile, download, b64, openFile, CAD3D, CAD2D, open2D, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V233: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+    pickFile, download, b64, openFile, CAD3D, CAD2D, open2D, OPENACC, sniff, known, openList, acceptFor, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V233: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')

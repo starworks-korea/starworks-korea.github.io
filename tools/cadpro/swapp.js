@@ -105,6 +105,13 @@
       if (!files || !files.length) return;
       const wait = () => new Promise(res => { const t0 = Date.now(); (function poll() { const S = window.SW; if (S && S.send && S.b64 && S.state && S.state() && Object.keys(S.state()).length) return res(S); if (Date.now() - t0 > 60000) return res(window.SW || null); setTimeout(poll, 300); })(); });
       const S = await wait(); if (!S) return;
+      if (S.openList && S.sniff) {   // V233.3: bridge.js 한 길로(파일 머리 판별, Product·3D 스캔 비교 파일은 어셈블리 길)
+        const items = [];
+        for (const h of files) { try { const f = await h.getFile(); const u8 = new Uint8Array(await f.arrayBuffer()); if (S.fileHandles && S.fileHandles.set && h.kind === 'file') S.fileHandles.set(f.name.toLowerCase(), h); items.push({ name: await S.sniff(f.name, u8), u8, handle: h.kind === 'file' ? h : undefined }); } catch (e) { console.warn('[swapp] 파일 읽기 실패', e); } }
+        if (items.length && SWApp.toast) toast(T('📂 여는 중: ', '📂 Opening: ') + items.map(f => f.name).join(', ').replace(/[<>&]/g, ''), null, 4000);
+        try { await S.openList(items); } catch (e) { console.warn('[swapp] 파일 열기 실패', e); }
+        return;
+      }
       for (const h of files) {
         try {
           const f = await h.getFile(); const u8 = new Uint8Array(await f.arrayBuffer());
