@@ -60,6 +60,15 @@
         ],
         "model/obj": [
           ".obj"
+        ],
+        "model/3mf": [
+          ".3mf"
+        ],
+        "model/gltf-binary": [
+          ".glb"
+        ],
+        "model/x-off": [
+          ".off"
         ]
       },
       "icons": [

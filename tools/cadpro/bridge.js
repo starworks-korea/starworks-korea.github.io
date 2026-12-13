@@ -173,7 +173,7 @@
       catch (e) { if (e && e.name === 'AbortError') return say(L2('저장을 취소했습니다', 'Save cancelled')); dlAnchor(name, mime, u8); } });
     return saveQ; };
   const saveAsk = () => { ASKNEXT = Date.now() + 15000; };   // 다음 저장 한 번은 자리·이름을 다시 묻는다 (Save As)
-  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing,.model';
+  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.STP,.STEP,.Stp,.Step,.IGS,.IGES,.Igs,.Iges,.STL,.OBJ,.PLY,.OFF,.3MF,.GLB,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing,.CATPART,.CATPRODUCT,.CATDRAWING,.model';   // V233.3: 대소문자 변형(리눅스·맥 열기 창은 대소문자를 가림)
   // V233 대표님(12/10): 2D 파일(DXF·DWG·SVG·AI·PDF)은 어느 작업대에서 열든 자동으로 도면(드래프팅) 새 탭으로. AI·PDF 는 선만 꺼내 SVG 로 바꿔 엶
   const CAD2D = '.dxf,.dwg,.svg,.ai,.pdf,.DXF,.DWG,.SVG,.AI,.PDF';
   const is2D = n => /\.(dxf|dwg|svg|ai|pdf|drawing_sw)$/i.test(String(n || ''));
