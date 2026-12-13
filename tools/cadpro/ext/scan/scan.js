@@ -2553,6 +2553,7 @@ ACT.sc_compare = () => { if (WINS.cmp.open) closeWin('cmp'); else openWin('cmp')
 
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
+  openCmpFile: u8 => openCmp(u8),   // V233.3: .ScanCmp_SW 만 열 때(asm.js openLoneCmp) — 부품이 없으면 null
   enter: () => scanOn(), off: () => scanOff(), insert: (name, u8) => insertFiles([{ name, u8 }]), role: (r, id) => setRole(r, id), roles: () => ({ ref: RC, scan: SCC }), pickRole: r => pickRole(r), comps: () => CMP.slice(), note: on => showNote(on),
   load: (slot, name, u8) => loadBytes(slot ? 1 : 0, name, u8),
   rough: doRough, feature: lock => doFeature(lock), rawFit: (list, o) => rawFit(list, o), rawFitState: () => ({ rows: RF.rows.map(q => Object.assign({}, q)), report: RF.report, running: RF.running }), compare: { data: () => scmpData(), open: u8 => openCmp(u8), note: t => { SCMPNOTE = String(t || ''); }, run: o => { if (o) Object.assign(CV, o); return cvRun(); }, verdict: () => cvVerdict(), result: () => CV.res, report: () => cvReport(), win: on => on === false ? closeWin('cmp') : openWin('cmp'), insert: (role, f) => cvInsert(role, f) }, bestFit: o => { if (o) Object.assign(G, { icpIt: o.iters ?? G.icpIt, icpN: o.samples ?? G.icpN, icpKeep: o.keep ?? G.icpKeep, icpMax: o.maxd ?? G.icpMax }); return doBest(); },
