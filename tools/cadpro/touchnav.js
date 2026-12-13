@@ -64,16 +64,16 @@
   document.head.append(css);
 
   // ── 작은 화면(휴대폰) 대화상자 (대표님 12/13): 세로로 긴 창(정밀도 등)은 맨 아래 OK·Cancel·Close 를 누르기 어려움
-  //    → 폭 760px 이하이거나 높이 600px 이하면 모든 대화상자(.dlg)의 단추 줄(.bt)을 머리줄 바로 아래로 올리고, 내용만 넘겨 보게 한다.
-  //    단추·× 는 손가락 크기로. PC 큰 화면은 그대로(아래 단추).
+  //    → 모든 대화상자(.dlg)의 단추 줄(.bt)을 머리줄 바로 아래로 올리고, 내용만 넘겨 보게 한다. 단추·× 는 손가락 크기로.
+  //    12/13 대표님 "PC 와 휴대폰 인터페이스는 똑같게" → 화면 크기와 상관없이 PC 도 같은 배치(V233.2).
   const dcss = document.createElement('style');
-  dcss.textContent = `@media (max-width:760px),(max-height:600px){
+  dcss.textContent = `
 .dlg{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
 .dlg>*{order:3}.dlg>.dt{order:0}.dlg>.tabs{order:2}
 .dlg>.bt{order:1;border-top:0;border-bottom:2px solid var(--navy);background:var(--chrome-2,#eef2f7);padding:6px 8px;gap:6px}
 .dlg>.bt button{min-height:38px;min-width:64px;padding:4px 12px;font-weight:600}
 .dlg>.dt{padding:4px 4px 4px 10px}.dlg>.dt button{width:38px;height:32px;font-size:20px}
-}`;
+`;
   document.head.append(dcss);
   // 휴대폰에서는 메뉴 줄이 화면보다 넓어 innerWidth·innerHeight 가 실제 보이는 크기보다 커짐(390×844 화면에서 433×938)
   // → win() 이 innerWidth·innerHeight 로 자리를 잡으면 창 오른쪽·아래가 화면 밖으로 나감. 보이는 크기(visualViewport)로 다시 맞춘다.
