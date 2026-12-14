@@ -27,7 +27,7 @@ const ICONS = {
   fem_size: ['격자 크기 (파트별 h·최소·성장비, 재질)', 'Mesh Size (per part h · min · growth, material)'],
   fem_local: ['국부 격자 영역 (3D 에서 점 찍고 반지름·크기)', 'Local Mesh Size (pick a point, radius, size)'],
   fem_mesh: ['격자 생성 (Rust)', 'Generate Mesh (Rust)'],
-  fem_show: ['격자 보기 (요소선·면 / 숨김)', 'Mesh Display (edges / hidden)'],
+  fem_show: ['격자 보기 (면+선 → 면만 → 선만 → 숨김)', 'Mesh Display (faces+edges → faces only → edges only → hidden)'],
   fem_fixed: ['고정 (면 찍기)', 'Fixed (pick faces)'],
   fem_disp: ['변위 지정 (면 찍기)', 'Prescribed Displacement (pick faces)'],
   fem_force: ['힘 (면 찍기, 합력)', 'Force (pick faces, total)'],
@@ -55,7 +55,7 @@ const BCT = { fixed: ['고정', 'Fixed', [0.18, 0.42, 0.95]], disp: ['변위', '
 const C_MESH = [0.56, 0.8, 0.64], C_CP = [0.62, 0.32, 0.9], C_PRE = [1, 0.75, 0.1];
 
 /* ───── 상태 ───── */
-let FEM_ON = false, SHOW = 1;     // SHOW: 1 면+선, 2 선만, 0 숨김
+let FEM_ON = false, SHOW = 1;     // SHOW: 1 면+선, 3 면만(컨투어), 2 선만, 0 숨김 — 대표님 12/15 "선 없이 면만"
 let MODEL = blank();              // FEM 정의 (저장 대상)
 const MESH = new Map();           // comp → {nodes F64, tets U32, btri U32, nodes2, tets10, st, adj, bn, gl}
 let SEL = null;                   // 트리에서 고른 줄 {k, id}
@@ -383,11 +383,11 @@ function delItem(id) { ['locals', 'bcs', 'cps', 'dims'].forEach(k => { MODEL[k] 
 ACT.fem_add_part = () => { const id = selComp(); if (id == null) return tell(T('조립 트리나 3D 에서 부품을 먼저 고르십시오 (또는 부품 줄을 FEM.1 로 끌어 놓기)', 'Select a component first (or drag its row onto FEM.1)')); addPart(id); };
 
 /* ───── 창 ───── */
-function dlg(title, html, ok) {
+function dlg(title, html, ok, keep) {   // keep: 확인 = 적용(창 유지), 취소 = 닫기 — 대표님 12/15 결과 창
   const d = typeof win === 'function' ? win(title) : null; if (!d) return null;
   const b = document.createElement('div'); b.className = 'femdlg'; b.innerHTML = html; d.append(b);
-  const bt = document.createElement('div'); bt.className = 'fembtn'; bt.innerHTML = `<button data-a="ok">OK</button><button data-a="no">${T('취소', 'Cancel')}</button>`; d.append(bt);
-  bt.querySelector('[data-a=ok]').onclick = () => { if (ok(b) !== false) { d.remove(); setTool(null); } };
+  const bt = document.createElement('div'); bt.className = 'fembtn'; bt.innerHTML = keep ? `<button data-a="ok">${T('적용', 'Apply')}</button><button data-a="no">${T('닫기', 'Close')}</button>` : `<button data-a="ok">OK</button><button data-a="no">${T('취소', 'Cancel')}</button>`; d.append(bt);
+  bt.querySelector('[data-a=ok]').onclick = () => { if (ok(b) !== false && !keep) { d.remove(); setTool(null); } };
   bt.querySelector('[data-a=no]').onclick = () => { d.remove(); setTool(null); PREV = null; draw(); };
   // 찍는 동안 형상을 가리지 않게 3D 오른쪽 위(도구 막대 옆)로
   requestAnimationFrame(() => requestAnimationFrame(() => { const v = $id('view'), rt = $id('rtb'); if (!v) return; const r = v.getBoundingClientRect(), w = d.offsetWidth, x0 = rt && rt.getBoundingClientRect().width ? rt.getBoundingClientRect().left : r.right;
@@ -498,7 +498,8 @@ function stlBox(u8, m) { if (!u8 || u8.length < 84) return null; const dv = new 
     const p = m ? [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]] : [x, y, z]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } }
   return [...lo, ...hi]; }
 ACT.fem_mesh = () => doMesh();
-ACT.fem_show = () => { SHOW = (SHOW + 2) % 3; markBars(); draw(); tell([T('격자 숨김', 'Mesh hidden'), T('격자 면+요소선', 'Mesh faces + edges'), T('요소선만', 'Edges only')][SHOW]); };
+const SHOWNX = { 1: 3, 3: 2, 2: 0, 0: 1 };
+ACT.fem_show = () => { SHOW = SHOWNX[SHOW]; markBars(); draw(); tell([T('격자 숨김', 'Mesh hidden'), T('격자 면+요소선', 'Mesh faces + edges'), T('요소선만', 'Edges only'), T('면만 (요소선 없이 컨투어 색)', 'Faces only (contour, no edges)')][SHOW] + T(' — 다시 누르면 다음 보기', ' — press again for next view')); };
 ACT.fem_exit = () => exitFem();
 
 /* ───── 내보내기: 해석 입력 (.inp, 사람이 읽는 글자) ───── */
@@ -666,8 +667,8 @@ function importInp(name, text) {
   if (!nodes.size || !elems.length) throw new Error(T('절점·요소를 읽지 못했습니다', 'no nodes/elements'));
   // 겉면: 3D 요소 면 중 한 번만 나오는 것, 2D·쉘 요소는 그대로
   const FACES = { 4: [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], 6: [[0, 2, 1], [3, 4, 5], [0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5]], 8: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] };
-  const fc = new Map(), tris = [], triE = [];
-  const pushPoly = (poly, eid) => { for (let i = 1; i + 1 < poly.length; i++) { tris.push(poly[0], poly[i], poly[i + 1]); triE.push(eid); } };
+  const fc = new Map(), tris = [], triE = [], pe = [];   // pe: 요소의 실제 변(사각형은 4변, 그림용 대각선 빼고)
+  const pushPoly = (poly, eid) => { for (let i = 1; i + 1 < poly.length; i++) { tris.push(poly[0], poly[i], poly[i + 1]); triE.push(eid); } for (let i = 0; i < poly.length; i++) pe.push(poly[i], poly[(i + 1) % poly.length]); };
   elems.forEach(e => { const nc = ECORN[e.ty.replace(/H$/, '')]; const c = e.c.slice(0, nc);
     if (/^C3D/.test(e.ty)) FACES[nc].forEach(fl => { const poly = fl.map(i => c[i]), key = [...poly].sort((a, b) => a - b).join(','); const o = fc.get(key); if (o) o.n++; else fc.set(key, { n: 1, poly, e: e.id }); });
     else pushPoly(c, e.id); });
@@ -678,7 +679,8 @@ function importInp(name, text) {
   extra.forEach(n => { idx.set(n, used.length); used.push(n); });
   const N = new Float64Array(used.length * 3); used.forEach((id, i) => { const p = nodes.get(id); N[i * 3] = p[0]; N[i * 3 + 1] = p[1]; N[i * 3 + 2] = p[2]; });
   const B = new Uint32Array(tris.length); let k = 0; for (let i = 0; i < tris.length; i += 3) { if (!idx.has(tris[i]) || !idx.has(tris[i + 1]) || !idx.has(tris[i + 2])) continue; B[k++] = idx.get(tris[i]); B[k++] = idx.get(tris[i + 1]); B[k++] = idx.get(tris[i + 2]); }
-  const M = { nodes: N, btri: B.slice(0, k), tets: new Uint32Array(0), ids: Int32Array.from(used), idx, st: [used.length, elems.length, k / 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], imported: true, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
+  const BE = []; for (let i = 0; i < pe.length; i += 2) if (idx.has(pe[i]) && idx.has(pe[i + 1])) BE.push(idx.get(pe[i]), idx.get(pe[i + 1]));
+  const M = { bedge: Uint32Array.from(BE), nodes: N, btri: B.slice(0, k), tets: new Uint32Array(0), ids: Int32Array.from(used), idx, st: [used.length, elems.length, k / 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], imported: true, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
   prepMesh(M);
   // 결합: 면(요소 면) 또는 절점 표면 → 절점
   const EB = new Map(elems.map(e => [e.id, e]));
@@ -795,7 +797,7 @@ function stgHtml() {
 function stgWire(box) {
   box.setAttribute('data-res', '1'); const go = async i => { if (!STG) return; i = Math.max(0, Math.min(STG.list.length - 1, i)); await loadStage(i); resDlg(); };
   const sel = box.querySelector('[data-k=stg]'); if (sel) sel.onchange = () => go(+sel.value);
-  box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const k = b.dataset.st; if (k === 'folder') { b.closest('.femdlg').parentElement.remove(); pickResFolder(); return; } if (k === 'graph') { growDlg(); return; } if (!STG) return; go(k === 'first' ? 0 : k === 'last' ? STG.list.length - 1 : STG.at + (k === 'next' ? 1 : -1)); });
+  box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const k = b.dataset.st; if (k === 'folder') { b.closest('.femdlg').parentElement.remove(); pickResFolder(); return; } if (k === 'graph') { growDlg(); return; } if (k === 'auto' || k === 'p95') { if (!RES) return; if (k === 'auto') { RES.lo = RES.hi = null; } else { const v = []; MESH.forEach(M => { if (M.res) for (const x of M.res) if (isFinite(x)) v.push(x); }); v.sort((a, c) => a - c); RES.lo = null; RES.hi = v.length ? +v[Math.floor(v.length * 0.95)].toPrecision(4) : null; } MESH.forEach(M => { M.gl = null; }); draw(); redrawTree(); resDlg(); return; } if (!STG) return; go(k === 'first' ? 0 : k === 'last' ? STG.list.length - 1 : STG.at + (k === 'next' ? 1 : -1)); });
 }
 function applyRes() {
   if (!RES) return; const o2 = MODEL.order === 2, ci = RES.cols.indexOf(RES.col), ui = ['ux', 'uy', 'uz'].map(k => RES.cols.indexOf(k));
@@ -805,14 +807,14 @@ function applyRes() {
   if (!IM) MODEL.parts.filter(p => MESH.has(p.comp)).forEach(p => { const M = MESH.get(p.comp), nn = M.nodes.length / 3, cnt = (o2 ? M.nodes2.length : M.nodes.length) / 3, v = new Float32Array(nn).fill(NaN);
     for (let i = 0; i < nn; i++) { const r = byN.get(off + i + 1); if (!r) continue; const x = mag ? Math.hypot(...ui.map(k => (k >= 0 ? r[k] : 0))) : r[ci]; v[i] = x; if (isFinite(x)) { mn = Math.min(mn, x); mx = Math.max(mx, x); } }
     M.res = v; M.gl = null; off += cnt; });
-  RES.min = mn; RES.max = mx; markBars(); redrawTree(); draw();
+  RES.min = mn; RES.max = mx; if (SHOW === 1 && !RES.shown) SHOW = 3; RES.shown = true; markBars(); redrawTree(); draw();
 }
 function resDlg() {
-  document.querySelectorAll('.femdlg[data-res]').forEach(x => x.parentElement && x.parentElement.remove());
+  let pos = null; document.querySelectorAll('.femdlg[data-res]').forEach(x => { const d = x.parentElement; if (!d) return; pos = [d.style.left, d.style.top]; d.remove(); });
   if (!RES) return; const opts = [...RES.cols.filter(c => c !== 'node'), ...(RES.cols.includes('ux') ? ['|u|'] : [])];
-  const box = dlg(T('해석 결과 — ', 'Results — ') + RES.name, stgHtml() + `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p>${(MESH.get(IKEY) || {}).du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3((MESH.get(IKEY) || {}).umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`,
-    b => { if (b.querySelector('[data-k=off]').checked) { RES = null; MESH.forEach(M => { M.res = null; M.gl = null; }); markBars(); redrawTree(); draw(); return; } RES.col = val(b, 'col'); const de = b.querySelector('[data-k=def]'); if (de) { DEF = Math.max(0, +de.value || 0); MESH.forEach(M => { M.gl = null; }); } applyRes(); });
-  if (box) stgWire(box);
+  const box = dlg(T('해석 결과 — ', 'Results — ') + RES.name, stgHtml() + `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p><label>${T('색 범위 최소 ', 'Colour min ')}<input data-k="lo" type="number" step="any" value="${RES.lo != null ? RES.lo : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"> ${T('최대 ', 'max ')}<input data-k="hi" type="number" step="any" value="${RES.hi != null ? RES.hi : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"></label><p class="nt" style="margin:2px 0"><button type="button" data-st="auto">${T('자동 (전체)', 'Auto (full)')}</button> <button type="button" data-st="p95" title="${T('값이 큰 쪽 5 % 를 빨강으로 묶어 나머지 차이를 잘 보이게', 'clip the top 5 % to red so the rest shows')}">${T('위 5 % 묶기', 'Clip top 5 %')}</button> <small>${T('빈칸 = 자동, 넘는 값은 빨강·파랑으로', 'blank = auto, values beyond are clamped')}</small></p>${(MESH.get(IKEY) || {}).du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3((MESH.get(IKEY) || {}).umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`,
+    b => { if (b.querySelector('[data-k=off]').checked) { RES = null; MESH.forEach(M => { M.res = null; M.gl = null; }); markBars(); redrawTree(); draw(); b.parentElement && b.parentElement.remove(); return; } const nc = val(b, 'col'); if (nc !== RES.col) { RES.lo = RES.hi = null; } else { const g = k => { const v = b.querySelector(`[data-k=${k}]`).value.trim(); return v === '' || !isFinite(+v) ? null : +v; }; RES.lo = g('lo'); RES.hi = g('hi'); } RES.col = nc; setTimeout(() => { if (RES) resDlg(); }, 0); const de = b.querySelector('[data-k=def]'); if (de) { DEF = Math.max(0, +de.value || 0); MESH.forEach(M => { M.gl = null; }); } applyRes(); }, true);
+  if (box) { stgWire(box); if (pos) { const d = box.parentElement; requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => { d.style.left = pos[0]; d.style.top = pos[1]; }))); } }
 }
 
 /* ───── SWX-FE(자체 포트란 swx_fe2d) 결과 열기 — 대표님 12/15 "CAD 프로그램에서 열 수 있는지" ─────
@@ -931,6 +933,7 @@ function matrices() {
   const V = m4.look(eye, t, up), P = m4.persp(fov, w / h, Math.max(dist * 0.002, 1e-3), dist * 6 + sceneR() * 8 + 10);
   MAT = { V, P, PV: m4.mul(P, V), w, h, eye }; return MAT;
 }
+const rLo = () => (RES && RES.lo != null ? RES.lo : RES ? RES.min : 0), rHi = () => (RES && RES.hi != null ? RES.hi : RES ? RES.max : 1);
 function rainbow(t) { t = Math.max(0, Math.min(1, t)); const h = (1 - t) * 0.6667 * 6; const k = n => Math.max(0, Math.min(1, Math.abs(((h + n) % 6) - 3) - 1)); return [k(0), k(4), k(2)]; }
 function faceColors(comp) {   // 겉면 삼각형마다 색: 구속·하중·커플링·미리보기·고른 줄
   const M = MESH.get(comp), nb = M.btri.length / 3, C = new Array(nb).fill(null);
@@ -946,9 +949,11 @@ function buildGL(comp) {
   let N = M.nodes; if (DEF > 0 && M.du && RES) { N = Float64Array.from(M.nodes); for (let i = 0; i < N.length; i++) N[i] += DEF * M.du[i]; }
   const pos = new Float32Array(nb * 9), col = new Float32Array(nb * 9);
   for (let f = 0; f < nb; f++) for (let k = 0; k < 3; k++) { const v = B[f * 3 + k], o = f * 9 + k * 3; pos[o] = N[v * 3]; pos[o + 1] = N[v * 3 + 1]; pos[o + 2] = N[v * 3 + 2];
-    let c = FC[f] || C_MESH; if (R && !FC[f]) { const x = M.res[v]; c = isFinite(x) ? rainbow((x - RES.min) / ((RES.max - RES.min) || 1)) : [0.6, 0.62, 0.65]; } col[o] = c[0]; col[o + 1] = c[1]; col[o + 2] = c[2]; }
+    let c = FC[f] || C_MESH; if (R && !FC[f]) { const x = M.res[v]; c = isFinite(x) ? rainbow((x - rLo()) / ((rHi() - rLo()) || 1)) : [0.6, 0.62, 0.65]; } col[o] = c[0]; col[o + 1] = c[1]; col[o + 2] = c[2]; }
   const es = new Set(), ln = [];
-  for (let f = 0; f < nb; f++) for (let k = 0; k < 3; k++) { const a = B[f * 3 + k], b = B[f * 3 + (k + 1) % 3], key = a < b ? a * 4194304 + b : b * 4194304 + a; if (es.has(key)) continue; es.add(key); ln.push(N[a * 3], N[a * 3 + 1], N[a * 3 + 2], N[b * 3], N[b * 3 + 1], N[b * 3 + 2]); }
+  const addE = (a, b) => { const key = a < b ? a * 4194304 + b : b * 4194304 + a; if (es.has(key)) return; es.add(key); ln.push(N[a * 3], N[a * 3 + 1], N[a * 3 + 2], N[b * 3], N[b * 3 + 1], N[b * 3 + 2]); };
+  if (M.bedge) for (let i = 0; i < M.bedge.length; i += 2) addE(M.bedge[i], M.bedge[i + 1]);
+  else for (let f = 0; f < nb; f++) for (let k = 0; k < 3; k++) { const a = B[f * 3 + k], b = B[f * 3 + (k + 1) % 3], key = a < b ? a * 4194304 + b : b * 4194304 + a; if (es.has(key)) continue; es.add(key); ln.push(N[a * 3], N[a * 3 + 1], N[a * 3 + 2], N[b * 3], N[b * 3 + 1], N[b * 3 + 2]); }
   const mk = (p, c) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const b1 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b1); gl.bufferData(gl.ARRAY_BUFFER, p, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     if (c) { const b2 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b2); gl.bufferData(gl.ARRAY_BUFFER, c, gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0); } else gl.disableVertexAttribArray(1);
     gl.bindVertexArray(null); return { vao, bufs: [b1] }; };
@@ -968,8 +973,8 @@ function drawNow() {
   gl.useProgram(PROG); gl.uniformMatrix4fv(LOC.uPV, false, mt.PV); gl.uniformMatrix4fv(LOC.uV, false, mt.V); gl.enable(gl.DEPTH_TEST);
   MESH.forEach((M, comp) => {
     if (!M.gl || M.gl.sig !== glSig(comp)) buildGL(comp);
-    if (SHOW === 1) { gl.uniform1f(LOC.uLit, 1); gl.uniform1f(LOC.uA, 1); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); gl.bindVertexArray(M.gl.tri.vao); gl.drawArrays(gl.TRIANGLES, 0, M.gl.n); gl.disable(gl.POLYGON_OFFSET_FILL); }
-    if (SHOW >= 1) { gl.uniform1f(LOC.uLit, 0); gl.uniform1f(LOC.uA, SHOW === 1 ? 0.85 : 1); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(M.gl.lin.vao); gl.vertexAttrib3f(1, 0.08, 0.2, 0.14); gl.drawArrays(gl.LINES, 0, M.gl.nl); gl.disable(gl.BLEND); }
+    if (SHOW === 1 || SHOW === 3) { gl.uniform1f(LOC.uLit, 1); gl.uniform1f(LOC.uA, 1); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); gl.bindVertexArray(M.gl.tri.vao); gl.drawArrays(gl.TRIANGLES, 0, M.gl.n); gl.disable(gl.POLYGON_OFFSET_FILL); }
+    if (SHOW === 1 || SHOW === 2) { gl.uniform1f(LOC.uLit, 0); gl.uniform1f(LOC.uA, SHOW === 1 ? 0.85 : 1); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(M.gl.lin.vao); gl.vertexAttrib3f(1, 0.08, 0.2, 0.14); gl.drawArrays(gl.LINES, 0, M.gl.nl); gl.disable(gl.BLEND); }
   });
   gl.bindVertexArray(null);
   // 커플링 거미줄·치수선·국부 영역: 덧 선 (깊이 무시)
@@ -990,7 +995,7 @@ function placeLabels(mt) {
   MODEL.dims.forEach(d => { if (d.a && d.b) lab([(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2], `${esc(d.name)} = ${f3(d.val)}`, 'dm'); });
   MODEL.locals.forEach(l => lab(l.c, `${esc(l.name)} h${l.h}`, 'lc'));
   MODEL.bcs.forEach(b => { const M = MESH.get(b.comp); if (!M || !b.seeds || !b.seeds[0]) return; lab(b.seeds[0].p, `${esc(b.name)}`, 'bc ' + b.type); });
-  if (RES) H.push(`<div class="fbar"><b>${esc(RES.col)}</b><span>${f3(RES.max)}</span><i></i><span>${f3(RES.min)}</span></div>`);
+  if (RES) H.push(`<div class="fbar"><b>${esc(RES.col)}</b><span>${RES.hi != null && RES.hi < RES.max ? '≥ ' : ''}${f3(rHi())}</span><i></i><span>${RES.lo != null && RES.lo > RES.min ? '≤ ' : ''}${f3(rLo())}</span></div>`);
   labels.innerHTML = H.join('');
 }
 /* 찍기: 광선 → 겉면 삼각형 (JS, 파트 상자로 먼저 거름) */
