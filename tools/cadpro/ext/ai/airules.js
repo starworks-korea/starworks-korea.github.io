@@ -35,8 +35,7 @@ const HEAD = '# 스타웍스 설계 지침 묶음 (스타웍스크래프트 CAD 
   + '- 다시 보려면 CAD.rules() (크롬 Claude) 또는 SWAIRules.text() 를 부르십시오.\n'
   + '- 순서: 기획 MD 먼저 → 사진 → 큰 형상(각도 맞춤: 수평·수직 ±3° → 30/45/60 ±2° → 1° 단위) → 작은 형상(반복 형상 분석 먼저) → 구배·R·필렛·활 구배 마지막 → 변형·편차 → 좌표 정렬(밑면 Z=0, 긴 쪽 X) → 도면(치수 스타일·선 정리).\n'
   + '- 판정 문턱 0.2 mm(간격 0.3 mm), 한 번 잰 값이 아니라 띠·구역 평균으로. 측정 오차와 설계 의도는 8가지 기준 점수로 가름(10번 파일).\n'
-  + '- 파일을 만들면 보고에 전체 경로와 파일 이름, 어느 PC 인지를 적으십시오.\n'
-  + '- CAD 안 명령: 스캔 역설계는 SWScan.ops / 글 명령 scanops 의 snap·crown·pattern·align·judge·solid·edges·deform (ext/scan/ai_guide.md).\n';
+  + '- 파일을 만들면 보고에 전체 경로와 파일 이름, 어느 PC 인지를 적으십시오.\n';
 let FILES = null, TXT = '';
 const ready = (async () => {
   const out = [];

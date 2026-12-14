@@ -36,15 +36,20 @@ const ICONS = {
   fem_dim: ['치수 표기 (두 점 거리)', 'Dimension (distance between two points)'],
   fem_def: ['해석 정의 8항목', 'Analysis Definition (8 items)'],
   fem_export: ['해석 입력 내보내기 (.inp 글자 파일)', 'Export Solver Input (.inp text)'],
-  fem_result: ['해석 결과 불러오기 (SWRES·CSV → 색)', 'Load Results (SWRES/CSV → colour)'],
+  fem_result: ['결과 폴더 열기 (모든 단계 한 번에, 기본 = 마지막 결과)', 'Open Results Folder (all steps at once, last step by default)'],
   fem_save: ['FEM 정의 저장 (.Fem_SW)', 'Save FEM Definition (.Fem_SW)'],
-  fem_open: ['FEM 정의 열기 (.Fem_SW)', 'Open FEM Definition (.Fem_SW)'],
+  fem_open: ['폴더 열기 (해석 입력 .inp 와 결과를 폴더에서 찾음)', 'Open Folder (finds the .inp and its results)'],
   fem_exit: ['FEM 나가기 (어셈블리로)', 'Exit FEM (back to Assembly)'],
   fem_solver: ['솔버 바꾸기 (SWX-FE 포트란 ↔ CalculiX)', 'Switch Solver (SWX-FE Fortran / CalculiX)'],
   fem_solve: ['풀기 (PC 솔버 실행 → 결과 폴더)', 'Solve (run the PC solver → result folder)'],
 };
-const FEM_TB = 'fem_add_part fem_size fem_local fem_mesh fem_show | fem_fixed fem_disp fem_force fem_pressure | fem_coupling fem_dim | fem_def fem_solver fem_solve fem_export fem_result | fem_save fem_open fem_exit';
-const FEM_TBN = ['FEM Mesh', 'Restraints & Loads', 'Couplings & Dimensions', 'Solver', 'FEM File'];
+// 묶음 순서는 늘 FEM File → Solver → FEM Mesh → Restraints & Loads → Couplings & Dimensions (대표님 12/15), 모두 오른쪽 막대
+const FEM_TB = 'fem_save fem_open fem_exit | fem_result fem_def fem_solver fem_solve fem_export | fem_add_part fem_size fem_local fem_mesh fem_show | fem_fixed fem_disp fem_force fem_pressure | fem_coupling fem_dim';
+// 묶음 이름은 index.html GNAME(첫 아이콘 기준) — fem_save 'FEM File' 등
+/* 아이콘 줄 수 기본값으로 한 번 되돌림: PC 3개씩, 휴대폰 1개씩 (대표님 12/15) */
+try { if (localStorage.getItem('swcad.tbc23312') !== '1') { localStorage.setItem('swcad.tbc23312', '1'); localStorage.removeItem('swcad.tbcols'); if (typeof tbColsApply === 'function') tbColsApply(); } } catch (e) { }
+/* FEM 묶음은 늘 기본 순서로: 켤 때마다 FEM 묶음 자리 기억(asm:fem_…)을 지움 */
+function tbFemReset() { try { if (typeof TB === 'undefined') return; let ch = false; Object.keys(TB).forEach(k => { if (/^asm:fem_/.test(k)) { delete TB[k]; ch = true; } }); if (ch && typeof tbSave === 'function') tbSave(); } catch (e) { } }
 if (typeof LABEL !== 'undefined') Object.keys(ICONS).forEach(k => { LABEL[k] = ICONS[k][1]; });
 const BCT = { fixed: ['고정', 'Fixed', [0.18, 0.42, 0.95]], disp: ['변위', 'Displacement', [0.05, 0.7, 0.85]], force: ['힘', 'Force', [0.93, 0.25, 0.22]], pressure: ['압력', 'Pressure', [0.95, 0.58, 0.08]] };
 const C_MESH = [0.56, 0.8, 0.64], C_CP = [0.62, 0.32, 0.9], C_PRE = [1, 0.75, 0.1];
@@ -227,16 +232,15 @@ async function cylFit(M, faces) {
 }
 
 /* ───── 도구 막대 바꾸기 (FEM 모드) ───── */
-let ASM0 = null, TBN0 = null;
+let ASM0 = null;
 function swapBars(on) {
   if (on && !ASM0) {
     ASM0 = WB.asm;   // 스캔 등 다른 확장이 FEM 동안 tb 를 써 넣어도 원래 Assembly 막대는 건드리지 않음
     WB.asm = { name: 'FEM Analysis', icon: 'wb_assembly', ins: 'FEM', mode: '3d', doc: ASM0.doc, get tb() { return FEM_TB; }, set tb(v) { } };
-    if (typeof TBNAME !== 'undefined') { TBN0 = TBNAME.asm; Object.defineProperty(TBNAME, 'asm', { configurable: true, get: () => FEM_TBN, set: v => { TBN0 = v; } }); }
   } else if (!on && ASM0) {
     WB.asm = ASM0; ASM0 = null;
-    if (typeof TBNAME !== 'undefined') { delete TBNAME.asm; TBNAME.asm = TBN0; }
   }
+  if (on) tbFemReset();
   if (typeof bars === 'function') try { bars(); } catch (e) { }
   markBars();
 }
@@ -247,11 +251,11 @@ function markBars() {
 }
 function enterFem() {
   if (!isProd()) return tell(T('FEM 은 Product(조립) 문서에서 씁니다', 'FEM works in a Product (assembly) document'));
-  hook(); FEM_ON = true; swapBars(true); ensureView(); view.hidden = false; redrawTree(); draw(); if (MESH.size) setTimeout(() => checkStale(), 300);
+  hook(); FEM_ON = true; swapBars(true); setTimeout(paintTop, 0); ensureView(); view.hidden = false; redrawTree(); draw(); if (MESH.size) setTimeout(() => checkStale(), 300);
   try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
   tell(T('FEM: 조립 트리의 부품을 FEM.1 로 끌어 놓거나, 부품을 고르고 [파트 가져오기] → [격자 생성]', 'FEM: drag components onto FEM.1 (or select and Add Part) → Generate Mesh'));
 }
-function exitFem(quiet) { if (!FEM_ON) return; FEM_ON = false; setTool(null); swapBars(false); if (view) view.hidden = true; SEL = null; redrawTree();
+function exitFem(quiet) { if (!FEM_ON) return; FEM_ON = false; setTimeout(paintTop, 0); setTool(null); swapBars(false); if (view) view.hidden = true; SEL = null; redrawTree();
   if (!quiet) { selProd(); tell(T('어셈블리로 돌아왔습니다 — Product 선택됨, New Part 로 새 파트를 만들 수 있습니다 (FEM.1 을 두 번 누르면 다시 FEM)', 'Back to Assembly — Product selected (double-click FEM.1 to return)')); } }
 // 어셈블리로 돌아오면 Product 줄을 선택 색으로 (대표 12/14 23:35)
 function selProd() { setTimeout(() => { const r = document.querySelector('#tree .row.k-prod'); if (r && !r.classList.contains('sel')) try { r.click(); } catch (e) { } }, 60); }
@@ -266,7 +270,7 @@ function bindBack() {
   document.addEventListener('dblclick', go, true);
 }
 const setWB0 = window.setWB;
-if (typeof setWB0 === 'function') window.setWB = (k, m) => { if (FEM_ON && k !== 'asm') exitFem(true); setWB0(k, m); };
+if (typeof setWB0 === 'function') window.setWB = (k, m) => { if (FEM_ON && k !== 'asm') exitFem(true); setWB0(k, m); setTimeout(() => { try { paintTop(); } catch (e) { } }, 0); };
 
 /* ───── 트리: Product 아래 FEM.1 ───── */
 const GL = { fem: '▦', grp: '▸', part: '◧', mesh: '▲', loc: '◎', bc: '⊥', cp: '⊕', dim: '↔', def: '≡' };
@@ -601,8 +605,24 @@ async function dl(name, text) {
 }
 function pickTexts(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = accept; i.onchange = async () => { const o = []; for (const f of i.files || []) o.push({ name: f.name, text: await f.text() }); res(o); }; i.click(); }); }
 function pickText(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = async () => { const f = i.files && i.files[0]; res(f ? { name: f.name, text: await f.text() } : null); }; i.click(); }); }
+/* 폴더 고르기 — 대표님 12/15 "폴더만 지정하면 끝나도록, 여러 개 찍게 하지 말고" (하위 폴더까지 한 번에) */
+const FTXT = /\.(inp|csv|frd|swres|dat|txt|fem_sw|json)$/i;
+function pickFolder() { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.setAttribute('webkitdirectory', ''); i.onchange = () => { const o = []; for (const f of i.files || []) { const p = f.webkitRelativePath || f.name; if (FTXT.test(f.name) && f.size < 200e6) o.push({ name: f.name, path: p, depth: p.split('/').length, file: f }); } res(o); }; i.oncancel = () => res([]); i.click(); }); }
+const readF = async f => { if (f.text == null) f.text = await f.file.text(); return f; };
+/* 해석 입력 고르기: 가장 위 폴더의 .inp (여럿이면 이름순 첫째) */
+function pickInp(list) { const a = list.filter(f => /\.inp$/i.test(f.name)).sort((x, y) => x.depth - y.depth || x.path.localeCompare(y.path)); return a[0] || null; }
 ACT.fem_save = async () => { const name = (PROD || 'Product1').replace(/\.[^.]*$/, '') + '.Fem_SW'; await dl(name, JSON.stringify(MODEL, null, 1)); tell(T('FEM 정의 저장: ', 'FEM definition saved: ') + name + T(' (격자는 [격자 생성]으로 다시 만듭니다)', ' (meshes are regenerated)')); };
-ACT.fem_open = async () => { const f = await pickText('.Fem_SW,.json,.inp'); if (!f) return; if (/\.inp$/i.test(f.name)) { try { importInp(f.name, f.text); } catch (e) { tell(T('.inp 를 읽지 못했습니다: ', 'Cannot read .inp: ') + e.message); } return; } try { const o = JSON.parse(f.text); if (!o || !Array.isArray(o.parts)) throw new Error('형식'); MODEL = Object.assign(blank(), o); MESH.clear(); RES = null; NID = 1 + Math.max(0, ...allItems().map(x => x.id || 0));
+ACT.fem_open = async () => {
+  const list = await pickFolder(); if (!list.length) return tell(T('폴더에 .inp·.Fem_SW·결과 파일이 없습니다', 'No .inp/.Fem_SW/result files in that folder'));
+  const inp = pickInp(list);
+  if (inp) { await readF(inp); try { importInp(inp.path, inp.text); } catch (e) { return tell(T('.inp 를 읽지 못했습니다: ', 'Cannot read .inp: ') + e.message); }
+    const n = list.filter(f => /\.inp$/i.test(f.name)).length; if (n > 1) tell(T(`해석 입력 ${inp.path} 를 열었습니다 (폴더에 .inp ${n}개 — 가장 위 폴더 것)`, `Opened ${inp.path} (${n} .inp in folder — top-most used)`));
+    if (stagesOf(list).length || list.some(f => /^(growth|pv)\.csv$/i.test(f.name))) await loadFolder(list, true); return; }
+  const def = list.filter(f => /\.(fem_sw|json)$/i.test(f.name)).sort((x, y) => x.depth - y.depth)[0];
+  if (def) { await readF(def); openDef(def); return; }
+  tell(T('폴더에 해석 입력(.inp)이나 FEM 정의(.Fem_SW)가 없습니다', 'No .inp or .Fem_SW in that folder'));
+};
+function openDef(f) { try { const o = JSON.parse(f.text); if (!o || !Array.isArray(o.parts)) throw new Error('형식'); MODEL = Object.assign(blank(), o); MESH.clear(); RES = null; NID = 1 + Math.max(0, ...allItems().map(x => x.id || 0));
   const lost = MODEL.parts.filter(p => !compOf(p.comp)); saveLS(); redrawTree(); draw(); tell(T('FEM 정의를 열었습니다 — [격자 생성]을 누르십시오', 'FEM definition opened — press Generate Mesh') + (lost.length ? T(` (조립에 없는 부품 ${lost.length}개)`, ` (${lost.length} missing components)`) : '')); } catch (e) { tell(T('FEM 정의를 읽지 못했습니다: ', 'Cannot read FEM definition: ') + e.message); } };
 
 
@@ -689,6 +709,19 @@ ACT.fem_open_inp = async () => { const f = await pickText('.inp'); if (!f) retur
    1 0.0 0.0 -1.2e-3 12.5
    … (공백·쉼표 모두 됨, ** 로 시작하면 주석) */
 /* CalculiX .frd (글자): 마지막 단계의 DISP(ux uy uz)·STRESS(sxx syy szz sxy syz szx → mises) — 절점 번호 = 내보낸 .inp 번호 */
+/* .frd 증분별로 나눔 (1PSTEP 줄마다 새 증분) → [{inc, time, cols, rows}] */
+function frdSteps(text) {
+  const out = [], lines = text.split(/\r?\n/); let cur = null, buf = [];
+  const flush = () => { if (cur && buf.length) { try { const R = parseFrd(buf.join('\n')); out.push(Object.assign(cur, R)); } catch (e) { } } buf = []; };
+  // 증분 = 100CL 줄의 시간 값이 바뀔 때, 또는 같은 시간에 DISP 가 다시 나올 때
+  let seenU = false;
+  for (const ln of lines) { if (/^\s*1PSTEP/.test(ln)) continue;
+    if (/^\s*100C/.test(ln)) { const t = +ln.slice(12, 24); if (!cur || (isFinite(t) && t !== cur.time)) { flush(); cur = { inc: out.length + 1, time: isFinite(t) ? t : 0 }; seenU = false; } }
+    if (cur && /^\s*-4\s+DISP/.test(ln)) { if (seenU) { flush(); cur = { inc: out.length + 1, time: cur.time }; } seenU = true; }
+    if (cur) buf.push(ln); }
+  flush(); out.forEach((o, i) => { o.inc = i + 1; }); if (!out.length) { try { out.push(Object.assign({ inc: 1, time: 1 }, parseFrd(text))); } catch (e) { } }
+  return out;
+}
 function parseFrd(text) {
   const lines = text.split(/\r?\n/), by = new Map(); let blk = null, wid = 10;
   const row = n => { let r = by.get(n); if (!r) { r = [n, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN]; by.set(n, r); } return r; };
@@ -713,11 +746,57 @@ function parseRes(text) {
   cols = cols || ['node', ...rows[0].slice(1).map((_, i) => 'v' + (i + 1))];
   return { cols, rows, meta: meta.trim() };
 }
-ACT.fem_result = async () => {
-  if (RES) { resDlg(); return; }
-  const fs = await pickTexts('.frd,.swres,.txt,.csv,.dat'); if (!fs.length) return;
-  try { loadResults(fs); } catch (e) { tell(T('결과를 읽지 못했습니다: ', 'Cannot read results: ') + e.message); }
-};
+ACT.fem_result = async () => { if (RES && STG) { resDlg(); return; } await pickResFolder(); };
+async function pickResFolder() {
+  const list = await pickFolder(); if (!list.length) return;
+  try { if (!MESH.size) { const inp = pickInp(list); if (inp) { await readF(inp); importInp(inp.path, inp.text); } } await loadFolder(list, false); }
+  catch (e) { tell(T('결과를 읽지 못했습니다: ', 'Cannot read results: ') + e.message); }
+}
+/* ───── 결과 단계 목록 (ANSYS Read Results 의 Load Step/Substep, CFX 시간 단계처럼) — 대표님 12/15 "다 불러와서 내가 선택, 기본은 마지막" ─────
+   시리즈 = SWX-FE 결과 폴더(disp_/field_ 단계 T1·daNN) 또는 .frd 파일 하나(증분마다 한 단계). 기본 = 마지막 시리즈의 마지막 단계. */
+let STG = null;
+const tagKey = t => /^t(\d+)$/i.test(t) ? -1000 + +t.slice(1) : /^da(\d+(?:\.\d+)?)$/i.test(t) ? +t.slice(2) : 1e6;
+const tagLab = t => /^t\d+$/i.test(t) ? T('첫 하중 ', 'first load ') + t : /^da/i.test(t) ? 'Δa ' + (+t.slice(2)) + ' mm' : t;
+function stagesOf(list) {
+  const out = [], swx = new Map();
+  list.forEach(f => { const m = /^(disp|field)_(.+)\.csv$/i.exec(f.name); if (!m) return; const dir = f.path.slice(0, f.path.length - f.name.length) || './', k = dir + '|' + m[2]; let g = swx.get(k); if (!g) { g = { series: dir, tag: m[2], files: [] }; swx.set(k, g); } g.files.push(f); });
+  [...swx.values()].sort((a, b) => a.series.localeCompare(b.series) || tagKey(a.tag) - tagKey(b.tag)).forEach(g => out.push({ kind: 'swx', series: 'SWX-FE · ' + g.series, tag: g.tag, label: tagLab(g.tag), files: g.files }));
+  list.filter(f => /\.(frd|swres)$/i.test(f.name)).sort((a, b) => a.path.localeCompare(b.path)).forEach(f => out.push({ kind: /\.frd$/i.test(f.name) ? 'frd' : 'one', series: (/\.frd$/i.test(f.name) ? 'CalculiX · ' : '') + f.path, label: f.name, files: [f] }));
+  return out;
+}
+async function loadFolder(list, quiet) {
+  GROW = null; const gp = list.filter(f => /^(growth|pv)\.csv$/i.test(f.name)); for (const f of gp) await readF(f);
+  let st = stagesOf(list);
+  // .frd 는 증분마다 한 단계로 펼침
+  const ex = []; for (const s of st) { if (s.kind !== 'frd') { ex.push(s); continue; } await readF(s.files[0]); const f0 = s.files[0], steps = (f0.steps = f0.steps || frdSteps(f0.text)); if (!steps.length) continue; steps.forEach((p, i) => ex.push({ kind: 'frd', series: s.series, label: T('증분 ', 'inc ') + p.inc + ' · t=' + (+p.time).toPrecision(4), files: s.files, at: i, n: steps.length })); }
+  st = ex; if (!st.length && !gp.length) throw new Error(T('폴더에 결과(disp_·field_ csv, .frd, SWRES)가 없습니다', 'no results (disp_/field_ csv, .frd, SWRES) in folder'));
+  if (gp.length) loadResults(gp.map(f => ({ name: f.name, text: f.text })), true);
+  STG = { list: st, at: st.length - 1 }; if (st.length) await loadStage(STG.at, true);
+  if (GROW && GROW.grow) draw();
+  if (st.length) resDlg(); else if (GROW) growDlg();
+  tell(T(`결과 ${st.length}단계를 읽었습니다 — 지금 보는 것: ${st.length ? stLabel(st[STG.at]) : '그래프'} (결과 창에서 단계 고르기)`, `${st.length} result steps read — showing ${st.length ? stLabel(st[STG.at]) : 'charts'} (pick a step in the Results window)`));
+}
+const stLabel = s => s.series.replace(/\/$/, '') + ' — ' + s.label;
+async function loadStage(i, quiet) {
+  const s = STG && STG.list[i]; if (!s) return; STG.at = i; for (const f of s.files) await readF(f);
+  if (s.kind === 'frd') { const f0 = s.files[0], R = (f0.steps = f0.steps || frdSteps(f0.text))[s.at]; if (!MESH.size) return tell(T('격자를 먼저 만들거나 .inp 를 여십시오', 'Generate a mesh or open the .inp first')); const keep = RES && R.cols.includes(RES.col) ? RES.col : null; RES = { name: stLabel(s), cols: R.cols, rows: R.rows, col: keep || (R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1]) }; applyRes(); }
+  else { const keep = RES && RES.col; loadResults(s.files.map(f => ({ name: f.name, text: f.text })), true); if (RES) { RES.name = stLabel(s); if (keep && RES.cols.includes(keep)) { RES.col = keep; applyRes(); } } }
+  // 균열 진전 표와 맞춤: Δa 단계면 그래프 표시 줄도 그 Δa 로
+  if (s.kind === 'swx' && GROW && GROW.grow) { const g = GROW.grow, di = g.cols.indexOf('da'); const want = /^da/i.test(s.tag) ? +s.tag.slice(2) : 0; let b = 0; g.rows.forEach((r, k) => { if (Math.abs(r[di] - want) < Math.abs(g.rows[b][di] - want) || (Math.abs(r[di] - want) === Math.abs(g.rows[b][di] - want) && /^da/i.test(s.tag))) b = k; }); GROW.at = /^t/i.test(s.tag) ? 0 : b; redrawTree(); draw(); }
+}
+/* 결과 창 맨 위: 시리즈·단계 고르기 + 처음/이전/다음/마지막 + 다른 폴더 */
+function stgHtml() {
+  if (!STG || !STG.list.length) return `<p class="nt"><button type="button" data-st="folder">${T('결과 폴더 고르기…', 'Pick results folder…')}</button></p>`;
+  const groups = []; STG.list.forEach((s, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== s.series) { g = { name: s.series, items: [] }; groups.push(g); } g.items.push([i, s.label]); });
+  const opt = groups.map(g => `<optgroup label="${esc(g.name)}">${g.items.map(([i, l]) => `<option value="${i}"${i === STG.at ? ' selected' : ''}>${esc(l)}${i === STG.list.length - 1 ? T(' (마지막)', ' (last)') : ''}</option>`).join('')}</optgroup>`).join('');
+  const b = (k, t, e) => `<button type="button" data-st="${k}" title="${e}">${t}</button>`;
+  return `<label>${T('결과 단계 ', 'Result step ')}<select data-k="stg" style="max-width:260px">${opt}</select></label><p class="nt" style="margin:4px 0">${b('first', '|◀', T('처음', 'First'))} ${b('prev', '◀', T('이전', 'Previous'))} ${b('next', '▶', T('다음', 'Next'))} ${b('last', '▶|', T('마지막', 'Last'))} ${STG.at + 1}/${STG.list.length} ${b('folder', T('다른 폴더…', 'Other folder…'), T('결과 폴더 다시 고르기', 'Pick another results folder'))}${GROW ? ' ' + b('graph', T('균열 진전 그래프', 'Crack-growth charts'), 'P–vLL · CTOA · J') : ''}</p>`;
+}
+function stgWire(box) {
+  box.setAttribute('data-res', '1'); const go = async i => { if (!STG) return; i = Math.max(0, Math.min(STG.list.length - 1, i)); await loadStage(i); resDlg(); };
+  const sel = box.querySelector('[data-k=stg]'); if (sel) sel.onchange = () => go(+sel.value);
+  box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const k = b.dataset.st; if (k === 'folder') { b.closest('.femdlg').parentElement.remove(); pickResFolder(); return; } if (k === 'graph') { growDlg(); return; } if (!STG) return; go(k === 'first' ? 0 : k === 'last' ? STG.list.length - 1 : STG.at + (k === 'next' ? 1 : -1)); });
+}
 function applyRes() {
   if (!RES) return; const o2 = MODEL.order === 2, ci = RES.cols.indexOf(RES.col), ui = ['ux', 'uy', 'uz'].map(k => RES.cols.indexOf(k));
   const mag = RES.col === '|u|' || RES.col === 'umag'; let mn = 1e300, mx = -1e300, off = 0; const byN = new Map(); RES.rows.forEach(r => byN.set(r[0], r));
@@ -729,9 +808,11 @@ function applyRes() {
   RES.min = mn; RES.max = mx; markBars(); redrawTree(); draw();
 }
 function resDlg() {
+  document.querySelectorAll('.femdlg[data-res]').forEach(x => x.parentElement && x.parentElement.remove());
   if (!RES) return; const opts = [...RES.cols.filter(c => c !== 'node'), ...(RES.cols.includes('ux') ? ['|u|'] : [])];
-  dlg(T('해석 결과 — ', 'Results — ') + RES.name, `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p>${(MESH.get(IKEY) || {}).du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3((MESH.get(IKEY) || {}).umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`,
+  const box = dlg(T('해석 결과 — ', 'Results — ') + RES.name, stgHtml() + `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p>${(MESH.get(IKEY) || {}).du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3((MESH.get(IKEY) || {}).umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`,
     b => { if (b.querySelector('[data-k=off]').checked) { RES = null; MESH.forEach(M => { M.res = null; M.gl = null; }); markBars(); redrawTree(); draw(); return; } RES.col = val(b, 'col'); const de = b.querySelector('[data-k=def]'); if (de) { DEF = Math.max(0, +de.value || 0); MESH.forEach(M => { M.gl = null; }); } applyRes(); });
+  if (box) stgWire(box);
 }
 
 /* ───── SWX-FE(자체 포트란 swx_fe2d) 결과 열기 — 대표님 12/15 "CAD 프로그램에서 열 수 있는지" ─────
@@ -767,9 +848,9 @@ function nodeTable(R, name) {
   R.rows.forEach(r => { const id = byOrder ? IMP.order[r[0] - 1] : r[0]; if (id == null) return; keys.forEach(k => put(id, k, r[c.indexOf(k)])); });
   return { out, keys };
 }
-function loadResults(files) {
+function loadResults(files, quiet) {
   const frd = files.filter(f => /\.frd$/i.test(f.name) || /^\s*1C/m.test(f.text.slice(0, 2000)));
-  if (frd.length) { if (!MESH.size) return tell(T('격자를 먼저 만들거나 .inp 를 여십시오', 'Generate a mesh or open the .inp first')); const R = parseFrd(frd[0].text); RES = { name: frd[0].name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); resDlg(); return; }
+  if (frd.length) { if (!MESH.size) return tell(T('격자를 먼저 만들거나 .inp 를 여십시오', 'Generate a mesh or open the .inp first')); const R = parseFrd(frd[0].text); RES = { name: frd[0].name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); if (!quiet) resDlg(); return; }
   const node = [], names = [], metas = [];
   files.forEach(f => { const R = parseRes(f.text), k = resKind(f.name, R);
     if (k === 'grow' || k === 'pv') { GROW = GROW || {}; GROW[k] = { name: f.name, cols: R.cols, rows: R.rows }; if (k === 'grow') GROW.at = R.rows.length - 1; return; }
@@ -781,9 +862,10 @@ function loadResults(files) {
     const rows = [...all.entries()].map(([id, o]) => [id, ...cols.map(k => (o[k] == null ? NaN : o[k]))]);
     const pref = ['seq', 'mises', 'eqp', 'syy'].find(k => cols.includes(k)) || cols[cols.length - 1];
     RES = { name: names.join(' + ') + (metas.length ? ' (' + metas[0] + ')' : ''), cols: ['node', ...cols], rows, col: pref };
-    applyRes(); resDlg();
+    applyRes(); if (!quiet) resDlg();
   }
   if (GROW) redrawTree();
+  if (quiet) return;
   if (GROW && GROW.grow) { draw(); growDlg(); } else if (GROW && GROW.pv && !node.length) growDlg();
 }
 /* 균열 진전 그래프 창 (SVG) — 진전 표를 단계별로 넘기며 3D 에 균열 끝 표시 */
@@ -803,7 +885,9 @@ function growDlg() {
       + chartSVG(c('da'), c('ctoa_deg'), 'Δa mm', 'CTOA °', i, '#d2691e')
       + chartSVG(c('da'), c('j_dom3'), 'Δa mm', 'J N/mm', i, '#2a9d4b'); }
   else if (p) { const c = k => p.rows.map(r => r[p.cols.indexOf(k)]); html += `<p class="nt">${esc(p.name)}</p>` + chartSVG(c('u_pilot'), c('p'), 'U pilot mm', 'P N', null, '#1a6be0'); }
+  if (RES && STG) html += `<p class="nt"><button type="button" data-st="back">${T('결과 단계 창으로', 'Back to result steps')}</button></p>`;
   const b = dlg(T('균열 진전 결과', 'Crack growth results'), html, () => { });
+  const bk = b && b.querySelector('[data-st=back]'); if (bk) bk.onclick = () => resDlg();
   const sl = b && b.querySelector('[data-k=at]'); if (sl) sl.oninput = () => { GROW.at = +sl.value; draw(); b.parentElement && b.parentElement.remove(); growDlg(); };
 }
 /* 3D 덧 선: 균열 끝(지금 단계)·처음 균열 끝·열린 균열면 */
@@ -995,16 +1079,32 @@ let SH = null, PEND = false, POLL = 0, RUNSIG = '';
 function topBar() {
   const tb = $id('tabbar'); if (!tb || $id('femTop')) return;
   const box = document.createElement('div'); box.id = 'femTopBox'; box.style.cssText = 'display:flex;gap:4px;align-items:center;margin:0 10px;flex:none';
+  if (!$id('femTopCss')) { const c = document.createElement('style'); c.id = 'femTopCss';
+    /* 어셈블리·로봇·FEM 은 이 묶음에만 둔다 (위 작업대 아이콘 줄의 같은 두 개는 숨김) — 대표님 12/15 */
+    c.textContent = '#wbs .ib[data-n="wb_robot"],#wbs .ib[data-n="wb_assembly"]{display:none}#femWbs{display:flex;gap:2px;padding:0 4px;border-left:1px solid #c5ccd8;border-right:1px solid #c5ccd8}.femwb{width:30px;height:30px;padding:2px;border:1px solid transparent;border-radius:4px;background:none;cursor:pointer;display:grid;place-items:center}.femwb img{width:24px;height:24px;pointer-events:none}.femwb:hover{background:#e7edf6;border-color:#b8c3d6}.femwb.on{background:#dbe7fb;border-color:#1a6be0;box-shadow:inset 0 0 0 1px #1a6be0}';
+    document.head.append(c); }
   const mk = (id, txt, tt, fn) => { const b = document.createElement('button'); b.id = id; b.textContent = txt; b.title = tt;
     b.style.cssText = 'height:26px;min-width:30px;padding:0 9px;border:1px solid #8a94a6;border-radius:3px;background:#f3f5f8;color:#1d2733;font:bold 12px sans-serif;cursor:pointer';
     b.onclick = e => { e.stopPropagation(); fn(); paintTop(); }; return b; };
+  const ic = (id, icon, tt, fn) => { const b = document.createElement('button'); b.id = id; b.className = 'femwb'; b.title = tt; b.setAttribute('aria-label', tt);
+    b.innerHTML = '<img src="icons/' + icon + '.svg" alt="">'; b.onclick = e => { e.stopPropagation(); fn(); setTimeout(paintTop, 0); setTimeout(paintTop, 400); }; return b; };
+  const rb = () => window.SWRobotWB && SWRobotWB.show;
+  const grp = document.createElement('div'); grp.id = 'femWbs';
+  grp.append(
+    ic('asmTop', 'wb_assembly', T('어셈블리 — 로봇·FEM 을 끄고 조립으로', 'Assembly — turn Robot and FEM off'), () => { if (FEM_ON) exitFem(); if (rb() && SWRobotWB.shown()) SWRobotWB.show(false); if (S.wb !== 'asm') setWB('asm'); }),
+    ic('rbTop', 'wb_robot', T('로봇 켜기·끄기 — 켜면 트리에 RobotCell 이 생깁니다', 'Robot on/off — shows the RobotCell in the tree'), () => { if (!rb()) return tell(T('로봇 작업대를 읽지 못했습니다', 'Robot workbench not loaded'));
+      if (SWRobotWB.shown()) SWRobotWB.show(false); else { if (FEM_ON) exitFem(true); SWRobotWB.show(true); } }),
+    ic('femTop', 'wb_fem', T('해석(FEM) 켜기·끄기 — 켜면 트리 맨 아래에 FEM.1 이 생깁니다', 'Analysis (FEM) on/off — adds FEM.1 at the bottom of the tree'), () => { if (FEM_ON) return exitFem();
+      if (rb() && SWRobotWB.shown()) SWRobotWB.show(false); if (S.wb !== 'asm') { setWB('asm'); setTimeout(enterFem, 120); } else enterFem(); }));
   box.append(mk('treeLess', T('트리 −', 'Tree −'), T('트리 아래 단계를 한 단계 접기', 'Collapse the tree by one level'), () => treeLevel(-1)),
-    mk('treeMore', T('트리 +', 'Tree +'), T('트리 아래 단계를 한 단계 펴기', 'Expand the tree by one level'), () => treeLevel(1)),
-    mk('femTop', 'FEM', T('해석(FEM) 켜기·끄기 — 켜면 트리 맨 아래에 FEM.1 이 생깁니다', 'Analysis (FEM) on/off — adds FEM.1 at the bottom of the tree'), () => (FEM_ON ? exitFem() : enterFem())));
+    mk('treeMore', T('트리 +', 'Tree +'), T('트리 아래 단계를 한 단계 펴기', 'Expand the tree by one level'), () => treeLevel(1)), grp);
   const wbs = $id('wbs'); if (wbs && wbs.parentElement === tb) tb.insertBefore(box, wbs); else tb.append(box);
+  addEventListener('sw-rbon', () => setTimeout(paintTop, 0));
   paintTop();
 }
-function paintTop() { const b = $id('femTop'); if (!b) return; b.style.background = FEM_ON ? '#1a6be0' : '#f3f5f8'; b.style.color = FEM_ON ? '#fff' : '#1d2733'; b.style.borderColor = FEM_ON ? '#1a6be0' : '#8a94a6'; }
+function paintTop() { const rbOn = !!(window.SWRobotWB && SWRobotWB.shown && SWRobotWB.shown());
+  const set = (id, on) => { const b = $id(id); if (b) b.classList.toggle('on', on); };
+  set('femTop', FEM_ON); set('rbTop', rbOn); set('asmTop', !FEM_ON && !rbOn && typeof S !== 'undefined' && S.wb === 'asm'); }
 function treeLevel(dir) {
   const box = $id('tree'); if (!box) return;
   const rows = [...box.querySelectorAll('.row')].map(r => { const tw = r.querySelector('.tw'); let d = 0, e = r; while (e && e !== box) { if (e.tagName === 'UL') d++; e = e.parentElement; } return { tw, d, s: tw ? tw.textContent.trim() : '' }; }).filter(x => x.tw && (x.s === '−' || x.s === '+'));
@@ -1056,7 +1156,7 @@ ACT.fem_solve = () => {
 function boot() { hook(); watchTree(); bindInput(); bindBack(); redrawTree(); topBar(); try { femShellState(st()); } catch (e) { } }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', boot); else boot();
 setTimeout(boot, 1500);
-window.SWFem = { enter: enterFem, exit: exitFem, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
+window.SWFem = { stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: redrawTree,
   importInp, loadResults, setDef: k => { DEF = k; MESH.forEach(M => { M.gl = null; }); draw(); }, grow: () => GROW, imp: () => IMP, res: () => RES, nodesOf, fitHole: it => { const M = MESH.get(it.comp); const c = M && (M.shell ? circleFit(M, nodesOf(it)) : null); if (c) Object.assign(it, c); return c; }, checkStale };
