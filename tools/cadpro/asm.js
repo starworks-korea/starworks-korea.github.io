@@ -1049,10 +1049,27 @@
   });
   const readAll = async list => { const out = []; for (const f of list) out.push({ name: f.name, path: f.path, b64: b64of(new Uint8Array(await f.file.arrayBuffer())) }); return out; };
   // File > Open: 파일을 여러 개 고를 수 있음. Product 파일이 있으면 함께 고른 부품 파일(또는 연결한 폴더)에서 링크를 찾아 한 번에 엶
+  let DIRSKIP = false;
   const openMany = async pre => {
     const picked = Array.isArray(pre) ? pre.slice() : await pickMany(SW.OPENACC || ((SW.CAD3D || '.Part_SW,.Product_SW') + (SW.CAD2D ? ',' + SW.CAD2D : ''))); if (!picked.length) return;   // V218: 2D(DXF·DWG·SVG·AI·PDF)도 골라 도면 새 탭으로
     if (SW.sniff && SW.known) for (const f of picked) if (!SW.known(f.name)) { const u8 = new Uint8Array(await f.file.arrayBuffer()), nm = await SW.sniff(f.name, u8); if (nm !== f.name) { f.name = nm; f.path = nm; f.file = new File([u8], nm); } }   // V233.3: .bin 등은 파일 머리로
     const prod = picked.find(f => /\.product_sw$/i.test(f.name));
+    /* 12/15 대표님 "그런 파일들을 열면 우리 캐드랑 자동으로 연동": 로봇 셀 파일만 열면 → 기억한 저장 폴더에서 짝 Product("<이름>.Product_SW")를 찾아 함께 엶(로봇·부품까지 다 되살림).
+       못 찾으면 지금 Product 에 로봇 셀만 넣음. 로봇 모델·프로그램·기계 파일은 로봇 작업대로 바로 */
+    if (!prod) { const cell = picked.find(f => /\.robotcell_sw$/i.test(f.name));
+      if (cell && !DIRSKIP) { const want = cell.name.replace(/\.robotcell_sw$/i, '.Product_SW');
+        try { if (!DIR) await useSaved(false); if (DIR) { const u8 = await readDir(want); say('짝 Product 를 저장 폴더에서 찾아 함께 엽니다: ' + want); return openMany(picked.concat([{ name: want, path: want, file: new File([u8], want) }])); } } catch (e) {}
+        // 기억한 저장 폴더가 있는데 이번에 아직 허락을 안 받았으면(앱을 막 켠 때) 단추 한 번으로 허락받고 짝 Product 와 함께 엶
+        if (!DIR && SAVEDDIR && SAVEDDIR.requestPermission && window.notice && !(pre && pre.__asked)) { const rest = picked.slice();
+          window.notice('로봇 셀 파일', `${cell.name} 의 짝 Product(${want})를 저장 폴더 '${SAVEDDIR.name}' 에서 찾아 함께 열려면 폴더 사용을 허락해 주세요.`, () => {});
+          const nb = document.querySelector('#notice .nb');
+          if (nb) { const b = document.createElement('button'); b.type = 'button'; b.textContent = `'${SAVEDDIR.name}' 폴더 허락하고 열기`; b.style.fontWeight = '700';
+            b.onclick = async () => { window.notice(); await useSaved(true); const again = rest.slice(); again.__asked = true; openMany(again); };
+            const c = document.createElement('button'); c.type = 'button'; c.textContent = '로봇 셀만 열기'; c.onclick = () => { window.notice(); const again = rest.slice(); again.__asked = true; DIRSKIP = true; openMany(again).finally(() => { DIRSKIP = false; }); };
+            const cx = nb.querySelector('button'); nb.insertBefore(b, cx); nb.insertBefore(c, cx); return; } } }
+      for (const f of picked.filter(f => XEXT.test(f.name))) { const ok = window.SWRobotWB && SWRobotWB.openFile ? await SWRobotWB.openFile({ name: f.name, u8: new Uint8Array(await f.file.arrayBuffer()) }) : false;
+        if (!ok) say('곁들이 파일은 짝 Product 와 함께 고르세요: ' + f.name); }
+      picked.splice(0, picked.length, ...picked.filter(f => !XEXT.test(f.name))); }
     if (!prod) { for (const f of picked) { if (XEXT.test(f.name)) { say('곁들이 파일은 짝 Product 와 함께 고르세요: ' + f.name); continue; } const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) { await SW.open2D(f.name, u8); await new Promise(r => setTimeout(r, 60)); continue; } SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
     say('읽는 중: ' + prod.name);
     const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)));
