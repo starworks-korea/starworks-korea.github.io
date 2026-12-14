@@ -97,6 +97,31 @@
           "type": "image/png"
         }
       ]
+    },
+    {
+      "action": "/tools/cadpro/index.html?source=filerobot",
+      "name": "스타웍스크래프트 CAD 로봇",
+      "accept": {
+        "application/x-starworks-robotcell": [
+          ".RobotCell_SW"
+        ],
+        "application/x-starworks-robot": [
+          ".Robot_SW"
+        ],
+        "application/x-starworks-robotprog": [
+          ".RobotProg_SW"
+        ],
+        "application/x-starworks-machine": [
+          ".Machine_SW"
+        ]
+      },
+      "icons": [
+        {
+          "src": "/tools/icons/cadpro-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ],
   "launch_handler": {

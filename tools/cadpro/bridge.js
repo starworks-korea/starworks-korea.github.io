@@ -226,7 +226,7 @@
     const fs = items.filter(f => known(f.name)), bad = items.filter(f => !known(f.name));
     if (bad.length) { const m = L2('열 수 없는 파일입니다(형식을 알아보지 못함): ', 'Cannot open (unknown file type): ') + bad.map(f => f.name).join(', '); say(m); if (!fs.length && window.notice) notice(L2('파일 열기', 'Open'), m + L2('. 지원: Part_SW·Product_SW·Drawing_SW·STEP·IGES·STL·OBJ·PLY·OFF·3MF·GLB·CATIA·DXF·DWG·SVG·AI·PDF', '. Supported: Part_SW, Product_SW, Drawing_SW, STEP, IGES, STL, OBJ, PLY, OFF, 3MF, GLB, CATIA, DXF, DWG, SVG, AI, PDF')); }
     if (!fs.length) return;
-    if (fs.some(f => /\.product_sw$/i.test(f.name)) && window.swAsmFiles && swAsmFiles.openPicked)
+    if ((fs.some(f => /\.product_sw$/i.test(f.name)) || fs.some(f => /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i.test(f.name))) && window.swAsmFiles && swAsmFiles.openPicked)   // 12/15: 로봇 파일만 열어도 어셈블리 길(짝 Product 찾기·로봇 작업대)
       return swAsmFiles.openPicked(fs.map(f => ({ name: f.name, path: f.name, file: new File([f.u8], f.name), handle: f.handle })));
     const prod = fs.find(f => /\.product_sw$/i.test(f.name));
     if (prod) { say('읽는 중: ' + prod.name); const files = []; for (const f of fs) if (/\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)) files.push({ name: f.name, path: f.name, b64: b64(f.u8) }); send({ t: 'asm', op: 'openSet', files }); }
