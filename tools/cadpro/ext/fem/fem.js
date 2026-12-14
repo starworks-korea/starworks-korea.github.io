@@ -711,6 +711,31 @@ ACT.fem_open_inp = async () => { const f = await pickText('.inp'); if (!f) retur
    1 0.0 0.0 -1.2e-3 12.5
    … (공백·쉼표 모두 됨, ** 로 시작하면 주석) */
 /* CalculiX .frd (글자): 마지막 단계의 DISP(ux uy uz)·STRESS(sxx syy szz sxy syz szx → mises) — 절점 번호 = 내보낸 .inp 번호 */
+/* 주응력·주변형률·등가 변형률 덧붙임 — 대표님 12/15 "스트레인도, 프린시펄 스트레스도"
+   대칭 3×3 고윳값(삼각 함수 풀이). 없는 성분(szz·syz·szx 등)은 0 으로 봄(평면 응력). 큰 순서 1 ≥ 2 ≥ 3 */
+function eig3(a, b, c, d, e, f) {   // [[a,d,f],[d,b,e],[f,e,c]]
+  const p1 = d * d + e * e + f * f; if (p1 < 1e-30) return [a, b, c].sort((x, y) => y - x);
+  const q = (a + b + c) / 3, p2 = (a - q) ** 2 + (b - q) ** 2 + (c - q) ** 2 + 2 * p1, p = Math.sqrt(p2 / 6);
+  const B = [(a - q) / p, d / p, f / p, d / p, (b - q) / p, e / p, f / p, e / p, (c - q) / p];
+  const r = (B[0] * (B[4] * B[8] - B[5] * B[7]) - B[1] * (B[3] * B[8] - B[5] * B[6]) + B[2] * (B[3] * B[7] - B[4] * B[6])) / 2;
+  const ph = r <= -1 ? Math.PI / 3 : r >= 1 ? 0 : Math.acos(r) / 3, l1 = q + 2 * p * Math.cos(ph), l3 = q + 2 * p * Math.cos(ph + 2 * Math.PI / 3);
+  return [l1, 3 * q - l1 - l3, l3];
+}
+/* 평면(2D) 값이면(yz·zx 성분 0) 면 안 주값 1·2 + 3 = zz (대표님 "2D 면 응력이면 S1·S2"), 아니면 3D 고윳값 */
+function prin(a, b, c, d, e, f) {
+  if (Math.abs(e) + Math.abs(f) <= 1e-12 * (Math.abs(a) + Math.abs(b) + Math.abs(d) + 1e-30)) { const m = (a + b) / 2, r = Math.hypot((a - b) / 2, d); return [m + r, m - r, c]; }
+  return eig3(a, b, c, d, e, f);
+}
+function enrich(R) {
+  const c = R.cols, g = k => c.indexOf(k), z = (r, i) => (i >= 0 && isFinite(r[i]) ? r[i] : 0);
+  const S = ['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx'].map(g), E = ['exx', 'eyy', 'ezz', 'exy', 'eyz', 'ezx'].map(g), add = [];
+  if (S[0] >= 0 && S[1] >= 0 && !c.includes('s1')) add.push(['s1', 's2', 's3'], r => { if (!isFinite(r[S[0]])) return [NaN, NaN, NaN]; return prin(z(r, S[0]), z(r, S[1]), z(r, S[2]), z(r, S[3]), z(r, S[4]), z(r, S[5])); });
+  if (S[0] >= 0 && S[1] >= 0 && g('mises') < 0 && g('seq') < 0) add.push(['mises'], r => { const [a, b, cc, d, e, f] = S.map(i => z(r, i)); return [Math.sqrt(0.5 * ((a - b) ** 2 + (b - cc) ** 2 + (cc - a) ** 2) + 3 * (d * d + e * e + f * f))]; });
+  if (E[0] >= 0 && E[1] >= 0 && !c.includes('e1')) add.push(['e1', 'e2', 'e3'], r => { if (!isFinite(r[E[0]])) return [NaN, NaN, NaN]; return prin(z(r, E[0]), z(r, E[1]), z(r, E[2]), z(r, E[3]), z(r, E[4]), z(r, E[5])); });
+  if (E[0] >= 0 && E[2] >= 0 && !c.includes('eeq')) add.push(['eeq'], r => { const [a, b, cc, d, e, f] = E.map(i => z(r, i)), m = (a + b + cc) / 3, A = a - m, B = b - m, C = cc - m; return [Math.sqrt(2 / 3 * (A * A + B * B + C * C + 2 * (d * d + e * e + f * f)))]; });
+  for (let i = 0; i < add.length; i += 2) { const ks = add[i], fn = add[i + 1]; R.cols = R.cols.concat(ks); R.rows.forEach(r => r.push(...fn(r))); }
+  return R;
+}
 /* .frd 증분별로 나눔 (1PSTEP 줄마다 새 증분) → [{inc, time, cols, rows}] */
 function frdSteps(text) {
   const out = [], lines = text.split(/\r?\n/); let cur = null, buf = [];
@@ -725,18 +750,23 @@ function frdSteps(text) {
   return out;
 }
 function parseFrd(text) {
-  const lines = text.split(/\r?\n/), by = new Map(); let blk = null, wid = 10;
-  const row = n => { let r = by.get(n); if (!r) { r = [n, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN]; by.set(n, r); } return r; };
+  const lines = text.split(/\r?\n/), by = new Map(); let blk = null, wid = 10, hasE = false, hasP = false;
+  const row = n => { let r = by.get(n); if (!r) { r = [n, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN]; by.set(n, r); } return r; };
   for (const ln of lines) {
-    if (/^\s*-4\s+DISP/.test(ln)) { blk = 'u'; continue; } if (/^\s*-4\s+STRESS/.test(ln)) { blk = 's'; continue; } if (/^\s*-4\s/.test(ln)) { blk = null; continue; }
+    if (/^\s*-4\s+DISP/.test(ln)) { blk = 'u'; continue; } if (/^\s*-4\s+STRESS/.test(ln)) { blk = 's'; continue; } if (/^\s*-4\s+TOSTRAIN/.test(ln)) { blk = 'e'; hasE = true; continue; } if (/^\s*-4\s+PE\b/.test(ln)) { blk = 'p'; hasP = true; continue; } if (/^\s*-4\s/.test(ln)) { blk = null; continue; }
     if (/^\s*-3/.test(ln)) { blk = null; continue; }
     if (!blk || !/^ -1/.test(ln)) continue;
     // 고정 폭: ' -1' + 절점(I10 또는 I5) + 값 E12.5
     const nlong = ln.length >= 13 && (ln.length - 13) % 12 === 0; wid = nlong ? 10 : 5; const n = +ln.slice(3, 3 + wid), v = []; for (let o = 3 + wid; o + 12 <= ln.length; o += 12) v.push(+ln.slice(o, o + 12));
     const r = row(n); if (blk === 'u') { r[1] = v[0]; r[2] = v[1]; r[3] = v[2]; }
+    else if (blk === 'e') { for (let q = 0; q < 6; q++) r[11 + q] = v[q]; }
+    else if (blk === 'p') { r[17] = v[0]; }
     else { const [a, b, c, d, e, f] = v; r[4] = a; r[5] = b; r[6] = c; r[7] = d; r[8] = e; r[9] = f; r[10] = Math.sqrt(0.5 * ((a - b) ** 2 + (b - c) ** 2 + (c - a) ** 2) + 3 * (d * d + e * e + f * f)); } }
   if (!by.size) throw new Error(T('.frd 에 DISP·STRESS 가 없습니다', 'no DISP/STRESS in .frd'));
-  return { cols: ['node', 'ux', 'uy', 'uz', 'sxx', 'syy', 'szz', 'sxy', 'syz', 'szx', 'mises'], rows: [...by.values()] };
+  let cols = ['node', 'ux', 'uy', 'uz', 'sxx', 'syy', 'szz', 'sxy', 'syz', 'szx', 'mises', 'exx', 'eyy', 'ezz', 'exy', 'eyz', 'ezx', 'peeq'], rows = [...by.values()];
+  const drop = []; if (!hasE) drop.push(11, 12, 13, 14, 15, 16); if (!hasP) drop.push(17);
+  if (drop.length) { const keep = cols.map((_, i) => i).filter(i => !drop.includes(i)); cols = keep.map(i => cols[i]); rows = rows.map(r => keep.map(i => r[i])); }
+  return enrich({ cols, rows });
 }
 function parseRes(text) {
   const lines = text.split(/\r?\n/); let cols = null; const rows = [];
@@ -779,10 +809,13 @@ async function loadFolder(list, quiet) {
   tell(T(`결과 ${st.length}단계를 읽었습니다 — 지금 보는 것: ${st.length ? stLabel(st[STG.at]) : '그래프'} (결과 창에서 단계 고르기)`, `${st.length} result steps read — showing ${st.length ? stLabel(st[STG.at]) : 'charts'} (pick a step in the Results window)`));
 }
 const stLabel = s => s.series.replace(/\/$/, '') + ' — ' + s.label;
+let PREVR = null;
+const hasCol = (R, c) => (c === '|u|' ? R.cols.includes('ux') : R.cols.includes(c));
 async function loadStage(i, quiet) {
-  const s = STG && STG.list[i]; if (!s) return; STG.at = i; for (const f of s.files) await readF(f);
-  if (s.kind === 'frd') { const f0 = s.files[0], R = (f0.steps = f0.steps || frdSteps(f0.text))[s.at]; if (!MESH.size) return tell(T('격자를 먼저 만들거나 .inp 를 여십시오', 'Generate a mesh or open the .inp first')); const keep = RES && R.cols.includes(RES.col) ? RES.col : null; RES = { name: stLabel(s), cols: R.cols, rows: R.rows, col: keep || (R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1]) }; applyRes(); }
-  else { const keep = RES && RES.col; loadResults(s.files.map(f => ({ name: f.name, text: f.text })), true); if (RES) { RES.name = stLabel(s); if (keep && RES.cols.includes(keep)) { RES.col = keep; applyRes(); } } }
+  const s = STG && STG.list[i]; if (!s) return; STG.at = i; PREVR = RES ? { col: RES.col, lo: RES.lo, hi: RES.hi } : null; for (const f of s.files) await readF(f);
+  if (s.kind === 'frd') { const f0 = s.files[0], R = (f0.steps = f0.steps || frdSteps(f0.text))[s.at]; if (!MESH.size) return tell(T('격자를 먼저 만들거나 .inp 를 여십시오', 'Generate a mesh or open the .inp first')); const keep = RES && hasCol(R, RES.col) ? RES.col : null; RES = { name: stLabel(s), cols: R.cols, rows: R.rows, col: keep || (R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1]) }; applyRes(); }
+  else { const keep = RES && RES.col; loadResults(s.files.map(f => ({ name: f.name, text: f.text })), true); if (RES) { RES.name = stLabel(s); if (keep && hasCol(RES, keep)) { RES.col = keep; applyRes(); } } }
+  if (RES && PREVR && RES.col === PREVR.col) { RES.lo = PREVR.lo; RES.hi = PREVR.hi; MESH.forEach(M => { M.gl = null; }); draw(); }
   // 균열 진전 표와 맞춤: Δa 단계면 그래프 표시 줄도 그 Δa 로
   if (s.kind === 'swx' && GROW && GROW.grow) { const g = GROW.grow, di = g.cols.indexOf('da'); const want = /^da/i.test(s.tag) ? +s.tag.slice(2) : 0; let b = 0; g.rows.forEach((r, k) => { if (Math.abs(r[di] - want) < Math.abs(g.rows[b][di] - want) || (Math.abs(r[di] - want) === Math.abs(g.rows[b][di] - want) && /^da/i.test(s.tag))) b = k; }); GROW.at = /^t/i.test(s.tag) ? 0 : b; redrawTree(); draw(); }
 }
@@ -792,12 +825,17 @@ function stgHtml() {
   const groups = []; STG.list.forEach((s, i) => { let g = groups[groups.length - 1]; if (!g || g.name !== s.series) { g = { name: s.series, items: [] }; groups.push(g); } g.items.push([i, s.label]); });
   const opt = groups.map(g => `<optgroup label="${esc(g.name)}">${g.items.map(([i, l]) => `<option value="${i}"${i === STG.at ? ' selected' : ''}>${esc(l)}${i === STG.list.length - 1 ? T(' (마지막)', ' (last)') : ''}</option>`).join('')}</optgroup>`).join('');
   const b = (k, t, e) => `<button type="button" data-st="${k}" title="${e}">${t}</button>`;
-  return `<label>${T('결과 단계 ', 'Result step ')}<select data-k="stg" style="max-width:260px">${opt}</select></label><p class="nt" style="margin:4px 0">${b('first', '|◀', T('처음', 'First'))} ${b('prev', '◀', T('이전', 'Previous'))} ${b('next', '▶', T('다음', 'Next'))} ${b('last', '▶|', T('마지막', 'Last'))} ${STG.at + 1}/${STG.list.length} ${b('folder', T('다른 폴더…', 'Other folder…'), T('결과 폴더 다시 고르기', 'Pick another results folder'))}${GROW ? ' ' + b('graph', T('균열 진전 그래프', 'Crack-growth charts'), 'P–vLL · CTOA · J') : ''}</p>`;
+  return `<label>${T('결과 단계 ', 'Result step ')}<select data-k="stg" style="max-width:260px">${opt}</select></label><p class="nt" style="margin:4px 0">${b('first', '|◀', T('처음', 'First'))} ${b('prev', '◀', T('이전', 'Previous'))} ${b('next', '▶', T('다음', 'Next'))} ${b('last', '▶|', T('마지막', 'Last'))} ${STG.at + 1}/${STG.list.length} ${b('folder', T('다른 폴더…', 'Other folder…'), T('결과 폴더 다시 고르기', 'Pick another results folder'))}${GROW ? ' ' + b('graph', T('그래프', 'Graph'), 'P–vLL · CTOA · J') : ''}</p>`;
+}
+async function goStage(i, cs) {
+  if (cs && RES && hasCol(RES, cs.value) && cs.value !== RES.col) { RES.col = cs.value; RES.lo = RES.hi = null; }
+  i = Math.max(0, Math.min(STG.list.length - 1, i)); await loadStage(i); resDlg(); if ($id('femwin-graph')) growDlg();
 }
 function stgWire(box) {
-  box.setAttribute('data-res', '1'); const go = async i => { if (!STG) return; i = Math.max(0, Math.min(STG.list.length - 1, i)); await loadStage(i); resDlg(); };
+  const cs = box.querySelector('[data-k=col]'); if (cs) cs.onchange = () => { if (!RES) return; RES.col = cs.value; RES.lo = RES.hi = null; applyRes(); resDlg(); };
+  const go = async i => { if (!STG) return; await goStage(i, cs); };
   const sel = box.querySelector('[data-k=stg]'); if (sel) sel.onchange = () => go(+sel.value);
-  box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const k = b.dataset.st; if (k === 'folder') { b.closest('.femdlg').parentElement.remove(); pickResFolder(); return; } if (k === 'graph') { growDlg(); return; } if (k === 'auto' || k === 'p95') { if (!RES) return; if (k === 'auto') { RES.lo = RES.hi = null; } else { const v = []; MESH.forEach(M => { if (M.res) for (const x of M.res) if (isFinite(x)) v.push(x); }); v.sort((a, c) => a - c); RES.lo = null; RES.hi = v.length ? +v[Math.floor(v.length * 0.95)].toPrecision(4) : null; } MESH.forEach(M => { M.gl = null; }); draw(); redrawTree(); resDlg(); return; } if (!STG) return; go(k === 'first' ? 0 : k === 'last' ? STG.list.length - 1 : STG.at + (k === 'next' ? 1 : -1)); });
+  box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const k = b.dataset.st; if (k === 'folder') { pickResFolder(); return; } if (k === 'graph') { growDlg(); return; } if (k === 'auto' || k === 'p95') { if (!RES) return; if (k === 'auto') { RES.lo = RES.hi = null; } else { const v = []; MESH.forEach(M => { if (M.res) for (const x of M.res) if (isFinite(x)) v.push(x); }); v.sort((a, c) => a - c); RES.lo = null; RES.hi = v.length ? +v[Math.floor(v.length * 0.95)].toPrecision(4) : null; } MESH.forEach(M => { M.gl = null; }); draw(); redrawTree(); resDlg(); return; } if (!STG) return; go(k === 'first' ? 0 : k === 'last' ? STG.list.length - 1 : STG.at + (k === 'next' ? 1 : -1)); });
 }
 function applyRes() {
   if (!RES) return; const o2 = MODEL.order === 2, ci = RES.cols.indexOf(RES.col), ui = ['ux', 'uy', 'uz'].map(k => RES.cols.indexOf(k));
@@ -809,12 +847,29 @@ function applyRes() {
     M.res = v; M.gl = null; off += cnt; });
   RES.min = mn; RES.max = mx; if (SHOW === 1 && !RES.shown) SHOW = 3; RES.shown = true; markBars(); redrawTree(); draw();
 }
+/* 떠 있는 창 (결과·그래프) — 대표님 12/15: 바꾸면 바로 반영, 아래는 [닫기] 하나, 닫기 전까지 항상 위, 두 창 함께 */
+function fwin(key, title, html) {
+  let d = $id('femwin-' + key), first = !d;
+  if (first) { d = document.createElement('div'); d.id = 'femwin-' + key; d.className = 'femwin';
+    d.innerHTML = '<div class="dt"><span></span><button aria-label="close" style="margin-left:auto">×</button></div><div class="femdlg"></div><div class="fembtn"><button data-a="close"></button></div>';
+    document.body.append(d); const close = () => d.remove(); d.querySelector('.dt button').onclick = close; d.querySelector('[data-a=close]').onclick = close;
+    const t = d.querySelector('.dt'); let o = null; t.onpointerdown = e => { if (e.target.tagName === 'BUTTON') return; t.setPointerCapture(e.pointerId); const r = d.getBoundingClientRect(); o = [e.clientX - r.left, e.clientY - r.top]; };
+    t.onpointermove = e => { if (!o) return; d.style.left = Math.max(-d.offsetWidth + 60, Math.min(innerWidth - 60, e.clientX - o[0])) + 'px'; d.style.top = Math.max(0, Math.min(innerHeight - 30, e.clientY - o[1])) + 'px'; }; t.onpointerup = () => { o = null; };
+    const n = document.querySelectorAll('.femwin').length - 1, v = $id('view'), rt = $id('rtb'); const r = v ? v.getBoundingClientRect() : { top: 60, right: innerWidth }; const x0 = rt && rt.getBoundingClientRect().width ? rt.getBoundingClientRect().left : r.right;
+    d.style.left = Math.max(8, x0 - 420 - 12 - n * 430) + 'px'; d.style.top = Math.max(8, r.top + 8) + 'px'; }
+  d.querySelector('.dt span').textContent = title; d.querySelector('[data-a=close]').textContent = T('닫기', 'Close');
+  const b = d.querySelector('.femdlg'); b.innerHTML = html; return b;
+}
 function resDlg() {
-  let pos = null; document.querySelectorAll('.femdlg[data-res]').forEach(x => { const d = x.parentElement; if (!d) return; pos = [d.style.left, d.style.top]; d.remove(); });
-  if (!RES) return; const opts = [...RES.cols.filter(c => c !== 'node'), ...(RES.cols.includes('ux') ? ['|u|'] : [])];
-  const box = dlg(T('해석 결과 — ', 'Results — ') + RES.name, stgHtml() + `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p><label>${T('색 범위 최소 ', 'Colour min ')}<input data-k="lo" type="number" step="any" value="${RES.lo != null ? RES.lo : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"> ${T('최대 ', 'max ')}<input data-k="hi" type="number" step="any" value="${RES.hi != null ? RES.hi : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"></label><p class="nt" style="margin:2px 0"><button type="button" data-st="auto">${T('자동 (전체)', 'Auto (full)')}</button> <button type="button" data-st="p95" title="${T('값이 큰 쪽 5 % 를 빨강으로 묶어 나머지 차이를 잘 보이게', 'clip the top 5 % to red so the rest shows')}">${T('위 5 % 묶기', 'Clip top 5 %')}</button> <small>${T('빈칸 = 자동, 넘는 값은 빨강·파랑으로', 'blank = auto, values beyond are clamped')}</small></p>${(MESH.get(IKEY) || {}).du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3((MESH.get(IKEY) || {}).umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`,
-    b => { if (b.querySelector('[data-k=off]').checked) { RES = null; MESH.forEach(M => { M.res = null; M.gl = null; }); markBars(); redrawTree(); draw(); b.parentElement && b.parentElement.remove(); return; } const nc = val(b, 'col'); if (nc !== RES.col) { RES.lo = RES.hi = null; } else { const g = k => { const v = b.querySelector(`[data-k=${k}]`).value.trim(); return v === '' || !isFinite(+v) ? null : +v; }; RES.lo = g('lo'); RES.hi = g('hi'); } RES.col = nc; setTimeout(() => { if (RES) resDlg(); }, 0); const de = b.querySelector('[data-k=def]'); if (de) { DEF = Math.max(0, +de.value || 0); MESH.forEach(M => { M.gl = null; }); } applyRes(); }, true);
-  if (box) { stgWire(box); if (pos) { const d = box.parentElement; requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => { d.style.left = pos[0]; d.style.top = pos[1]; }))); } }
+  if (!RES) { const w = $id('femwin-res'); if (w) w.remove(); return; } const opts = [...RES.cols.filter(c => c !== 'node'), ...(RES.cols.includes('ux') ? ['|u|'] : [])];
+  const IM = MESH.get(IKEY) || {};
+  const box = fwin('res', T('해석 결과 — ', 'Results — ') + RES.name, stgHtml() + `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p><label>${T('색 범위 최소 ', 'Colour min ')}<input data-k="lo" type="number" step="any" value="${RES.lo != null ? RES.lo : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"> ${T('최대 ', 'max ')}<input data-k="hi" type="number" step="any" value="${RES.hi != null ? RES.hi : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"></label><p class="nt" style="margin:2px 0"><button type="button" data-st="auto">${T('자동 (전체)', 'Auto (full)')}</button> <button type="button" data-st="p95" title="${T('값이 큰 쪽 5 % 를 빨강으로 묶어 나머지 차이를 잘 보이게', 'clip the top 5 % to red so the rest shows')}">${T('위 5 % 묶기', 'Clip top 5 %')}</button> <small>${T('빈칸 = 자동, 넘는 값은 빨강·파랑으로', 'blank = auto, values beyond are clamped')}</small></p>${IM.du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3(IM.umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`);
+  stgWire(box);
+  const num = k => { const e = box.querySelector(`[data-k=${k}]`); if (!e) return null; const v = e.value.trim(); return v === '' || !isFinite(+v) ? null : +v; };
+  const regl = () => { MESH.forEach(M => { M.gl = null; }); draw(); redrawTree(); };
+  ['lo', 'hi'].forEach(k => { const e = box.querySelector(`[data-k=${k}]`); e.onchange = () => { RES.lo = num('lo'); RES.hi = num('hi'); regl(); }; });
+  const de = box.querySelector('[data-k=def]'); if (de) de.onchange = () => { DEF = Math.max(0, +de.value || 0); regl(); };
+  box.querySelector('[data-k=off]').onchange = () => { RES = null; MESH.forEach(M => { M.res = null; M.gl = null; }); markBars(); redrawTree(); draw(); resDlg(); };
 }
 
 /* ───── SWX-FE(자체 포트란 swx_fe2d) 결과 열기 — 대표님 12/15 "CAD 프로그램에서 열 수 있는지" ─────
@@ -850,6 +905,19 @@ function nodeTable(R, name) {
   R.rows.forEach(r => { const id = byOrder ? IMP.order[r[0] - 1] : r[0]; if (id == null) return; keys.forEach(k => put(id, k, r[c.indexOf(k)])); });
   return { out, keys };
 }
+/* 2D 요소(사각형·삼각형) 가운데의 변형률 = 변위 미분 (작은 변형률, exy = 텐서 성분 γ/2) → 둘러싼 요소 평균으로 절점 값 */
+function strainFromDisp(all) {
+  const M = MESH.get(IKEY); if (!IMP || !IMP.el || !M || !/^C(PS|PE|AX)/.test(IMP.ty || '')) return 0; const sum = new Map(); let ne = 0;
+  const P = id => { const j = M.idx.get(id); return j == null ? null : [M.nodes[j * 3], M.nodes[j * 3 + 1]]; };
+  IMP.el.forEach(en => { const n = en.length; if (n !== 3 && n !== 4) return; const xy = en.map(P), u = en.map(id => all.get(id)); if (xy.some(v => !v) || u.some(o => !o || o.ux == null || o.uy == null)) return;
+    const dx = n === 4 ? [-0.25, 0.25, 0.25, -0.25] : [-1, 1, 0], dy = n === 4 ? [-0.25, -0.25, 0.25, 0.25] : [-1, 0, 1];
+    let j11 = 0, j12 = 0, j21 = 0, j22 = 0; for (let k = 0; k < n; k++) { j11 += dx[k] * xy[k][0]; j12 += dx[k] * xy[k][1]; j21 += dy[k] * xy[k][0]; j22 += dy[k] * xy[k][1]; }
+    const det = j11 * j22 - j12 * j21; if (!det) return; let exx = 0, eyy = 0, g = 0;
+    for (let k = 0; k < n; k++) { const nx = (j22 * dx[k] - j12 * dy[k]) / det, ny = (-j21 * dx[k] + j11 * dy[k]) / det; exx += nx * u[k].ux; eyy += ny * u[k].uy; g += ny * u[k].ux + nx * u[k].uy; }
+    ne++; en.forEach(id => { let a = sum.get(id); if (!a) { a = [0, 0, 0, 0]; sum.set(id, a); } a[0] += exx; a[1] += eyy; a[2] += g / 2; a[3]++; }); });
+  sum.forEach((a, id) => { const o = all.get(id); if (o) { o.exx = a[0] / a[3]; o.eyy = a[1] / a[3]; o.exy = a[2] / a[3]; } });
+  return ne;
+}
 function loadResults(files, quiet) {
   const frd = files.filter(f => /\.frd$/i.test(f.name) || /^\s*1C/m.test(f.text.slice(0, 2000)));
   if (frd.length) { if (!MESH.size) return tell(T('격자를 먼저 만들거나 .inp 를 여십시오', 'Generate a mesh or open the .inp first')); const R = parseFrd(frd[0].text); RES = { name: frd[0].name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); if (!quiet) resDlg(); return; }
@@ -861,9 +929,10 @@ function loadResults(files, quiet) {
     if (!MESH.size) return tell(T('결과를 놓을 격자가 없습니다 — 먼저 해석 입력(.inp)을 열거나 격자를 만드십시오', 'No mesh — open the solver input (.inp) or generate a mesh first'));
     const all = new Map(), cols = [];
     node.forEach(([f, R]) => { const { out, keys } = nodeTable(R, f.name); keys.forEach(k => { if (!cols.includes(k)) cols.push(k); }); out.forEach((o, id) => { all.set(id, Object.assign(all.get(id) || {}, o)); }); names.push(f.name); if (R.meta) metas.push(R.meta); });
+    if (cols.includes('ux') && cols.includes('uy') && !cols.includes('exx')) { const n = strainFromDisp(all); if (n) ['exx', 'eyy', 'exy'].forEach(k => cols.push(k)); }
     const rows = [...all.entries()].map(([id, o]) => [id, ...cols.map(k => (o[k] == null ? NaN : o[k]))]);
     const pref = ['seq', 'mises', 'eqp', 'syy'].find(k => cols.includes(k)) || cols[cols.length - 1];
-    RES = { name: names.join(' + ') + (metas.length ? ' (' + metas[0] + ')' : ''), cols: ['node', ...cols], rows, col: pref };
+    RES = enrich({ name: names.join(' + ') + (metas.length ? ' (' + metas[0] + ')' : ''), cols: ['node', ...cols], rows, col: pref });
     applyRes(); if (!quiet) resDlg();
   }
   if (GROW) redrawTree();
@@ -882,15 +951,18 @@ function growDlg() {
   if (!GROW) return; const g = GROW.grow, p = GROW.pv; let html = '';
   if (g) { const c = k => g.rows.map(r => r[g.cols.indexOf(k)]), i = GROW.at, r = g.rows[i], v = k => r[g.cols.indexOf(k)];
     html += `<p class="nt">${esc(g.name)} · ${T('단계', 'row')} ${i + 1}/${g.rows.length} — P ${f3(v('p'))} N · vLL ${f3(v('vll'))} mm · Δa ${f3(v('da'))} mm · CTOA ${f3(v('ctoa_deg'))}° · J ${f3(v('j_dom3'))} N/mm</p>`
-      + `<label>${T('단계 넘기기 ', 'Step ')}<input type="range" data-k="at" min="0" max="${g.rows.length - 1}" value="${i}" style="width:220px"></label>`
+      + `<label>${T('단계 넘기기 ', 'Step ')}<input type="range" data-k="at" min="0" max="${g.rows.length - 1}" value="${i}" style="width:220px"></label><p class="nt" style="margin:0">${T('놓으면 가까운 결과 단계(Δa)로 3D 도 바뀝니다', 'release to switch the 3D result to the nearest step (Δa)')}</p>`
       + chartSVG(c('vll'), c('p'), T('하중선 변위 vLL mm', 'load-line disp vLL mm'), 'P N', i, '#1a6be0')
       + chartSVG(c('da'), c('ctoa_deg'), 'Δa mm', 'CTOA °', i, '#d2691e')
       + chartSVG(c('da'), c('j_dom3'), 'Δa mm', 'J N/mm', i, '#2a9d4b'); }
   else if (p) { const c = k => p.rows.map(r => r[p.cols.indexOf(k)]); html += `<p class="nt">${esc(p.name)}</p>` + chartSVG(c('u_pilot'), c('p'), 'U pilot mm', 'P N', null, '#1a6be0'); }
-  if (RES && STG) html += `<p class="nt"><button type="button" data-st="back">${T('결과 단계 창으로', 'Back to result steps')}</button></p>`;
-  const b = dlg(T('균열 진전 결과', 'Crack growth results'), html, () => { });
-  const bk = b && b.querySelector('[data-st=back]'); if (bk) bk.onclick = () => resDlg();
-  const sl = b && b.querySelector('[data-k=at]'); if (sl) sl.oninput = () => { GROW.at = +sl.value; draw(); b.parentElement && b.parentElement.remove(); growDlg(); };
+  const b = fwin('graph', T('그래프 — 균열 진전', 'Graph — crack growth'), html);
+  const sl = b.querySelector('[data-k=at]'); if (!sl) return;
+  sl.oninput = () => { GROW.at = +sl.value; draw(); redrawTree(); growDlg(); const n = $id('femwin-graph').querySelector('[data-k=at]'); if (n) n.focus(); };
+  sl.onchange = async () => { // 그래프 → 결과 단계: Δa 가 같거나 바로 아래인 SWX 단계
+    if (!STG || !g) return; const da = g.rows[GROW.at][g.cols.indexOf('da')], at = GROW.at; let best = -1, bd = -1;
+    STG.list.forEach((st, k) => { if (st.kind !== 'swx') return; const d = /^t/i.test(st.tag) ? 0 : /^da/i.test(st.tag) ? +st.tag.slice(2) : NaN; if (d <= da + 1e-6 && d > bd) { bd = d; best = k; } });
+    if (best >= 0 && best !== STG.at) { await goStage(best, $id('femwin-res') && $id('femwin-res').querySelector('[data-k=col]')); GROW.at = at; draw(); redrawTree(); growDlg(); } };
 }
 /* 3D 덧 선: 균열 끝(지금 단계)·처음 균열 끝·열린 균열면 */
 function growLines(addL) {
@@ -1067,7 +1139,9 @@ css.textContent = `
 #femlab .fbar{position:absolute;right:14px;top:40px;display:flex;flex-direction:column;align-items:center;gap:2px;font:11px system-ui;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none}
 #femlab .fbar i{display:block;width:16px;height:180px;border:1px solid #fff;background:linear-gradient(#ff0000,#ffff00,#00ff00,#00ffff,#0000ff)}
 #fembusy{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:5px 12px;border-radius:4px;font:13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.4)}
-.femdlg{padding:6px 10px;font-size:12.5px;max-width:460px}.femdlg label{display:inline-block;margin:3px 10px 3px 0}.femdlg label.w{display:block}.femdlg textarea{display:block;width:420px;max-width:100%;font:12px system-ui}
+.femdlg{padding:6px 10px;font-size:12.5px;max-width:460px}
+.femwin{position:fixed;z-index:70;background:var(--chrome,#eef2f7);border:2px solid var(--navy,#1f3a68);box-shadow:4px 6px 18px rgba(15,23,42,.45);width:min(420px,calc(100vw - 16px));max-height:calc(100% - 24px);display:flex;flex-direction:column}
+.femwin .femdlg{overflow:auto;max-width:none}.femdlg label{display:inline-block;margin:3px 10px 3px 0}.femdlg label.w{display:block}.femdlg textarea{display:block;width:420px;max-width:100%;font:12px system-ui}
 .femdlg input,.femdlg select{font:inherit;margin-left:3px}.femdlg .nt{margin:3px 0;color:#475569;font-size:12px}.femdlg .cnt{margin:4px 0;font-weight:600;color:#b45309}.femdlg .u{color:#64748b}
 .fembtn{display:flex;gap:6px;justify-content:flex-end;padding:6px 10px}.fembtn button{font:inherit;padding:2px 14px}
 #tree .row.femrow.k-fem>.nm{font-weight:700}#tree .row.femrow.dropok{outline:2px dashed #facc15;outline-offset:-2px;background:rgba(250,204,21,.22)}
