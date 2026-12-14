@@ -54,9 +54,9 @@ applyTb();
 if (typeof LABEL !== 'undefined') Object.keys(ICONS).forEach(k => { LABEL[k] = ICONS[k][1]; });
 ACT.sc_open_ref = () => openStl(0); ACT.sc_open_scan = () => openStl(1); ACT.sc_from_cad = () => fromCad(); ACT.sc_swap = () => swapRoles();
 ACT.sc_note = () => showNote(!NOTEVIS); ACT.sc_insert = () => insertStl(); ACT.sc_pick_ref = () => pickRole(PICKROLE === 'ref' ? null : 'ref');
-ACT.sc_align = () => toggleWin('align'); ACT.sc_align_rough = () => doRough(); ACT.sc_align_best = () => doBest(); ACT.sc_align_reset = () => undoX();
-ACT.sc_deviation = () => { if (DEV && DEVX && DEVX.every((v, i) => v === X[i]) && M[1] && DEV.length === M[1].nv) { DEVVIS = 1; showBar(!BARVIS); draw(); return; } BARVIS = true; computeDev(true); }; ACT.sc_probe = () => setTool(TOOL === 'probe' ? null : 'probe'); ACT.sc_show_ref = () => cycleRef();
-ACT.sc_datum = () => toggleWin('datum'); ACT.sc_move = () => toggleWin('move'); ACT.sc_inspect = () => toggleWin('inspect');
+ACT.sc_align = () => { toggleWin('align'); if (WINS.align.open && !(M[0] && M[1])) ensure2(); }; ACT.sc_align_rough = async () => { if (await ensure2()) doRough(); }; ACT.sc_align_best = async () => { if (!(await ensure2())) return; if (!aligned()) { await autoAlign(); return; } doBest(); }; ACT.sc_align_reset = () => undoX();
+ACT.sc_deviation = async () => { if (DEV && DEVX && DEVX.every((v, i) => v === X[i]) && M[1] && DEV.length === M[1].nv) { DEVVIS = 1; showBar(!BARVIS); draw(); return; } await autoDev(); }; ACT.sc_probe = () => setTool(TOOL === 'probe' ? null : 'probe'); ACT.sc_show_ref = () => cycleRef();
+ACT.sc_datum = () => { toggleWin('datum'); if (WINS.datum.open) ensure2(); }; ACT.sc_move = () => { toggleWin('move'); if (WINS.move.open) ensure2(); }; ACT.sc_inspect = async () => { toggleWin('inspect'); if (WINS.inspect.open && !DEV) { await autoDev(); buildWin('inspect'); } };
 ACT.sc_report = () => saveReport(); ACT.sc_export = () => exportScan();
 /* Insert 메뉴(Assembly)에 3D Scan 줄 묶음 — 도구 막대와 같은 명령 */
 const MENU_SC = [['sc_insert', '스캔·STL 넣기...', 'Insert Scan/STL...'], ['sc_project', '스캔 프로젝트 폴더...', 'Scan Project Folder...'], ['sc_c2c', 'Creality to Claude...', 'Creality to Claude...'], ['sc_compare', '설계 대비 스캔 비교...', 'Design vs Scan Compare...'], ['sc_pick_ref', '기준(레퍼런스) 찍기', 'Pick Reference'], ['sc_edit', '스캔 메쉬 고치기...', 'Edit Scan Mesh...'], null,
@@ -650,6 +650,64 @@ async function loadRoles() {
   }
   onEngineState(true); buildNote(true);
 }
+/* ───── 12/14 대표님: 어셈블리에 이미 불러온 설계·스캔 두 부품으로 바로 정렬·편차 (기준·스캔 찍기 없이) ─────
+   고른 부품이 둘이면 그 둘, 아니면 보이는 부품 중에서: 이름(스캔·scan·fused·정합 / 설계·design·기준)·파일(PLY·OBJ = 스캔, STEP·CAD 파트 = 설계)·삼각형 수(많은 쪽 = 스캔)로 판단.
+   한쪽이 이미 정해져 있으면 그대로 두고 남은 쪽만. 틀리면 트리 메뉴 "기준 ⇄ 스캔 바꾸기" */
+function scanScore(c) {
+  const nm = (c.name || '') + ' ' + baseName(c.src);
+  let s = 0;
+  if (/스캔|scan|fused|정합|point|cloud|점구름|mesh\.ply|model\.ply/i.test(nm)) s += 4;
+  if (/설계|design|cad|기준|레퍼런스|reference|\bref\b|원본|nominal/i.test(nm)) s -= 4;
+  if (/\.(ply|obj)$/i.test(c.src || '')) s += 2;
+  if (!SCAN_RE.test(c.src || '')) s -= 3;   // STEP·CAD 파트·Part_SW = 설계 쪽
+  return s;
+}
+function selComps() {
+  let L = [];
+  try { if (window.swAsmManyIds) L = swAsmManyIds(); } catch (e) { }
+  const ex = engState(), a = ex && ex.asm;
+  if (a && a.selIds) a.selIds.forEach(i => { if (!L.includes(+i)) L.push(+i); });
+  if (a && a.sel && !a.sel.group && a.sel.id != null && !L.includes(+a.sel.id)) L.push(+a.sel.id);
+  return L.filter(id => compOf(id));
+}
+function guessRoles() {
+  const ex = engState(); if (ex && ex.scan && ex.scan.comps) CMP = ex.scan.comps;
+  const sel = selComps();
+  const has = c => (c.nt || 0) > 0;   // 빈 Part1 같은 부품은 뺌
+  let pool = sel.length >= 2 ? sel.map(compOf) : CMP.filter(c => c.vis !== false && has(c));
+  if (pool.length < 2) pool = CMP.filter(has);
+  if (pool.length < 2) return null;
+  const rank = c => scanScore(c) * 1e9 + (c.nt || 0);   // 점수가 같으면 삼각형 많은 쪽이 스캔
+  let rc = compOf(RC), sc = compOf(SCC);
+  if (rc && !sc) sc = pool.filter(c => c.id !== rc.id).sort((a, b) => rank(b) - rank(a))[0] || null;
+  else if (sc && !rc) rc = pool.filter(c => c.id !== sc.id).sort((a, b) => rank(a) - rank(b))[0] || null;
+  else if (!rc && !sc) { const o = pool.slice().sort((a, b) => rank(b) - rank(a)); sc = o[0]; rc = o[o.length - 1]; }
+  return rc && sc && rc.id !== sc.id ? { rc: rc.id, sc: sc.id } : null;
+}
+let AUTOROLE = false;
+async function ensure2() {
+  if (!inScan()) scanOn();
+  onEngineState(false);
+  if (RC != null && SCC != null && M[0] && M[1] && LOADED[0] === RC && LOADED[1] === SCC) return true;
+  if (RC == null || SCC == null) {
+    const g = guessRoles();
+    if (!g) { tell(T('Product 안에 설계(기준)와 스캔 부품이 둘 다 있어야 합니다 — File > Open 이나 스캔 넣기로 불러오십시오', 'The Product needs both a design (reference) and a scan component — open them with File > Open or Insert Scan')); return false; }
+    RC = g.rc; SCC = g.sc; AUTOROLE = true; PICKROLE = null;
+    tell(T('기준: ', 'Reference: ') + compOf(RC).name + ' · ' + T('스캔: ', 'Scan: ') + compOf(SCC).name + T(' (자동 — 틀리면 트리 메뉴 "기준 ⇄ 스캔 바꾸기")', ' (auto — use "Swap Reference and Scan" in the tree menu if wrong)'));
+  }
+  await loadRoles();
+  return !!(M[0] && M[1]) || need2();
+}
+const aligned = () => !!(XLAST && !['undo', 'reset'].includes(XLAST.kind));
+/* 아직 맞추지 않았으면 맞춤: 평면 특징(윗면 고정 없이) → 안 되면 자동 대략 → Best-fit */
+async function autoAlign() {
+  if (aligned()) return true;
+  let r = await doFeature(false);
+  if (!r) { await doRough(); if (!aligned()) return false; }
+  await doBest();
+  return aligned();
+}
+async function autoDev() { if (!(await ensure2())) return; if (!(await autoAlign())) return; BARVIS = true; DEVVIS = 1; await computeDev(true); }
 /* 스캔 파일 (12/11 대표님: Creality Scan 결과 Fused.ply·Mesh.ply·model.ply 를 바로) — 읽기는 Rust(devcalc·엔진 scanio.rs) */
 const SCAN_ACCEPT = '.stl,.STL,.ply,.PLY,.obj,.OBJ';
 const SCAN_RE = /\.(stl|ply|obj)$/i, RAW_RE = /\.(obscan|obmc|obproj|obp)$/i;
@@ -2493,7 +2551,7 @@ async function cvVerdict() {
   finally { busy(false); }
 }
 async function cvRun() {
-  if (!need2() || CV.busy) return null; CV.busy = true; buildWin('cmp'); const t0 = Date.now();
+  if (CV.busy || !(await ensure2())) return null; CV.busy = true; buildWin('cmp'); const t0 = Date.now();
   try {
     const r = await doFeature(CV.lock); if (!r) return null;
     BARVIS = true; DEVVIS = 1; await computeDev(true);
@@ -2541,7 +2599,7 @@ function buildCmpWin(w) {
     + '<fieldset><legend>③ ' + T('맞추고 비교', 'Align & compare') + '</legend>'
     + '<label><input type="checkbox" data-c="lock"' + (CV.lock ? ' checked' : '') + '> ' + T('윗면을 설계 면에 고정·벽 가운데', 'Lock top face to design, centre walls') + '</label>'
     + '<div class="g"><span>' + T('색 범위 ± mm', 'Colour range ± mm') + '</span><input type="number" min="0.1" max="20" step="0.1" data-n="range" value="' + CV.range + '"><span title="' + esc(T('이보다 먼 점은 회색(판정에서 뺌)', 'Points farther than this are grey (left out)')) + '">' + T('회색 넘는 거리 mm', 'Grey beyond mm') + '</span><input type="number" min="0.5" max="50" step="0.5" data-n="maxd" value="' + CV.maxd + '"></div>'
-    + '<button class="b pri" data-a="run"' + (CV.busy || !rc || !sc ? ' disabled' : '') + '>' + (CV.busy ? T('계산 중…', 'Working…') : T('맞추고 비교', 'Align & compare')) + '</button>'
+    + '<button class="b pri" data-a="run"' + (CV.busy || (!(rc && sc) && !guessRoles()) ? ' disabled' : '') + '>' + (CV.busy ? T('계산 중…', 'Working…') : T('맞추고 비교', 'Align & compare')) + '</button>'
     + (rc && sc && DEV ? '<button class="b" data-a="verdict">' + T('지금 자리로 판정만', 'Verdict at current position') + '</button>' : '')
     + (FEAT && FEAT.ok ? '<div class="res">' + T('맞춤: 1 mm ', 'Fit: 1 mm ') + pc(FEAT.f1) + ' · 3 mm ' + pc(FEAT.f3) + ' · 10 mm ' + pc(FEAT.f10) + ' · RMS ' + fx(FEAT.rms, 3) + ' mm' + (DEVST ? '<br>' + T('편차 평균 ', 'Mean ') + sg(DEVST.mean, 3) + ' · RMS ' + fx(DEVST.rms, 3) + ' mm' : '') + '</div>' : '') + '</fieldset>'
     + (r ? '<fieldset><legend>' + T('면·구역 판정 (0.2 mm 아래 = 잡음, 회색 = 자료 부족)', 'Face / zone verdicts (< 0.2 mm = noise, grey = no data)') + '</legend><table><tr><th>' + T('면', 'Face') + '</th><th>' + T('구역 평균 mm', 'Zone mean mm') + '</th><th>' + T('판정', 'Verdict') + '</th></tr>' + faces + '</table>'
@@ -2560,7 +2618,8 @@ function buildCmpWin(w) {
     else if (a === 'rep') pjSave(((compOf(SCC) || {}).name || 'scan').replace(/[\\/:*?"<>|\s()]+/g, '_') + '_설계대비_판정.md', 'text/markdown', new TextEncoder().encode(cvReport()));
     else if (a === 'save') { if (window.swAsmFiles && swAsmFiles.save) swAsmFiles.save(); else if (window.SWDocs && SWDocs.save) SWDocs.save(); } }; });
 }
-ACT.sc_compare = () => { if (WINS.cmp.open) closeWin('cmp'); else openWin('cmp'); };
+/* 12/14: 창을 열 때 Product 에 설계·스캔이 이미 있으면 바로 맞추고 비교 (예전 "처음 열 때 자동 정렬") */
+ACT.sc_compare = async () => { if (WINS.cmp.open) { closeWin('cmp'); return; } openWin('cmp'); if (CV.res || CV.busy) return; if (!guessRoles() && !(RC != null && SCC != null)) return; if (await ensure2()) { buildWin('cmp'); await cvRun(); } };
 
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
@@ -2601,4 +2660,6 @@ Object.keys(ICONS).forEach(k => { const f = ACT[k]; if (typeof f !== 'function' 
 function rowItems(id, n) { if (id == null || !n || n.k !== 'inst') return [];
   const c = +id, on = r => async () => { if (!inScan()) scanOn(); if (!compOf(c)) await new Promise(r2 => setTimeout(r2, 400)); if (!compOf(c)) return tell(T('이 부품을 스캔 목록에서 찾지 못했습니다', 'This component is not in the scan list')); PICKROLE = null; setRole(r, c); };
   return [{ sep: true }, { label: T('3D 스캔', '3D Scan'), children: [{ label: (RC === c ? '✓ ' : '') + T('스캔 기준(레퍼런스)으로', 'Use as Scan Reference'), fn: on('ref') }, { label: (SCC === c ? '✓ ' : '') + T('스캔으로', 'Use as Scan'), fn: on('scan') }, { label: T('기준 ⇄ 스캔 바꾸기', 'Swap Reference and Scan'), dis: RC == null && SCC == null, fn: () => swapRoles() }] }]; }
+/* 12/14: 어셈블리 부품으로 바로 비교 창구 (시험·AI) */
+if (window.SWScan) Object.assign(SWScan, { guessRoles, ensure2, autoDev, autoAlign });
 })();
