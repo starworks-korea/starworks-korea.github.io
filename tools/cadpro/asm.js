@@ -302,6 +302,9 @@
         const own = String(n.id).match(/^p(\d+):/); if (own) actPart(+own[1]);   // 다른 부품의 피처 → 그 부품을 활성화
       };
       r.oncontextmenu = e => { e.preventDefault(); closeMenus(); rowMenu(n, e); fixIcons($('#layer')); };
+      // 구속 도구가 면을 기다리는 동안 부품의 xy·yz·zx plane 줄 = 그 부품의 기준 평면을 구속 면으로 (대표님 12/15 "축과 축처럼 평면과 평면도"). asm.rs op refPick
+      r.addEventListener('click', e => { if (!A.cmd || n.k !== 'plane' || n.ref == null || e.ctrlKey || e.metaKey) return; const m = pid(n.id); if (!m || !m[0]) return;
+        e.stopImmediatePropagation(); e.preventDefault(); asm('refPick', { inst: m[0], ref: n.ref }); }, true);
       if (common && SW.rowHook) {                  // 공용 줄: 여러 개 고르기와 바디 둘 Boolean 메뉴는 공용 것을 그대로 붙임
         r.onclick = () => { gRow = n; lastRow = null; if (ctxPick != null) { ctxPick = null; asm('pickInst', { inst: 0 }); } if (real) cmd('SelectFeature', n.id); else { say('선택됨: ' + n.label); drawTree(); } };
         // 다른 부품 줄을 먼저 그냥 누르고 이 줄을 Ctrl+누름 → 먼저 고른 줄부터 목록에 (공용 목록은 그 줄을 모름)
