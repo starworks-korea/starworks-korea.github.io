@@ -60,6 +60,11 @@ function makeCalc(inst) {
     solid(o) { const P = o.planes || [], K = o.pockets || []; inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth]).flat()]); const nt = E.dc_solid(P.length, K.length); const q = out(4); const nv = q[1]; return { ok: nt > 0, nt, nv, open: q[2], liters: q[3], pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
     /* V228: 원본 점구름·둥글기 입체·모서리 R·변형 (현장 scanfix solid.rs·deform.rs 이식) */
     cloudload(u8) { const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8); const n = E.dc_cloud_load(p, u8.length); E.dc_free(p, u8.length); return { ok: n > 0, n }; },
+    /* V234 형상 판별: 파일 바이트(부품 STL) → 평면·원통·구멍 테두리·판·배열 JSON + 삼각형별 형상 번호 + 쓴 메쉬 */
+    fpick(o) { inp([o.p[0], o.p[1], o.p[2]]); const k = E.dc_feat_pick(o.slot, o.tri, o.kind, +o.tol || 0); let j = null; try { j = JSON.parse(this.txt()); } catch (e) { } if (!j) return { ok: false, why: 'fpick ' + k };
+      if (j.ok && k > 0) j.tris = new Uint32Array(new Int32Array(mem(), E.dc_feat_lab(), E.dc_feat_len()).slice().buffer); return j; },
+    feat(o) { const u8 = new Uint8Array(o.buf); const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8); const k = E.dc_feat_bytes(p, u8.length, +o.tol || 0); E.dc_free(p, u8.length); let j = null; try { j = JSON.parse(this.txt()); } catch (e) { } if (k < 0 || !j) return { ok: false, error: 'feat ' + k };
+      const nl = E.dc_feat_len(), nv = E.dc_feat_nv(); return Object.assign(j, { lab: new Int32Array(mem(), E.dc_feat_lab(), nl).slice(), pos: new Float32Array(mem(), E.dc_feat_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_feat_idx(), nl * 3).slice() }); },
     cmp(o) { const n = E.dc_cmp(+o.maxd || 5); let j = null; try { j = JSON.parse(this.txt()); } catch (e) { } return Object.assign({ nz: n }, j || { ok: false }); },
     cloudxf(o) { inp(o.x); const n = E.dc_cloud_xform_ply(o.max >>> 0); return { ok: n > 0, u8: new Uint8Array(mem(), E.dc_rec_bytes(), n).slice() }; },
     cloudthin(max) { const n = E.dc_cloud_thin(max >>> 0); return { ok: n > 0, n, pos: new Float32Array(mem(), E.dc_rec_pos(), n * 3).slice() }; },
@@ -162,6 +167,7 @@ if (isWorker) {
           case 'cloudthin': r = C.cloudthin(m.max); break;
           case 'cloudxf': r = C.cloudxf(m); break;
           case 'cmp': r = C.cmp(m); break;
+          case 'feat': r = C.feat(m); break; case 'fpick': r = C.fpick(m); break;
           case 'solid2': r = C.solid2(m); break;
           case 'edges': r = C.edges(m); break;
           case 'deform': r = C.deform(m); break;

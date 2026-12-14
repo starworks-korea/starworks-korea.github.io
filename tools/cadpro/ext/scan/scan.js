@@ -29,6 +29,7 @@ const ICONS = {
   sc_inspect: ['검사 보고서 (편차 분포·합격 판정)', 'Inspection Report (distribution · pass/fail)'],
   sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['스캔·STL 넣기 (STL·PLY·OBJ, Product 안 부품으로)', 'Insert Scan/STL (STL·PLY·OBJ, as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
   sc_edit: ['스캔 메쉬 고치기 (골라 지우기·되돌리기)', 'Edit Scan Mesh (select · delete · undo)'],
+  sc_shape: ['형상 찍기 — 면을 찍어 평면·실린더·원으로 맞춤, 형상끼리 맞추기', 'Pick Shape — click a face, fit plane / cylinder / circle, mate shapes'],
   sc_project: ['스캔 프로젝트 폴더 → 자동 조립 → STL 하나', 'Scan Project Folder → Auto Assembly → one STL'],
   sc_compare: ['설계 대비 스캔 비교 — 설계·스캔 고르기 → 맞춤 → 색 지도 → 구역·구멍·배열 판정', 'Design vs Scan Compare — pick design & scan → align → colour map → zone / hole / pattern verdicts'],
   sc_c2c: ['Creality to Claude — 스캔 폴더 → AI 가 빈 곳 메우고 형상 다듬기', 'Creality to Claude — scan folder → AI fills gaps and repairs shape'],
@@ -41,7 +42,7 @@ const ICONS = {
    스캔 도구 묶음은 Assembly 작업대에 늘 붙어 있고(도구 막대 + Insert > 3D Scan 메뉴 + 트리 줄 메뉴 "스캔 기준/스캔으로"),
    스캔 겹 화면(편차 색·데이텀)은 스캔 명령을 처음 쓸 때 켜진다(SCAN_ON). 옛 setWB('scan')·SWScan.enter 는 어셈블리로 가는 별칭으로 남김. */
 const SCAN_DOC = 'Product1.CATProduct';
-const SCAN_TB = 'sc_compare sc_c2c sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
+const SCAN_TB = 'sc_compare sc_c2c sc_project sc_insert sc_pick_ref sc_edit sc_shape | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
 const SCAN_TBN = ['3D Scan', 'Scan Alignment', 'Deviation', 'Inspection'];
 let SCAN_ON = false;
 const inScan = () => SCAN_ON && typeof S !== 'undefined' && S.wb === 'asm';
@@ -57,9 +58,9 @@ ACT.sc_note = () => showNote(!NOTEVIS); ACT.sc_insert = () => insertStl(); ACT.s
 ACT.sc_align = () => { toggleWin('align'); if (WINS.align.open && !(M[0] && M[1])) ensure2(); }; ACT.sc_align_rough = async () => { if (await ensure2()) doRough(); }; ACT.sc_align_best = async () => { if (!(await ensure2())) return; if (!aligned()) { await autoAlign(); return; } doBest(); }; ACT.sc_align_reset = () => undoX();
 ACT.sc_deviation = async () => { if (DEV && DEVX && DEVX.every((v, i) => v === X[i]) && M[1] && DEV.length === M[1].nv) { DEVVIS = 1; showBar(!BARVIS); draw(); return; } await autoDev(); }; ACT.sc_probe = () => setTool(TOOL === 'probe' ? null : 'probe'); ACT.sc_show_ref = () => cycleRef();
 ACT.sc_datum = () => { toggleWin('datum'); if (WINS.datum.open) ensure2(); }; ACT.sc_move = () => { toggleWin('move'); if (WINS.move.open) ensure2(); }; ACT.sc_inspect = async () => { toggleWin('inspect'); if (WINS.inspect.open && !DEV) { await autoDev(); buildWin('inspect'); } };
-ACT.sc_report = () => saveReport(); ACT.sc_export = () => exportScan();
+ACT.sc_shape = () => shToggle(); ACT.sc_report = () => saveReport(); ACT.sc_export = () => exportScan();
 /* Insert 메뉴(Assembly)에 3D Scan 줄 묶음 — 도구 막대와 같은 명령 */
-const MENU_SC = [['sc_insert', '스캔·STL 넣기...', 'Insert Scan/STL...'], ['sc_project', '스캔 프로젝트 폴더...', 'Scan Project Folder...'], ['sc_c2c', 'Creality to Claude...', 'Creality to Claude...'], ['sc_compare', '설계 대비 스캔 비교...', 'Design vs Scan Compare...'], ['sc_pick_ref', '기준(레퍼런스) 찍기', 'Pick Reference'], ['sc_edit', '스캔 메쉬 고치기...', 'Edit Scan Mesh...'], null,
+const MENU_SC = [['sc_insert', '스캔·STL 넣기...', 'Insert Scan/STL...'], ['sc_project', '스캔 프로젝트 폴더...', 'Scan Project Folder...'], ['sc_c2c', 'Creality to Claude...', 'Creality to Claude...'], ['sc_compare', '설계 대비 스캔 비교...', 'Design vs Scan Compare...'], ['sc_pick_ref', '기준(레퍼런스) 찍기', 'Pick Reference'], ['sc_edit', '스캔 메쉬 고치기...', 'Edit Scan Mesh...'], ['sc_shape', '형상 찍기 (평면·실린더·원)...', 'Pick Shape (Plane/Cylinder/Circle)...'], null,
   ['sc_align', '정렬...', 'Alignment...'], ['sc_align_rough', '자동 대략 맞춤', 'Auto Rough Alignment'], ['sc_align_best', 'Best-fit 정렬', 'Best-fit Alignment'], ['sc_datum', '데이텀 A·B·C...', 'Datums A·B·C...'], ['sc_move', '스캔 옮기기', 'Move Scan'], ['sc_align_reset', '정렬 되돌리기', 'Undo Alignment Step'], null,
   ['sc_deviation', '편차 계산 (색 지도)', 'Compute Deviation (Colour Map)'], ['sc_probe', '찍어서 편차 값', 'Probe Deviation'], ['sc_show_ref', '기준 모델 보기 바꾸기', 'Reference Display'], null,
   ['sc_inspect', '검사 보고서...', 'Inspection Report...'], ['sc_report', '보고서 저장 (CSV)', 'Save Report (CSV)'], ['sc_export', '정렬된 스캔 저장', 'Save Aligned Scan']];
@@ -87,7 +88,7 @@ function scanOn() {
 function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('스캔 편차 표시를 껐습니다 (스캔 도구를 누르면 다시 켜집니다)', 'Scan overlay off (press any scan tool to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open) || (n === 'sc_c2c' && WINS.c2c && WINS.c2c.open) || (n === 'sc_compare' && WINS.cmp && WINS.cmp.open));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open) || (n === 'sc_c2c' && WINS.c2c && WINS.c2c.open) || (n === 'sc_compare' && WINS.cmp && WINS.cmp.open) || (n === 'sc_shape' && TOOL === 'shape'));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -203,7 +204,7 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'fit': return CALC.fit(a); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': case 'snap': case 'crown': case 'pattern': case 'align': case 'judge': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); case 'cloudxf': return CALC.cloudxf(a); case 'cmp': return CALC.cmp(a); }
+    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'fit': return CALC.fit(a); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': case 'snap': case 'crown': case 'pattern': case 'align': case 'judge': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); case 'cloudxf': return CALC.cloudxf(a); case 'cmp': return CALC.cmp(a); case 'feat': return CALC.feat(a); case 'fpick': return CALC.fpick(a); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
@@ -355,6 +356,7 @@ function drawNow() {
   const tr = list.filter(x => x[1] < 1);
   if (tr.length) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); tr.forEach(x => one(x[0], x[1])); gl.depthMask(true); gl.disable(gl.BLEND); }
   edDrawSel();
+  shDraw();
   drawDatums();
   placeLabels();
 }
@@ -424,7 +426,7 @@ function bindInput() {
   addEventListener('pointerup', e => { if (!dn || e.pointerId !== dn.id) return; const d = dn; dn = null; e.stopPropagation(); e.preventDefault(); if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) clickAt(e.clientX, e.clientY); }, true);
   ['mousedown', 'mouseup', 'click'].forEach(k => addEventListener(k, e => { if (want(e)) { e.stopPropagation(); e.preventDefault(); } }, true));
   addEventListener('keydown', e => { if (!inScan() || !view || view.hidden) return; const tg = e.target; if (tg && /INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return;
-    if (e.key === 'Escape' && (TOOL || PICKROLE)) { e.preventDefault(); e.stopPropagation(); PICKROLE = null; setTool(null); buildNote(true); return; } }, true);
+    if (e.key === 'Escape' && (TOOL || PICKROLE)) { e.preventDefault(); e.stopPropagation(); PICKROLE = null; setTool(null); shMenu(null); buildNote(true); return; } }, true);
   // STL 을 끌어다 놓으면 Product 안 부품으로 넣기
   addEventListener('dragover', e => { if (!inScan()) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
   addEventListener('drop', e => { if (!inScan()) return; const fs = [...(e.dataTransfer && e.dataTransfer.files || [])].filter(f => SCAN_RE.test(f.name) || RAW_RE.test(f.name)); if (!fs.length) return; e.preventDefault(); e.stopImmediatePropagation();
@@ -436,6 +438,7 @@ function zoomAt(cx, cy, f) { const r = cv.getBoundingClientRect(); const ox = cx
 /* ───── 찍기 ───── */
 async function pickSlot(slot, cx, cy) { const r = rayAt(cx, cy); if (!r || !M[slot]) return null; const h = await call('pick', { slot, o: r.o, d: r.d }); return h && h.ok && h.hit ? h : null; }
 async function clickAt(cx, cy) {
+  if (TOOL === 'shape') return shClick(cx, cy);
   if (TOOL === 'datum' && DT) {
     const slot = DT.side === 's' ? 1 : 0; if (!M[slot]) return tell(slot ? T('스캔 모델이 없습니다', 'No scan model') : T('기준 모델이 없습니다', 'No reference model'));
     const h = await pickSlot(slot, cx, cy); if (!h) return tell(slot ? T('스캔 위 면을 찍으십시오', 'Click a face on the scan') : T('기준 위 면을 찍으십시오', 'Click a face on the reference'));
@@ -484,6 +487,7 @@ function pairTask() {
   else if (TOOL === 'datum' && DT) { tk.style.display = 'block'; tk.textContent = T('데이텀 ' + DT.k + ': ' + (DT.side === 's' ? '스캔(주황)' : '기준(회색)') + ' 의 평평한 면을 찍으십시오 · Esc 끝', 'Datum ' + DT.k + ': click a flat face on the ' + (DT.side === 's' ? 'SCAN (orange)' : 'REFERENCE (gray)') + ' · Esc to stop'); }
   else if (TOOL === 'move') { tk.style.display = 'block'; tk.textContent = T('스캔 옮기기: 왼쪽 끌기 = 옮기기 · Ctrl+왼쪽 끌기 = 돌리기 · Esc 끝', 'Move scan: left drag = move · Ctrl+left drag = rotate · Esc to stop'); }
   else if (TOOL === 'probe') { tk.style.display = 'block'; tk.textContent = T('스캔 위를 찍으면 그 자리 편차가 나옵니다 · Esc 끝', 'Click on the scan to show the deviation there · Esc to stop'); }
+  else if (TOOL === 'shape') { tk.style.display = 'block'; tk.textContent = T('형상 찍기: 스캔·설계 면을 찍고 평면·실린더·원 중 고르십시오 · Esc 끝', 'Pick shape: click a scan or design face, then choose plane / cylinder / circle · Esc to stop'); }
   else if (TOOL === 'edit') edTask();
   else tk.style.display = 'none';
 }
@@ -496,6 +500,7 @@ function placeLabels() {
     if (q.r) { const s = project(q.r); if (s) h += '<div class="pp r" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px">' + (i + 1) + '</div>'; } });
   ['A', 'B', 'C'].forEach(k => { const d = DATUM[k]; [['r', d.r, null], ['s', d.s, X]].forEach(([sd, pl, x]) => { if (!pl || (sd === 'r' ? !REFVIS : !SCANVIS)) return; const q = planeQuad(pl, x); const s2 = project(add3(q.c, add3(mul3(q.u, q.h), mul3(q.v, q.h)))); if (s2) h += '<div class="pp ' + (sd === 's' ? 's' : 'r') + '" style="left:' + s2[0].toFixed(1) + 'px;top:' + s2[1].toFixed(1) + 'px;border-radius:3px;width:20px">' + k + '</div>'; }); });
   if (typeof hoLabels === 'function') h += hoLabels();
+  if (typeof shLabels === 'function') h += shLabels();
   host.innerHTML = h;
   host.querySelectorAll('[data-del]').forEach(u => { u.onclick = e => { e.stopPropagation(); PROBES.splice(+u.dataset.del, 1); SEL = null; refreshUI(); draw(); }; });
 }
@@ -1267,7 +1272,7 @@ function dragHead(w, hd) { hd.onpointerdown = e => { if (e.target.closest('butto
   hd.onpointerup = () => { hd.onpointermove = null; }; }; }
 function buildWin(k) {
   const w = WINS[k]; if (!w || !w.el || !w.open) return;
-  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w); if (k === 'proj') return buildProjWin(w); if (k === 'c2c') return buildC2cWin(w); if (k === 'cmp') return buildCmpWin(w);
+  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'edit') return buildEditWin(w); if (k === 'shape') return buildShapeWin(w); if (k === 'proj') return buildProjWin(w); if (k === 'c2c') return buildC2cWin(w); if (k === 'cmp') return buildCmpWin(w);
   if (k !== 'align') return;
   G.icpIt = G.icpIt == null ? 50 : G.icpIt; G.icpN = G.icpN == null ? 30000 : G.icpN; G.icpKeep = G.icpKeep == null ? 90 : G.icpKeep; G.icpMax = G.icpMax == null ? 0 : G.icpMax;
   const full = PAIRS.filter(p => p.s && p.r).length;
@@ -1350,6 +1355,116 @@ function saveReport() {
   }
   if (PROBES.length) { L.push(''); L.push(['#', 'X', 'Y', 'Z', T('편차', 'Deviation')].map(q).join(',')); PROBES.forEach((p, i) => { const w = p.pl ? xp(X, p.pl) : p.p; L.push([i + 1, ...w.map(v => v.toFixed(4)), isFinite(p.d) ? p.d.toFixed(4) : ''].join(',')); }); }
   const txt = '﻿' + L.join('\r\n'); dl(M[1].name.replace(/\.(stl|ply|obj)$/i, '') + '_deviation.csv', 'text/csv', new TextEncoder().encode(txt));
+}
+
+/* ───── 형상 찍기 (대표님 12/14 13:24 "자동 조립은 어렵고, 면을 찍어서 실린더냐 면이냐 원형이냐를 선택") ─────
+   도구를 켜고 3D 에서 스캔(또는 설계) 면을 찍으면 작은 메뉴 [평면] [실린더] [원] → Rust(devcalc feat::pick)가 그 모형으로만 영역을 키워 맞춤.
+   맞지 않으면 까닭을 알림(값을 지어내지 않음). 찍은 형상은 색으로 칠하고 값 라벨. 스캔 형상 하나 + 설계 형상 하나를 고르면 [맞추기]:
+   평면 = 법선·면을 겹침, 실린더 = 축을 겹침(축 방향 이동은 자유), 원 = 중심·축을 겹침. 스캔 부품 자리를 옮김(되돌리기 = 정렬 되돌리기). */
+WINS.shape = { open: false, el: null, x: -1, y: 60 };
+const SH = { list: [], seq: 0, menu: null };
+const SHCOL = { plane: [0.16, 0.45, 0.95], hole: [0.1, 0.7, 0.3], boss: [0.1, 0.7, 0.3], circle: [0.95, 0.45, 0.08] };
+const shName = k => ({ plane: T('평면', 'Plane'), hole: T('실린더(구멍)', 'Cylinder (hole)'), boss: T('실린더(축)', 'Cylinder (boss)'), circle: T('원', 'Circle') })[k] || k;
+const shCls = k => (k === 'hole' || k === 'boss') ? 'cyl' : k;
+const rotOf = (k, a) => { const [x, y, z] = k, c = Math.cos(a), s = Math.sin(a), t = 1 - c; return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c]; };
+const unit3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+function shWorld(f) { const x = f.slot ? X : null; return { c: x ? xp(x, f.r.c) : f.r.c, n: unit3(x ? mv3(rOf(x), f.r.n) : f.r.n) }; }
+function shVal(f) { const r = f.r;
+  if (r.kind === 'plane') return T('넓이 ', 'area ') + Math.round(r.area).toLocaleString() + ' mm² · ' + fx(r.ext[0], 1) + '×' + fx(r.ext[1], 1);
+  if (r.kind === 'circle') return 'Ø' + fx(r.dia, 3) + (r.from === 'edge' ? T(' (테두리)', ' (edge)') : T(' (원통 단면)', ' (cyl. section)'));
+  return 'Ø' + fx(r.dia, 3) + ' · ' + T('길이 ', 'len ') + fx(r.len, 1) + ' · ' + T('호 ', 'arc ') + Math.round(r.arc) + '°'; }
+async function shEnsure() {
+  if (M[0] || M[1]) return true;
+  if (guessRoles()) return ensure2();
+  const ex = engState(); const L = (ex && ex.scan && ex.scan.comps || []).filter(c => (c.nt || 0) > 0);
+  if (L.length === 1) { CMP = ex.scan.comps; await setRole('scan', L[0].id); return !!M[1]; }
+  tell(T('Product 안에 STL·스캔 부품이 없습니다', 'No STL / scan component in the Product')); return false;
+}
+async function shToggle() { if (TOOL === 'shape') { setTool(null); shMenu(null); return; } if (!inScan()) scanOn(); if (!(await shEnsure())) return; setTool('shape'); openWin('shape'); }
+async function shClick(cx, cy) {
+  const hs = []; for (const k of [0, 1]) { if (!M[k] || !M[k].nt) continue; const h = await pickSlot(k, cx, cy); if (h) hs.push([h.t, k, h]); }
+  hs.sort((a, b) => a[0] - b[0]); if (!hs.length) { shMenu(null); return tell(T('스캔이나 설계 면 위를 찍으십시오', 'Click on a scan or design face')); }
+  const [, slot, h] = hs[0]; shMenu({ cx, cy, slot, tri: h.tri, p: slot ? h.pl : h.p });
+}
+function shMenu(o) {
+  if (SH.menu) { SH.menu.remove(); SH.menu = null; } if (!o) return;
+  const d = document.createElement('div'); d.className = 'scmenu'; SH.menu = d;
+  d.style.cssText = 'position:fixed;z-index:60;left:' + (o.cx + 8) + 'px;top:' + (o.cy + 8) + 'px;background:#fff;border:1px solid #64748b;border-radius:4px;box-shadow:0 3px 10px rgba(15,23,42,.3);padding:4px;font-size:13px;display:flex;flex-direction:column;gap:2px;min-width:150px';
+  d.innerHTML = '<div style="font-size:11px;color:#475569;padding:0 4px">' + (o.slot ? T('스캔', 'Scan') : T('설계(기준)', 'Design (ref)')) + T(' 면을 무엇으로?', ' face as…') + '</div>'
+    + [['0', T('평면', 'Plane'), '#2563eb'], ['1', T('실린더 (구멍·축)', 'Cylinder (hole/boss)'), '#16a34a'], ['2', T('원 (구멍 테두리·단면)', 'Circle (hole edge/section)'), '#ea580c']].map(([k, l, c]) => '<button class="b" data-k="' + k + '" style="text-align:left;border-left:4px solid ' + c + '">' + l + '</button>').join('')
+    + '<button class="b" data-k="x" style="text-align:left">' + T('취소 (Esc)', 'Cancel (Esc)') + '</button>';
+  document.body.append(d);
+  d.querySelectorAll('[data-k]').forEach(b => { b.onclick = e => { e.stopPropagation(); const k = b.dataset.k; shMenu(null); if (k !== 'x') shFit(o.slot, o.tri, +k, o.p); }; });
+}
+async function shFit(slot, tri, kind, p) {
+  busy(true, T('형상 맞추는 중…', 'Fitting shape…'));
+  try { const r = await call('fpick', { slot, tri, kind, p });
+    if (!r || !r.ok) { tell(T('맞지 않습니다: ', 'Does not fit: ') + ((r && r.why) || '')); return null; }
+    const f = { id: ++SH.seq, slot, r, tris: r.tris || null, on: false, ib: null, n: 0 };
+    if (gl && f.tris && f.tris.length && M[slot] && M[slot].idx) { const I = M[slot].idx, a = new Uint32Array(f.tris.length * 3); for (let i = 0; i < f.tris.length; i++) { const t = f.tris[i] * 3; a[i * 3] = I[t]; a[i * 3 + 1] = I[t + 1]; a[i * 3 + 2] = I[t + 2]; }
+      f.ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, f.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); f.n = a.length; }
+    delete r.tris; SH.list.push(f);
+    // 고르기: 같은 쪽(스캔·설계)에서 마지막 것 하나만 켬
+    SH.list.forEach(q => { if (q.slot === slot) q.on = q === f; });
+    tell('F' + f.id + ' ' + (slot ? T('스캔 ', 'scan ') : T('설계 ', 'design ')) + shName(r.kind) + ': ' + shVal(f) + ' · RMS ' + fx(r.rms, 3) + ' mm');
+    buildWin('shape'); draw(); return f;
+  } finally { busy(false); }
+}
+function shPair() { const a = SH.list.find(q => q.on && q.slot === 1), b = SH.list.find(q => q.on && q.slot === 0); if (!a || !b) return null; const ka = shCls(a.r.kind), kb = shCls(b.r.kind);
+  const ok = ka === kb || (ka === 'cyl' && kb === 'circle') || (ka === 'circle' && kb === 'cyl'); return ok ? [a, b] : null; }
+async function shMate() {
+  const pr = shPair(); if (!pr) return tell(T('스캔 형상 하나와 같은 종류의 설계 형상 하나를 고르십시오', 'Pick one scan shape and one design shape of the same kind'));
+  const [a, b] = pr, A = shWorld(a), B = shWorld(b), ka = shCls(a.r.kind), kb = shCls(b.r.kind);
+  let nb = B.n; if (dot3(A.n, nb) < 0) nb = mul3(nb, -1);
+  const ax = cross3(A.n, nb), s = Math.hypot(ax[0], ax[1], ax[2]), ang = Math.atan2(s, dot3(A.n, nb));
+  const R = s > 1e-12 ? rotOf(unit3(ax), ang) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const d = sub3(B.c, A.c); let t;
+  if (ka === 'plane') t = mul3(nb, dot3(d, nb));
+  else if (ka === 'circle' && kb === 'circle') t = d;
+  else t = sub3(d, mul3(nb, dot3(d, nb)));   // 실린더: 축에 수직으로만 (축 방향은 자유)
+  // p → R(p − A.c) + A.c + t
+  const D = xOf(R, add3(sub3(A.c, mv3(R, A.c)), t));
+  pushX(); X = x34mul(D, X); const r = await call('setx', { x: X }); await afterX({ x: r && r.x ? r.x : X, rms: NaN }, 'shape');
+  tell(T('형상 맞추기: ', 'Shape mate: ') + 'F' + a.id + ' → F' + b.id + ' (' + shName(a.r.kind) + ') · ' + T('돌림 ', 'rot ') + fx(ang * 180 / Math.PI, 2) + '° · ' + T('이동 ', 'move ') + fx(Math.hypot(t[0], t[1], t[2]), 3) + ' mm');
+  buildWin('shape'); draw();
+}
+function shDel(id) { const i = SH.list.findIndex(q => q.id === id); if (i < 0) return; const f = SH.list[i]; if (f.ib && gl) gl.deleteBuffer(f.ib); SH.list.splice(i, 1); buildWin('shape'); draw(); }
+function shCsv() { const L = [['F', T('대상', 'side'), T('종류', 'kind'), 'dia', 'len', 'arc', 'area', 'cx', 'cy', 'cz', 'nx', 'ny', 'nz', 'rms'].join(',')];
+  SH.list.forEach(f => { const w = shWorld(f), r = f.r; L.push(['F' + f.id, f.slot ? 'scan' : 'design', r.kind, r.dia ?? '', r.len ?? '', r.arc ?? '', r.area ?? '', ...w.c.map(v => (+v).toFixed(4)), ...w.n.map(v => (+v).toFixed(5)), r.rms].join(',')); });
+  return L.join('\n') + '\n'; }
+function shDraw() {
+  const vis = SH.list.filter(f => f.ib && f.n && M[f.slot] && M[f.slot].gl && M[f.slot].nt); if (!vis.length || !gl) return;
+  gl.uniform1i(LOC.uMode, 0); gl.uniform1i(LOC.uFlat, 0); gl.uniform1f(LOC.uSel, 0); gl.uniform1f(LOC.uA, 1);
+  // 엔진이 그린 형상의 깊이를 여기 캔버스에도 채운 뒤(색은 안 씀) 칠함 — 뒤에 가린 곳은 안 보이게
+  gl.colorMask(false, false, false, false);
+  [...new Set(vis.map(f => f.slot))].forEach(s => { const m = M[s]; gl.uniformMatrix4fv(LOC.uM, false, s ? m4.ofX(X) : m4.I); gl.bindVertexArray(m.gl.vao); gl.drawElements(gl.TRIANGLES, m.idx.length, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null); });
+  gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+  vis.forEach(f => { const m = M[f.slot], c = SHCOL[f.r.kind] || [0.9, 0.2, 0.2]; gl.uniformMatrix4fv(LOC.uM, false, f.slot ? m4.ofX(X) : m4.I); gl.uniform3fv(LOC.uCol, f.on ? c.map(v => Math.min(1, v * 1.25)) : c);
+    gl.bindVertexArray(m.gl.vao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, f.ib); gl.drawElements(gl.TRIANGLES, f.n, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.gl.bufs[3]); gl.bindVertexArray(null); });
+  gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthFunc(gl.LESS);
+}
+function shLabels() { let h = '';
+  SH.list.forEach(f => { const w = shWorld(f), s = project(w.c); if (!s) return; const c = SHCOL[f.r.kind] || [1, 0, 0], col = 'rgb(' + c.map(v => Math.round(v * 255)).join(',') + ')';
+    h += '<div class="pl" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px"><span class="bx" style="border-color:' + col + ';box-shadow:inset 4px 0 0 ' + col + (f.on ? ';font-weight:700' : '') + '">F' + f.id + ' ' + shName(f.r.kind) + (f.r.dia ? ' Ø' + fx(f.r.dia, 2) : '') + '</span></div>'; });
+  return h; }
+function buildShapeWin(w) {
+  const pr = shPair();
+  const rows = SH.list.map(f => '<tr><td><input type="checkbox" data-on="' + f.id + '"' + (f.on ? ' checked' : '') + '></td><td>F' + f.id + '</td><td>' + (f.slot ? T('스캔', 'Scan') : T('설계', 'Design')) + '</td><td>' + esc(shName(f.r.kind)) + '</td><td style="text-align:left">' + esc(shVal(f)) + '</td><td>' + fx(f.r.rms, 3) + '</td><td><button class="b" data-del="' + f.id + '" title="' + esc(T('지우기', 'Delete')) + '">×</button></td></tr>').join('');
+  w.el.innerHTML = '<div class="hd"><span>' + T('형상 찍기 (평면·실린더·원)', 'Pick Shapes (plane · cylinder · circle)') + '</span><button data-x title="' + esc(T('닫기', 'Close')) + '">×</button></div><div class="bd" style="max-width:520px">'
+    + '<div class="muted" style="font-size:11px;margin-bottom:4px">' + T('찍기를 켜고 3D 에서 스캔이나 설계 면을 찍은 뒤 평면·실린더·원 중 고르십시오. 스캔 형상 하나와 설계 형상 하나에 ☑ 하면 그 형상끼리 맞춥니다.', 'Turn picking on, click a scan or design face in 3D, then choose plane, cylinder or circle. Tick one scan shape and one design shape to mate them.') + '</div>'
+    + '<button class="b' + (TOOL === 'shape' ? ' on' : '') + '" data-a="tool">' + (TOOL === 'shape' ? T('찍는 중… (Esc 끝)', 'Picking… (Esc to stop)') : T('찍기 켜기', 'Start picking')) + '</button>'
+    + (SH.list.length ? '<table style="margin-top:6px"><tr><th>☑</th><th>#</th><th>' + T('대상', 'Side') + '</th><th>' + T('종류', 'Kind') + '</th><th>' + T('값 (mm)', 'Values (mm)') + '</th><th>RMS</th><th></th></tr>' + rows + '</table>' : '<div class="muted" style="margin-top:6px">' + T('아직 찍은 형상이 없습니다', 'No shapes picked yet') + '</div>')
+    + '<div style="margin-top:6px"><button class="b pri" data-a="mate"' + (pr ? '' : ' disabled') + ' title="' + esc(T('평면: 면 겹침 · 실린더: 축 겹침(축 방향 자유) · 원: 중심 겹침', 'Plane: faces coincide · Cylinder: axes coincide (free along axis) · Circle: centres coincide')) + '">' + T('고른 형상 맞추기 (스캔 → 설계)', 'Mate picked shapes (scan → design)') + '</button>'
+    + '<button class="b" data-a="undo">' + T('정렬 되돌리기', 'Undo alignment') + '</button>' + (SH.list.length ? '<button class="b" data-a="csv">' + T('목록 저장 (CSV)', 'Save list (CSV)') + '</button><button class="b" data-a="clear">' + T('모두 지우기', 'Clear all') + '</button>' : '') + '</div></div>';
+  if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 560); w.el.style.left = w.x + 'px'; }
+  dragHead(w, w.el.querySelector('.hd'));
+  w.el.querySelector('[data-x]').onclick = () => closeWin('shape');
+  w.el.querySelectorAll('[data-on]').forEach(i => { i.onchange = () => { const f = SH.list.find(q => q.id === +i.dataset.on); if (!f) return; if (i.checked) SH.list.forEach(q => { if (q.slot === f.slot) q.on = false; }); f.on = i.checked; buildWin('shape'); draw(); }; });
+  w.el.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => shDel(+b.dataset.del); });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { const a = b.dataset.a;
+    if (a === 'tool') shToggle(); else if (a === 'mate') shMate(); else if (a === 'undo') undoX();
+    else if (a === 'csv') pjSave(((compOf(SCC) || compOf(RC) || {}).name || 'shapes').replace(/[\\/:*?"<>|\s()]+/g, '_') + '_형상.csv', 'text/csv', new TextEncoder().encode('\ufeff' + shCsv()));
+    else if (a === 'clear') { SH.list.forEach(f => { if (f.ib && gl) gl.deleteBuffer(f.ib); }); SH.list.length = 0; buildWin('shape'); draw(); } }; });
 }
 
 /* ───── 스캔 메쉬 고치기 (12/11 대표님 V224: "스캔된 메시를 골라서 지울 수 있게, 내가 컨트롤") ─────
@@ -2661,5 +2776,10 @@ function rowItems(id, n) { if (id == null || !n || n.k !== 'inst') return [];
   const c = +id, on = r => async () => { if (!inScan()) scanOn(); if (!compOf(c)) await new Promise(r2 => setTimeout(r2, 400)); if (!compOf(c)) return tell(T('이 부품을 스캔 목록에서 찾지 못했습니다', 'This component is not in the scan list')); PICKROLE = null; setRole(r, c); };
   return [{ sep: true }, { label: T('3D 스캔', '3D Scan'), children: [{ label: (RC === c ? '✓ ' : '') + T('스캔 기준(레퍼런스)으로', 'Use as Scan Reference'), fn: on('ref') }, { label: (SCC === c ? '✓ ' : '') + T('스캔으로', 'Use as Scan'), fn: on('scan') }, { label: T('기준 ⇄ 스캔 바꾸기', 'Swap Reference and Scan'), dis: RC == null && SCC == null, fn: () => swapRoles() }] }]; }
 /* 12/14: 어셈블리 부품으로 바로 비교 창구 (시험·AI) */
-if (window.SWScan) Object.assign(SWScan, { guessRoles, ensure2, autoDev, autoAlign });
+if (window.SWScan) Object.assign(SWScan, { guessRoles, ensure2, autoDev, autoAlign, shape: { toggle: shToggle, fit: (slot, tri, kind, p) => shFit(slot, tri, kind, p), click: (cx, cy) => shClick(cx, cy), list: () => SH.list.map(f => ({ id: f.id, slot: f.slot, on: f.on, n: f.n, r: f.r, w: shWorld(f) })), select: (id, on) => { const f = SH.list.find(q => q.id === id); if (f) { if (on) SH.list.forEach(q => { if (q.slot === f.slot) q.on = false; }); f.on = !!on; buildWin('shape'); draw(); } }, mate: () => shMate(), csv: () => shCsv(), menu: () => !!SH.menu } });
+/* 시험용: 원래 좌표 q 가까운 삼각형(nz: 1 = 수평면, 0 = 옆면, -1 = 아무거나) */
+if (window.SWScan) SWScan.__nearTri = (slot, q, nz) => { const m = M[slot]; if (!m || !m.nt) return null; const P = m.pos, I = m.idx; let best = [1e300, -1, null];
+  for (let t = 0; t < m.nt; t++) { const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3; const g = [(P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3];
+    if (nz >= 0) { const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], n = cross3(u, v), l = Math.hypot(n[0], n[1], n[2]) || 1, z = Math.abs(n[2] / l); if (nz === 1 ? z < 0.8 : z > 0.2) continue; }
+    const d = Math.hypot(g[0] - q[0], g[1] - q[1], g[2] - q[2]); if (d < best[0]) best = [d, t, g]; } return best[1] < 0 ? null : { tri: best[1], p: best[2] }; };
 })();
