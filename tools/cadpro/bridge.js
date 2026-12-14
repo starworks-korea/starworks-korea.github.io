@@ -382,6 +382,7 @@
   MENU['Hide/Show'] = hideSel;
   const subs = [], picks = [];
   window.nativePick = p => {
+    if (p && p.kind && typeof p.feature === 'number' && toolOn(N)) { if (!trailOn) { TRAIL.length = 0; trailKeep = false; trailOn = true; } trailPush(p.feature); }   // V233.11 꼭짓점처럼 엔진 선택(sel)을 안 바꾸는 찍기도 트리에 불
     if (p && (p.kind === 'edge' || p.kind === 'face' || p.kind === 'vertex' || p.kind === 'sketch_point')) {
       // Ctrl+면 찍기: 그 면의 피처(바디)를 함께 고른 목록에 더한다 — Space·Hide/Show·Boolean 이 여러 개에 듣게 (스케치 검수 H-1, 12/02)
       if (p.kind === 'face' && add3d && p.add && typeof p.feature === 'number' && !MULTI.some(m => m.id === p.feature)) {
@@ -423,6 +424,7 @@
     state: () => N,                                  // 엔진이 마지막으로 보낸 상태 (N.ext.asm 처럼 모듈 상태 포함)
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
+    trailHas: n => trailHas(n), trail: () => TRAIL.slice(),   // V233.11 두 개 고르는 동안 찍은 것(마지막 둘) — 다른 모듈 트리도 불 켤 때
     pickFile, download, b64, openFile, CAD3D, CAD2D, open2D, OPENACC, sniff, known, openList, acceptFor, saveAsk, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V233: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
@@ -452,7 +454,7 @@
       const r = el('div', `row k-${n.k}${(ONE ? ONE.id === n.id : N && N.sel === n.id) ? ' sel' : ''}${n.hid ? ' hid' : ''}${(N && N.inwork === n.id) || n.inwork ? ' inwork' : ''}`,
         `<span class="tw">${kids.length ? (open ? '−' : '+') : ''}</span><span class="gl">${GLYPH[n.k] || ''}</span><span class="nm">${esc(n.label)}</span>`);
       r.querySelector('.tw').onclick = e => { e.stopPropagation(); S.closed[n.id] = open; tree(); };
-      if (MULTI.some(m => m.id === n.id)) r.classList.add('sel');
+      if (MULTI.some(m => m.id === n.id) || trailHas(n)) r.classList.add('sel');
       r.onclick = e => {
         // Alt 또는 Ctrl 을 누른 채 누르면 여러 개를 함께 고른다(모든 작업대 트리 공통)
         if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return multiToggle(n); }
@@ -648,6 +650,19 @@
   ACT.gsd_helix = () => ACT.Helix && ACT.Helix(); ACT.gsd_spiral = () => ACT.Spiral && ACT.Spiral();   // GSD 도구막대 단추 → gsd.js 의 동작
   let ONE = null;                                     // 그냥 눌러 고른 줄 가운데 엔진이 모르는 것(바디 줄 등)
   const MULTI = [];                                   // 트리에서 함께 고른 것들(Alt·Ctrl+누름)
+  // V233.11 (대표 12/15 "두 개를 고를 때 첫째는 트리에 불이 들어오는데 둘째는 안 들어온다"): 창이 열려 있거나 조립 구속 명령 중에 찍은 것을
+  // 마지막 둘까지 모아 트리에 함께 불을 켠다. 구속이 끝나면 다음 클릭까지 둘 다 켜 둔다. 선택 목록(MULTI)과는 따로라 Delete·Hide 에는 안 쓰임
+  const TRAIL = []; let trailOn = false, trailKeep = false;
+  const toolOn = s => !!document.querySelector('.dlg') || !!(s && s.ext && s.ext.asm && s.ext.asm.cmd);
+  const trailHas = n => TRAIL.length > 1 && !!n && TRAIL.some(id => id === n.id || ((n.k === 'inst' || n.k === 'grp') && n.comp != null && id === n.comp));
+  const trailPush = id => { if (id == null) return; const i = TRAIL.indexOf(id); if (i >= 0) TRAIL.splice(i, 1); TRAIL.push(id); while (TRAIL.length > 2) TRAIL.shift(); };
+  const trailState = s => { const on = toolOn(s);
+    if (on) { if (!trailOn) { TRAIL.length = 0; trailKeep = false; } trailPush(s.sel); }
+    else if (trailOn && N0 && N0.ext && N0.ext.asm && N0.ext.asm.cmd && !(s.ext && s.ext.asm && s.ext.asm.cmd) && s.sel != null) { trailPush(s.sel); trailKeep = TRAIL.length > 1; if (!trailKeep) TRAIL.length = 0; }   // 구속이 방금 만들어짐: 두 부품 모두 켜 둠
+    else if (!trailKeep) TRAIL.length = 0;
+    trailOn = on; };
+  const trailClear = () => { if (!TRAIL.length) return; TRAIL.length = 0; trailKeep = false; };
+  let N0 = null;
   // 고른 것이 속한 바디: 바디 줄이면 그대로, Pad 같은 형상이면 트리에서 그것을 담은 바디
   const findNode = (id, n = window.treeData(), body = null) => { if (!n) return null; const b = n.k === 'body' ? n : body; if (n.id === id) return { n, body: b }; for (const c of n.c || []) { const r = findNode(id, c, b); if (r) return r; } return null; };
   const bodyOf = m => { const f = findNode(m.id); return f && f.body && (typeof f.body.id === 'number' || f.body.id === 'g:PartBody') ? { id: f.body.id, label: f.body.label, k: 'body' } : null; };
@@ -671,10 +686,11 @@
   };
   // 다른 모듈이 그리는 트리(조립 트리 등)의 줄에도 같은 여러 개 고르기를 붙인다: 줄을 만든 뒤 SW.rowHook(r, n)
   const rowHook = (r, n) => {
-    if (MULTI.some(m => m.id === n.id)) r.classList.add('sel');
+    if (MULTI.some(m => m.id === n.id) || trailHas(n)) r.classList.add('sel');
     r.addEventListener('click', e => { if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopImmediatePropagation(); multiToggle(n); } else { MULTI.length = 0; ONE = null; } }, true);
     r.addEventListener('contextmenu', e => { if (bodies2() && (MULTI.some(m => m.id === n.id) || pickedBodies().some(b => b.id === n.id))) { e.preventDefault(); e.stopImmediatePropagation(); multiMenu(e); } }, true);
   };
+  ['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, e => { if (!trailKeep || toolOn(N)) return; if (t === 'keydown' ? e.key === 'Escape' : (e.target.closest && e.target.closest('#cv,#tree,#view'))) { trailClear(); if (t === 'keydown') tree(); } }, true));   // 구속 뒤 켜 둔 두 줄은 다음 클릭·Esc 에서 끔
   cv.addEventListener('contextmenu', e => { if (is3d() && bodies2()) { e.preventDefault(); e.stopImmediatePropagation(); multiMenu(e); } }, true);
   // 문서가 없을 때 작업대 도구를 누르면 그 작업대의 새 문서부터 만든다
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.ib'); const n = b && b.dataset.n || ''; if (N && !N.docs.length && /^(pd|gsd)_/.test(n)) cmd('NewDocument'); }, true);
@@ -682,7 +698,7 @@
   document.addEventListener('selectstart', e => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!(t && t.closest('input,textarea,select,[contenteditable]'))) e.preventDefault(); });
   document.addEventListener('dragstart', e => { if (e.target.tagName === 'IMG') e.preventDefault(); });
   window.nativeState = s => {
-    N = s;
+    N0 = N; trailState(s); N = s;
     if (s.sel == null) LASTPICK = null;   // 3D 빈 곳을 눌러 선택이 풀리면 마지막에 찍은 면도 비운다 (swGraphic.target)
     const mock2d = S.wb === 'bg';          // 화면에서만 도는 작업대는 엔진 상태로 덮지 않음
     if (!mock2d && s.wb && s.wb !== S.wb) { S.wb = s.wb; S.sel = null; }
