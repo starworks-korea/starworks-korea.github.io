@@ -41,9 +41,6 @@
         "application/x-starworks-product": [
           ".Product_SW"
         ],
-        "application/x-starworks-scancompare": [
-          ".ScanCmp_SW"
-        ],
         "model/step": [
           ".stp",
           ".step"

@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.11</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Starworks Craft CAD (스타웍스크래프트 CAD)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star<span style="opacity:.65">works</span> Craft CAD</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.12</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -362,6 +362,7 @@ function mkBtn(n){
 let TB={};try{TB=JSON.parse(localStorage.getItem('swcad.toolbars')||'{}')||{}}catch(e){}
 // V233(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
 try{if(localStorage.getItem('swcad.tb165')!=='1'){localStorage.setItem('swcad.tb165','1');['std:4','std:5','std:6','drw:1','drw:2'].forEach(k=>delete TB[k]);localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}catch(e){}
+try{if(localStorage.getItem('swcad.tb23312')!=='1'){localStorage.setItem('swcad.tb23312','1');Object.keys(TB).forEach(k=>{if(/^(?!std:)[a-z]+:\d+$/.test(k))delete TB[k]});localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}catch(e){}   // 12/15: 묶음 자리 기억을 번호 대신 첫 아이콘으로 — 옛 번호 기억 지움
 try{if(localStorage.getItem('swcad.tb151')!=='1'){localStorage.setItem('swcad.tb151','1');if(TB['drw:7']){delete TB['drw:7'];localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}}catch(e){}
 const tbSave=()=>{try{localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}catch(e){}};
 /* 트리 자리·글자 크기 (44번). TR={x,y,s} */
@@ -401,12 +402,16 @@ const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Surfac
  sk:['Workbench','Select','Profile','Operation','Constraint','Sketch tools'],gsd:['Sketcher','Wireframe','Surfaces','Operations'],
  asm:['Product Structure Tools','Move','Constraints'],drw:['Views','Geometry Creation','Geometry Modification','Dimensioning','Annotations','Dress-up','Visualization','Drawing','Constraint','Align'],bg:['Drawing'],
  std:['Standard','Undo/Redo','View','View Mode','Analysis and Measure','Graphic Properties']};
+/* 12/15 대표님: 묶음 이름·자리 기억은 묶음 첫 아이콘으로 붙인다(순서가 바뀌거나 FEM·스캔 묶음이 끼어도 이름이 섞이지 않게). 없으면 옛 순서 이름 */
+const GNAME={asm_new_part:'Product Structure Tools',asm_coincidence:'Constraints',asm_update:'Update',sc_align:'Scan Alignment',sc_deviation:'Deviation',sc_inspect:'Inspection',
+ fem_save:'FEM File',fem_result:'Solver',fem_add_part:'FEM Mesh',fem_fixed:'Restraints & Loads',fem_coupling:'Couplings & Dimensions'};
+const GDEF={asm_update:{d:'b',o:102.5}};   // Update 는 아래 View 묶음(std:2) 바로 옆
 const DOCK={r:'#rtb',l:'#ltb',t:'#ttb',b:'#btb'};
 function layoutBars(){
   Object.values(DOCK).forEach(q=>$(q).innerHTML='');document.querySelectorAll('#layer>.tg.float').forEach(x=>x.remove());
   const groups=[];
   const skin=S.wb!=='sk'&&/^sk_exit\b/.test(WB[S.wb].tb),gk=skin?'sk':S.wb;   // 도면이 스케치 막대를 빌려 쓰는 동안: 묶음 이름·자리도 스케치 것으로
-  WB[S.wb].tb.split(' | ').forEach((g,i)=>groups.push({id:gk+':'+i,name:(TBNAME[gk]||[])[i]||WB[gk].name,items:g.split(' '),def:skin?'r':(WB[S.wb].defs||'')[i]||'r',o:skin?i:(WB[S.wb].ord||{})[i]??i}));
+  WB[S.wb].tb.split(' | ').forEach((g,i)=>{const it=g.split(' '),f0=it[0],gd=!skin&&GDEF[f0];groups.push({id:gk+':'+f0,name:GNAME[f0]||(TBNAME[gk]||[])[i]||WB[gk].name,items:it,def:gd?gd.d:skin?'r':(WB[S.wb].defs||'')[i]||'r',o:gd?gd.o:skin?i:(WB[S.wb].ord||{})[i]??i})});
   BOTTOM.split(' | ').forEach((g,i)=>groups.push({id:'std:'+i,name:TBNAME.std[i]||'Standard',items:g.split(' '),def:'b',o:100+i}));
   TBGROUPS=groups;
   groups.map(g=>({g,p:TB[g.id]||{d:g.def,o:g.o}})).filter(x=>!x.p.h).sort((a,b)=>(a.p.o??0)-(b.p.o??0)).forEach(({g,p})=>{
@@ -478,7 +483,6 @@ const FLY={
  gsd_split:['gsd_split','gsd_trim','Shape Fillet','Chordal Fillet','Face-Face Fillet','Tritangent Fillet'],
  gsd_boundary:['gsd_boundary','Extract','Multiple Extract','Near'],
  gsd_extrapolate:['gsd_extrapolate','Invert Orientation','Translate','Rotate','Symmetry','Scaling','Affinity','Axis To Axis'],
- asm_component:['New Component','New Product','New Part','asm_component','Existing Component With Positioning','Replace Component','Reuse Pattern','Fast Multi-Instantiation','Define Multi-Instantiation@asm_multi_inst'],
  asm_manipulation:['asm_manipulation','Snap','Smart Move','Explode@asm_explode'],
  asm_coincidence:['asm_coincidence','Angle Constraint','Fix Together','Quick Constraint'],
  
@@ -838,23 +842,23 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 
 <script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=233","fetch"],[m+".js?v=233","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
 <script src="engine.js?v=233"></script>
-<script src="bridge.js?v=233.3"></script>
+<script src="bridge.js?v=233.12"></script>
 <script src="lang.js?v=233.5"></script>
 <script src="keys.js?v=233"></script>
 <script src="sketch.js?v=233"></script>
 <script src="part.js?v=233"></script>
 <script src="gsd.js?v=233"></script>
-<script src="asm.js?v=233.4"></script>
+<script src="asm.js?v=233.12"></script>
 <script src="draft.js?v=233"></script>
-<script src="aicmd.js?v=233"></script>
-<script src="ext/ai/airules.js?v=233"></script>
-<script src="aiclaude.js?v=233.5"></script>
-<script src="ext/robot/robot.js?v=233"></script>
+<script src="aicmd.js?v=233.12"></script>
+<script src="ext/ai/airules.js?v=233.12"></script>
+<script src="aiclaude.js?v=233.12"></script>
+<script src="ext/robot/robot.js?v=233.12"></script>
 <script src="measure.js?v=233"></script>
 <script src="material.js?v=233"></script>
 <script src="brep.js?v=233"></script>
 <script src="subd.js?v=233"></script>
 <script src="touchnav.js?v=233.2"></script>
-<script src="ext/scan/scan.js?v=233.10"></script>
-<script src="ext/fem/fem.js?v=233.11"></script>
+<script src="ext/scan/scan.js?v=233.12"></script>
+<script src="ext/fem/fem.js?v=233.12"></script>
 </body></html>

@@ -705,7 +705,8 @@
   document.head.append(st);
 
   // 도구막대: 하위 아이콘 묶음(세모)은 그대로 두고, New Part 와 Update All 을 바로 누를 수 있게 앞뒤에 더한다
-  WB.asm.tb = 'asm_new_part asm_new_product asm_new_component asm_component | asm_manipulation | asm_coincidence asm_contact asm_offset asm_fix | asm_update';
+  // 12/15 대표님: Manipulation 은 구속(축·오프셋 맞춤) 묶음 안으로, Update 는 아래 View 묶음 옆(index.html GDEF)
+  WB.asm.tb = 'asm_new_part asm_new_product asm_new_component asm_component | asm_coincidence asm_contact asm_offset asm_fix asm_manipulation | asm_update';
   if (typeof TBNAME !== 'undefined' && TBNAME.asm && TBNAME.asm.length === 3) TBNAME.asm.push('Update');
   Object.assign(LABEL, TIPS);
   const prevFixTogether = ACT['Fix Together'];
@@ -1048,27 +1049,10 @@
   });
   const readAll = async list => { const out = []; for (const f of list) out.push({ name: f.name, path: f.path, b64: b64of(new Uint8Array(await f.file.arrayBuffer())) }); return out; };
   // File > Open: 파일을 여러 개 고를 수 있음. Product 파일이 있으면 함께 고른 부품 파일(또는 연결한 폴더)에서 링크를 찾아 한 번에 엶
-  /* V233.3 3D 스캔 비교 파일(.ScanCmp_SW)만 열 때(대표님 12/13 "비교평가 파일이 안 열림"): 비교 파일은 기준·스캔 부품 이름과 색 설정만 담으므로 짝 Product 가 있어야 함.
-     ① 지금 열린 Product 에 그 부품들이 있으면 바로 비교를 띄움 ② 기억한 저장 폴더에 같은 이름 .Product_SW 가 있으면 함께 엶 ③ 없으면 Product 파일을 한 번 고르게 함 */
-  const openLoneCmp = async cmps => {
-    const left = [];
-    for (const c of cmps) { let r = null; try { r = window.SWScan && SWScan.openCmpFile ? await SWScan.openCmpFile(new Uint8Array(await c.file.arrayBuffer())) : null; } catch (e) { r = null; }
-      if (r === false) say('3D 스캔 비교 파일을 읽지 못했습니다: ' + c.name); else if (!r) left.push(c); }
-    if (!left.length) return;
-    const c = left[0], want = c.name.replace(/\.scancmp_sw$/i, '.Product_SW');
-    try { if (!DIR) await useSaved(false); if (DIR) { const u8 = await readDir(want); say('짝 Product 를 저장 폴더에서 찾았습니다: ' + want); return openMany(left.concat([{ name: want, path: want, file: new File([u8], want) }])); } } catch (e) {}
-    const go = async () => { window.notice && window.notice(); const pk = await pickMany('.Product_SW,.Part_SW,.product_sw,.part_sw'); if (!pk.length) return; if (!pk.some(f => /\.product_sw$/i.test(f.name))) return say('Product 파일(.Product_SW)을 골라 주세요'); return openMany(pk.concat(left)); };
-    const msg = `${c.name} 은 짝 Product 파일(${want})의 기준·스캔 부품으로 색 비교를 보여 줍니다. Product 파일을 골라 주시면 함께 엽니다 (여러 파일을 함께 골라도 됩니다).`;
-    say(msg); if (!window.notice) return go();
-    window.notice('3D 스캔 비교 파일', msg);
-    const n = document.getElementById('notice'), nb = n && n.querySelector('.nb'), cancel = nb && nb.querySelector('button');
-    if (nb) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Product 파일 고르기'; b.style.fontWeight = '700'; b.onclick = go; b.dataset.cmpb = '1'; cancel ? nb.insertBefore(b, cancel) : nb.append(b); }
-  };
   const openMany = async pre => {
     const picked = Array.isArray(pre) ? pre.slice() : await pickMany(SW.OPENACC || ((SW.CAD3D || '.Part_SW,.Product_SW') + (SW.CAD2D ? ',' + SW.CAD2D : ''))); if (!picked.length) return;   // V218: 2D(DXF·DWG·SVG·AI·PDF)도 골라 도면 새 탭으로
     if (SW.sniff && SW.known) for (const f of picked) if (!SW.known(f.name)) { const u8 = new Uint8Array(await f.file.arrayBuffer()), nm = await SW.sniff(f.name, u8); if (nm !== f.name) { f.name = nm; f.path = nm; f.file = new File([u8], nm); } }   // V233.3: .bin 등은 파일 머리로
     const prod = picked.find(f => /\.product_sw$/i.test(f.name));
-    if (!prod && picked.some(f => /\.scancmp_sw$/i.test(f.name))) { const cm = picked.filter(f => /\.scancmp_sw$/i.test(f.name)), rest = picked.filter(f => !/\.scancmp_sw$/i.test(f.name)); if (rest.length) await openMany(rest); return openLoneCmp(cm); }
     if (!prod) { for (const f of picked) { if (XEXT.test(f.name)) { say('곁들이 파일은 짝 Product 와 함께 고르세요: ' + f.name); continue; } const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) { await SW.open2D(f.name, u8); await new Promise(r => setTimeout(r, 60)); continue; } SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
     say('읽는 중: ' + prod.name);
     const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)));
@@ -1159,7 +1143,7 @@
       if (r && r.missing && r.missing.length) say('로봇 파일을 찾지 못했습니다: ' + r.missing.join(', ') + ' — 로봇과 위치만 열렸습니다');
       return !!(r && (r.ok || r === true)); } });
   const extraRows = prod => { const out = []; for (const p of EXTRA) { try { (p.rows(prod) || []).forEach(r => out.push(Object.assign({ id: p.id }, r))); } catch (e) {} } return out; };
-  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw|scancmp_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
+  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i;   // Product 와 함께 고르면 곁들이 파일로 넘기는 확장자
   let exSeq = 0, exBusy = false, exT0 = 0, cellPicked = null;
   const readDir = async path => { const segs = path.split('/').filter(Boolean); let d = DIR; for (const sg of segs.slice(0, -1)) d = await d.getDirectoryHandle(sg); return new Uint8Array(await (await (await d.getFileHandle(segs[segs.length - 1])).getFile()).arrayBuffer()); };
   /* Product 를 열 때 옆의 로봇 셀 파일 자동으로 읽기 (대표 12/06 12:24 "로봇 파일이 같이 있었는데 제대로 열리지 않았다"):
@@ -1172,7 +1156,7 @@
       for (const path of [sub && sub + nm.split('/').pop(), sub && sub + nm, base + nm, nm, nm.split('/').pop()].filter(Boolean)) { try { u8 = await readDir(path); break; } catch (e) {} }
       if (u8) got.push({ id: m.id, file: m.file, u8 }); else lost.push(m); }
     return { got, lost }; };
-  const xLabel = names => (names || []).every(n => /\.scancmp_sw$/i.test(String(n))) ? '3D 스캔 비교 파일' : (names || []).some(n => /\.scancmp_sw$/i.test(String(n))) ? '곁들이 파일(로봇 셀·3D 스캔 비교)' : '로봇 셀 파일';   // V230
+  const xLabel = () => '로봇 셀 파일';   // V230
   const loadExtras = async (X, list, lost, t0) => {
     let ok = 0, bad = [], wait = false; t0 = t0 || performance.now();
     const ids = [...new Set(list.map(f => f.id))];

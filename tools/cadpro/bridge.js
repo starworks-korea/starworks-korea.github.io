@@ -178,12 +178,12 @@
   const CAD2D = '.dxf,.dwg,.svg,.ai,.pdf,.DXF,.DWG,.SVG,.AI,.PDF';
   const is2D = n => /\.(dxf|dwg|svg|ai|pdf|drawing_sw)$/i.test(String(n || ''));
   // V233.3: 열기 창에 보일 형식(3D 스캔 비교·로봇 셀 같은 곁들이 파일도) — 어셈블리를 맨 앞에
-  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw|scancmp_sw)$/i;
-  const OPENACC = [...new Set(('.Product_SW,.Part_SW,.Drawing_SW,.ScanCmp_SW,.RobotCell_SW,' + CAD3D + ',.scancmp_sw,.robotcell_sw,' + CAD2D).split(','))].join(',');
-  const KNOWN = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + '|scancmp_sw|robotcell_sw|robot_sw|robotprog_sw|machine_sw)$', 'i');
+  const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i;
+  const OPENACC = [...new Set(('.Product_SW,.Part_SW,.Drawing_SW,.RobotCell_SW,' + CAD3D + ',.robotcell_sw,' + CAD2D).split(','))].join(',');
+  const KNOWN = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + '|robotcell_sw|robot_sw|robotprog_sw|machine_sw)$', 'i');
   const known = n => KNOWN.test(String(n || ''));
   /* V233.3 파일 머리로 형식 알아보기(대표님 12/13: 휴대폰 앱이 STEP 을 .bin 으로 받음). 확장자를 모르는 파일만 앞부분을 보고 알맞은 확장자를 붙임.
-     STEP(ISO-10303-21;)·IGES(73번째 칸 S)·STL(글/이진 크기)·PLY·OFF·OBJ·GLB·3MF·Part_SW/Product_SW(zip 의 tree.json)·Drawing_SW·ScanCmp_SW(JSON)·DXF·DWG·SVG·PDF·CATIA */
+     STEP(ISO-10303-21;)·IGES(73번째 칸 S)·STL(글/이진 크기)·PLY·OFF·OBJ·GLB·3MF·Part_SW/Product_SW(zip 의 tree.json)·Drawing_SW(JSON)·DXF·DWG·SVG·PDF·CATIA */
   const zipHead = async u8 => {
     if (u8.length < 30 || u8[0] !== 0x50 || u8[1] !== 0x4b || u8[2] !== 3 || u8[3] !== 4) return null;
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), meth = dv.getUint16(8, true), csz = dv.getUint32(18, true), nl = dv.getUint16(26, true), xl = dv.getUint16(28, true);
@@ -201,7 +201,7 @@
       if (z && /tree\.json$/i.test(z.name)) { if (/Starworks\.Product_SW|"kind"\s*:\s*"Product"/.test(z.text)) return '.Product_SW'; if (/Starworks\.Part_SW|"kind"\s*:\s*"Part"/.test(z.text)) return '.Part_SW'; }
       const big = new TextDecoder('latin1').decode(u8.subarray(0, Math.min(u8.length, 1 << 20)));
       if (/3D\/3dmodel\.model/i.test(big)) return '.3mf'; if (/tree\.json/.test(big)) return /Product/.test(z && z.text || '') ? '.Product_SW' : '.Part_SW'; return ''; }
-    if (/^\s*\{/.test(h)) { if (/"kind"\s*:\s*"StarworksScanCompare"/.test(h)) return '.ScanCmp_SW'; if (/"app"\s*:\s*"Starworks[^"]*"\s*,\s*"drawing"/.test(h) || /"drawing"\s*:\s*\{/.test(h)) return '.Drawing_SW';
+    if (/^\s*\{/.test(h)) { if (/"app"\s*:\s*"Starworks[^"]*"\s*,\s*"drawing"/.test(h) || /"drawing"\s*:\s*\{/.test(h)) return '.Drawing_SW';
       if (/"kind"\s*:\s*"StarworksRobotCell"|"robotcell"/i.test(h)) return '.RobotCell_SW'; return ''; }
     if (h.startsWith('glTF')) return '.glb';
     if (/^ply\r?\n/.test(h)) return '.ply';
@@ -224,9 +224,9 @@
   // V233.3: 열 파일 여러 개를 한 길로(끌어 놓기·File > Open·설치판 더블 클릭). Product·3D 스캔 비교 파일이 있으면 어셈블리 열기 길(asm.js openPicked)로
   const openList = async items => {
     const fs = items.filter(f => known(f.name)), bad = items.filter(f => !known(f.name));
-    if (bad.length) { const m = L2('열 수 없는 파일입니다(형식을 알아보지 못함): ', 'Cannot open (unknown file type): ') + bad.map(f => f.name).join(', '); say(m); if (!fs.length && window.notice) notice(L2('파일 열기', 'Open'), m + L2('. 지원: Part_SW·Product_SW·Drawing_SW·ScanCmp_SW·STEP·IGES·STL·OBJ·PLY·OFF·3MF·GLB·CATIA·DXF·DWG·SVG·AI·PDF', '. Supported: Part_SW, Product_SW, Drawing_SW, ScanCmp_SW, STEP, IGES, STL, OBJ, PLY, OFF, 3MF, GLB, CATIA, DXF, DWG, SVG, AI, PDF')); }
+    if (bad.length) { const m = L2('열 수 없는 파일입니다(형식을 알아보지 못함): ', 'Cannot open (unknown file type): ') + bad.map(f => f.name).join(', '); say(m); if (!fs.length && window.notice) notice(L2('파일 열기', 'Open'), m + L2('. 지원: Part_SW·Product_SW·Drawing_SW·STEP·IGES·STL·OBJ·PLY·OFF·3MF·GLB·CATIA·DXF·DWG·SVG·AI·PDF', '. Supported: Part_SW, Product_SW, Drawing_SW, STEP, IGES, STL, OBJ, PLY, OFF, 3MF, GLB, CATIA, DXF, DWG, SVG, AI, PDF')); }
     if (!fs.length) return;
-    if (fs.some(f => /\.(product_sw|scancmp_sw)$/i.test(f.name)) && window.swAsmFiles && swAsmFiles.openPicked)
+    if (fs.some(f => /\.product_sw$/i.test(f.name)) && window.swAsmFiles && swAsmFiles.openPicked)
       return swAsmFiles.openPicked(fs.map(f => ({ name: f.name, path: f.name, file: new File([f.u8], f.name), handle: f.handle })));
     const prod = fs.find(f => /\.product_sw$/i.test(f.name));
     if (prod) { say('읽는 중: ' + prod.name); const files = []; for (const f of fs) if (/\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)) files.push({ name: f.name, path: f.name, b64: b64(f.u8) }); send({ t: 'asm', op: 'openSet', files }); }
