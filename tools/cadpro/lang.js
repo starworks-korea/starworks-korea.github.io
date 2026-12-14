@@ -26,6 +26,7 @@
   //    한글판 CATIA V5 처럼 Part Design·Sketcher 같은 작업대 이름은 영어 그대로 둔다 (36번 자료 12번 1.4절).
   const KO = {
     'Icon Columns: Auto': '아이콘 줄 수: 자동', 'Icon Columns: 1': '아이콘 줄 수: 1', 'Icon Columns: 2': '아이콘 줄 수: 2', 'Icon Columns: 3': '아이콘 줄 수: 3',   // View > Toolbars (V208)
+    'New Project in New Window': '새 창에서 새 프로젝트',   // newwin.js (V233.24)
     'Text...': '글자 넣기...',   // 스케치 오른쪽 메뉴 (V169)
     // 도면 맞춤 묶음 (공통 12/05 V166)
     'Align': '맞춤', 'Align Left': '왼쪽 맞춤', 'Align Center': '가로 가운데 맞춤', 'Align Right': '오른쪽 맞춤', 'Align Top': '위 맞춤', 'Align Middle': '세로 가운데 맞춤', 'Align Bottom': '아래 맞춤', 'Distribute Horizontally': '가로 간격 같게', 'Distribute Vertically': '세로 간격 같게', 'Frame': '프레임 (틀·표제란)',
