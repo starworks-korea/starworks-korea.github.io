@@ -29,7 +29,7 @@ const ICONS = {
   sc_inspect: ['검사 보고서 (편차 분포·합격 판정)', 'Inspection Report (distribution · pass/fail)'],
   sc_note: ['3D 스캔 노트 (안내·순서)', '3D Scan Note (guide)'], sc_insert: ['스캔·STL 넣기 (STL·PLY·OBJ, Product 안 부품으로)', 'Insert Scan/STL (STL·PLY·OBJ, as components)'], sc_pick_ref: ['기준(레퍼런스) 찍기', 'Pick Reference'],
   sc_edit: ['스캔 메쉬 고치기 (골라 지우기·되돌리기)', 'Edit Scan Mesh (select · delete · undo)'],
-  sc_shape: ['형상 찍기 — 면을 찍어 평면·실린더·원으로 맞춤, 형상끼리 맞추기', 'Pick Shape — click a face, fit plane / cylinder / circle, mate shapes'],
+  sc_shape: ['형상 찍기 — 면을 찍어 평면·실린더·원·판재로 맞춤, 형상끼리 맞추기', 'Pick Shape — click a face, fit plane / cylinder / circle / plate, mate shapes'],
   sc_project: ['스캔 프로젝트 폴더 → 자동 조립 → STL 하나', 'Scan Project Folder → Auto Assembly → one STL'],
   sc_compare: ['설계 대비 스캔 비교 — 설계·스캔 고르기 → 맞춤 → 색 지도 → 구역·구멍·배열 판정', 'Design vs Scan Compare — pick design & scan → align → colour map → zone / hole / pattern verdicts'],
   sc_c2c: ['Creality to Claude — 스캔 폴더 → AI 가 빈 곳 메우고 형상 다듬기', 'Creality to Claude — scan folder → AI fills gaps and repairs shape'],
@@ -487,7 +487,7 @@ function pairTask() {
   else if (TOOL === 'datum' && DT) { tk.style.display = 'block'; tk.textContent = T('데이텀 ' + DT.k + ': ' + (DT.side === 's' ? '스캔(주황)' : '기준(회색)') + ' 의 평평한 면을 찍으십시오 · Esc 끝', 'Datum ' + DT.k + ': click a flat face on the ' + (DT.side === 's' ? 'SCAN (orange)' : 'REFERENCE (gray)') + ' · Esc to stop'); }
   else if (TOOL === 'move') { tk.style.display = 'block'; tk.textContent = T('스캔 옮기기: 왼쪽 끌기 = 옮기기 · Ctrl+왼쪽 끌기 = 돌리기 · Esc 끝', 'Move scan: left drag = move · Ctrl+left drag = rotate · Esc to stop'); }
   else if (TOOL === 'probe') { tk.style.display = 'block'; tk.textContent = T('스캔 위를 찍으면 그 자리 편차가 나옵니다 · Esc 끝', 'Click on the scan to show the deviation there · Esc to stop'); }
-  else if (TOOL === 'shape') { tk.style.display = 'block'; tk.textContent = T('형상 찍기: 스캔·설계 면을 찍고 평면·실린더·원 중 고르십시오 · Esc 끝', 'Pick shape: click a scan or design face, then choose plane / cylinder / circle · Esc to stop'); }
+  else if (TOOL === 'shape') { tk.style.display = 'block'; tk.textContent = T('형상 찍기: 스캔·설계 면을 찍고 평면·실린더·원·판재 중 고르십시오 · Esc 끝', 'Pick shape: click a scan or design face, then choose plane / cylinder / circle / plate · Esc to stop'); }
   else if (TOOL === 'edit') edTask();
   else tk.style.display = 'none';
 }
@@ -1363,14 +1363,15 @@ function saveReport() {
    평면 = 법선·면을 겹침, 실린더 = 축을 겹침(축 방향 이동은 자유), 원 = 중심·축을 겹침. 스캔 부품 자리를 옮김(되돌리기 = 정렬 되돌리기). */
 WINS.shape = { open: false, el: null, x: -1, y: 60 };
 const SH = { list: [], seq: 0, menu: null };
-const SHCOL = { plane: [0.16, 0.45, 0.95], hole: [0.1, 0.7, 0.3], boss: [0.1, 0.7, 0.3], circle: [0.95, 0.45, 0.08] };
-const shName = k => ({ plane: T('평면', 'Plane'), hole: T('실린더(구멍)', 'Cylinder (hole)'), boss: T('실린더(축)', 'Cylinder (boss)'), circle: T('원', 'Circle') })[k] || k;
-const shCls = k => (k === 'hole' || k === 'boss') ? 'cyl' : k;
+const SHCOL = { plane: [0.16, 0.45, 0.95], hole: [0.1, 0.7, 0.3], boss: [0.1, 0.7, 0.3], circle: [0.95, 0.45, 0.08], plate: [0.58, 0.2, 0.92] };
+const shName = k => ({ plane: T('평면', 'Plane'), hole: T('실린더(구멍)', 'Cylinder (hole)'), boss: T('실린더(축)', 'Cylinder (boss)'), circle: T('원', 'Circle'), plate: T('판재', 'Plate') })[k] || k;
+const shCls = k => (k === 'hole' || k === 'boss') ? 'cyl' : k === 'plate' ? 'plane' : k;   // 판재는 찍은 면을 평면으로 맞춤
 const rotOf = (k, a) => { const [x, y, z] = k, c = Math.cos(a), s = Math.sin(a), t = 1 - c; return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c]; };
 const unit3 = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-function shWorld(f) { const x = f.slot ? X : null; return { c: x ? xp(x, f.r.c) : f.r.c, n: unit3(x ? mv3(rOf(x), f.r.n) : f.r.n) }; }
+function shWorld(f) { const x = f.slot ? X : null, c0 = f.r.ca || f.r.c; return { c: x ? xp(x, c0) : c0, n: unit3(x ? mv3(rOf(x), f.r.n) : f.r.n) }; }
 function shVal(f) { const r = f.r;
-  if (r.kind === 'plane') return T('넓이 ', 'area ') + Math.round(r.area).toLocaleString() + ' mm² · ' + fx(r.ext[0], 1) + '×' + fx(r.ext[1], 1);
+  if (r.kind === 'plane') return T('넓이 ', 'area ') + Math.round(r.area).toLocaleString() + ' mm² · ' + fx(r.ext[0], 1) + '×' + fx(r.ext[1], 1) + ' · ' + T('평면도 ', 'flatness ') + fx(4 * r.rms, 3);
+  if (r.kind === 'plate') return T('두께 ', 't ') + fx(r.t, 3) + ' (±' + fx(r.tsd, 3) + ') · ' + (r.std != null ? T('표준 ', 'std ') + fx(r.std, 1) : T('표준 판재 아님', 'not a std gauge')) + ' · ' + T('평행 ', 'parallel ') + fx(r.ang, 2) + '° · ' + fx(r.ext[0], 1) + '×' + fx(r.ext[1], 1);
   if (r.kind === 'circle') return 'Ø' + fx(r.dia, 3) + (r.from === 'edge' ? T(' (테두리)', ' (edge)') : T(' (원통 단면)', ' (cyl. section)'));
   return 'Ø' + fx(r.dia, 3) + ' · ' + T('길이 ', 'len ') + fx(r.len, 1) + ' · ' + T('호 ', 'arc ') + Math.round(r.arc) + '°'; }
 async function shEnsure() {
@@ -1391,7 +1392,7 @@ function shMenu(o) {
   const d = document.createElement('div'); d.className = 'scmenu'; SH.menu = d;
   d.style.cssText = 'position:fixed;z-index:60;left:' + (o.cx + 8) + 'px;top:' + (o.cy + 8) + 'px;background:#fff;border:1px solid #64748b;border-radius:4px;box-shadow:0 3px 10px rgba(15,23,42,.3);padding:4px;font-size:13px;display:flex;flex-direction:column;gap:2px;min-width:150px';
   d.innerHTML = '<div style="font-size:11px;color:#475569;padding:0 4px">' + (o.slot ? T('스캔', 'Scan') : T('설계(기준)', 'Design (ref)')) + T(' 면을 무엇으로?', ' face as…') + '</div>'
-    + [['0', T('평면', 'Plane'), '#2563eb'], ['1', T('실린더 (구멍·축)', 'Cylinder (hole/boss)'), '#16a34a'], ['2', T('원 (구멍 테두리·단면)', 'Circle (hole edge/section)'), '#ea580c']].map(([k, l, c]) => '<button class="b" data-k="' + k + '" style="text-align:left;border-left:4px solid ' + c + '">' + l + '</button>').join('')
+    + [['0', T('평면', 'Plane'), '#2563eb'], ['1', T('실린더 (구멍·축)', 'Cylinder (hole/boss)'), '#16a34a'], ['2', T('원 (구멍 테두리·단면)', 'Circle (hole edge/section)'), '#ea580c'], ['3', T('판재 (두께·표준 판재)', 'Plate (thickness · std gauge)'), '#9333ea']].map(([k, l, c]) => '<button class="b" data-k="' + k + '" style="text-align:left;border-left:4px solid ' + c + '">' + l + '</button>').join('')
     + '<button class="b" data-k="x" style="text-align:left">' + T('취소 (Esc)', 'Cancel (Esc)') + '</button>';
   document.body.append(d);
   d.querySelectorAll('[data-k]').forEach(b => { b.onclick = e => { e.stopPropagation(); const k = b.dataset.k; shMenu(null); if (k !== 'x') shFit(o.slot, o.tri, +k, o.p); }; });
@@ -1400,6 +1401,7 @@ async function shFit(slot, tri, kind, p) {
   busy(true, T('형상 맞추는 중…', 'Fitting shape…'));
   try { const r = await call('fpick', { slot, tri, kind, p });
     if (!r || !r.ok) { tell(T('맞지 않습니다: ', 'Does not fit: ') + ((r && r.why) || '')); return null; }
+    if (r.kind === 'plate') { r.area = r.area_a; r.rms = r.flat_a / 4; }   // 판재: 찍은 면 넓이·RMS
     const f = { id: ++SH.seq, slot, r, tris: r.tris || null, on: false, ib: null, n: 0 };
     if (gl && f.tris && f.tris.length && M[slot] && M[slot].idx) { const I = M[slot].idx, a = new Uint32Array(f.tris.length * 3); for (let i = 0; i < f.tris.length; i++) { const t = f.tris[i] * 3; a[i * 3] = I[t]; a[i * 3 + 1] = I[t + 1]; a[i * 3 + 2] = I[t + 2]; }
       f.ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, f.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); f.n = a.length; }
@@ -1429,8 +1431,8 @@ async function shMate() {
   buildWin('shape'); draw();
 }
 function shDel(id) { const i = SH.list.findIndex(q => q.id === id); if (i < 0) return; const f = SH.list[i]; if (f.ib && gl) gl.deleteBuffer(f.ib); SH.list.splice(i, 1); buildWin('shape'); draw(); }
-function shCsv() { const L = [['F', T('대상', 'side'), T('종류', 'kind'), 'dia', 'len', 'arc', 'area', 'cx', 'cy', 'cz', 'nx', 'ny', 'nz', 'rms'].join(',')];
-  SH.list.forEach(f => { const w = shWorld(f), r = f.r; L.push(['F' + f.id, f.slot ? 'scan' : 'design', r.kind, r.dia ?? '', r.len ?? '', r.arc ?? '', r.area ?? '', ...w.c.map(v => (+v).toFixed(4)), ...w.n.map(v => (+v).toFixed(5)), r.rms].join(',')); });
+function shCsv() { const L = [['F', T('대상', 'side'), T('종류', 'kind'), 'dia', 'len', 'arc', 'area', 't', 'std_t', 'parallel_deg', 'cx', 'cy', 'cz', 'nx', 'ny', 'nz', 'rms'].join(',')];
+  SH.list.forEach(f => { const w = shWorld(f), r = f.r; L.push(['F' + f.id, f.slot ? 'scan' : 'design', r.kind, r.dia ?? '', r.len ?? '', r.arc ?? '', r.area ?? '', r.t ?? '', r.std ?? '', r.ang ?? '', ...w.c.map(v => (+v).toFixed(4)), ...w.n.map(v => (+v).toFixed(5)), r.rms].join(',')); });
   return L.join('\n') + '\n'; }
 function shDraw() {
   const vis = SH.list.filter(f => f.ib && f.n && M[f.slot] && M[f.slot].gl && M[f.slot].nt); if (!vis.length || !gl) return;
@@ -1445,13 +1447,13 @@ function shDraw() {
 }
 function shLabels() { let h = '';
   SH.list.forEach(f => { const w = shWorld(f), s = project(w.c); if (!s) return; const c = SHCOL[f.r.kind] || [1, 0, 0], col = 'rgb(' + c.map(v => Math.round(v * 255)).join(',') + ')';
-    h += '<div class="pl" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px"><span class="bx" style="border-color:' + col + ';box-shadow:inset 4px 0 0 ' + col + (f.on ? ';font-weight:700' : '') + '">F' + f.id + ' ' + shName(f.r.kind) + (f.r.dia ? ' Ø' + fx(f.r.dia, 2) : '') + '</span></div>'; });
+    h += '<div class="pl" style="left:' + s[0].toFixed(1) + 'px;top:' + s[1].toFixed(1) + 'px"><span class="bx" style="border-color:' + col + ';box-shadow:inset 4px 0 0 ' + col + (f.on ? ';font-weight:700' : '') + '">F' + f.id + ' ' + shName(f.r.kind) + (f.r.dia ? ' Ø' + fx(f.r.dia, 2) : '') + (f.r.kind === 'plate' ? ' t' + fx(f.r.t, 2) + (f.r.std != null ? ' (' + fx(f.r.std, 1) + ')' : '') : '') + '</span></div>'; });
   return h; }
 function buildShapeWin(w) {
   const pr = shPair();
   const rows = SH.list.map(f => '<tr><td><input type="checkbox" data-on="' + f.id + '"' + (f.on ? ' checked' : '') + '></td><td>F' + f.id + '</td><td>' + (f.slot ? T('스캔', 'Scan') : T('설계', 'Design')) + '</td><td>' + esc(shName(f.r.kind)) + '</td><td style="text-align:left">' + esc(shVal(f)) + '</td><td>' + fx(f.r.rms, 3) + '</td><td><button class="b" data-del="' + f.id + '" title="' + esc(T('지우기', 'Delete')) + '">×</button></td></tr>').join('');
-  w.el.innerHTML = '<div class="hd"><span>' + T('형상 찍기 (평면·실린더·원)', 'Pick Shapes (plane · cylinder · circle)') + '</span><button data-x title="' + esc(T('닫기', 'Close')) + '">×</button></div><div class="bd" style="max-width:520px">'
-    + '<div class="muted" style="font-size:11px;margin-bottom:4px">' + T('찍기를 켜고 3D 에서 스캔이나 설계 면을 찍은 뒤 평면·실린더·원 중 고르십시오. 스캔 형상 하나와 설계 형상 하나에 ☑ 하면 그 형상끼리 맞춥니다.', 'Turn picking on, click a scan or design face in 3D, then choose plane, cylinder or circle. Tick one scan shape and one design shape to mate them.') + '</div>'
+  w.el.innerHTML = '<div class="hd"><span>' + T('형상 찍기 (평면·실린더·원·판재)', 'Pick Shapes (plane · cylinder · circle · plate)') + '</span><button data-x title="' + esc(T('닫기', 'Close')) + '">×</button></div><div class="bd" style="max-width:520px">'
+    + '<div class="muted" style="font-size:11px;margin-bottom:4px">' + T('찍기를 켜고 3D 에서 스캔이나 설계 면을 찍은 뒤 평면·실린더·원·판재 중 고르십시오. 판재는 반대쪽 평행 면을 찾아 두께와 표준 판재 두께를 알려 줍니다. 스캔 형상 하나와 설계 형상 하나에 ☑ 하면 그 형상끼리 맞춥니다.', 'Turn picking on, click a scan or design face in 3D, then choose plane, cylinder, circle or plate. Tick one scan shape and one design shape to mate them.') + '</div>'
     + '<button class="b' + (TOOL === 'shape' ? ' on' : '') + '" data-a="tool">' + (TOOL === 'shape' ? T('찍는 중… (Esc 끝)', 'Picking… (Esc to stop)') : T('찍기 켜기', 'Start picking')) + '</button>'
     + (SH.list.length ? '<table style="margin-top:6px"><tr><th>☑</th><th>#</th><th>' + T('대상', 'Side') + '</th><th>' + T('종류', 'Kind') + '</th><th>' + T('값 (mm)', 'Values (mm)') + '</th><th>RMS</th><th></th></tr>' + rows + '</table>' : '<div class="muted" style="margin-top:6px">' + T('아직 찍은 형상이 없습니다', 'No shapes picked yet') + '</div>')
     + '<div style="margin-top:6px"><button class="b pri" data-a="mate"' + (pr ? '' : ' disabled') + ' title="' + esc(T('평면: 면 겹침 · 실린더: 축 겹침(축 방향 자유) · 원: 중심 겹침', 'Plane: faces coincide · Cylinder: axes coincide (free along axis) · Circle: centres coincide')) + '">' + T('고른 형상 맞추기 (스캔 → 설계)', 'Mate picked shapes (scan → design)') + '</button>'
