@@ -121,7 +121,7 @@ async function meshPart(P) {
   const stl = await engineMesh(P.comp); if (!stl) throw new Error(T('엔진에서 부품 메쉬를 받지 못했습니다: ', 'No mesh from engine: ') + P.name);
   const E = await wasm();
   const loc = MODEL.locals.filter(l => l.comp == null || l.comp === P.comp);
-  const prm = [P.h, P.hmin, P.grow, MODEL.maxel, loc.length]; loc.forEach(l => prm.push(l.c[0], l.c[1], l.c[2], l.r, l.h)); prm.push(P.forceShell ? 1 : 0);
+  const prm = [P.h, P.hmin, P.grow, MODEL.maxel, loc.length]; loc.forEach(l => prm.push(l.c[0], l.c[1], l.c[2], l.r, l.h)); prm.push(P.forceShell ? 1 : 0, P.meth === 'fill' ? 0 : 1);
   P.sig = stlSig(stl);
   const [ps, ns] = put(E, stl, Uint8Array), [pm] = put(E, c.m, Float64Array), [pp, np] = put(E, prm, Float64Array);
   const t0 = performance.now(); const rc = E.fm_mesh(ps, ns, pm, pp, prm.length); const ms = performance.now() - t0;
@@ -131,7 +131,7 @@ async function meshPart(P) {
   const cp = (ptr, n, Ty) => new Ty(E.memory.buffer, ptr, n).slice();
   const shell = !!(E.fm_kind && E.fm_kind() === 1);
   const M = { nodes: cp(E.fm_nodes(), nn * 3, Float64Array), tets: cp(E.fm_tets(), ne * 4, Uint32Array), btri: cp(E.fm_btri(), nb * 3, Uint32Array),
-    nodes2: shell ? null : cp(E.fm_nodes2(), nn2 * 3, Float64Array), tets10: shell ? null : cp(E.fm_tets10(), ne * 10, Uint32Array), st: Array.from(cp(E.fm_stats(), 16, Float64Array)), ms, m: c.m.slice(), shell, stale: false };
+    nodes2: shell ? null : cp(E.fm_nodes2(), nn2 * 3, Float64Array), tets10: shell ? null : cp(E.fm_tets10(), ne * 10, Uint32Array), st: Array.from(cp(E.fm_stats(), 16, Float64Array)), ms, m: c.m.slice(), shell, stale: false, meth: shell ? -1 : (E.fm_method ? E.fm_method() : 0) };
   if (shell) shellQuad(M);
   // 요소 배열(1차·2차) — 사면체: C3D4/C3D10, 쉘: S3/S6
   Object.assign(M, shell ? { E1: M.btri, E2: M.tri6, per1: 3, per2: 6, ty1: 'S3', ty2: 'S6', mp: [[0, 1], [1, 2], [2, 0]] } : { E1: M.tets, E2: M.tets10, per1: 4, per2: 10, ty1: 'C3D4', ty2: 'C3D10', mp: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] });
@@ -314,7 +314,7 @@ function buildFemTree() {
     r.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('격자 크기...', 'Mesh Size...'), fn: () => sizeDlg(p) }, { label: T('이 파트만 격자 생성', 'Mesh This Part'), fn: () => doMesh([p]) }, { sep: true }, { label: T('FEM 에서 빼기', 'Remove from FEM'), fn: () => delPart(p) }], e.clientX, e.clientY); };
     return li; });
   group('mesh', 'Mesh', GL.grp, P.filter(p => MESH.has(p.comp)), p => { const M = MESH.get(p.comp), s = M.st;
-    const [li, r] = rowEl('k-femm' + (M.stale ? ' femstale' : ''), esc(p.name) + (M.shell ? ' Shell Mesh (' + T('두께 ', 't ') + (p.t || 1) + ' mm)' : ' Tetra Mesh'), GL.mesh, false, 'm:' + p.comp, (M.stale ? T('⚠ 파트가 바뀜 — 다시 생성 · ', '⚠ part changed — remesh · ') : '') + `${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])} · ${T('요소', 'elem')} ${fmtN(s[1])} · ${etype(M)}${M.shell ? ' t ' + (p.t || 1) + ' mm' : ''} · ${T('최저 품질', 'min q')} ${s[3].toFixed(2)}`);
+    const [li, r] = rowEl('k-femm' + (M.stale ? ' femstale' : ''), esc(p.name) + (M.shell ? ' Shell Mesh (' + T('두께 ', 't ') + (p.t || 1) + ' mm)' : ' Tetra Mesh'), GL.mesh, false, 'm:' + p.comp, (M.stale ? T('⚠ 파트가 바뀜 — 다시 생성 · ', '⚠ part changed — remesh · ') : '') + `${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])} · ${T('요소', 'elem')} ${fmtN(s[1])} · ${etype(M)}${M.shell ? ' t ' + (p.t || 1) + ' mm' : ''} · q ${s[3].toFixed(2)}${M.shell ? '' : ' · ' + methShort(M.meth)}`); if (!M.shell) r.title = T('격자 방식: ', 'Meshing: ') + methName(M.meth);
     r.onclick = e => { e.stopPropagation(); pick({ k: 'mesh', id: 'm:' + p.comp, comp: p.comp }); }; return li; }, MS.length ? null : T('격자 생성 전', 'not meshed'));
   group('loc', 'Local Sizes', GL.grp, MODEL.locals, l => item(l, GL.loc, `r ${l.r} · h ${l.h}`, () => localDlg(l)));
   // 읽은 .inp 의 구속·하중·결합도 같은 묶음에 (대표님 12/15 "위쪽 속성과 통합")
@@ -472,9 +472,10 @@ function sizeDlg(p) {
     + inp('h', T('요소 크기 h ', 'Element size h '), p.h || '', 'mm') + inp('hmin', T('최소 크기 ', 'Min size '), p.hmin || '', 'mm') + inp('grow', T('성장비 ', 'Growth '), p.grow, '')
     + `<hr>` + inp('mat', T('재질 ', 'Material '), p.mat, '', 110) + inp('E', 'E ', p.E, 'MPa') + inp('nu', 'ν ', p.nu, '')
     + `<hr>` + inp('t', T('쉘 두께 t ', 'Shell thickness t '), p.t || 1, T('mm (두께 없는 면일 때)', 'mm (surfaces only)')) + `<label><input type="checkbox" data-k="fs"${p.forceShell ? ' checked' : ''}> ${T('닫힌 형상도 겉면 쉘로', 'Mesh closed bodies as surface shell')}</label>`
-    + `<hr><label>${T('요소 차수 ', 'Order ')}<select data-k="order"><option value="2"${MODEL.order === 2 ? ' selected' : ''}>${T('2차', '2nd')} (C3D10 · ${T('쉘', 'shell')} S6)</option><option value="1"${MODEL.order === 1 ? ' selected' : ''}>${T('1차', '1st')} (C3D4 · ${T('쉘', 'shell')} S3)</option></select></label>`
+    + `<hr><label>${T('격자 방식 ', 'Meshing method ')}<select data-k="meth"><option value="bf"${p.meth !== 'fill' ? ' selected' : ''}>${T('경계 우선 — 테두리·모서리를 그대로 따라감 (기본)', 'Boundary first — follows edges exactly (default)')}</option><option value="fill"${p.meth === 'fill' ? ' selected' : ''}>${T('안에서 채우기 — 빠름, 모서리가 조금 깎임', 'Fill from inside — fast, edges slightly chamfered')}</option></select></label><br>`
+    + `<label>${T('요소 차수 ', 'Order ')}<select data-k="order"><option value="2"${MODEL.order === 2 ? ' selected' : ''}>${T('2차', '2nd')} (C3D10 · ${T('쉘', 'shell')} S6)</option><option value="1"${MODEL.order === 1 ? ' selected' : ''}>${T('1차', '1st')} (C3D4 · ${T('쉘', 'shell')} S3)</option></select></label>`
     + inp('maxel', T('요소 수 상한 ', 'Max elements '), MODEL.maxel, ''),
-    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.mat = val(b, 'mat') || p.mat; p.E = num(val(b, 'E'), p.E); p.nu = num(val(b, 'nu'), p.nu); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked;
+    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.mat = val(b, 'mat') || p.mat; p.E = num(val(b, 'E'), p.E); p.nu = num(val(b, 'nu'), p.nu); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked; const om = p.meth; p.meth = val(b, 'meth') === 'fill' ? 'fill' : 'bf'; if (om !== p.meth && MESH.get(p.comp)) MESH.get(p.comp).stale = true;
       MODEL.order = +val(b, 'order') === 1 ? 1 : 2; MODEL.maxel = Math.max(1000, num(val(b, 'maxel'), MODEL.maxel)); saveLS(); redrawTree(); });
 }
 ACT.fem_size = () => sizeDlg(MODEL.parts.find(x => x.comp === selComp()) || null);
@@ -557,12 +558,15 @@ async function doMesh(list) {
       busy(true, T('격자 생성 중: ', 'Meshing: ') + p.name);
       await new Promise(r => setTimeout(r, 30));
       const M = await meshPart(p), s = M.st;
-      log.push(`${p.name}: ${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])}, ${T('요소', 'elements')} ${fmtN(s[1])}, q_min ${s[3].toFixed(3)} q_avg ${s[4].toFixed(3)}, ${T('세분', 'refine')} ${s[8]}${T('회', 'x')}, ${(M.ms / 1000).toFixed(1)} s${s[9] ? T(' (요소 수 한도로 h 키움 → ', ' (h enlarged to ') + s[7].toPrecision(3) + ')' : ''}${s[10] ? T(' · 요소 수 상한 도달', ' · element cap reached') : ''}`);
+      if (M.meth === 2) log.push(p.name + T(': 경계 우선이 안 되어 안에서 채우기로 만들었습니다', ': boundary-first failed, used fill-from-inside'));
+      log.push(`${p.name} [${M.shell ? T('쉘', 'shell') : methName(M.meth)}]: ${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])}, ${T('요소', 'elements')} ${fmtN(s[1])}, q_min ${s[3].toFixed(3)} q_avg ${s[4].toFixed(3)}, ${T('세분', 'refine')} ${s[8]}${T('회', 'x')}, ${(M.ms / 1000).toFixed(1)} s${s[9] ? T(' (요소 수 한도로 h 키움 → ', ' (h enlarged to ') + s[7].toPrecision(3) + ')' : ''}${s[10] ? T(' · 요소 수 상한 도달', ' · element cap reached') : ''}`);
     }
     saveLS(); const dg = viewDiag(); tell(T('격자 생성 끝 — ', 'Mesh done — ') + log.join(' | ') + (dg ? ' ⚠ ' + dg : '')); try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
   } catch (e) { tell(T('격자 생성 실패: ', 'Meshing failed: ') + (e && e.message || e)); if (window.notice) notice(T('격자 생성', 'Mesh'), String(e && e.message || e)); }
   MESHING = false; busy(false); redrawTree(); draw();
 }
+function methShort(m) { return m === 1 ? T('경계', 'bnd') : T('채움', 'fill'); }
+function methName(m) { return m === 1 ? T('경계 우선', 'boundary first') : m === 2 ? T('안에서 채우기 — 경계 우선 실패', 'fill (boundary-first failed)') : T('안에서 채우기', 'fill from inside'); }
 function stlBox(u8, m) { if (!u8 || u8.length < 84) return null; const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = dv.getUint32(80, true); if (84 + n * 50 !== u8.length) return null;
   const lo = [1e30, 1e30, 1e30], hi = [-1e30, -1e30, -1e30];
   for (let i = 0; i < n; i++) for (let v = 0; v < 3; v++) { const o = 84 + i * 50 + 12 + v * 12, x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
