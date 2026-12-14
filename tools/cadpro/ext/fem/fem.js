@@ -312,20 +312,53 @@ function buildFemTree() {
     const [li, r] = rowEl('k-femm' + (M.stale ? ' femstale' : ''), esc(p.name) + (M.shell ? ' Shell Mesh' : ' Tetra Mesh'), GL.mesh, false, 'm:' + p.comp, (M.stale ? T('⚠ 파트가 바뀜 — 다시 생성 · ', '⚠ part changed — remesh · ') : '') + `${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])} · ${T('요소', 'elem')} ${fmtN(s[1])} · ${etype(M)}${M.shell ? ' t ' + (p.t || 1) + ' mm' : ''} · ${T('최저 품질', 'min q')} ${s[3].toFixed(2)}`);
     r.onclick = e => { e.stopPropagation(); pick({ k: 'mesh', id: 'm:' + p.comp, comp: p.comp }); }; return li; }, MS.length ? null : T('격자 생성 전', 'not meshed'));
   group('loc', 'Local Sizes', GL.grp, MODEL.locals, l => item(l, GL.loc, `r ${l.r} · h ${l.h}`, () => localDlg(l)));
-  group('bc', 'Restraints', GL.grp, MODEL.bcs.filter(b => b.type === 'fixed' || b.type === 'disp'), b => item(b, GL.bc, bcText(b), () => bcDlg(b)));
-  group('ld', 'Loads', GL.grp, MODEL.bcs.filter(b => b.type === 'force' || b.type === 'pressure'), b => item(b, GL.bc, bcText(b), () => bcDlg(b)));
-  group('cp', 'Couplings', GL.grp, MODEL.cps, c => item(c, GL.cp, `Ø${f3(c.r * 2)} → ${c.rp} · ${c.kind === 'dist' ? 'Distributing' : 'Kinematic'}${cpLoadText(c)}`, () => cpDlg(c)));
+  // 읽은 .inp 의 구속·하중·결합도 같은 묶음에 (대표님 12/15 "위쪽 속성과 통합")
+  const imp = ks => (IMP ? IMP.items.map((it, i) => ({ imp: i, it })).filter(o => ks.includes(o.it.k)) : []);
+  group('bc', 'Restraints', GL.grp, [...MODEL.bcs.filter(b => b.type === 'fixed' || b.type === 'disp'), ...imp(['bc'])], b => b.it ? impRow(b.imp) : item(b, GL.bc, bcText(b), () => bcDlg(b)));
+  group('ld', 'Loads', GL.grp, [...MODEL.bcs.filter(b => b.type === 'force' || b.type === 'pressure'), ...imp(['ld', 'pr'])], b => b.it ? impRow(b.imp) : item(b, GL.bc, bcText(b), () => bcDlg(b)));
+  group('cp', 'Couplings', GL.grp, [...MODEL.cps, ...imp(['cp', 'eq'])], c => c.it ? impRow(c.imp) : item(c, GL.cp, `Ø${f3(c.r * 2)} → ${c.rp} · ${c.kind === 'dist' ? 'Distributing' : 'Kinematic'}${cpLoadText(c)}`, () => cpDlg(c)));
   const autoDims = P.map(p => { const M = MESH.get(p.comp); return M ? { id: 'ad:' + p.comp, name: p.name, auto: true, txt: `${f3(M.hi[0] - M.lo[0])} × ${f3(M.hi[1] - M.lo[1])} × ${f3(M.hi[2] - M.lo[2])} mm` } : null; }).filter(Boolean);
   group('dim', 'Dimensions', GL.grp, [...autoDims, ...MODEL.dims, ...MODEL.cps.map(c => ({ id: 'cd:' + c.id, name: c.name, auto: true, txt: `Ø ${f3(c.r * 2)} mm (rms ${f3(c.rms)})` }))], d => d.auto
     ? rowEl('k-femd', esc(d.name), GL.dim, false, d.id, d.txt)[0] : item(d, GL.dim, `${f3(d.val)} mm`, () => dimDlg(d)));
-  if (IMP) { const [gli, gr] = rowEl('k-femg', 'Imported .inp', '⇩', IMP.items.length, 'g:imp', `${esc(IMP.name)} · ${T('절점', 'nodes')} ${fmtN(IMP.nn)} · ${T('요소', 'elem')} ${fmtN(IMP.ne)} (${esc(IMP.ty)})`);
+  if (IMP) { const [gli, gr] = rowEl('k-femg', 'Imported .inp', '⇩', false, 'g:imp', `${esc(IMP.name)} · ${T('절점', 'nodes')} ${fmtN(IMP.nn)} · ${T('요소', 'elem')} ${fmtN(IMP.ne)} (${esc(IMP.ty)})`);
     gr.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('읽은 .inp 닫기', 'Close imported .inp'), fn: () => { IMP = null; MESH.delete(IKEY); RES = null; redrawTree(); draw(); } }], e.clientX, e.clientY); };
-    if (!CLOSED['g:imp'] && IMP.items.length) { const u2 = document.createElement('ul'); IMP.items.forEach((it, i) => { const [li, r] = rowEl('k-femi', esc(it.label), { bc: '⊥', ld: '↓', pr: '⇊', cp: '⊕', eq: '=' }[it.k], false, 'imp:' + i, it.nodes ? `${T('절점', 'nodes')} ${it.nodes.length}` : it.elems ? `${T('요소', 'elem')} ${it.elems.length}` : '');
-        r.onclick = e => { e.stopPropagation(); SEL = { k: 'imp', id: 'imp:' + i, i }; redrawTree(); draw(); }; u2.append(li); }); gli.append(u2); }
     ul.append(gli); }
   femExtraRows(ul);
   if (RES) { const [li, r] = rowEl('k-femr', T('결과: ', 'Result: ') + esc(RES.name), '▤', false, 'res', `${RES.col} · ${f3(RES.min)} ~ ${f3(RES.max)}`); r.onclick = e => { e.stopPropagation(); resDlg(); }; ul.append(li); }
   return root;
+}
+function impRow(i) {
+  const it = IMP.items[i], [li, r] = rowEl('k-femi', esc(it.label) + ' <small style="opacity:.6">(.inp)</small>', { bc: '⊥', ld: '↓', pr: '⇊', cp: '⊕', eq: '=' }[it.k], false, 'imp:' + i, it.nodes ? `${T('절점', 'nodes')} ${it.nodes.length}` : it.elems ? `${T('요소', 'elem')} ${it.elems.length}` : '');
+  r.onclick = e => { e.stopPropagation(); SEL = { k: 'imp', id: 'imp:' + i, i }; redrawTree(); draw(); if ($id('femwin-prop')) impProp(i); };
+  r.ondblclick = e => { e.stopPropagation(); SEL = { k: 'imp', id: 'imp:' + i, i }; redrawTree(); draw(); impProp(i); };
+  r.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('속성...', 'Properties...'), fn: () => impProp(i) }], e.clientX, e.clientY); };
+  return li;
+}
+/* 읽은 .inp 줄의 속성 창 — 값을 고치면 .inp 원문 줄도 고쳐짐(다시 내보내기에 반영) */
+function impProp(i) {
+  const it = IMP.items[i]; if (!it) return; const M = MESH.get(IKEY), P = id => { const j = M && M.idx.get(+id); return j == null ? null : [M.nodes[j * 3], M.nodes[j * 3 + 1], M.nodes[j * 3 + 2]]; };
+  const kind = { bc: T('구속 (*BOUNDARY)', 'Restraint (*BOUNDARY)'), ld: T('절점 힘 (*CLOAD)', 'Nodal force (*CLOAD)'), pr: T('분포 하중 (*DLOAD)', 'Distributed load (*DLOAD)'), cp: T('결합 (*COUPLING)', 'Coupling (*COUPLING)'), eq: '*EQUATION' }[it.k];
+  const DOF = d => ({ 1: 'ux', 2: 'uy', 3: 'uz', 4: 'rx', 5: 'ry', 6: 'rz' }[d] || d);
+  const ns = it.nodes || (it.cpl ? [] : []), list = ns.slice(0, 400).join(', ') + (ns.length > 400 ? ' …' : '');
+  const inp = (k, v, w) => `<input data-k="${k}" value="${esc(String(v))}" style="width:${w || 80}px">`;
+  let rows = `<p class="nt"><b>${kind}</b></p>`;
+  if (it.set != null) rows += `<label>${T('절점·요소 세트 ', 'Set ')}<b>${esc(it.set)}</b></label>`;
+  if (it.k === 'bc') rows += `<label>${T('자유도 ', 'DOF ')}${inp('d1', it.d1, 40)} ~ ${inp('d2', it.d2, 40)} <small>(${DOF(it.d1)}${it.d2 !== it.d1 ? '~' + DOF(it.d2) : ''})</small></label><label>${T('값 (0 = 고정, 아니면 변위 mm) ', 'Value (0 = fixed, else displacement mm) ')}${inp('v', it.v)}</label>`;
+  if (it.k === 'ld') rows += `<label>${T('방향 ', 'Direction ')}${inp('d', it.d, 40)} <small>(${DOF(it.d)})</small></label><label>${T('힘 N (절점마다) ', 'Force N (per node) ')}${inp('v', it.v)}</label>`;
+  if (it.k === 'pr') rows += `<label>${esc(it.lab)} ${T('값 ', 'value ')}${inp('v', it.v)}</label>`;
+  if (it.k === 'cp') { const c = it.cpl, p = P(c.rp); rows += `<label>${T('기준점 RP ', 'Reference node ')}<b>${esc(c.rp)}</b>${p ? ` (${p.map(f3).join(', ')})` : ''}</label><label>${T('면 ', 'Surface ')}<b>${esc(c.surf)}</b> · ${c.kind === 'KINEMATIC' ? 'Kinematic' : 'Distributing'}</label>`; }
+  if (ns.length) rows += `<label>${T('절점', 'Nodes')} ${ns.length}${T('개', '')}</label><div style="max-height:90px;overflow:auto;font:11px monospace;background:#fff;border:1px solid #ccd;padding:3px;word-break:break-all">${esc(list)}</div>`;
+  if (it.elems) rows += `<label>${T('요소', 'Elements')} ${it.elems.length}${T('개', '')}</label>`;
+  if (it.ln != null && IMP.lines) rows += `<label>${T('.inp 원문 줄 ', '.inp line ')}${it.ln + 1}</label><div data-k="raw" style="font:11px monospace;background:#fff;border:1px solid #ccd;padding:3px">${esc(IMP.lines[it.ln])}</div>`;
+  if (it.k === 'bc' || it.k === 'ld' || it.k === 'pr') rows += `<p class="nt">${T('값을 고치면 바로 .inp 줄에 들어갑니다 — [해석 입력 내보내기]로 저장', 'Edits go straight into the .inp line — save with Export')}</p>`;
+  const b = fwin('prop', T('속성 — ', 'Properties — ') + it.label, rows);
+  b.querySelectorAll('input[data-k]').forEach(e => e.onchange = () => {
+    const g = k => { const x = b.querySelector(`[data-k=${k}]`); return x ? x.value.trim() : ''; }, num = k => +g(k);
+    if (it.k === 'bc') { if (![num('d1'), num('d2'), num('v')].every(isFinite)) return; it.d1 = num('d1'); it.d2 = num('d2'); it.v = num('v'); IMP.lines[it.ln] = `${it.set}, ${it.d1}, ${it.d2}, ${it.v}`; it.label = `${it.set} · ${T('자유도', 'dof')} ${it.d1}${it.d2 !== it.d1 ? '~' + it.d2 : ''} = ${it.v}`; }
+    if (it.k === 'ld') { if (![num('d'), num('v')].every(isFinite)) return; it.d = num('d'); it.v = num('v'); IMP.lines[it.ln] = `${it.set}, ${it.d}, ${it.v}`; it.label = `${it.set} · F${it.d} = ${it.v} N${it.nodes.length > 1 ? ' ×' + it.nodes.length : ''}`; }
+    if (it.k === 'pr') { if (!isFinite(num('v'))) return; it.v = num('v'); IMP.lines[it.ln] = `${it.set}, ${it.lab}, ${it.v}`; it.label = `${it.set} · ${it.lab} = ${it.v}`; }
+    IMP.text = IMP.lines.join('\n'); IMP.dirty = true; redrawTree(); draw(); impProp(i); tell(T('.inp 줄을 고쳤습니다 — [해석 입력 내보내기]로 저장하십시오', '.inp line changed — save with Export'));
+  });
 }
 function item(o, glyph, extra, edit) {
   const [li, r] = rowEl('k-femi', esc(o.name), glyph, false, o.id, extra);
@@ -592,6 +625,7 @@ function faceElems(M) {   // 겉면 삼각형 → (요소, Abaqus/CalculiX 면 �
   return f => M._fe.get([M.btri[f * 3], M.btri[f * 3 + 1], M.btri[f * 3 + 2]].sort((x, y) => x - y).join(',')) || null;
 }
 ACT.fem_export = async () => {
+  if (IMP && !MODEL.parts.length) { const name = IMP.name.split('/').pop().replace(/\.inp$/i, '') + (IMP.dirty ? '_edit' : '') + '.inp'; await dl(name, IMP.lines ? IMP.lines.join('\n') : IMP.text); return tell(T(`해석 입력 저장: ${name} (읽은 .inp${IMP.dirty ? ' + 고친 구속·하중' : ''})`, `Solver input saved: ${name} (imported .inp${IMP.dirty ? ' + edited loads' : ''})`)); }
   let r; try { r = buildInp(); } catch (e) { return tell(T('내보내기 실패: ', 'Export failed: ') + e.message); }
   const name = (PROD || 'Product1').replace(/\.[^.]*$/, '') + '_' + MODEL.name.replace(/\W+/g, '') + '.inp';
   if (await checkStale()) return;
@@ -640,14 +674,14 @@ function importInp(name, text) {
   const pmap = line => { const o = {}; line.split(',').slice(1).forEach(x => { const [k, v] = x.split('='); if (k && k.trim()) o[k.trim().toUpperCase()] = v == null ? true : v.trim(); }); return o; };
   const ECORN = { C3D4: 4, C3D10: 4, C3D6: 6, C3D15: 6, C3D8: 8, C3D8R: 8, C3D8I: 8, C3D20: 8, C3D20R: 8, S3: 3, S3R: 3, S6: 3, STRI65: 3, S4: 4, S4R: 4, S8R: 4, S8: 4, CPS3: 3, CPE3: 3, CAX3: 3, CPS6: 3, CPE6: 3, CAX6: 3, CPS4: 4, CPE4: 4, CPS4R: 4, CPE4R: 4, CAX4: 4, CPS8: 4, CPE8: 4, CPS8R: 4, CPE8R: 4, CAX8: 4, M3D3: 3, M3D4: 4 };
   const lines = text.split(/\r?\n/); let gen = false, pend = null;
-  for (let raw of lines) {
+  for (let li = 0; li < lines.length; li++) { const raw = lines[li];
     const ln = raw.trim(); if (!ln || ln.startsWith('**')) continue;
     if (ln[0] === '*') { pend = null; kw = ln.split(',')[0].slice(1).trim().toUpperCase(); prm = pmap(ln); gen = !!prm.GENERATE; cur = null;
       if (kw === 'ELEMENT') cur = { ty: String(prm.TYPE || '').toUpperCase(), set: prm.ELSET };
       if (kw === 'NSET' || kw === 'ELSET') cur = (prm.NSET || prm.ELSET || '').toUpperCase();
       if (kw === 'SURFACE') cur = { name: (prm.NAME || '').toUpperCase(), type: String(prm.TYPE || 'ELEMENT').toUpperCase(), rows: [] }, surf.set(cur.name, cur);
-      if (kw === 'COUPLING') { cpl = { rp: prm['REF NODE'], surf: (prm.SURFACE || '').toUpperCase(), name: prm['CONSTRAINT NAME'] || 'Coupling' }; }
-      if ((kw === 'KINEMATIC' || kw === 'DISTRIBUTING') && cpl) { cpl.kind = kw; items.push({ k: 'cp', label: `${cpl.name} → RP ${cpl.rp} (${kw === 'KINEMATIC' ? 'Kinematic' : 'Distributing'})`, cpl }); cpl = null; }
+      if (kw === 'COUPLING') { cpl = { ln: li, rp: prm['REF NODE'], surf: (prm.SURFACE || '').toUpperCase(), name: prm['CONSTRAINT NAME'] || 'Coupling' }; }
+      if ((kw === 'KINEMATIC' || kw === 'DISTRIBUTING') && cpl) { cpl.kind = kw; items.push({ k: 'cp', kw: 'COUPLING', ln: cpl.ln, label: `${cpl.name} → RP ${cpl.rp} (${kw === 'KINEMATIC' ? 'Kinematic' : 'Distributing'})`, cpl }); cpl = null; }
       if (kw === 'EQUATION') pend = { n: 0, terms: [] };
       continue; }
     const f = ln.split(',').map(x => x.trim()).filter(x => x !== '');
@@ -659,9 +693,9 @@ function importInp(name, text) {
     else if (kw === 'ELSET' && cur) { if (gen) { for (let i = +f[0]; i <= +f[1]; i += (+f[2] || 1)) add(elset, cur, i); } else f.forEach(t => elemsIn(t).forEach(n => add(elset, cur, n))); }
     else if (kw === 'SURFACE' && cur) cur.rows.push(f);
     else if (kw === 'BOUNDARY') { const ns = nodesIn(f[0]), d1 = +f[1], d2 = +(f[2] || f[1]), v = f[3] != null ? +f[3] : 0; if (!isFinite(d1)) continue;
-      items.push({ k: 'bc', label: `${f[0]} · ${T('자유도', 'dof')} ${d1}${d2 !== d1 ? '~' + d2 : ''} = ${v}`, nodes: ns, d1, d2, v }); }
-    else if (kw === 'CLOAD') { const ns = nodesIn(f[0]), d = +f[1], v = +f[2]; items.push({ k: 'ld', label: `${f[0]} · F${d} = ${v} N${ns.length > 1 ? ' ×' + ns.length : ''}`, nodes: ns, d, v }); }
-    else if (kw === 'DLOAD') { const es = elemsIn(f[0]); items.push({ k: 'pr', label: `${f[0]} · ${f[1]} = ${f[2]}`, elems: es, lab: (f[1] || '').toUpperCase(), v: +f[2] }); }
+      items.push({ k: 'bc', label: `${f[0]} · ${T('자유도', 'dof')} ${d1}${d2 !== d1 ? '~' + d2 : ''} = ${v}`, nodes: ns, d1, d2, v, ln: li, set: f[0], kw: 'BOUNDARY' }); }
+    else if (kw === 'CLOAD') { const ns = nodesIn(f[0]), d = +f[1], v = +f[2]; items.push({ k: 'ld', label: `${f[0]} · F${d} = ${v} N${ns.length > 1 ? ' ×' + ns.length : ''}`, nodes: ns, d, v, ln: li, set: f[0], kw: 'CLOAD' }); }
+    else if (kw === 'DLOAD') { const es = elemsIn(f[0]); items.push({ k: 'pr', label: `${f[0]} · ${f[1]} = ${f[2]}`, elems: es, lab: (f[1] || '').toUpperCase(), v: +f[2], ln: li, set: f[0], kw: 'DLOAD' }); }
     else if (kw === 'EQUATION' && pend) { if (!pend.n) { pend.n = +f[0]; continue; } for (let i = 0; i + 2 < f.length + 1; i += 3) if (f[i] != null) pend.terms.push(+f[i]); if (pend.terms.length >= pend.n) { items.push({ k: 'eq', label: `*EQUATION ${pend.n}${T('항', ' terms')}: ${T('절점', 'nodes')} ${pend.terms.join(', ')}`.slice(0, 120), nodes: pend.terms }); pend = { n: 0, terms: [] }; } }
   }
   if (!nodes.size || !elems.length) throw new Error(T('절점·요소를 읽지 못했습니다', 'no nodes/elements'));
@@ -687,7 +721,7 @@ function importInp(name, text) {
   items.forEach(it => { if (!it.cpl) return; const sf = surf.get(it.cpl.surf); const ns = new Set(); if (sf) sf.rows.forEach(r => { if (sf.type === 'NODE') nodesIn(r[0]).forEach(n => ns.add(n)); else { const fe = elemsIn(r[0]), fn = +String(r[1] || 'S1').replace(/\D/g, '') - 1; fe.forEach(eid => { const e = EB.get(eid); if (!e) return; const nc = ECORN[e.ty.replace(/H$/, '')], fl = (FACES[nc] || [])[fn]; (fl || []).forEach(i => ns.add(e.c[i])); }); } });
     it.nodes = [...ns]; const rp = nodes.get(+it.cpl.rp); it.rpP = rp || null; });
   const ty = [...new Set(elems.map(e => e.ty))].join('·');
-  MESH.set(IKEY, M); IMP = { name, items, ty, nn: nodes.size, ne: elems.length, h: avgEdge(M), text, sw: swLines(text),
+  MESH.set(IKEY, M); IMP = { lines, name, items, ty, nn: nodes.size, ne: elems.length, h: avgEdge(M), text, sw: swLines(text),
     order: [...nodes.keys()], el: elems.map(e => e.c.slice(0, ECORN[e.ty.replace(/H$/, '')])) }; RES = null; DEF = 0; GROW = null;
   redrawTree(); draw(); fitImp();
   tell(T(`읽음: ${name} — 절점 ${fmtN(nodes.size)}, 요소 ${fmtN(elems.length)} (${ty}), 구속·하중·결합 ${items.length}줄. 트리 "Imported" 줄을 누르면 그 절점이 빛납니다`, `Read ${name}: ${fmtN(nodes.size)} nodes, ${fmtN(elems.length)} elements (${ty}), ${items.length} BC/load/coupling lines`));
