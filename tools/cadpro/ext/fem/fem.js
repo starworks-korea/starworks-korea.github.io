@@ -169,8 +169,10 @@ function prepMesh(M) {
     M.bed = E; M.ve = ve; }
 }
 /* 면 고르기: 찍은 삼각형에서 키움. flat = 같은 평면(법선 4°), smooth = 매끈하게 이어진 곳(이웃 각 25° 아래, 구멍 면) */
-function grow(M, seed, mode) {
-  const fn = M.fn, out = new Set([seed]), st = [seed], c0 = Math.cos(4 * Math.PI / 180), c1 = Math.cos(25 * Math.PI / 180);
+const ANG0 = { flat: 4, smooth: 25, edge: 30, eline: 3 };   // 각도 기준 기본값(°) — 대표님 12/15 "일정 각도 이내 자동 선택"
+const angOf = (it, mode) => { const a = it && +it.ang; return a > 0 && a < 180 ? a : ANG0[mode] || 25; };
+function grow(M, seed, mode, ang) {
+  const fn = M.fn, out = new Set([seed]), st = [seed], c0 = Math.cos((mode === 'flat' && ang ? ang : 4) * Math.PI / 180), c1 = Math.cos((mode !== 'flat' && ang ? ang : 25) * Math.PI / 180);
   const s = [fn[seed * 3], fn[seed * 3 + 1], fn[seed * 3 + 2]];
   while (st.length) { const f = st.pop(); for (let e = 0; e < 3; e++) { const g = M.adj[f * 3 + e]; if (g < 0 || out.has(g)) continue;
       const d = mode === 'flat' ? fn[g * 3] * s[0] + fn[g * 3 + 1] * s[1] + fn[g * 3 + 2] * s[2] : fn[g * 3] * fn[f * 3] + fn[g * 3 + 1] * fn[f * 3 + 1] + fn[g * 3 + 2] * fn[f * 3 + 2];
@@ -185,24 +187,27 @@ function nearestFace(M, p) {   // 찍은 점(씨앗)에서 가장 가까운 겉�
 }
 function facesOf(item) {   // 줄(구속·하중·커플링) → 고른 겉면 삼각형 (씨앗마다 다시 키움)
   const M = MESH.get(item.comp); if (!M) return null; const s = new Set();
-  if (item.mode === 'edge') { edgesOf(item).forEach(i => s.add(M.bed[i * 3 + 2])); return s; }
-  (item.seeds || []).forEach(sd => { const f = nearestFace(M, sd.p); if (f >= 0) grow(M, f, item.mode || 'flat').forEach(x => s.add(x)); });
+  if (item.mode === 'edge' || item.mode === 'eline') { edgesOf(item).forEach(i => s.add(M.bed[i * 3 + 2])); return s; }
+  if (item.mode === 'nset') { const L = new Set(setLocal(item)); const B = M.btri; for (let f = 0; f < B.length / 3; f++) if (L.has(B[f * 3]) && L.has(B[f * 3 + 1]) && L.has(B[f * 3 + 2])) s.add(f); return s; }
+  (item.seeds || []).forEach(sd => { const f = nearestFace(M, sd.p); if (f >= 0) grow(M, f, item.mode || 'flat', angOf(item, item.mode || 'flat')).forEach(x => s.add(x)); });
   return s;
 }
 /* 쉘 테두리선 고르기: 찍은 점에서 가장 가까운 테두리 모서리 → 꺾임 30° 아래로 이어진 사슬 (구멍 둘레는 한 바퀴) */
-function edgeChain(M, p) {
+function edgeChain(M, p, ang, line) {
   const E = M.bed, N = M.nodes; if (!E || !E.length) return []; let best = -1, bd = 1e300;
   for (let i = 0; i < E.length / 3; i++) { const a = E[i * 3] * 3, b = E[i * 3 + 1] * 3, d = [N[b] - N[a], N[b + 1] - N[a + 1], N[b + 2] - N[a + 2]], w = [p[0] - N[a], p[1] - N[a + 1], p[2] - N[a + 2]], L = d[0] ** 2 + d[1] ** 2 + d[2] ** 2 || 1;
     const t = Math.max(0, Math.min(1, (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / L)), q = [w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t], dd = q[0] ** 2 + q[1] ** 2 + q[2] ** 2; if (dd < bd) { bd = dd; best = i; } }
   const dir = i => { const a = E[i * 3] * 3, b = E[i * 3 + 1] * 3, d = [N[b] - N[a], N[b + 1] - N[a + 1], N[b + 2] - N[a + 2]], l = Math.hypot(...d) || 1; return d.map(x => x / l); };
-  const c30 = Math.cos(30 * Math.PI / 180), out = new Set([best]), st = [best];
-  while (st.length) { const i = st.pop(), di = dir(i); for (const v of [E[i * 3], E[i * 3 + 1]]) for (const j of (M.ve.get(v) || [])) { if (out.has(j)) continue; const dj = dir(j); if (Math.abs(di[0] * dj[0] + di[1] * dj[1] + di[2] * dj[2]) >= c30) { out.add(j); st.push(j); } } }
+  // line = 직선 구간: 찍은 모서리 방향과 ang 안 / 아니면 이웃 모서리끼리 꺾임 ang 안 (원·구멍 둘레는 한 바퀴)
+  const c30 = Math.cos((ang || 30) * Math.PI / 180), out = new Set([best]), st = [best], d0 = dir(best);
+  while (st.length) { const i = st.pop(), di = line ? d0 : dir(i); for (const v of [E[i * 3], E[i * 3 + 1]]) for (const j of (M.ve.get(v) || [])) { if (out.has(j)) continue; const dj = dir(j); if (Math.abs(di[0] * dj[0] + di[1] * dj[1] + di[2] * dj[2]) >= c30) { out.add(j); st.push(j); } } }
   return [...out];
 }
-function edgesOf(item) { const M = MESH.get(item.comp); if (!M || !M.bed) return []; const s = new Set(); (item.seeds || []).forEach(sd => edgeChain(M, sd.p).forEach(i => s.add(i))); return [...s]; }
+function edgesOf(item) { const M = MESH.get(item.comp); if (!M || !M.bed) return []; const s = new Set(); (item.seeds || []).forEach(sd => edgeChain(M, sd.p, angOf(item, item.mode), item.mode === 'eline').forEach(i => s.add(i))); return [...s]; }
 /* 줄 → 절점 (테두리선 모드면 사슬 절점, 아니면 고른 면 절점) */
 function nodesOf(item) { const M = MESH.get(item.comp); if (!M) return [];
-  if (item.mode === 'edge') { const s = new Set(); edgesOf(item).forEach(i => { s.add(M.bed[i * 3]); s.add(M.bed[i * 3 + 1]); }); return [...s]; }
+  if (item.mode === 'edge' || item.mode === 'eline') { const s = new Set(); edgesOf(item).forEach(i => { s.add(M.bed[i * 3]); s.add(M.bed[i * 3 + 1]); }); return [...s]; }
+  if (item.mode === 'nset') return setLocal(item);
   const fs = facesOf(item); return fs ? faceNodes(M, fs) : []; }
 function halfOk(c, x) { if (!c.half || !c.c) return true; const k = 'xyz'.indexOf(c.half[1]), sg = c.half[0] === '-' ? -1 : 1; return sg * (x[k] - c.c[k]) > 1e-9 * (1 + Math.abs(c.r || 1)); }
 function cpNodes(M, c) { return nodesOf(c).filter(v => halfOk(c, [M.nodes[v * 3], M.nodes[v * 3 + 1], M.nodes[v * 3 + 2]])); }
@@ -499,15 +504,40 @@ function bcDlg(b, fresh) {
     : ty === 'force' ? `<p class="nt">${T('합력(N): 고른 면 절점에 나눠 걸림', 'Total force (N) split over the face nodes')}</p>` + inp('fx', 'Fx ', b.fx || 0, 'N') + inp('fy', 'Fy ', b.fy || 0, 'N') + inp('fz', 'Fz ', b.fz || 0, 'N')
     : inp('p', T('압력 ', 'Pressure '), b.p || 0, T('MPa (면을 누르는 쪽 +)', 'MPa (+ = into the face)'));
   const bx0 = dlg(T(BCT[ty][0], BCT[ty][1]) + ' — ' + b.name, `<p class="nt">${T('3D 에서 격자 면을 찍으십시오 (같은 평면까지 자동으로 넓힘, Shift+찍기 = 더하기). 쉘은 테두리선을 고를 수 있습니다', 'Click mesh faces (grows to the flat face; Shift+click adds). Shells: pick boundary edges')}</p>`
-    + `<label>${T('고르기 ', 'Pick ')}<select data-k="pmode"><option value="flat"${b.mode !== 'edge' ? ' selected' : ''}>${T('면', 'Face')}</option><option value="edge"${b.mode === 'edge' ? ' selected' : ''}>${T('테두리선 (쉘)', 'Boundary edge (shell)')}</option></select></label><p class="cnt"></p>` + f, bx => {
-    if (!b.seeds || !b.seeds.length) { tell(T('면을 찍지 않았습니다', 'No face picked')); return false; }
+    + pickRow(b, true) + `<p class="cnt"></p>` + f, bx => {
+    if (b.mode === 'nset') { const r = bcFromSet(b, bx, ty, fresh); if (r === false) return false; if (r) return; }
+    else if (!b.seeds || !b.seeds.length) { tell(T('면을 찍지 않았습니다', 'No face picked')); return false; }
     ['ux', 'uy', 'uz'].forEach(k => { if (ty === 'disp') b[k] = val(bx, k) === '' ? '' : num(val(bx, k), 0); });
     ['fx', 'fy', 'fz'].forEach(k => { if (ty === 'force') b[k] = num(val(bx, k), 0); }); if (ty === 'pressure') b.p = num(val(bx, 'p'), 0);
     if (fresh && !MODEL.bcs.includes(b)) MODEL.bcs.push(b); PREV = null; saveLS(); redrawTree(); draw(); });
   modeSel(bx0, b);
   setTool('fem_' + ty); cntText();
 }
-function modeSel(bx, it) { const e = bx && bx.querySelector('[data-k=pmode]'); if (!e) return; e.onchange = () => { it.mode = e.value; it.modeSet = true; PREV = { comp: it.comp, faces: facesOf(it) || new Set() }; cntText(); draw(); }; }
+/* 고르기 줄: 면·곡면(각도)·테두리선·직선 구간·절점 세트 + 각도 기준 (대표님 12/15) */
+function pickRow(it, sets) { MX(); const L = setList().filter(x => !x.rp), m = it.mode || 'flat';
+  const opts = [['flat', T('면 (찍은 면과 각도 안)', 'Face (within angle of picked face)')], ['smooth', T('곡면 (이웃 면 꺾임이 각도 안 — 원통·구멍 한 번에)', 'Smooth (neighbour angle — whole cylinder/hole)')], ['edge', T('테두리선 (원·구멍 둘레 한 번에)', 'Edge chain (whole circle/hole)')], ['eline', T('테두리 직선 구간', 'Straight edge run')]].concat(sets ? [['nset', T('절점 세트 (미리 만든 세트)', 'Node set (made beforehand)')]] : []);
+  return `<label>${T('고르기 ', 'Pick ')}<select data-k="pmode">${opts.map(([v, l]) => `<option value="${v}"${m === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label> `
+    + `<label data-k="angrow">${T('각도 기준 ', 'Angle ')}<input data-k="ang" style="width:44px" value="${it.ang || ''}" placeholder="${ANG0[m] || ''}">°</label>`
+    + (sets ? `<label data-k="setrow" style="display:${m === 'nset' ? '' : 'none'}"> ${T('세트 ', 'Set ')}<select data-k="pset">${L.map(x => `<option${x.name === it.set ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '');
+}
+function modeSel(bx, it) { const e = bx && bx.querySelector('[data-k=pmode]'); if (!e) return; const a = bx.querySelector('[data-k=ang]'), sr = bx.querySelector('[data-k=setrow]'), ps = bx.querySelector('[data-k=pset]');
+  const upd = () => { if (it.mode === 'nset') { it.set = ps && ps.value; const st = findSet(it.set); if (st && !st.rp) it.comp = st.comp; } PREV = { comp: it.comp, faces: facesOf(it) || new Set() }; cntText(); draw(); };
+  e.onchange = () => { it.mode = e.value; it.modeSet = true; if (a) a.placeholder = ANG0[it.mode] || ''; if (sr) sr.style.display = it.mode === 'nset' ? '' : 'none'; if (it.mode === 'nset' && ps && !ps.options.length) tell(T('절점 세트가 없습니다 — 먼저 [절점 세트]를 만드십시오', 'No node sets — make one first')); upd(); };
+  if (a) a.oninput = () => { const v = +a.value; it.ang = v > 0 && v < 180 ? v : null; upd(); };
+  if (ps) ps.onchange = upd; if (it.mode === 'nset') upd(); }
+/* 힘·변위·고정 창에서 절점 세트를 고르면 세트 구속·하중(nbc)으로 바꿔 넣음 (압력은 세트 안 겉면) */
+function bcFromSet(b, bx, ty, fresh) {
+  const st = findSet(b.set); if (!st || st.rp && ty === 'pressure') { tell(T('절점 세트를 고르십시오', 'Pick a node set')); return false; }
+  if (ty === 'pressure') { b.p = num(val(bx, 'p'), 0); if (!(facesOf(b) || new Set()).size) { tell(T('이 세트에는 겉면 삼각형이 없습니다 (압력은 면이 필요)', 'This set has no surface faces (pressure needs faces)')); return false; } return null; }
+  const n = st.rp ? 1 : setPts(st).length; if (!n) { tell(T('세트에 절점이 없습니다', 'The set is empty')); return false; }
+  const v = {}; if (ty === 'fixed') { v[1] = 0; v[2] = 0; v[3] = 0; }
+  else if (ty === 'disp') ['ux', 'uy', 'uz'].forEach((k, i) => { const t = val(bx, k); if (t !== '' && isFinite(+t)) v[i + 1] = +t; });
+  else ['fx', 'fy', 'fz'].forEach((k, i) => { const t = num(val(bx, k), 0); if (t) v[i + 1] = t / n; });
+  if (!Object.keys(v).length) { tell(T('값을 한 방향 이상 넣으십시오', 'Enter at least one value')); return false; }
+  const c = { id: b.id, name: b.name, set: st.name, type: ty === 'disp' ? 'disp' : ty, v, amp: '' };
+  MX(); const i = MODEL.bcs.indexOf(b); if (i >= 0) MODEL.bcs.splice(i, 1); MODEL.nbcs.push(c); PREV = null; EDIT = null; saveLS(); redrawTree(); draw();
+  tell(T(`${b.name}: 세트 ${st.name} (절점 ${n}개)에 ${NBT[c.type][0]}`, `${b.name}: ${NBT[c.type][0]} on set ${st.name} (${n} nodes)`) + (ty === 'force' ? T(` — 합력을 절점 ${n}개에 나눔 (절점마다 ${Object.values(v).map(x => +x.toPrecision(4)).join('/')} N)`, ` — total split over ${n} nodes`) : ''));
+  return true; }
 function newBc(ty) { if (!MESH.size) return tell(T('먼저 격자를 생성하십시오', 'Generate a mesh first')); bcDlg({ id: nid(), name: nextNo(MODEL.bcs, T(BCT[ty][1], BCT[ty][1])), type: ty, comp: null, seeds: [], mode: 'flat' }, true); }
 ACT.fem_fixed = () => newBc('fixed'); ACT.fem_disp = () => newBc('disp'); ACT.fem_force = () => newBc('force'); ACT.fem_pressure = () => newBc('pressure');
 function cpDlg(c, fresh) {
@@ -532,7 +562,7 @@ function dimDlg(d, fresh) {
   DIMP = d; setTool('fem_dim');
 }
 ACT.fem_dim = () => { if (!MESH.size) return tell(T('먼저 격자를 생성하십시오', 'Generate a mesh first')); dimDlg({ id: nid(), name: nextNo(MODEL.dims, 'Dim'), a: null, b: null, val: 0 }, true); };
-function cntText() { const e = document.querySelector('.femdlg .cnt'); if (!e) return; if (EDIT && PREV && PREV.faces) { const M = MESH.get(PREV.comp); const nn = M ? nodesOf(EDIT).length : 0; e.textContent = PREV.faces.size ? (EDIT.mode === 'edge' ? T(`고른 테두리선 절점 ${nn}개`, `${nn} edge nodes`) : T(`고른 면 삼각형 ${PREV.faces.size}개 · 절점 ${nn}개`, `${PREV.faces.size} faces · ${nn} nodes`)) + (EDIT.r ? ` · Ø${f3(EDIT.r * 2)} mm (rms ${f3(EDIT.rms)})` : '') : T('아직 고른 면 없음', 'nothing picked'); }
+function cntText() { const e = document.querySelector('.femdlg .cnt'); if (!e) return; if (EDIT && PREV && PREV.faces) { const M = MESH.get(PREV.comp); const nn = M ? nodesOf(EDIT).length : 0; e.textContent = EDIT.mode === 'nset' ? T(`세트 ${EDIT.set || '—'} · 절점 ${nn}개`, `set ${EDIT.set || '—'} · ${nn} nodes`) : PREV.faces.size ? ((EDIT.mode === 'edge' || EDIT.mode === 'eline') ? T(`고른 테두리선 절점 ${nn}개`, `${nn} edge nodes`) : T(`고른 면 삼각형 ${PREV.faces.size}개 · 절점 ${nn}개`, `${PREV.faces.size} faces · ${nn} nodes`)) + (EDIT.r ? ` · Ø${f3(EDIT.r * 2)} mm (rms ${f3(EDIT.rms)})` : '') : T('아직 고른 면 없음', 'nothing picked'); }
   { const e = document.querySelector('.femdlg .cnt'), M = PREV && MESH.get(PREV.comp), p = PREV && MODEL.parts.find(x => x.comp === PREV.comp); if (e && M && M.shell && p && !/두께|thick/.test(e.textContent)) e.textContent += T(` · 쉘 두께 ${p.t || 1} mm`, ` · shell thickness ${p.t || 1} mm`); } }
 ACT.fem_def = () => {
   const D = MODEL.def, L = [['target', T('1. 목표 해 (판정 기준 숫자)', '1. Target solution'), 'C(T) K_I, 하중선 변위–하중 곡선, 최대 응력'], ['solver', T('2. 해석 소프트웨어 (덧붙일 말)', '2. Solver (notes)'), ''], ['eq', T('3. 지배방정식', '3. Governing equations'), ''],
@@ -1181,13 +1211,16 @@ async function clickAt(cx, cy, shift, ctrl) {
   const r = rayAt(cx, cy); if (!r) return; const h = hit(r); if (!h) return tell(T('격자 면을 찍으십시오', 'Click on the mesh'));
   const M = MESH.get(h.comp);
   if (TOOL === 'fem_nset' && NSEDIT) return nsPick(h, shift, ctrl);
+  if (TOOL === 'fem_rp' && RPEDIT) { let p = h.p; const sn = document.querySelector('.femdlg [data-k=snap]'); if (!sn || sn.checked) { let bd = 1e300; for (let k = 0; k < 3; k++) { const v = M.btri[h.f * 3 + k], q = [M.nodes[v * 3], M.nodes[v * 3 + 1], M.nodes[v * 3 + 2]], d = Math.hypot(q[0] - h.p[0], q[1] - h.p[1], q[2] - h.p[2]); if (d < bd) { bd = d; p = q; } } }
+    const b = document.querySelector('.femdlg'); if (b) ['x', 'y', 'z'].forEach((k, i) => { const e = b.querySelector(`[data-k=${k}]`); if (e) e.value = f3(p[i]); }); if (MODEL.rps.includes(RPEDIT)) RPEDIT.p = p.slice(); draw(); return; }
   if (TOOL === 'fem_local' && LOCEDIT) { LOCEDIT.c = h.p; LOCEDIT.comp = h.comp; const b = document.querySelector('.femdlg'); if (b) ['cx', 'cy', 'cz'].forEach((k, i) => { const e = b.querySelector(`[data-k=${k}]`); if (e) e.value = f3(h.p[i]); }); draw(); return; }
   if (TOOL === 'fem_dim' && DIMP) { if (!DIMP.a || DIMP.b) { DIMP.a = h.p; DIMP.b = null; } else { DIMP.b = h.p; DIMP.val = Math.hypot(DIMP.a[0] - DIMP.b[0], DIMP.a[1] - DIMP.b[1], DIMP.a[2] - DIMP.b[2]); const e = document.querySelector('.femdlg .cnt'); if (e) e.textContent = T('거리 ', 'Distance ') + f3(DIMP.val) + ' mm'; } draw(); return; }
   if (!EDIT) return;
+  if (EDIT.mode === 'nset') return tell(T('절점 세트를 고른 상태입니다 — 면을 찍으려면 「고르기」를 면으로 바꾸십시오', 'A node set is selected — switch Pick to Face to click faces'));
   if (EDIT.comp != null && EDIT.comp !== h.comp && shift) return tell(T('한 줄은 한 파트의 면만 고릅니다', 'One item = faces of one part'));
   if (!shift || EDIT.comp !== h.comp) { EDIT.seeds = []; }
   if (M.shell && !EDIT.modeSet) { EDIT.mode = (TOOL === 'fem_pressure') ? 'flat' : 'edge'; const e = document.querySelector('.femdlg [data-k=pmode]'); if (e) e.value = EDIT.mode; }
-  if (!M.shell && EDIT.mode === 'edge') EDIT.mode = TOOL === 'fem_coupling' ? 'smooth' : 'flat';
+  if (!M.bed && (EDIT.mode === 'edge' || EDIT.mode === 'eline')) EDIT.mode = TOOL === 'fem_coupling' ? 'smooth' : 'flat';
   EDIT.comp = h.comp; EDIT.seeds.push({ p: h.p }); PREV = { comp: h.comp, faces: facesOf(EDIT) };
   if (TOOL === 'fem_coupling' && M.shell) { const c = circleFit(M, nodesOf(EDIT)); if (c) Object.assign(EDIT, c); else tell(T('원으로 맞추지 못했습니다 — 구멍 테두리선을 찍으십시오', 'Could not fit a circle — click the hole edge')); }
   else if (TOOL === 'fem_coupling') { const c = await cylFit(M, PREV.faces); if (c && c.r > 0) Object.assign(EDIT, { c: c.c, ax: c.ax, r: c.r, rms: c.rms }); else tell(T('원통으로 맞추지 못했습니다 — 구멍 안쪽 면을 찍으십시오', 'Could not fit a cylinder — click inside a hole')); }
@@ -1200,6 +1233,10 @@ function bindInput() {
   const ui = t => t && t.closest && t.closest('.dlg,#tree,.menu,#femlab .fbar');
   const want = e => FEM_ON && TOOL && e.button === 0 && host() && host().contains(e.target) && !ui(e.target);
   addEventListener('pointerdown', e => { if (!want(e)) return; dn = { x: e.clientX, y: e.clientY, id: e.pointerId }; e.stopPropagation(); e.preventDefault(); }, true);
+  // 상자 고르기: 끄는 동안 상자를 그림 (대표님 12/15 "박스가 안 그려짐")
+  const rect = () => { let d = $id('femrect'); if (!d) { d = document.createElement('div'); d.id = 'femrect'; d.style.cssText = 'position:fixed;z-index:50;pointer-events:none;border:1.5px dashed #f97316;background:rgba(249,115,22,.12);display:none'; document.body.append(d); } return d; };
+  addEventListener('pointermove', e => { if (!dn || e.pointerId !== dn.id || TOOL !== 'fem_nset' || !NSEDIT) return; const d = rect(), x0 = Math.min(dn.x, e.clientX), y0 = Math.min(dn.y, e.clientY); if (Math.hypot(e.clientX - dn.x, e.clientY - dn.y) < 7) { d.style.display = 'none'; return; } Object.assign(d.style, { display: 'block', left: x0 + 'px', top: y0 + 'px', width: Math.abs(e.clientX - dn.x) + 'px', height: Math.abs(e.clientY - dn.y) + 'px' }); e.stopPropagation(); }, true);
+  addEventListener('pointerup', () => { const d = $id('femrect'); if (d) d.style.display = 'none'; }, true);
   addEventListener('pointerup', e => { if (!dn || e.pointerId !== dn.id) return; const d = dn; dn = null; e.stopPropagation(); e.preventDefault(); if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) clickAt(e.clientX, e.clientY, e.shiftKey, e.ctrlKey || e.metaKey); else if (TOOL === 'fem_nset' && NSEDIT) nsBox(d.x, d.y, e.clientX, e.clientY, e.shiftKey, e.ctrlKey || e.metaKey); }, true);
   ['mousedown', 'mouseup', 'click'].forEach(k => addEventListener(k, e => { if (want(e)) { e.stopPropagation(); e.preventDefault(); } }, true));
   addEventListener('keydown', e => { if (!FEM_ON) return; const tg = e.target; if (tg && /INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return;
@@ -1351,6 +1388,7 @@ const cv3 = (p, k) => (k === 'x' ? p[0] : k === 'y' ? p[1] : k === 'z' ? p[2] : 
 /* 세트 찾기: 사용자 세트·기준점·읽은 .inp 세트 */
 function setList() { MX(); const o = MODEL.nsets.map(s => ({ name: s.name, comp: s.comp, ids: s.ids, user: true })).concat(MODEL.rps.map(r => ({ name: r.name, rp: r, ids: [], user: true })));
   if (IMP && IMP.nsets) IMP.nsets.forEach((ids, nm) => { if (!o.some(x => x.name.toUpperCase() === nm)) o.push({ name: nm, comp: IKEY, ids, inp: true }); }); return o; }
+function setLocal(it) { const st = findSet(it.set); if (!st || st.rp) return []; const M = MESH.get(st.comp); if (!M) return []; return st.comp === IKEY ? st.ids.map(id => M.idx.get(+id)).filter(j => j != null) : st.ids.filter(i => i >= 0 && i < M.nodes.length / 3); }
 const findSet = nm => setList().find(s => s.name.toUpperCase() === String(nm || '').toUpperCase());
 function setPts(s) { if (!s) return []; if (s.rp) return [s.rp.p]; return s.ids.map(id => setXYZ(s.comp, id)).filter(Boolean); }
 const AXW = ['X', 'Y', 'Z', T('X축 회전', 'rot X'), T('Y축 회전', 'rot Y'), T('Z축 회전', 'rot Z')];
@@ -1359,10 +1397,12 @@ const AXW = ['X', 'Y', 'Z', T('X축 회전', 'rot X'), T('Y축 회전', 'rot Y')
 let NSEDIT = null;
 function nsetDlg(s, fresh) {
   MX(); NSEDIT = s; const nM = s.comp != null ? MESH.get(s.comp) : null;
-  const modes = [['flat', T('면 (같은 평면까지)', 'Face (flat)')], ['smooth', T('곡면 (원통·구멍 — 모서리까지)', 'Smooth face (cylinder, hole)')], ['edge', T('테두리선 (2D 판·쉘의 둘레·구멍)', 'Boundary edge chain')], ['node', T('절점 하나', 'Single node')], ['block', T('블록 (파트·격자 전체)', 'Block (whole part mesh)')], ['box', T('상자 (화면에서 끌기)', 'Box (drag on screen)')]];
+  const modes = [['flat', T('면 (찍은 면과 각도 안)', 'Face (within angle)')], ['smooth', T('곡면 (이웃 꺾임 각도 안 — 원통·구멍 한 번에)', 'Smooth face (neighbour angle)')], ['edge', T('테두리선 (원·구멍 둘레 한 번에)', 'Boundary edge chain (whole circle)')], ['eline', T('테두리 직선 구간', 'Straight edge run')], ['node', T('절점 하나', 'Single node')], ['block', T('블록 (파트·격자 전체)', 'Block (whole part mesh)')], ['box', T('상자 (화면에서 끌기)', 'Box (drag on screen)')]];
   const b = dlg(T('절점 세트 — ', 'Node Set — ') + s.name, `<p class="nt">${T('3D 를 찍어 절점을 고릅니다. 찍기 = 새로, Shift+찍기 = 더하기, Ctrl+찍기 = 빼기. 상자는 끌어서 고릅니다', 'Click the 3D to pick nodes. Click = new, Shift = add, Ctrl = remove. Box: drag')}</p>`
     + inp('name', T('이름 ', 'Name '), s.name, '', 140)
     + `<label>${T('고르기 ', 'Pick ')}<select data-k="mode">${modes.map(([v, l]) => `<option value="${v}"${(s.mode || 'flat') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`
+    + ` <label>${T('각도 기준 ', 'Angle ')}<input data-k="ang" style="width:44px" value="${s.ang || ''}" placeholder="${ANG0[s.mode || 'flat'] || ''}">°</label>`
+    + `<p style="margin:4px 0"><label><input type="checkbox" data-k="cont"${s.cont !== false ? ' checked' : ''}> ${T('연속 고르기 (찍을 때마다 더함, Ctrl = 빼기)', 'Continuous (each click adds, Ctrl removes)')}</label> <button data-b="clr">${T('비우기', 'Clear')}</button></p>`
     + `<p class="cnt"></p><label>${T('절점 번호 (예: 1-10, 25, 40-60:2)', 'Node numbers (e.g. 1-10, 25, 40-60:2)')}</label><textarea data-k="ids" rows="3" style="width:100%;font:11px monospace">${esc(fmtIds(s.ids))}</textarea>`
     + `<label>${T('좌표 조건 ', 'Coordinate filter ')}<input data-k="cond" placeholder="y<0.01 and x>19" style="width:150px"></label> <select data-k="cop"><option value="add">${T('더하기', 'add')}</option><option value="keep">${T('남기기', 'keep only')}</option><option value="del">${T('빼기', 'remove')}</option></select> <button data-b="cond">${T('적용', 'Apply')}</button>`
     + `<p class="nt" style="margin:4px 0">${T('원 맞춤: ', 'Circle fit: ')}<button data-b="half">${T('반쪽만 남기기', 'Keep half')}</button> <select data-k="half"><option>+y</option><option>-y</option><option>+x</option><option>-x</option><option>+z</option><option>-z</option></select> <button data-b="rp">${T('가운데에 기준점(RP) 만들기', 'Make RP at centre')}</button></p>`,
@@ -1370,7 +1410,11 @@ function nsetDlg(s, fresh) {
       if (fresh && !MODEL.nsets.includes(s)) MODEL.nsets.push(s); NSEDIT = null; saveLS(); redrawTree(); draw(); });
   if (!b) return; const ta = b.querySelector('[data-k=ids]');
   ta.onchange = () => { s.ids = idsFromBox(b); nsCount(); draw(); };
-  b.querySelector('[data-k=mode]').onchange = e => { s.mode = e.target.value; };
+  const an = b.querySelector('[data-k=ang]');
+  b.querySelector('[data-k=mode]').onchange = e => { s.mode = e.target.value; an.placeholder = ANG0[s.mode] || ''; };
+  an.oninput = () => { const v = +an.value; s.ang = v > 0 && v < 180 ? v : null; };
+  b.querySelector('[data-k=cont]').onchange = e => { s.cont = e.target.checked; };
+  b.querySelector('[data-b=clr]').onclick = () => { s.ids = []; nsDone(); };
   b.querySelector('[data-b=cond]').onclick = () => { if (s.comp == null) s.comp = MESH.has(IKEY) ? IKEY : [...MESH.keys()][0]; const M = MESH.get(s.comp); if (!M) return; const sz = Math.hypot(M.hi[0] - M.lo[0], M.hi[1] - M.lo[1], M.hi[2] - M.lo[2]) || 1, f = condFn(val(b, 'cond'), sz * 1e-6 + 1e-9); if (!f) return tell(T('조건을 읽지 못했습니다 — 예: y<0.01 and x>19', 'Cannot read the filter — e.g. y<0.01 and x>19'));
     const op = val(b, 'cop'), hitIds = allIds(s.comp).filter(id => { const p = setXYZ(s.comp, id); return p && f(p); }), H = new Set(hitIds);
     s.ids = op === 'add' ? [...new Set([...s.ids, ...hitIds])] : op === 'keep' ? s.ids.filter(i => H.has(i)) : s.ids.filter(i => !H.has(i)); ta.value = fmtIds(s.ids); nsCount(); draw(); };
@@ -1386,10 +1430,11 @@ function nsPick(h, shift, ctrl) {
   const s = NSEDIT, M = MESH.get(h.comp); if (s.comp != null && s.comp !== h.comp && (shift || ctrl)) return tell(T('한 세트는 한 격자의 절점만', 'One set = one mesh'));
   const mode = s.mode || 'flat'; let loc = [];
   if (mode === 'node') { let best = -1, bd = 1e300; for (let k = 0; k < 3; k++) { const v = M.btri[h.f * 3 + k], d = Math.hypot(M.nodes[v * 3] - h.p[0], M.nodes[v * 3 + 1] - h.p[1], M.nodes[v * 3 + 2] - h.p[2]); if (d < bd) { bd = d; best = v; } } loc = [best]; }
-  else if (mode === 'edge') { if (!M.bed) return tell(T('이 격자는 테두리선이 없습니다', 'No boundary edges on this mesh')); const s2 = new Set(); edgeChain(M, h.p).forEach(i => { s2.add(M.bed[i * 3]); s2.add(M.bed[i * 3 + 1]); }); loc = [...s2]; }
-  else if (mode === 'block') { s.comp = h.comp; const ids = allIds(h.comp); s.ids = ctrl ? [] : shift ? [...new Set([...s.ids, ...ids])] : ids; return nsDone(); }
+  else if (mode === 'edge' || mode === 'eline') { if (!M.bed) return tell(T('이 격자는 테두리선이 없습니다 — 곡면 고르기를 쓰십시오', 'No boundary edges on this mesh — use Smooth face')); const s2 = new Set(); edgeChain(M, h.p, angOf(s, mode), mode === 'eline').forEach(i => { s2.add(M.bed[i * 3]); s2.add(M.bed[i * 3 + 1]); }); loc = [...s2]; }
+  else if (mode === 'block') { if (s.cont !== false && !ctrl) shift = true; s.comp = h.comp; const ids = allIds(h.comp); s.ids = ctrl ? [] : shift ? [...new Set([...s.ids, ...ids])] : ids; return nsDone(); }
   else if (mode === 'box') return tell(T('상자: 화면에서 끌어 고르십시오', 'Box: drag on the screen'));
-  else loc = faceNodes(M, grow(M, h.f, mode === 'smooth' ? 'smooth' : 'flat'));
+  else loc = faceNodes(M, grow(M, h.f, mode === 'smooth' ? 'smooth' : 'flat', angOf(s, mode === 'smooth' ? 'smooth' : 'flat')));
+  if (s.cont !== false && !ctrl) shift = true;
   const ids = loc.map(v => lab2id(h.comp, v));
   if (s.comp !== h.comp) s.ids = []; s.comp = h.comp;
   if (ctrl) { const D = new Set(ids); s.ids = s.ids.filter(i => !D.has(i)); } else s.ids = shift ? [...new Set([...s.ids, ...ids])] : ids;
@@ -1397,6 +1442,7 @@ function nsPick(h, shift, ctrl) {
 }
 function nsDone() { const ta = document.querySelector('.femdlg [data-k=ids]'); if (ta) ta.value = fmtIds(NSEDIT.ids); nsCount(); draw(); }
 function nsBox(x0, y0, x1, y1, shift, ctrl) {
+  if (NSEDIT && NSEDIT.cont !== false && !ctrl) shift = true;
   const s = NSEDIT, mt = MAT || matrices(); if (!s || !mt) return; const r = cv.getBoundingClientRect(), a = [Math.min(x0, x1) - r.left, Math.min(y0, y1) - r.top], c = [Math.max(x0, x1) - r.left, Math.max(y0, y1) - r.top];
   let comp = s.comp; if (comp == null) comp = MESH.has(IKEY) ? IKEY : [...MESH.keys()][0]; if (comp == null) return;
   const ids = allIds(comp).filter(id => { const p = setXYZ(comp, id), q = p && proj(mt, p); return q && q[0] >= a[0] && q[0] <= c[0] && q[1] >= a[1] && q[1] <= c[1]; });
@@ -1410,10 +1456,16 @@ function rpDlg(r, fresh) { MX();
   const sets = setList().filter(s => !s.rp);
   const b = dlg(T('기준점 (RP) — ', 'Reference Point — ') + r.name, `<p class="nt">${T('새 절점 하나를 만듭니다. 구멍·원 둘레 세트를 고르면 원을 맞춰 가운데에 둡니다 (CAD 원·원통이면 그 가운데)', 'Creates one new node. Pick a hole/circle node set to place it at the fitted centre')}</p>`
     + inp('name', T('이름 ', 'Name '), r.name, '', 120) + inp('x', 'X ', f3(r.p[0]), 'mm') + inp('y', 'Y ', f3(r.p[1]), 'mm') + inp('z', 'Z ', f3(r.p[2]), 'mm')
+    + `<p style="margin:4px 0"><button data-b="pick">${T('3D 를 찍어 위치 정하기', 'Click 3D to place')}</button> <label><input type="checkbox" data-k="snap" checked> ${T('가까운 절점에 붙이기', 'Snap to nearest node')}</label></p>`
     + `<label>${T('세트 가운데로 ', 'At centre of ')}<select data-k="from"><option value="">—</option>${sets.map(s => `<option>${esc(s.name)}</option>`).join('')}</select></label>`,
-    bx => { r.name = val(bx, 'name') || r.name; r.p = ['x', 'y', 'z'].map(k => num(val(bx, k), 0)); if (fresh && !MODEL.rps.includes(r)) MODEL.rps.push(r); saveLS(); redrawTree(); draw(); });
+    bx => { const old = r.name; r.name = val(bx, 'name') || r.name; if (old !== r.name) renameRp(old, r.name); r.p = ['x', 'y', 'z'].map(k => num(val(bx, k), 0)); RPEDIT = null; if (TOOL === 'fem_rp') setTool(null); if (fresh && !MODEL.rps.includes(r)) MODEL.rps.push(r); saveLS(); redrawTree(); draw(); });
+  if (b) { b.querySelector('[data-b=pick]').onclick = () => rpPick(r); ['x', 'y', 'z'].forEach(k => { b.querySelector(`[data-k=${k}]`).onchange = () => { if (MODEL.rps.includes(r)) { r.p = ['x', 'y', 'z'].map(q => num(val(b, q), 0)); draw(); } }; }); }
   if (!b) return; b.querySelector('[data-k=from]').onchange = e => { const s = findSet(e.target.value), c = s && fitSetCircle(s); if (!c) return tell(T('원으로 맞추지 못했습니다', 'Circle fit failed')); ['x', 'y', 'z'].forEach((k, i) => { b.querySelector(`[data-k=${k}]`).value = f3(c.c[i]); }); r.from = s.name; r.d = c.r * 2; tell(T(`원 Ø${f3(c.r * 2)} 가운데`, `circle Ø${f3(c.r * 2)} centre`)); };
 }
+let RPEDIT = null;
+function rpPick(r) { RPEDIT = r; setTool('fem_rp'); tell(T('3D 격자를 찍으면 그 자리로 옮깁니다 (가까운 절점에 붙이기 켜면 절점 자리)', 'Click the mesh to move the RP there')); }
+function rpUsers(r) { MX(); const n = MODEL.scps.filter(c => c.rp === r.name).length + MODEL.nbcs.filter(c => c.set === r.name).length; return n ? ' · ' + T(`쓰는 곳 ${n}`, `used by ${n}`) : ''; }
+function renameRp(a, b) { MX(); MODEL.scps.forEach(c => { if (c.rp === a) c.rp = b; }); MODEL.nbcs.forEach(c => { if (c.set === a) c.set = b; }); }
 ACT.fem_rp = () => { if (!MESH.size) return tell(T('먼저 격자를 생성하거나 .inp 를 여십시오', 'Generate a mesh or open an .inp first')); MX(); rpDlg({ id: nid(), name: nextNo(MODEL.rps, 'RP'), p: [0, 0, 0] }, true); };
 
 /* 세트 커플링: 세트 절점을 기준점에 묶음 */
@@ -1530,7 +1582,12 @@ function setMarks(addL) {
 }
 /* 트리 줄 */
 function setTreeRows(group) {
-  MX(); const sets = setList();
+  MX(); const sets = setList().filter(x => !x.rp);
+  group('rp', 'Reference Points', GL.grp, MODEL.rps, r => { const [li, w] = rowEl('k-femi' + (SEL && SEL.id === 'ns:' + r.name ? ' sel' : ''), esc(r.name), '◆', false, 'ns:' + r.name, `(${r.p.map(f3).join(', ')})${r.from ? ' · ' + T('원 가운데 ', 'centre of ') + esc(r.from) : ''}${rpUsers(r)}`);
+    w.onclick = e => { e.stopPropagation(); SEL = { k: 'ns', id: 'ns:' + r.name, name: r.name }; redrawTree(); draw(); };
+    w.ondblclick = e => { e.stopPropagation(); rpDlg(r); };
+    w.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('위치 고치기...', 'Edit Position...'), fn: () => rpDlg(r) }, { label: T('3D 를 찍어 옮기기', 'Move by Clicking 3D'), fn: () => { rpDlg(r); rpPick(r); } }, { sep: true }, { label: T('지우기', 'Delete'), fn: () => delItem(r.id) }], e.clientX, e.clientY); };
+    return li; });
   group('ns', 'Node Sets', GL.grp, sets, s => { const [li, r] = rowEl('k-femi', esc(s.name) + (s.inp ? ' <small style="opacity:.6">(.inp)</small>' : ''), s.rp ? '◆' : '•', false, 'ns:' + s.name, s.rp ? `${T('기준점', 'RP')} (${s.rp.p.map(f3).join(', ')})` : `${T('절점', 'nodes')} ${s.ids.length}`);
     r.onclick = e => { e.stopPropagation(); SEL = { k: 'ns', id: 'ns:' + s.name, name: s.name }; redrawTree(); draw(); };
     const ed = () => { if (s.rp) rpDlg(s.rp); else if (s.user) nsetDlg(MODEL.nsets.find(x => x.name === s.name)); else { const c = { id: nid(), name: s.name + '_copy', comp: IKEY, ids: s.ids.slice(), mode: 'flat' }; nsetDlg(c, true); } };
