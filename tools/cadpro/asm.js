@@ -226,7 +226,7 @@
         copy: n.k === 'part' ? null : () => copyComps(id), paste: clipOk() ? () => pasteTo(id) : null,
         object: part ? [{ label: 'Edit', key: 'E', fn: () => actPart(id) }, { label: 'Open in New Window', key: 'N', fn: () => asm('openNew', { inst: +id }) }]
           : [off('Edit'), { label: 'Open in New Window', key: 'N', fn: () => asm('focusGroup', { inst: id }) }],   // 하위 Product·Component: 자기 하위 트리만 (대표 12-02)
-        more: [compMenu(), ...tailMenu(), ...(part ? matItem('inst:' + id) : []), { sep: true },
+        more: [compMenu(), ...tailMenu(), ...(part ? matItem('inst:' + id) : []), ...(window.SWScan && SWScan.rowItems ? SWScan.rowItems(id, n) : []), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
           ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []),
           ...(n.k !== 'part' ? [{ label: '이것만 따로 저장', children: [['STEP (.stp)', 'stp'], ['STL (.stl)', 'stl']].map(([l, e]) => ({ label: l, fn: () => exportSel(e, [id]) })) }] : []), ...(n.broken ? [{ sep: true }, { label: 'Relink File...', fn: () => relinkOne(n.src) }, { label: 'Desk...', fn: () => openDesk() }] : []), ...mv] });

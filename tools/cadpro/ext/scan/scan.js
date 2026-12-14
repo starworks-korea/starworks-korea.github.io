@@ -1,5 +1,5 @@
 /* 스타웍스크래프트 CAD — 3D Scan 작업대 (대표님 12/09: 기준 STL 과 스캔 STL 을 맞추고 레인보우로 편차 보기)
-   Start > 3D Scan 으로 들어온다. 화면 틀(메뉴·도구 막대·상태줄)은 CAD 것을 쓰고, 가운데 3D 는 이 파일이 WebGL2 로 직접 그린다(엔진 셰이더와 따로).
+   Assembly 작업대 안 스캔 도구(12/14 통합)로 쓴다. 화면 틀(메뉴·도구 막대·상태줄)은 CAD 것을 쓰고, 편차 색·데이텀은 3D 위 겹 WebGL2 캔버스로 그린다.
    계산은 Rust(devcalc.wasm, scan_worker.js 가 Web Worker 로 돌림): STL 읽기·부호 거리·점 쌍 정렬·자동 대략 맞춤·Best-fit(ICP)·찍기.
    색은 셰이더가 편차 값으로 바로 칠한다 → 레인보우 막대의 최대·최소를 끌면 다시 계산 없이 바로 바뀐다.
    규칙(46번): eval·동적 import 없음, 알림은 say, 글자로 판별하지 않음. */
@@ -37,16 +37,20 @@ const ICONS = {
 /* 대표님 12/10: 따로 화면을 띄우지 말고 어셈블리 창 안에서. Start > 3D Scan(=setWB('scan'))은 어셈블리 작업대로 가서 스캔 모드를 켠다.
    스캔 모드에서는 어셈블리 도구 막대 뒤에 스캔 묶음이 붙는다. 기준·스캔 STL 은 Product 안 부품(엔진 Component)이고, 3D 는 엔진이 그린다.
    이 파일은 3D 위 겹 캔버스에 편차 색·데이텀 면·찍은 점만 그린다(카메라는 엔진 nativeCamFull). 부품 자리는 cad-shell/src/scan.rs(N.ext.scan)로 읽고 고친다. */
-WB.scan = { name: '3D Scan', icon: 'wb_scan', ins: 'Assembly', mode: '3d', doc: 'Product1.CATProduct', tb: '' };
-const SCAN_TB = 'sc_note sc_compare sc_c2c sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
+/* 대표님 12/14: "3D 스캔을 어셈블리에 통합" — 따로 된 3D Scan 작업대(Start 메뉴·작업대 아이콘)와 처음 뜨던 "3D 스캔 노트"를 없앰.
+   스캔 도구 묶음은 Assembly 작업대에 늘 붙어 있고(도구 막대 + Insert > 3D Scan 메뉴 + 트리 줄 메뉴 "스캔 기준/스캔으로"),
+   스캔 겹 화면(편차 색·데이텀)은 스캔 명령을 처음 쓸 때 켜진다(SCAN_ON). 옛 setWB('scan')·SWScan.enter 는 어셈블리로 가는 별칭으로 남김. */
+const SCAN_DOC = 'Product1.CATProduct';
+const SCAN_TB = 'sc_compare sc_c2c sc_project sc_insert sc_pick_ref sc_edit | sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
 const SCAN_TBN = ['3D Scan', 'Scan Alignment', 'Deviation', 'Inspection'];
 let SCAN_ON = false;
 const inScan = () => SCAN_ON && typeof S !== 'undefined' && S.wb === 'asm';
-function applyTb() {
+function applyTb() {   // 12/14: 스캔 묶음은 Assembly 도구 막대에 늘 붙임
   const a = WB.asm; if (!a) return; const base = String(a.tb || '').split(' | ' + SCAN_TB)[0];
-  a.tb = SCAN_ON ? base + ' | ' + SCAN_TB : base;
-  if (typeof TBNAME !== 'undefined' && TBNAME.asm) { const n0 = TBNAME.asm.filter(x => !SCAN_TBN.includes(x)); TBNAME.asm = SCAN_ON ? n0.concat(SCAN_TBN) : n0; }
+  a.tb = base + ' | ' + SCAN_TB;
+  if (typeof TBNAME !== 'undefined' && TBNAME.asm) { const n0 = TBNAME.asm.filter(x => !SCAN_TBN.includes(x)); TBNAME.asm = n0.concat(SCAN_TBN); }
 }
+applyTb();
 if (typeof LABEL !== 'undefined') Object.keys(ICONS).forEach(k => { LABEL[k] = ICONS[k][1]; });
 ACT.sc_open_ref = () => openStl(0); ACT.sc_open_scan = () => openStl(1); ACT.sc_from_cad = () => fromCad(); ACT.sc_swap = () => swapRoles();
 ACT.sc_note = () => showNote(!NOTEVIS); ACT.sc_insert = () => insertStl(); ACT.sc_pick_ref = () => pickRole(PICKROLE === 'ref' ? null : 'ref');
@@ -54,32 +58,39 @@ ACT.sc_align = () => toggleWin('align'); ACT.sc_align_rough = () => doRough(); A
 ACT.sc_deviation = () => { if (DEV && DEVX && DEVX.every((v, i) => v === X[i]) && M[1] && DEV.length === M[1].nv) { DEVVIS = 1; showBar(!BARVIS); draw(); return; } BARVIS = true; computeDev(true); }; ACT.sc_probe = () => setTool(TOOL === 'probe' ? null : 'probe'); ACT.sc_show_ref = () => cycleRef();
 ACT.sc_datum = () => toggleWin('datum'); ACT.sc_move = () => toggleWin('move'); ACT.sc_inspect = () => toggleWin('inspect');
 ACT.sc_report = () => saveReport(); ACT.sc_export = () => exportScan();
-const startMenu0 = window.startMenu;
-if (typeof startMenu0 === 'function') window.startMenu = () => { const m = startMenu0(), i = m.findIndex(x => x && x.sep); m.splice(i < 0 ? m.length : i, 0, { label: '3D Scan', wb: 'scan', icon: 'wb_scan' }); return m; };
+/* Insert 메뉴(Assembly)에 3D Scan 줄 묶음 — 도구 막대와 같은 명령 */
+const MENU_SC = [['sc_insert', '스캔·STL 넣기...', 'Insert Scan/STL...'], ['sc_project', '스캔 프로젝트 폴더...', 'Scan Project Folder...'], ['sc_c2c', 'Creality to Claude...', 'Creality to Claude...'], ['sc_compare', '설계 대비 스캔 비교...', 'Design vs Scan Compare...'], ['sc_pick_ref', '기준(레퍼런스) 찍기', 'Pick Reference'], ['sc_edit', '스캔 메쉬 고치기...', 'Edit Scan Mesh...'], null,
+  ['sc_align', '정렬...', 'Alignment...'], ['sc_align_rough', '자동 대략 맞춤', 'Auto Rough Alignment'], ['sc_align_best', 'Best-fit 정렬', 'Best-fit Alignment'], ['sc_datum', '데이텀 A·B·C...', 'Datums A·B·C...'], ['sc_move', '스캔 옮기기', 'Move Scan'], ['sc_align_reset', '정렬 되돌리기', 'Undo Alignment Step'], null,
+  ['sc_deviation', '편차 계산 (색 지도)', 'Compute Deviation (Colour Map)'], ['sc_probe', '찍어서 편차 값', 'Probe Deviation'], ['sc_show_ref', '기준 모델 보기 바꾸기', 'Reference Display'], null,
+  ['sc_inspect', '검사 보고서...', 'Inspection Report...'], ['sc_report', '보고서 저장 (CSV)', 'Save Report (CSV)'], ['sc_export', '정렬된 스캔 저장', 'Save Aligned Scan']];
+const menuItems0 = window.menuItems;
+if (typeof menuItems0 === 'function') window.menuItems = n => { const m = menuItems0(n); if (n !== 'Insert' || typeof S === 'undefined' || S.wb !== 'asm') return m;
+  const kids = MENU_SC.map(x => x ? { label: T(x[1], x[2]), icon: x[0], fn: () => { const f = ACT[x[0]]; if (f) f(); } } : { sep: true });
+  return (m || []).concat([{ sep: true }, { label: T('3D 스캔', '3D Scan'), children: kids }]); };
 const bars0 = window.bars;
 let inSc = false;
 function syncWB() { const on = inScan(); if (on && !inSc) { inSc = true; enter(); } else if (!on && inSc) { inSc = false; leave(); } }
-if (typeof bars0 === 'function') window.bars = () => { bars0(); syncWB(); if (inScan()) markBars(); };
+if (typeof bars0 === 'function') window.bars = () => { applyTb(); bars0(); syncWB(); if (typeof S !== 'undefined' && S.wb === 'asm') try { markBars(); } catch (e) { } };
 const setWB0 = window.setWB;
-window.setWB = (k, m) => { if (k === 'scan') { scanOn(); return; } if (SCAN_ON && k !== 'asm') scanOff(true); setWB0(k, m); syncWB(); };
+window.setWB = (k, m) => { if (k === 'scan') { scanOn(); return; } setWB0(k, m); syncWB(); };   // 'scan' = 옛 이름 → Assembly
 function scanOn() {
+  const was = SCAN_ON;
   const st = window.SW && SW.state ? SW.state() : null, a = st && st.ext && st.ext.asm;
   SCAN_ON = true; applyTb();
   if (S.wb !== 'asm') setWB0('asm', T('3D 스캔: 어셈블리 창에서 작업합니다', '3D Scan: working in the Assembly window')); else if (typeof bars === 'function') bars();
   // Product 문서에서 한다: 조립 안 파트를 보고 있으면 그 Product 로 돌아가고, Product 가 하나도 없을 때만 새로 만듦
-  if (a && a.kind !== 'prod' && window.SW && SW.cmd) { if (a.parent) SW.cmd('AsmBack'); else if (!a.anyProd) SW.cmd('NewProduct'); else tell(T('Product 창(탭)으로 가서 다시 3D Scan 을 누르십시오', 'Switch to a Product tab and press 3D Scan again')); }
-  syncWB(); showNote(true); hookEngine();
-  tell(T('3D 스캔: 기준·스캔 STL 을 Product 안 부품으로 넣고, 기준(레퍼런스)을 찍어 고르십시오', '3D Scan: insert the reference and scan STL as components, then pick the reference'));
+  if (a && a.kind !== 'prod' && window.SW && SW.cmd) { if (a.parent) SW.cmd('AsmBack'); else if (!a.anyProd) SW.cmd('NewProduct'); else tell(T('Product 창(탭)으로 가서 스캔 도구를 다시 누르십시오', 'Switch to a Product tab and press the scan tool again')); }
+  syncWB(); hookEngine();
+  if (!was) tell(T('3D 스캔: 기준·스캔 파일을 Product 안 부품으로 넣고, 트리·3D 에서 기준(레퍼런스)을 찍어 고르십시오', '3D Scan: insert the reference and scan files as components, then pick the reference in the tree or 3D'));
 }
-function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); applyTb(); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('3D 스캔 모드를 껐습니다 (Start > 3D Scan 으로 다시 켭니다)', '3D Scan mode off (Start > 3D Scan to turn it on again)')); }
+/* 스캔 겹 화면(편차 색·데이텀)만 끔 — 도구 막대는 Assembly 에 그대로 */
+function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('스캔 편차 표시를 껐습니다 (스캔 도구를 누르면 다시 켜집니다)', 'Scan overlay off (press any scan tool to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
     b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_note' && NOTEVIS) || (n === 'sc_pick_ref' && PICKROLE === 'ref') || (n === 'sc_edit' && WINS.edit && WINS.edit.open) || (n === 'sc_project' && WINS.proj && WINS.proj.open) || (n === 'sc_c2c' && WINS.c2c && WINS.c2c.open) || (n === 'sc_compare' && WINS.cmp && WINS.cmp.open));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
-  const wl = $id('wblabel'); if (wl) wl.textContent = '[ V5 Classic | Assembly · 3D Scan ]';
-  document.querySelectorAll('.ib[data-n="wb_scan"],[data-n="wb_scan"]').forEach(b => b.classList.toggle('on', true));
 }
 /* 엔진 상태가 오면 화면 작업대를 엔진 것으로 되돌리는데(bridge.js), 3D Scan 안에서는 그대로 둔다 */
 function hookState() { }
@@ -555,7 +566,7 @@ function fromCad() {
 }
 
 /* ───── 어셈블리(Product) 연결: 부품 = 기준·스캔, 자리 = 엔진, 카메라 = 엔진 ───── */
-let CMP = [], RC = null, SCC = null, PICKROLE = null, LASTSEL = null, NOTEVIS = true, MESHW = null, MSEQ = 0, LOADED = [null, null], DEVT = 0;
+let CMP = [], RC = null, SCC = null, PICKROLE = null, LASTSEL = null, NOTEVIS = false, MESHW = null, MSEQ = 0, LOADED = [null, null], DEVT = 0;
 const CACHE = new Map();   // 넣은 STL 파일 이름 → 바이트 (엔진에서 다시 받지 않게)
 const compOf = id => CMP.find(c => c.id === id) || null;
 const baseName = s => String(s || '').split(/[\\/]/).pop();
@@ -684,11 +695,11 @@ async function insertFiles(L, o) {
   if (o.noRole) { /* 조각 맞춤: 역할은 그대로 */ } else if (RC == null) pickRole('ref'); else if (SCC == null && added.length === 1) await setRole('scan', added[0].id);
   buildNote(true);
 }
-function showNote(on) { NOTEVIS = on == null ? !NOTEVIS : !!on; buildNote(true); if (inScan()) markBars(); }
+function showNote() { NOTEVIS = false; buildNote(true); }   // 12/14 대표님: 스캔 노트 없앰 (안내는 도구 풍선말·상태줄)
 let NOTEPOS = null;
 function buildNote() {
   const el = $id('scnote'); if (!el) return;
-  if (!NOTEVIS || !inScan()) { el.style.display = 'none'; return; }
+  el.style.display = 'none'; if (!NOTEVIS || !inScan()) return;
   el.style.display = 'block'; if (NOTEPOS) { el.style.left = NOTEPOS[0] + 'px'; el.style.top = NOTEPOS[1] + 'px'; el.style.bottom = 'auto'; }
   const rc = compOf(RC), scn = compOf(SCC), v = DEV && DEVST ? verdict() : null;
   const rows = CMP.map(c => '<tr><td>' + (c.id === RC ? '<span class="tag ref">' + T('기준', 'REF') + '</span> ' : c.id === SCC ? '<span class="tag scan">' + T('스캔', 'SCAN') + '</span> ' : '') + esc(c.name) + (c.vis ? '' : ' <span class="muted">(' + T('숨김', 'hidden') + ')</span>') + '</td><td class="r"><button class="b' + (c.id === RC ? ' on' : '') + '" data-r="ref:' + c.id + '">' + T('기준', 'Ref') + '</button><button class="b' + (c.id === SCC ? ' on' : '') + '" data-r="scan:' + c.id + '">' + T('스캔', 'Scan') + '</button></td></tr>').join('');
@@ -1090,7 +1101,7 @@ function nodes() {
   kids.push(alN);
   if (DEV && DEVST) { const v = verdict(); kids.push({ id: 'inspect', k: 'inspect', gl: v.pass ? '✔' : '✖', sw: v.pass ? '#16a34a' : '#dc2626', nm: T('검사 판정', 'Inspection'), vl: (v.pass ? T('합격', 'PASS') : T('불합격', 'FAIL')) + ' · |d|' + T('평균 ', ' mean ') + fx(DEVST.absMean, 3) + ' ≤ ' + fx(G.tolMean, 2) + ' mm' }); }
   if (PROBES.length) kids.push({ id: 'probes', k: 'probes', gl: '⌖', nm: T('찍은 점', 'Probes'), vl: PROBES.length + '', c: PROBES.map((q, i) => ({ id: 'probe:' + i, k: 'probe', gl: '•', sw: devColor(q.d), nm: T('점.', 'Point.') + (i + 1), vl: sg(q.d) + ' mm' })) });
-  return { id: 'doc', k: 'doc', gl: '⬢', nm: WB.scan.doc.split(' · ')[0], c: kids };
+  return { id: 'doc', k: 'doc', gl: '⬢', nm: SCAN_DOC, c: kids };
 }
 function drawTree() {
   const box = $id('sctree'); if (!box) return;
@@ -2582,5 +2593,12 @@ window.SWScan = {
   recon: { snap: q => rcSnap(q), crown: q => rcCrown(q), pattern: q => rcPattern(q), align: q => rcAlign(q), judge: q => rcJudge(q), edges: q => rcEdges(q || {}), deform: q => rcDeform(q), analyze: () => c2cAnalyze(), cloud: { load: (f, n) => cloudLoad(f, n), state: () => ({ name: CLD.name, points: CLD.n, planes: CLD.planes, mesh_planes: CLD.mplanes }) }, model: () => RCN.model, report: () => RCN.report, planes: o => rcPlanes(o), cover: q => rcCover(q), probe: q => rcProbe(q), walls: q => rcWalls(q), pview: q => rcPview(q), fillPlane: q => rcFillPlane(q), solid: q => rcSolid(q) },
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
+  rowItems: (id, n) => rowItems(id, n),
 };
+/* 12/14: 스캔 도구는 어디서 눌러도 먼저 Assembly·스캔 겹 화면을 켠다 (따로 된 3D Scan 작업대 없음) */
+Object.keys(ICONS).forEach(k => { const f = ACT[k]; if (typeof f !== 'function' || f.scWrap) return; const g = (...a) => { if (!inScan()) scanOn(); return f(...a); }; g.scWrap = 1; ACT[k] = g; });
+/* Assembly 트리 줄 메뉴(asm.js 가 부름): 이 부품을 스캔 기준/스캔으로 */
+function rowItems(id, n) { if (id == null || !n || n.k !== 'inst') return [];
+  const c = +id, on = r => async () => { if (!inScan()) scanOn(); if (!compOf(c)) await new Promise(r2 => setTimeout(r2, 400)); if (!compOf(c)) return tell(T('이 부품을 스캔 목록에서 찾지 못했습니다', 'This component is not in the scan list')); PICKROLE = null; setRole(r, c); };
+  return [{ sep: true }, { label: T('3D 스캔', '3D Scan'), children: [{ label: (RC === c ? '✓ ' : '') + T('스캔 기준(레퍼런스)으로', 'Use as Scan Reference'), fn: on('ref') }, { label: (SCC === c ? '✓ ' : '') + T('스캔으로', 'Use as Scan'), fn: on('scan') }, { label: T('기준 ⇄ 스캔 바꾸기', 'Swap Reference and Scan'), dis: RC == null && SCC == null, fn: () => swapRoles() }] }]; }
 })();
