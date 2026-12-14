@@ -729,6 +729,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     'Reply to the user in Korean (polite 존댓말) when they write Korean.',
   ].join('\n');
   // 키가 없을 때 대화 창 맨 위에 띄우는 안내: 크롬 Claude 로 쓰는 법 (대표님 12/11 "API 방식 말고 크롬 Claude 로")
+  const ARTIFACT_URL = 'https://claude.ai/artifact/UFm5Soyff4QfgTNZWxJbGS';  // claude.ai 안 CAD(구독 Claude 가 직접 다룸)
   const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches; } catch (e) { return false; } })();
   const STARTER = () => T('이 탭은 스타웍스크래프트 CAD 입니다. 먼저 이 페이지에서 자바스크립트로 CAD.help() 를 실행해 사용법을 읽고, 그 방법(CAD.run·CAD.look·CAD.click 등)과 화면 조작으로 작업해 주세요. 할 일: ', 'This tab is Starworks Craft CAD. First run CAD.help() in this page with JavaScript, then work with CAD.run / CAD.look / CAD.click and the screen. Task: ');
   // V228 대표님 12/11 "기본이 크롬 탭으로, 불편한 단계 없이": 설치판 창에서 단추 = 바로 크롬 탭으로 열기.
@@ -766,7 +767,21 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     if (STANDALONE) { const op = el('button', 'go', T('크롬 탭으로 열기', 'Open in a Chrome tab')); op.type = 'button'; op.onclick = () => openTab(); row.append(op); }
     else { const sc = el('button', 'go', T('단축키 설정 주소 복사', 'Copy shortcut-settings address')); sc.type = 'button'; sc.onclick = async () => { let okc = false; try { await navigator.clipboard.writeText('chrome://extensions/shortcuts'); okc = true; } catch (e) {} sc.textContent = okc ? T('복사됨 ✓ 새 탭 주소창에 붙여 넣으세요', 'Copied ✓ paste into a new tab') : 'chrome://extensions/shortcuts'; }; row.append(sc); }
     const ks = el('button', '', T('API 키로 쓰기(선택)', 'Use an API key (optional)')); ks.type = 'button'; ks.onclick = () => { SET.hidden = false; }; row.append(ks);
-    b.d.append(row); LOG.prepend(b.d); LOG.scrollTop = 0;
+    b.d.append(row);
+    // V233.4 대표님 12/14 "크롬-클로드가 활성화 안 되는 환경": 확장이 없거나 못 켜는 PC 용 길 두 개
+    //  1) claude.ai 안의 CAD(아티팩트) = 로그인한 구독 Claude 가 왼쪽 창에서 CAD 를 직접 다룸(확장·키 불필요)
+    //  2) 이 창에서 API 키 대화(사용한 만큼 결제)
+    if (!STANDALONE) {
+      const nx = el('div'); nx.style.cssText = 'margin-top:8px;padding-top:6px;border-top:1px dashed #fdba74';
+      md(nx, T('**크롬 Claude 확장이 없거나 켜지지 않는 PC**\n· [claude.ai 에서 열기]: 로그인한 Claude 구독으로, 같은 CAD 를 claude.ai 안에서 엽니다. 메뉴 **도구(Tools) > Claude 대화 창** 을 누르면 왼쪽 창의 Claude 가 화면을 직접 다룹니다(확장·키 필요 없음).\n· [API 키로 쓰기]: 이 창에서 바로, 본인 API 키로(사용한 만큼 결제).',
+        '**PC without the Claude in Chrome extension (or it cannot be turned on)**\n· [Open on claude.ai]: opens the same CAD inside claude.ai with your signed-in plan. Choose **Tools > Claude Chat** there; the Claude in the left panel drives the screen (no extension, no key).\n· [Use an API key]: right here, with your own API key (billed per use).'));
+      const r2 = el('div', 'ask'); r2.style.flexWrap = 'wrap';
+      const ca = el('button', 'go', T('claude.ai 에서 열기 (구독)', 'Open on claude.ai (your plan)')); ca.type = 'button';
+      ca.onclick = () => { try { window.open(ARTIFACT_URL, '_blank', 'noopener'); } catch (e) {} };
+      const k2 = el('button', '', T('API 키로 쓰기', 'Use an API key')); k2.type = 'button'; k2.onclick = () => { SET.hidden = false; };
+      r2.append(ca, k2); nx.append(r2); b.d.append(nx);
+    }
+    LOG.prepend(b.d); LOG.scrollTop = 0;
   }
   // 상태줄 단추: 설치판 창 = 바로 크롬 탭, 크롬 탭 = 한 줄 안내(단계 없음). API 대화 창은 안내 줄의 작은 "고급" 글로만
   let POP = null;
@@ -821,5 +836,12 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   try { const mc = document.modelContext || navigator.modelContext;
     if (mc && typeof mc.registerTool === 'function' && window.top === window) for (const t of UI_TOOLS) mc.registerTool({ name: 'starworks_' + t.name, description: t.description, inputSchema: t.input_schema,
       execute: async a => ({ content: [{ type: 'text', text: String(await cadCall(t.name, t.name === 'look' ? Object.assign({ image: false }, a || {}) : a)) }] }) }); } catch (e) {}
-  window.SWClaude = { open: () => { LS.set('panel', '1'); show(true); }, close: () => show(false), send: t => { IN.value = String(t || ''); return send(); }, mode, tools: TOOLS, exec: (n, i) => execTool(n, i, bubble('a', '')) };
+  // V233.4 대표님 12/14: 크롬 Claude 확장을 못 쓰는 PC 에서도 Claude 를 부를 길 — 화면 단추는 넣지 않고(V232 결정) Tools 메뉴 한 줄만
+  const openPanel = () => { LS.set('panel', '1'); show(true); };
+  const mi0 = window.menuItems;
+  if (typeof mi0 === 'function') window.menuItems = n => {
+    const items = mi0(n); if (n !== 'Tools' || !Array.isArray(items)) return items;
+    return items.concat([{ sep: true }, { label: 'Claude Chat (without Chrome extension)...', en: 'Claude Chat (without Chrome extension)...', fn: openPanel }]);
+  };
+  window.SWClaude = { open: openPanel, close: () => show(false), send: t => { IN.value = String(t || ''); return send(); }, mode, tools: TOOLS, exec: (n, i) => execTool(n, i, bubble('a', '')) };
 })();

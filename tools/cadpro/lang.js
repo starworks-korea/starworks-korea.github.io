@@ -54,6 +54,7 @@
     'Sheet Title': '시트 제목', 'Numbering': '번호 매기기', 'Columns': '열', 'Notes': '주기', 'Rows': '행',
     'Tabs (Single Window)': '탭 (한 창으로)',
     'CATIA Holes': 'CATIA 구멍 목록',
+    'Claude Chat (without Chrome extension)': 'Claude 대화 창 (크롬 확장 없이)',
     'Isolate': '링크 끊기',
     'Fill Color': '채우기 색', 'Line Weight': '선 굵기', 'Reset Properties': '속성 초기화', 'Auto (No Color)': '자동 (색 없음)', 'More Colors': '다른 색',
     'Red': '빨강', 'Orange': '주황', 'Yellow': '노랑', 'Green': '초록', 'Cyan': '청록', 'Blue': '파랑', 'Purple': '보라', 'Brown': '갈색', 'White': '흰색', 'Gray': '회색', 'Black': '검정',
