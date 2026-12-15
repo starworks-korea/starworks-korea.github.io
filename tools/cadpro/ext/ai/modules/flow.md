@@ -14,8 +14,10 @@ flow step add steady t=0.012
 flow solve                        # solves in the browser and waits; frames appear while it runs. flow solve bg = start and return, flow solve status, flow solve stop
 flow export                       # optional: saves <name>.flw for the PC solver swx_flow2d
 flow info                         # cells, boundaries and their values
+flow diag                         # self-check (icons, coatflow.wasm, camera, last error, the step where the page froze last time) — report this text to the developer; flow diag reset clears the safe-skip
 flow result                       # frames, time range, flow through each Line
 flow show color=u stream=14       # color=u|alpha|p|mu, stream=N|off (streamlines), vector=on|off
+flow show mesh=on bnd=off         # mesh lines / boundary symbols over the result; "flow show next" cycles boundaries → mesh+boundaries → mesh → result only (same as the [보기] button on the bottom playback bar)
 flow line 0.5,0 0.5,1.2           # a line across the flow (mm) → flow rate mm²/s, mean speed, wet thickness
 flow chart                        # flow rate and film thickness against time, with step marks
 flow time 0.008                   # jump to the frame nearest that time
