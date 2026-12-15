@@ -123,6 +123,8 @@ function guide(kind) {
   const folder = kind !== 'browser';
   return `# Star CAD Craft (스타 CAD 크래프트, formerly Starworks Craft CAD) — AI guide
 
+**Rule 1 — text commands first (always, without being told):** when you are connected to this CAD (VS Code folder, Claude in Chrome, WebMCP, the CAD chat panel), drive it with Command Terminal text commands (in a .swcad file, \`CAD.run("…")\`, or the cad_run tool). Every workbench — Part, Sketch, Assembly, Drafting, Robot, FEM, Flow, Scan — has commands that do in one line what its dialogs do field by field. Do not click menus or fill dialogs one field at a time. Use the mouse/screenshots only when the user asks for it or no command exists; then tell the user which command is missing.
+
 Star CAD Craft is a 3D CAD that runs in the browser (Rust/WebAssembly engine, CATIA-like workbenches: Part Design, Sketcher, GSD, Assembly, Drafting, Robot, FEM).
 Units are **mm and degrees**. Put the bottom face on the XY plane (Z=0) and main edges along X/Y. Reply to the user in Korean (polite 존댓말) when they write Korean.
 
@@ -178,7 +180,7 @@ Every run starts again from an empty Product, so keep the modeling lines above t
 Only the commands in this table exist — do not invent others; if something is missing, say so to the user.
 
 ## Starworks design rules
-${folder ? 'The full design rules built into the CAD are in **SWCAD_RULES.md** in this folder — read it once and follow it for the whole session.' : 'The full design rules built into the CAD: `await CAD.rules()` (the first `CAD.help()` call already returns them).'}
+${folder ? 'The full design rules built into the CAD are in **SWCAD_RULES.md** in this folder — read it once and follow it for the whole session.' : 'The design rules built into the CAD: `await CAD.help("rules",1)` and the next pages (browser tool results are cut near 1000 characters, so read in pages). Write options as key:value (key=value also works).'}
 `;
 }
 const MARK_A = '<!-- STAR-CAD-CRAFT GUIDE START (written by the CAD; edits inside are replaced) -->', MARK_B = '<!-- STAR-CAD-CRAFT GUIDE END -->';
