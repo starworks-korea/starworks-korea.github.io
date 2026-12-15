@@ -173,11 +173,14 @@
       for (let f = 0; f < B.length / 3; f++) { const v = [0, 1, 2].map(j => [N[B[f * 3 + j] * 3], N[B[f * 3 + j] * 3 + 1], N[B[f * 3 + j] * 3 + 2]]);
         if (!v.every(q => Math.abs(q[k] - ext) < tol)) continue;
         return { comp: P.comp, p: [0, 1, 2].map(i => (v[0][i] + v[1][i] + v[2][i]) / 3) }; } }
+    // 면(쉘·2D) 파트: 그 끝의 테두리 직선 (평면 응력·변형·축대칭은 테두리에 구속·힘을 줌)
+    for (const P of parts) { const M = F.mesh(P.comp), N = M.nodes, E = M.bed, b = femBox(M), tol = 1e-4 * Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]) + 1e-6; if (!M.shell || !E) continue;
+      for (let i = 0; i < E.length / 3; i++) { const a = E[i * 3], c = E[i * 3 + 1]; if (Math.abs(N[a * 3 + k] - ext) < tol && Math.abs(N[c * 3 + k] - ext) < tol) return { comp: P.comp, p: [0, 1, 2].map(j => (N[a * 3 + j] + N[c * 3 + j]) / 2), edge: true }; } }
     throw new Error(T(`${w} 에 평평한 면이 없습니다 — at=x,y,z 로 찍으세요`, `no flat face at ${w} — use at=x,y,z`));
   };
   const femBc = async (ty, o) => { const F = await femOn(), w = femWhere(F, o.pos[1] || (o.kv.at ? 'at=' + o.kv.at : '')), MD = F.model();
     const pre = { fixed: 'Fixed', disp: 'Displacement', force: 'Force', pressure: 'Pressure' }[ty]; let n = 1; while (MD.bcs.some(b => b.name === pre + '.' + n)) n++;
-    const b = { id: 800000 + Math.floor(Math.random() * 99999), name: pre + '.' + n, type: ty, comp: w.comp, seeds: [{ p: w.p }], mode: 'flat', code: true };
+    const b = { id: 800000 + Math.floor(Math.random() * 99999), name: pre + '.' + n, type: ty, comp: w.comp, seeds: [{ p: w.p }], mode: w.edge ? 'eline' : 'flat', code: true };
     const g = k => (o.kv[k] !== undefined ? num(o.kv[k], k) : 0);
     if (ty === 'force') { b.fx = g('fx'); b.fy = g('fy'); b.fz = g('fz'); if (!b.fx && !b.fy && !b.fz) throw new Error(T('힘: fx= fy= fz= (N) 중 하나는 넣으세요', 'force: give fx= fy= or fz= (N)')); }
     if (ty === 'pressure') b.p = need(firstNum({ kv: o.kv, pos: [] }, ['p', 'mpa'], 'p'), 'p');
@@ -209,7 +212,7 @@
     if (sub === 'clear' || sub === '지움') { MD.bcs.length = 0; F.tree(); return { text: T('구속·하중 지움', 'restraints and loads cleared') }; }
     if (sub === 'size' || sub === '크기') { const h = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['h', 'size'], 'h'), 'h'); MD.parts.forEach(p => { p.h = h; p.hmin = +(h / 10).toPrecision(2); }); return { text: T(`격자 크기 ${h} mm`, `mesh size ${h} mm`) }; }
     if (sub === 'material' || sub === '재질') { const k = String(o.pos[1] || '').toLowerCase(), m = MATS[k]; const E = m ? m[0] : num(o.kv.e, 'E'), nu = m ? m[1] : num(o.kv.nu || 0.3, 'nu');
-      MD.parts.forEach(p => { p.E = E; p.nu = nu; p.mat = m ? m[2] : 'E' + E; }); return { text: `E ${E} MPa, ν ${nu}` }; }
+      MD.parts.forEach(p => { p.E = E; p.nu = nu; p.mat = m ? m[2] : 'E' + E; p.matRef = null; }); F.tree(); return { text: `E ${E} MPa, ν ${nu}` }; }
     // 12/16 대표님 "격자 크기·모양·품질(가로세로 비)이 깨지면 해석이 맞지 않는다" (136번): fem mesh quality = 품질 숫자, fem mesh 뒤에도 요약
     const femQ = () => { const L = (F.quality && F.quality()) || []; return { L, text: L.map(q => q.name + ': ' + SWMeshQ.text(q) + ' → ' + ({ ok: T('좋음', 'OK'), warn: T('주의', 'warn'), bad: T('나쁨 — 격자를 고치십시오', 'BAD — remesh'), inverted: T('뒤집힌 요소 — 격자를 고치십시오', 'INVERTED — remesh') })[q.verdict]).join('\n') }; };
     if ((sub === 'mesh' || sub === '격자') && /^(quality|품질|q)$/i.test(o.pos[1] || '')) { if (!F.state().meshed && !(F.quality && F.quality().length)) throw new Error(T('먼저 fem mesh 로 격자를 만드세요', 'run fem mesh first')); const Q = femQ(); return { text: Q.text || T('품질을 아직 계산하지 못했습니다', 'quality not computed yet'), data: Q.L }; }
@@ -239,24 +242,46 @@
   const nums = a => a.map(x => num(x, 'value'));
   // 12/16 대표님 137번: 「MESH 통합 제어」 = mesh …, 「해석 조건」 = analysis …  (옛 fem … 은 그대로 쓰임)
   const femRun = o => C.find(c => c.name === 'fem').run(o);
-  def('mesh', 'MESH 통합 제어', 'add|size|make|quality — 스캔 메쉬: scan|check|holes|fill|clean|cut|cutball|keep|reduce|revert|apply|copy|export|planes|rebuild', ['격자·메쉬를 다루는 곳 하나(MESH 통합 제어): 해석 격자 mesh add → mesh size 4 → mesh make → mesh quality, 스캔 메쉬 고치기 mesh holes / mesh fill / mesh clean …', 'MESH Integrated Control: analysis mesh (mesh add, size, make, quality) and scan mesh repair (mesh holes, fill, clean …)'], async o => {
+  def('mesh', 'MESH 통합 제어', 'add|size|make|quality|view — 스캔 메쉬: scan|check|holes|fill|clean|cut|cutball|keep|reduce|revert|apply|copy|export|planes|rebuild', ['격자·메쉬를 다루는 곳 하나(MESH 통합 제어): 해석 격자 mesh add → mesh size 4 → mesh make → mesh quality, 스캔 메쉬 고치기 mesh holes / mesh fill / mesh clean …', 'MESH Integrated Control: analysis mesh (mesh add, size, make, quality) and scan mesh repair (mesh holes, fill, clean …)'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase();
     if (window.SWScan && SWScan.meshSubs && SWScan.meshSubs.includes(sub)) return SWScan.meshCmd(o);   // 스캔 메쉬 고치기 (스캔 글 명령 스레드)
+    // 아래 막대 [보기] 와 같은 일 (대표님 12/16 "메쉬 보기 쉽게, 아래에"): mesh view [both|faces|quality|edges|hidden] — 빈칸이면 다음 보기
+    if (sub === 'view' || sub === '보기') { const m = o.pos[1], own = window.SWMeshBar && SWMeshBar.owner();
+      if (own === 'flow' && window.SWFlow && SWFlow.view) return { text: T('보기: ', 'View: ') + SWFlow.view(m) };
+      if (own === 'scan' && window.SWScan && SWScan.view) return { text: T('보기: ', 'View: ') + SWScan.view(m) };
+      if (!window.SWFem || !SWFem.view) throw new Error(T('FEM 이 아직 준비되지 않았습니다', 'FEM not ready')); return { text: T('보기: ', 'View: ') + SWFem.view(m) }; }
     const MAP = { make: ['mesh'], generate: ['mesh'], '만들기': ['mesh'], '생성': ['mesh'], quality: ['mesh', 'quality'], q: ['mesh', 'quality'], '품질': ['mesh', 'quality'], add: ['add'], '넣기': ['add'], size: ['size'], '크기': ['size'] };
-    const m = MAP[sub || 'quality']; if (!m) throw new Error(T('mesh 하위 명령: add · size · make · quality (스캔 메쉬: ', 'mesh sub-commands: add · size · make · quality (scan mesh: ') + ((window.SWScan && SWScan.meshSubs) || []).join(' · ') + ')');
+    const m = MAP[sub || 'quality']; if (!m) throw new Error(T('mesh 하위 명령: add · size · make · quality · view (스캔 메쉬: ', 'mesh sub-commands: add · size · make · quality · view (scan mesh: ') + ((window.SWScan && SWScan.meshSubs) || []).join(' · ') + ')');
     return femRun(Object.assign({}, o, { pos: m.concat(o.pos.slice(1)) }));
   });
-  def('analysis', '해석 조건', 'status|type static|modal|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
+  // 「소재」 묶음 (대표님 12/16 "소재 정의를 따로 — 강성·마찰·감쇠 → 파트·메쉬에 적용", 137번)
+  def('material', '소재', 'list|library|define <이름> [lib:Steel] E= nu= rho= sy= mu= alpha= beta= kind=fluid visc= sigma= theta=|apply <이름> [파트…|all]|delete <이름>', ['소재를 정의하고 파트(격자)에 적용: material define Al lib:Al6061 → material apply Al all, 목록 material list', 'Define materials and apply them to parts: material define Al lib:Al6061, material apply Al all'], async o => {
+    const F = FE(), sub = String(o.pos[0] || 'list').toLowerCase(), name = o.pos[1] != null ? String(o.pos[1]) : '';
+    const show = m => m.name + ': ' + (m.kind === 'fluid' ? 'fluid ρ ' + m.rho + ' μ ' + m.visc + ' Pa·s' : 'E ' + m.E + ' ν ' + m.nu + (m.rho ? ' ρ ' + m.rho : '') + (m.sy ? ' σy ' + m.sy : '') + (m.mu != null ? ' μ ' + m.mu : '') + (m.alpha || m.beta ? ' α ' + (m.alpha || 0) + ' β ' + (m.beta || 0) : ''));
+    if (sub === 'list' || sub === '목록') { const L = SWFem.mats(), use = n => F.model().parts.filter(p => p.matRef === n).map(p => p.name); return { text: L.length ? L.map(m => show(m) + ' → ' + (use(m.name).join(', ') || '-')).join('\n') : T('소재 없음 — material define …', 'no materials — material define …'), mats: L }; }
+    if (sub === 'library' || sub === 'lib' || sub === '라이브러리') return { text: SWFem.matLib.map(show).join('\n') };
+    if (sub === 'define' || sub === '정의' || sub === 'new') { const kv = o.kv || {}, q = { name, lib: kv.lib, kind: kv.kind, vmodel: kv.vmodel, note: kv.note };
+      ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', 'sigma', 'theta'].forEach(k => { const v = kv[k] != null ? kv[k] : kv[k.toLowerCase()]; if (v != null) q[k] = v; });
+      if (!q.name && !q.lib) throw new Error(T('material define <이름> [lib:목록 이름] E= nu= …', 'material define <name> [lib:…] E= nu= …')); const m = SWFem.matDefine(q); return { text: T('소재 ', 'material ') + show(m) }; }
+    if (sub === 'apply' || sub === '적용') { if (!name) throw new Error('material apply <이름> [파트…|all]'); const L = SWFem.matApply(name, o.pos.slice(2).map(String)); return { text: name + ' → ' + L.join(', ') }; }
+    if (sub === 'delete' || sub === '지움' || sub === 'del') { SWFem.matDelete(name); return { text: T('지움 ', 'deleted ') + name }; }
+    throw new Error(T('material 다음: list · library · define · apply · delete', 'material: list · library · define · apply · delete'));
+  });
+  def('analysis', '해석 조건', 'status|type static|modal|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase(), F = FE();
     if (!sub || sub === 'status' || sub === '상태') {
       const M = F.model(), Q = (F.quality && F.quality()) || [], R = F.res && F.res(), sm = femSum();
-      const S = { type: M.type || 'static', parts: M.parts.map(p => p.name), meshed: F.state().meshed, quality: Q.map(q => ({ name: q.name, ne: q.ne, qmin: +q.qmin.toFixed(3), armax: +q.armax.toFixed(1), bad: q.bad, warn: q.warn, inverted: q.inv, verdict: q.verdict })),
+      const S = { type: M.type || 'static', parts: M.parts.map(p => p.name + (p.matRef || p.mat ? ' [' + (p.matRef || p.mat) + ']' : '')), materials: (window.SWFem && SWFem.mats ? SWFem.mats() : []).map(m => m.name), meshed: F.state().meshed, quality: Q.map(q => ({ name: q.name, ne: q.ne, qmin: +q.qmin.toFixed(3), armax: +q.armax.toFixed(1), bad: q.bad, warn: q.warn, inverted: q.inv, verdict: q.verdict })),
         restraints: M.bcs.filter(b => b.type === 'fixed' || b.type === 'disp').length, loads: M.bcs.filter(b => b.type === 'force' || b.type === 'pressure').length, couplings: M.cps.length, sets: (M.nsets || []).length,
         result: R ? { name: R.name, cols: R.cols, ...(sm || {}) } : null, run: (() => { try { return localStorage.getItem('swcad.fem.run') || 'web'; } catch (e) { return 'web'; } })() };
       const bad = S.quality.filter(q => q.verdict === 'bad' || q.verdict === 'inverted');
       const next = !S.parts.length ? 'mesh add' : !S.meshed ? 'mesh make' : bad.length ? 'mesh size (smaller) / mesh local → mesh make' : !S.restraints ? 'analysis fix …' : !S.loads ? 'analysis force … / pressure …' : !R ? 'analysis solve' : 'analysis result / analysis video';
-      return { text: T(`해석 ${S.type} · 파트 ${S.parts.length} · 격자 ${S.meshed ? '있음' : '없음'}${bad.length ? ' ⚠ 품질 나쁨' : ''} · 구속 ${S.restraints} · 하중 ${S.loads} · 결과 ${R ? '있음' : '없음'} → 다음: ${next}`, `analysis ${S.type} · parts ${S.parts.length} · mesh ${S.meshed ? 'yes' : 'no'}${bad.length ? ' ⚠ poor quality' : ''} · restraints ${S.restraints} · loads ${S.loads} · result ${R ? 'yes' : 'no'} → next: ${next}`), data: Object.assign(S, { next }) };
+      return { text: T(`해석 ${S.type} · 파트 ${S.parts.length} · 소재 ${S.materials.join('/') || '없음'} · 격자 ${S.meshed ? '있음' : '없음'}${bad.length ? ' ⚠ 품질 나쁨' : ''} · 구속 ${S.restraints} · 하중 ${S.loads} · 결과 ${R ? '있음' : '없음'} → 다음: ${next}`, `analysis ${S.type} · parts ${S.parts.length} · materials ${S.materials.join('/') || 'none'} · mesh ${S.meshed ? 'yes' : 'no'}${bad.length ? ' ⚠ poor quality' : ''} · restraints ${S.restraints} · loads ${S.loads} · result ${R ? 'yes' : 'no'} → next: ${next}`), data: Object.assign(S, { next }) };
     }
+    // 해석 유형(이상화) — 대표님 12/16 "평면 변형·평면 응력·1D 빔·2.5D 쉘 구분해야 정상 해석"
+    if (sub === 'model' || sub === '유형' || sub === 'ideal') { const K = { auto: 'auto', '자동': 'auto', '3d': '3d', solid: '3d', '고체': '3d', plane_stress: 'plane_stress', pstress: 'plane_stress', '평면응력': 'plane_stress', plane_strain: 'plane_strain', pstrain: 'plane_strain', '평면변형': 'plane_strain', axisym: 'axisym', '축대칭': 'axisym', shell: 'shell', '쉘': 'shell', beam: 'beam', '빔': 'beam' };
+      const k = o.pos[1] == null ? null : K[String(o.pos[1]).toLowerCase()]; if (o.pos[1] != null && !k) throw new Error('analysis model auto | 3d | plane_stress | plane_strain | axisym | shell | beam [t=두께]');
+      const r = SWFem.ideal(k, o.kv && o.kv.t); return { text: T('해석 유형: ', 'idealization: ') + r.name + (r.thick ? ' · t ' + r.thick + ' mm' : '') + (r.ideal === 'beam' ? T(' — 빔은 AI 가 라이브러리 MOD-005 로 풉니다', ' — beam: AI with library MOD-005') : '') }; }
     if (sub === 'type' || sub === '타입') { const t = String(o.pos[1] || '').toLowerCase(), K = { static: 'static', '구조': 'static', modal: 'modal', '진동': 'modal' };
       if (t === 'flow' || t === '유동') return { text: T('유동은 flow 명령으로 시작합니다 (예: flow example knife) — 단추는 같은 「해석 조건」 묶음으로 합치는 중', 'Flow starts with the flow command (e.g. flow example knife)') };
       if (!K[t]) throw new Error(T('타입: static(구조) · modal(진동) · flow(유동)', 'type: static · modal · flow')); F.model().type = K[t]; return { text: T('해석 타입 = ', 'analysis type = ') + K[t] }; }

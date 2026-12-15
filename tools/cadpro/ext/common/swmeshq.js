@@ -45,3 +45,28 @@
   const legendHtml = (s) => { const sw = c => `<span style="display:inline-block;width:11px;height:11px;border-radius:2px;margin:0 4px -1px 8px;background:${c}"></span>`; return `<div class="swmq-legend" style="position:absolute;left:10px;bottom:10px;padding:4px 8px;background:rgba(255,255,255,.88);border:1px solid #9aa;border-radius:4px;font:12px sans-serif;color:#223;pointer-events:none">${T('격자 품질', 'Mesh quality')}${sw('#22C55E')}${T('좋음', 'good')}${sw('#FACC15')}${T('주의', 'warn')}${sw('#EF4444')}${T('나쁨', 'bad')}${s ? ' · ' + short(s) : ''}</div>`; };
   window.SWMeshQ = { compute, color, colorFlag, legendHtml, text, short, verdict, legend, LIMIT, ready: () => wasm().then(() => true) };
 })();
+/* 아래 막대 [보기] 공용 창구 window.SWMeshBar — 구조·유동·스캔 메쉬 모두 3D 아래 같은 자리 한 단추 (대표님 12/16 "메쉬 보기 쉽게, 아래에")
+   SWMeshBar.set({ owner:'fem'|'flow'|'scan', label:'면+선', title, onNext, grade:'ok'|'warn'|'bad'|'inverted'|'', info, infoTitle })
+   SWMeshBar.clear(owner) — 그 주인이 쓰고 있을 때만 지움 */
+(function () {
+  'use strict';
+  if (window.SWMeshBar) return;
+  const GC = { ok: '#22C55E', warn: '#FACC15', bad: '#EF4444', inverted: '#EF4444' };
+  const ko = () => document.documentElement.lang !== 'en';
+  let OWNER = '';
+  function set(o) {
+    const host = document.getElementById('view'); if (!host) return;
+    let b = document.getElementById('swmeshbar');
+    if (!b) { b = document.createElement('div'); b.id = 'swmeshbar';
+      b.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:#F3F6FB;border-top:1px solid #B9C4D6;padding:4px 10px;z-index:7;font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;pointer-events:auto';
+      b.innerHTML = '<button type="button" data-a="view" style="min-width:120px;height:26px;border:1px solid #475569;background:#fff;cursor:pointer;font:inherit"></button><span data-k="q"></span>';
+      host.append(b); }
+    OWNER = o.owner || '';
+    const btn = b.querySelector('button'); btn.textContent = (ko() ? '보기: ' : 'View: ') + (o.label || ''); btn.title = o.title || ''; btn.onclick = () => { try { o.onNext && o.onNext(); } catch (e) { } };
+    const q = b.querySelector('[data-k=q]'), c = GC[o.grade];
+    q.innerHTML = (c ? `<span style="display:inline-block;width:10px;height:10px;background:${c};border:1px solid #475569;vertical-align:-1px"></span> ` : '') + String(o.info || '').replace(/[&<>]/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[s]));
+    q.title = o.infoTitle || '';
+  }
+  function clear(owner) { if (owner && owner !== OWNER) return; const b = document.getElementById('swmeshbar'); if (b) b.remove(); OWNER = ''; }
+  window.SWMeshBar = { set, clear, owner: () => OWNER };
+})();

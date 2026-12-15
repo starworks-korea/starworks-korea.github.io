@@ -24,7 +24,8 @@ const fmtN = n => Number(n).toLocaleString('en-US');
 /* ───── 도구·아이콘 ───── */
 const ICONS = {
   fem_add_part: ['파트 가져오기 (조립 트리에서 고른 부품 → FEM)', 'Add Part to FEM (selected component)'],
-  fem_size: ['격자 크기 (파트별 h·최소·성장비, 재질)', 'Mesh Size (per part h · min · growth, material)'],
+  fem_size: ['격자 크기 (파트별 h·최소·성장비)', 'Mesh Size (per part h · min · growth)'],
+  fem_mat: ['소재 (정의: 강성·마찰·감쇠·유체 → 파트·격자에 적용)', 'Material (define stiffness, friction, damping, fluid → apply to parts)'],
   fem_local: ['국부 격자 영역 (3D 에서 점 찍고 반지름·크기)', 'Local Mesh Size (pick a point, radius, size)'],
   fem_mesh: ['격자 생성 (Rust)', 'Generate Mesh (Rust)'],
   fem_show: ['격자 보기 (면+선 → 면만 → 품질 색 → 선만 → 숨김)', 'Mesh Display (faces+edges → faces only → quality colour → edges only → hidden)'],
@@ -50,7 +51,7 @@ const ICONS = {
 };
 // 묶음 순서는 늘 FEM File → Solver → FEM Mesh → Restraints & Loads → Couplings & Dimensions (대표님 12/15), 모두 오른쪽 막대
 // 12/16 대표님: 「MESH 통합 제어」(격자 만들기·도메인) + 「해석 조건」(모든 해석 공통 조건·풀기·결과), 기획 137번. 단추 24 → 21 (fem_save 는 Product 저장으로, fem_scp 는 결합에 합침)
-const FEM_TB = 'fem_result fem_open fem_exit | fem_add_part fem_nset fem_rp fem_size fem_local fem_mesh fem_show fem_dim | fem_def fem_fixed fem_disp fem_force fem_pressure fem_nbc fem_amp fem_coupling fem_solver fem_solve fem_export';
+const FEM_TB = 'fem_result fem_open | fem_add_part fem_nset fem_rp fem_size fem_local fem_mesh fem_show fem_dim | fem_mat | fem_def fem_fixed fem_disp fem_force fem_pressure fem_nbc fem_amp fem_coupling fem_solver fem_solve fem_export';
 // 묶음 이름은 index.html GNAME(첫 아이콘 기준) — fem_save 'FEM File' 등
 /* 아이콘 줄 수 기본값으로 한 번 되돌림: PC 3개씩, 휴대폰 1개씩 (대표님 12/15) */
 try { if (localStorage.getItem('swcad.tbc23312') !== '1') { localStorage.setItem('swcad.tbc23312', '1'); localStorage.removeItem('swcad.tbcols'); if (typeof tbColsApply === 'function') tbColsApply(); } } catch (e) { }
@@ -69,7 +70,7 @@ let TOOL = null, PREV = null;     // 찍기 도구, 미리보기 {comp, faces:Se
 let RES = null;                   // 결과 {name, cols, data: Map comp → Float32Array per node, col}
 let ECAM = null, PROD = '';
 function blank() {
-  return { v: 1, name: 'FEM.1', parts: [], locals: [], bcs: [], cps: [], dims: [], nsets: [], rps: [], scps: [], nbcs: [], amps: [], order: 2, maxel: 1500000,
+  return { v: 1, name: 'FEM.1', parts: [], locals: [], bcs: [], cps: [], dims: [], nsets: [], rps: [], scps: [], nbcs: [], amps: [], mats: [], order: 2, maxel: 1500000,
     def: { target: '', solver: '자체 포트란 솔버 (swx_fem.f90, gfortran -O3)', eq: '선형 탄성 ∇·σ + f = 0, σ = D:ε (소변형)', bc: '', geom: '', mesh: '', size: '', conv: '' } };
 }
 let NID = 1; const nid = () => NID++;
@@ -281,10 +282,19 @@ function swapBars(on) {
   if (typeof bars === 'function') try { bars(); } catch (e) { }
   markBars();
 }
+/* 아래 막대 [보기] 한 단추 (대표님 12/16 "메쉬 보기 쉽게 바꾸기. 아래에") — 공용 SWMeshBar, 유동·스캔과 같은 자리 */
+const SHOWNM = () => ({ 1: T("면+선", "faces+edges"), 3: T("면만", "faces only"), 4: T("품질 색", "quality colour"), 2: T("선만", "edges only"), 0: T("숨김", "hidden") });
+const SHOWKEY = { both: 1, faces: 3, face: 3, quality: 4, q: 4, edges: 2, edge: 2, lines: 2, hidden: 0, hide: 0, off: 0, "면+선": 1, "면만": 3, "품질": 4, "선만": 2, "숨김": 0 };
+function femBar() { if (!window.SWMeshBar) return; if (!FEM_ON) return SWMeshBar.clear("fem");
+  const L = MESH.size ? qualList() : [], rank = { ok: 0, warn: 1, bad: 2, inverted: 3 }, w = L.reduce((g, q) => (rank[q.verdict] > rank[g] ? q.verdict : g), "ok");
+  SWMeshBar.set({ owner: "fem", label: SHOWNM()[SHOW], title: T("누를 때마다 면+선 → 면만 → 품질 색 → 선만 → 숨김 (글 명령: mesh view)", "Cycles faces+edges → faces only → quality colour → edges only → hidden (command: mesh view)"), onNext: () => ACT.fem_show(),
+    grade: L.length ? w : "", info: L.length ? L.map(q => q.name + " " + SWMeshQ.short(q)).join(" · ") : (MESH.size ? "" : T("격자 생성 전", "not meshed")), infoTitle: L.map(q => q.name + ": " + SWMeshQ.text(q)).join("\n") }); }
+function showSet(m) { const k = typeof m === "number" ? m : SHOWKEY[String(m || "").toLowerCase()]; if (k == null || !(k in SHOWNX)) { SHOW = SHOWNX[SHOW]; } else SHOW = k; markBars(); draw(); return SHOWNM()[SHOW]; }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
     b.classList.toggle('on', (n === 'fem_show' && SHOW > 0) || TOOL === n || (n === 'fem_result' && !!RES));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1])); });
+  femBar();
 }
 function enterFem() {
   if (!isProd()) return tell(T('FEM 은 Product(조립) 문서에서 씁니다', 'FEM works in a Product (assembly) document'));
@@ -292,7 +302,7 @@ function enterFem() {
   try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
   tell(T('FEM: 조립 트리의 부품을 FEM.1 로 끌어 놓거나, 부품을 고르고 [파트 가져오기] → [격자 생성]', 'FEM: drag components onto FEM.1 (or select and Add Part) → Generate Mesh'));
 }
-function exitFem(quiet) { if (!FEM_ON) return; FEM_ON = false; setTimeout(paintTop, 0); setTool(null); swapBars(false); if (view) view.hidden = true; SEL = null; redrawTree();
+function exitFem(quiet) { if (!FEM_ON) return; FEM_ON = false; if (window.SWMeshBar) SWMeshBar.clear("fem"); setTimeout(paintTop, 0); setTool(null); swapBars(false); if (view) view.hidden = true; SEL = null; redrawTree();
   if (!quiet) { selProd(); tell(T('어셈블리로 돌아왔습니다 — Product 선택됨, New Part 로 새 파트를 만들 수 있습니다 (FEM.1 을 두 번 누르면 다시 FEM)', 'Back to Assembly — Product selected (double-click FEM.1 to return)')); } }
 // 어셈블리로 돌아오면 Product 줄을 선택 색으로 (대표 12/14 23:35)
 function selProd() { setTimeout(() => { const r = document.querySelector('#tree .row.k-prod'); if (r && !r.classList.contains('sel')) try { r.click(); } catch (e) { } }, 60); }
@@ -357,17 +367,17 @@ function buildFemTree() {
   const autoDims = P.map(p => { const M = MESH.get(p.comp); return M ? { id: 'ad:' + p.comp, name: p.name, auto: true, txt: `${f3(M.hi[0] - M.lo[0])} × ${f3(M.hi[1] - M.lo[1])} × ${f3(M.hi[2] - M.lo[2])} mm` } : null; }).filter(Boolean);
   group('dim', 'Dimensions', GL.grp, [...autoDims, ...MODEL.dims, ...MODEL.cps.map(c => ({ id: 'cd:' + c.id, name: c.name, auto: true, txt: `Ø ${f3(c.r * 2)} mm (rms ${f3(c.rms)})` }))], d => d.auto
     ? rowEl('k-femd', esc(d.name), GL.dim, false, d.id, d.txt)[0] : item(d, GL.dim, `${f3(d.val)} mm`, () => dimDlg(d)));
-  setTreeRows(group);
+  setTreeRows(group); matRows(group); setTimeout(femBar, 0);
   if (IMP) { const [gli, gr] = rowEl('k-femg', 'Imported .inp', '⇩', false, 'g:imp', `${esc(IMP.name)} · ${T('절점', 'nodes')} ${fmtN(IMP.nn)} · ${T('요소', 'elem')} ${fmtN(IMP.ne)} (${esc(IMP.ty)})`);
     gr.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('읽은 .inp 닫기', 'Close imported .inp'), fn: () => { IMP = null; MESH.delete(IKEY); RES = null; redrawTree(); draw(); } }], e.clientX, e.clientY); };
     ul.append(gli); }
   femExtraRows(ul);
   if (RES) { const [li, r] = rowEl('k-femr', T('결과: ', 'Result: ') + esc(RES.name), '▤', false, 'res', `${RES.col} · ${f3(RES.min)} ~ ${f3(RES.max)}`); r.onclick = e => { e.stopPropagation(); resDlg(); }; ul.append(li); }
   // 12/16 대표님: 두 머리줄 — 「MESH 통합 제어」(파트·격자·도메인 세트·기준점·치수) / 「해석 조건」(정의·구속·하중·결합·시간 이력·풀기·결과), 137번
-  { const fid = li => (li.querySelector(':scope > .row') || {}).dataset?.femid || '', isMesh = li => /^g:(parts|mesh|loc|dim|ns|rp)/i.test(fid(li)), kids = [...ul.children];
+  { const fid = li => (li.querySelector(':scope > .row') || {}).dataset?.femid || '', isMesh = li => /^g:(parts|mesh|loc|dim|ns|rp)/i.test(fid(li)), isMat = li => /^g:mat/.test(fid(li)), kids = [...ul.children];
     const TY = { static: T('구조', 'Structural'), modal: T('진동', 'Vibration'), frf: T('주파수 응답', 'Frequency response'), flow: T('유동', 'Flow'), em_static: T('전자기장', 'Electromagnetic') };
     const head = (id, label, glyph, list, extra) => { const [li, r] = rowEl('k-femh', label, glyph, list.length, id, extra); r.onclick = e => { e.stopPropagation(); pick({ k: 'grp', id }); }; if (list.length && !CLOSED[id]) { const u = document.createElement('ul'); list.forEach(x => u.append(x)); li.append(u); } return li; };
-    ul.replaceChildren(head('h:mesh', T('MESH 통합 제어', 'MESH Integrated Control'), '▦', kids.filter(isMesh), ''), head('h:ana', T('해석 조건', 'Analysis Conditions'), '⚙', kids.filter(l => !isMesh(l)), TY[MODEL.type || 'static'] || MODEL.type)); }
+    ul.replaceChildren(head('h:mesh', T('MESH 통합 제어', 'MESH Integrated Control'), '▦', kids.filter(isMesh), ''), head('h:mat', T('소재', 'Material'), '◆', kids.filter(isMat), ''), head('h:ana', T('해석 조건', 'Analysis Conditions'), '⚙', kids.filter(l => !isMesh(l) && !isMat(l)), (TY[MODEL.type || 'static'] || MODEL.type) + (MODEL.ideal && MODEL.ideal !== 'auto' ? ' · ' + idealName(MODEL.ideal) : ''))); }
   return root;
 }
 /* 자유도 번호를 말로 — 대표님 12/15 "1 2 3 이 무엇인지 설명 가능하게" */
@@ -502,17 +512,97 @@ function dlg(title, html, ok, keep) {   // keep: 확인 = 적용(창 유지), �
 }
 const inp = (k, label, v, unit, w) => `<label>${label}<input data-k="${k}" value="${esc(v == null ? '' : v)}" style="width:${w || 80}px">${unit ? ' <span class="u">' + unit + '</span>' : ''}</label>`;
 const val = (b, k) => { const e = b.querySelector(`[data-k="${k}"]`); return e ? e.value.trim() : ''; };
+/* ───── 소재 (대표님 12/16 "소재 부분을 넣고 소재에 대한 정의 하는 것을 따로", "강성·마찰·감쇠 … 파트나 메쉬에 적용", 137번 8장) ─────
+   MODEL.mats = [{ name, kind:'solid'|'fluid', E MPa, nu, rho t/mm³, sy MPa(항복, 비선형 때), mu(마찰), alpha·beta(레일리 감쇠),
+                   visc Pa·s, vmodel:'newton'|'power'|'carreau', k·n(멱법칙), sigma N/m(표면장력), theta °(접촉각), note }]
+   파트에는 p.matRef = 소재 이름, 옛 코드와 맞게 p.mat·E·nu·rho 도 복사. 단위 mm·t·s·N·MPa (유체 점도·표면장력은 SI 그대로) */
+const MATLIB = [
+  { name: 'Steel', kind: 'solid', E: 210000, nu: 0.3, rho: 7.85e-9, sy: 250, mu: 0.15 },
+  { name: 'SUS304', kind: 'solid', E: 193000, nu: 0.29, rho: 7.93e-9, sy: 215, mu: 0.2 },
+  { name: 'Al6061-T6', kind: 'solid', E: 68900, nu: 0.33, rho: 2.7e-9, sy: 276, mu: 0.3 },
+  { name: 'Ti-6Al-4V', kind: 'solid', E: 113800, nu: 0.342, rho: 4.43e-9, sy: 880, mu: 0.3 },
+  { name: 'ABS', kind: 'solid', E: 2200, nu: 0.35, rho: 1.04e-9, sy: 40, mu: 0.4 },
+  { name: 'PLA', kind: 'solid', E: 3500, nu: 0.36, rho: 1.24e-9, sy: 60, mu: 0.4 },
+  { name: 'PA66-GF30', kind: 'solid', E: 9000, nu: 0.35, rho: 1.36e-9, sy: 150, mu: 0.3 },
+  { name: 'CFRP (quasi-iso)', kind: 'solid', E: 70000, nu: 0.3, rho: 1.55e-9, mu: 0.25 },
+  { name: 'Rubber (NR)', kind: 'solid', E: 5, nu: 0.49, rho: 0.95e-9, mu: 0.8 },
+  { name: 'Water 20°C', kind: 'fluid', rho: 0.998e-9, visc: 1.0e-3, vmodel: 'newton', sigma: 0.0728, theta: 70 },
+  { name: 'Coating resin', kind: 'fluid', rho: 1.1e-9, visc: 1.0, vmodel: 'newton', sigma: 0.035, theta: 30 },
+];
+const MATK = ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', 'sigma', 'theta'];
+const matOf = p => (MODEL.mats || []).find(m => m.name === (p && p.matRef));
+const matNew = base => { let n = base, i = 2; while ((MODEL.mats || []).some(m => m.name === n)) n = base + ' ' + i++; return n; };
+function matCopy(p, m) { p.matRef = m.name; p.mat = m.name; if (m.kind !== 'fluid') { p.E = +m.E || p.E; p.nu = m.nu != null && m.nu !== '' ? +m.nu : p.nu; } if (+m.rho > 0) p.rho = +m.rho; else delete p.rho; }
+function matSync() {   // 옛 모델·옛 명령(fem material)으로 생긴 파트 재질도 소재 목록에
+  if (!MODEL.mats) MODEL.mats = [];
+  MODEL.parts.forEach(p => { if (matOf(p)) return; const nm = p.mat || ('E' + p.E);
+    let m = MODEL.mats.find(x => x.name === nm && +x.E === +p.E && +x.nu === +p.nu);
+    if (!m) { const lib = MATLIB.find(x => x.name === nm && +x.E === +p.E && +x.nu === +p.nu); m = Object.assign({}, lib || { kind: 'solid', E: +p.E, nu: +p.nu }, { name: MODEL.mats.some(x => x.name === nm) ? matNew(nm) : nm }); if (+p.rho > 0) m.rho = +p.rho; MODEL.mats.push(m); }
+    matCopy(p, m); });
+}
+function matDefine(o) {   // o: {name, lib, kind, E, nu, …} — 있으면 고치고 없으면 만듦
+  matSync(); const lib = o.lib ? MATLIB.find(x => x.name.toLowerCase().startsWith(String(o.lib).toLowerCase())) : null;
+  if (o.lib && !lib) throw new Error(T('소재 목록에 없음: ', 'not in library: ') + o.lib + ' — ' + MATLIB.map(x => x.name).join(', '));
+  const name = o.name || (lib && lib.name); if (!name) throw new Error(T('소재 이름이 필요합니다', 'material name needed'));
+  let m = MODEL.mats.find(x => x.name === name); if (!m) { m = { name, kind: 'solid' }; MODEL.mats.push(m); }
+  if (lib) Object.assign(m, JSON.parse(JSON.stringify(lib)), { name });
+  if (o.kind) m.kind = o.kind === 'fluid' ? 'fluid' : 'solid'; if (o.vmodel) m.vmodel = o.vmodel; if (o.note != null) m.note = o.note;
+  MATK.forEach(k => { if (o[k] != null && o[k] !== '') { const v = +o[k]; if (!isFinite(v)) throw new Error(k + ' = ' + o[k]); m[k] = v; } });
+  if (m.kind === 'solid' && !(+m.E > 0)) throw new Error(T('고체 소재는 E(MPa) 가 필요합니다', 'solid material needs E (MPa)'));
+  MODEL.parts.filter(p => p.matRef === m.name).forEach(p => matCopy(p, m)); saveLS(); redrawTree(); return m;
+}
+function matApply(name, parts) {   // parts: 파트 이름 목록 또는 비면 모두
+  const m = (MODEL.mats || []).find(x => x.name === name); if (!m) throw new Error(T('소재 없음: ', 'no material: ') + name);
+  const L = !parts || !parts.length || parts.includes('all') ? MODEL.parts : MODEL.parts.filter(p => parts.some(n => p.name === n || p.name.startsWith(n)));
+  if (!L.length) throw new Error(T('적용할 파트가 없습니다', 'no parts to apply to'));
+  L.forEach(p => matCopy(p, m)); saveLS(); redrawTree(); return L.map(p => p.name);
+}
+function matDelete(name) { matSync(); if (MODEL.parts.some(p => p.matRef === name)) throw new Error(T('쓰고 있는 소재는 지울 수 없습니다 — 먼저 다른 소재를 적용하십시오', 'material in use — apply another first')); MODEL.mats = MODEL.mats.filter(m => m.name !== name); saveLS(); redrawTree(); }
+const matText = m => m.kind === 'fluid' ? `${T('유체', 'fluid')} · ρ ${m.rho || '–'} · μ ${m.visc != null ? m.visc + ' Pa·s' : '–'}${m.sigma != null ? ' · σ ' + m.sigma : ''}${m.theta != null ? ' · θ ' + m.theta + '°' : ''}`
+  : `E ${m.E} · ν ${m.nu}${m.rho ? ' · ρ ' + m.rho : ''}${m.sy ? ' · σy ' + m.sy : ''}${m.mu != null ? ' · μ ' + m.mu : ''}${m.alpha || m.beta ? ' · α ' + (m.alpha || 0) + ' β ' + (m.beta || 0) : ''}`;
+function matDlg(m) {
+  matSync(); if (!m) { const p = MODEL.parts.find(x => x.comp === selComp()); m = (p && matOf(p)) || MODEL.mats[0] || null; }
+  const fresh = !m; if (fresh) m = { name: matNew('Material'), kind: 'solid', E: 210000, nu: 0.3 };
+  const old = m.name, v = k => (m[k] == null ? '' : m[k]);
+  const b = dlg(T('소재 — ', 'Material — ') + m.name, `<p class="nt">${T('소재를 정의하고 아래에서 적용할 파트(격자)를 고릅니다. 단위 mm·t·s·N·MPa (밀도 t/mm³, 유체 점도 Pa·s, 표면장력 N/m)', 'Define the material, then tick the parts (meshes) to apply it to. Units mm·t·s·N·MPa (density t/mm³, viscosity Pa·s, surface tension N/m)')}</p>`
+    + `<label>${T('목록에서 ', 'Library ')}<select data-k="lib"><option value="">—</option>${MATLIB.map(x => `<option>${esc(x.name)}</option>`).join('')}</select></label> `
+    + `<label>${T('종류 ', 'Kind ')}<select data-k="kind"><option value="solid"${m.kind !== 'fluid' ? ' selected' : ''}>${T('고체', 'Solid')}</option><option value="fluid"${m.kind === 'fluid' ? ' selected' : ''}>${T('유체', 'Fluid')}</option></select></label><br>`
+    + inp('name', T('이름 ', 'Name '), m.name, '', 150) + `<hr>`
+    + `<b>${T('강성', 'Stiffness')}</b> ` + inp('E', 'E ', v('E'), 'MPa') + inp('nu', 'ν ', v('nu'), '', 60) + inp('rho', T('밀도 ρ ', 'Density ρ '), v('rho'), 't/mm³', 90) + inp('sy', T('항복 σy ', 'Yield σy '), v('sy'), 'MPa', 60) + `<br>`
+    + `<b>${T('마찰·감쇠', 'Friction · damping')}</b> ` + inp('mu', T('마찰 계수 μ ', 'Friction μ '), v('mu'), '', 50) + inp('alpha', T('감쇠 α ', 'Damping α '), v('alpha'), '1/s', 60) + inp('beta', 'β ', v('beta'), 's', 60) + `<br>`
+    + `<b>${T('유체', 'Fluid')}</b> ` + `<label>${T('점도 모델 ', 'Viscosity ')}<select data-k="vmodel">${[['newton', T('뉴턴', 'Newtonian')], ['power', T('멱법칙', 'Power law')], ['carreau', 'Carreau']].map(([k, l]) => `<option value="${k}"${(m.vmodel || 'newton') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`
+    + inp('visc', T('점도 μ₀ ', 'Viscosity μ₀ '), v('visc'), 'Pa·s', 70) + inp('n', 'n ', v('n'), '', 45) + inp('sigma', T('표면장력 σ ', 'Surface tension σ '), v('sigma'), 'N/m', 60) + inp('theta', T('접촉각 θ ', 'Contact angle θ '), v('theta'), '°', 45)
+    + `<hr><b>${T('적용할 파트 (격자)', 'Apply to parts (meshes)')}</b><br>` + (MODEL.parts.length ? MODEL.parts.map((p, i) => `<label><input type="checkbox" data-p="${i}"${p.matRef === old && !fresh ? ' checked' : ''}> ${esc(p.name)} <span class="u">(${esc(p.matRef || '–')})</span></label><br>`).join('') : `<span class="u">${T('FEM 파트가 아직 없습니다', 'no FEM parts yet')}</span>`)
+    + `<p class="nt">${T('빔 단면·커플링 강성 같은 요소 속성도 앞으로 여기에 둡니다. 목록에 없는 소재 모델(초탄성·소성·복합재 적층)은 AI 가 라이브러리에서 받아 씁니다.', 'Beam sections and coupling stiffness will live here too. Material models not listed (hyperelastic, plastic, laminate) are fetched by AI from the library.')}</p>`,
+    b => { const o = { name: val(b, 'name') || old, kind: val(b, 'kind'), vmodel: val(b, 'vmodel') }; MATK.forEach(k => { o[k] = val(b, k); });
+      if (!fresh && o.name !== old) { MODEL.mats.filter(x => x.name === old).forEach(x => { x.name = o.name; }); MODEL.parts.forEach(p => { if (p.matRef === old) p.matRef = o.name; }); }
+      MATK.forEach(k => { if (o[k] === '') { const x = MODEL.mats.find(y => y.name === o.name); if (x) delete x[k]; delete o[k]; } });
+      try { matDefine(o); const on = [...b.querySelectorAll('[data-p]')].filter(c => c.checked).map(c => MODEL.parts[+c.dataset.p].name); if (on.length) matApply(o.name, on); }
+      catch (e) { tell(String(e.message || e)); return false; }
+      tell(T('소재 ', 'Material ') + o.name + T(' 저장', ' saved')); });
+  if (!b) return; const sel = b.querySelector('[data-k=lib]');
+  sel.onchange = () => { const x = MATLIB.find(y => y.name === sel.value); if (!x) return; MATK.forEach(k => { const e = b.querySelector(`[data-k="${k}"]`); if (e) e.value = x[k] == null ? '' : x[k]; });
+    b.querySelector('[data-k=kind]').value = x.kind; if (x.vmodel) b.querySelector('[data-k=vmodel]').value = x.vmodel; const nm = b.querySelector('[data-k=name]'); if (fresh || /^Material/.test(nm.value)) nm.value = x.name; };
+}
+ACT.fem_mat = () => matDlg(null);
+function matRows(group) {   // 트리 「소재」 묶음
+  matSync(); group('mat', 'Materials', GL.grp, MODEL.mats, m => { const use = MODEL.parts.filter(p => p.matRef === m.name).map(p => p.name);
+    const [li, r] = rowEl('k-femi', esc(m.name), m.kind === 'fluid' ? '≈' : '◆', false, 'mat:' + m.name, matText(m) + (use.length ? ' → ' + use.join(', ') : T(' · 안 씀', ' · unused')));
+    r.onclick = e => { e.stopPropagation(); pick({ k: 'mat', id: 'mat:' + m.name }); }; r.ondblclick = e => { e.stopPropagation(); matDlg(m); };
+    r.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('정의·적용...', 'Define / Apply...'), fn: () => matDlg(m) }, { label: T('새 소재...', 'New Material...'), fn: () => matDlg({ name: matNew('Material'), kind: 'solid', E: 210000, nu: 0.3, _new: 1 }) }, { sep: true }, { label: T('지우기', 'Delete'), fn: () => { try { matDelete(m.name); } catch (x) { tell(x.message); } } }], e.clientX, e.clientY); };
+    return li; });
+}
 function sizeDlg(p) {
   if (!p) { const id = selComp(); p = MODEL.parts.find(x => x.comp === id) || MODEL.parts[0]; }
   if (!p) return tell(T('FEM 파트가 없습니다 — 먼저 파트를 가져오십시오', 'No FEM part — add a part first'));
   dlg(T('격자 크기 — ', 'Mesh Size — ') + p.name, `<p class="nt">${T('영역별 격자: 파트 전체 크기 h, 국부 영역(Local Sizes)은 그 안에서 작게. 성장비 = 국부 영역에서 멀어질 때 크기가 늘어나는 비율', 'Per-part size h; Local Sizes refine inside; growth = size increase rate away from local regions')}</p>`
     + inp('h', T('요소 크기 h ', 'Element size h '), p.h || '', 'mm') + inp('hmin', T('최소 크기 ', 'Min size '), p.hmin || '', 'mm') + inp('grow', T('성장비 ', 'Growth '), p.grow, '')
-    + `<hr>` + inp('mat', T('재질 ', 'Material '), p.mat, '', 110) + inp('E', 'E ', p.E, 'MPa') + inp('nu', 'ν ', p.nu, '')
+    + `<hr><span class="u">${T('소재: ', 'Material: ')}${esc(p.matRef || p.mat || '–')} — ${T('[소재] 단추에서 정의·적용', 'define and apply with the [Material] button')}</span>`
     + `<hr>` + inp('t', T('쉘 두께 t ', 'Shell thickness t '), p.t || 1, T('mm (두께 없는 면일 때)', 'mm (surfaces only)')) + `<label><input type="checkbox" data-k="fs"${p.forceShell ? ' checked' : ''}> ${T('닫힌 형상도 겉면 쉘로', 'Mesh closed bodies as surface shell')}</label>`
     + `<hr><label>${T('격자 방식 ', 'Meshing method ')}<select data-k="meth"><option value="bf"${p.meth !== 'fill' ? ' selected' : ''}>${T('경계 우선 — 테두리·모서리를 그대로 따라감 (기본)', 'Boundary first — follows edges exactly (default)')}</option><option value="fill"${p.meth === 'fill' ? ' selected' : ''}>${T('안에서 채우기 — 빠름, 모서리가 조금 깎임', 'Fill from inside — fast, edges slightly chamfered')}</option></select></label><br>`
     + `<label>${T('요소 차수 ', 'Order ')}<select data-k="order"><option value="2"${MODEL.order === 2 ? ' selected' : ''}>${T('2차', '2nd')} (C3D10 · ${T('쉘', 'shell')} S6)</option><option value="1"${MODEL.order === 1 ? ' selected' : ''}>${T('1차', '1st')} (C3D4 · ${T('쉘', 'shell')} S3)</option></select></label>`
     + inp('maxel', T('요소 수 상한 ', 'Max elements '), MODEL.maxel, ''),
-    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.mat = val(b, 'mat') || p.mat; p.E = num(val(b, 'E'), p.E); p.nu = num(val(b, 'nu'), p.nu); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked; const om = p.meth; p.meth = val(b, 'meth') === 'fill' ? 'fill' : 'bf'; if (om !== p.meth && MESH.get(p.comp)) MESH.get(p.comp).stale = true;
+    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked; const om = p.meth; p.meth = val(b, 'meth') === 'fill' ? 'fill' : 'bf'; if (om !== p.meth && MESH.get(p.comp)) MESH.get(p.comp).stale = true;
       MODEL.order = +val(b, 'order') === 1 ? 1 : 2; MODEL.maxel = Math.max(1000, num(val(b, 'maxel'), MODEL.maxel)); saveLS(); redrawTree(); });
 }
 ACT.fem_size = () => sizeDlg(MODEL.parts.find(x => x.comp === selComp()) || null);
@@ -602,8 +692,8 @@ ACT.fem_def = () => {
   const D = MODEL.def, L = [['target', T('1. 목표 해 (판정 기준 숫자)', '1. Target solution'), 'C(T) K_I, 하중선 변위–하중 곡선, 최대 응력'], ['solver', T('2. 해석 소프트웨어 (덧붙일 말)', '2. Solver (notes)'), ''], ['eq', T('3. 지배방정식', '3. Governing equations'), ''],
     ['bc', T('4. 구속조건 (비우면 트리에서 자동)', '4. Boundary conditions (auto)'), autoDef('bc')], ['geom', T('5. 형상 검증 (비우면 자동)', '5. Geometry check (auto)'), autoDef('geom')], ['mesh', T('6. 격자 검증 (비우면 자동)', '6. Mesh check (auto)'), autoDef('mesh')],
     ['size', T('7. 격자 크기 검증 (2~3단계)', '7. Mesh size study'), autoDef('size')], ['conv', T('8. 해석 수렴 방법', '8. Convergence'), 'PCG 잔차 1e-8, 최대 반복 5000']];
-  dlg(T('해석 정의 8항목', 'Analysis Definition (8 items)'), `<label>${T('해석 모듈 ', 'Solver ')}<select data-k="slv">${Object.keys(SOLVERS).map(k => `<option value="${k}"${(MODEL.solver || 'ccx') === k ? ' selected' : ''}>${T(SOLVERS[k][0], SOLVERS[k][1])}</option>`).join('')}</select></label><p class="nt">${T('입력 파일은 두 모듈 모두 CalculiX 문법(.inp) 하나로 냅니다. CalculiX 는 ccx -i 이름, 자체 포트란은 swx_fem 이름.inp', 'One CalculiX-syntax .inp for both: ccx -i name, or swx_fem name.inp')}</p>` + L.map(([k, l, ph]) => `<label class="w">${l}<textarea data-k="${k}" rows="2" placeholder="${esc(ph)}">${esc(D[k] || '')}</textarea></label>`).join(''),
-    b => { MODEL.solver = val(b, 'slv') || 'ccx'; L.forEach(([k]) => { D[k] = val(b, k); }); saveLS(); redrawTree(); });
+  dlg(T('해석 정의 8항목', 'Analysis Definition (8 items)'), `<label>${T('해석 유형 ', 'Idealization ')}<select data-k="ideal">${IDEALS().map(([k, l]) => `<option value="${k}"${(MODEL.ideal || 'auto') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label> ${inp('thick', T('2D 두께 ', '2D thickness '), MODEL.thick || '', T('mm (평면 응력·변형, 비우면 파트 두께)', 'mm (plane stress/strain; empty = part t)'), 50)}<p class="nt">${T('2D(평면 응력·평면 변형·축대칭)는 XY 평면 위 면 파트를 씁니다. 축대칭은 x = 반지름(≥ 0), y = 축. 1D 빔은 AI 가 라이브러리(MOD-005)로 풉니다.', '2D (plane stress/strain, axisymmetric) uses a flat surface part in the XY plane; axisymmetric: x = radius (≥ 0), y = axis. 1D beam: AI with library MOD-005.')}</p><label>${T('해석 모듈 ', 'Solver ')}<select data-k="slv">${Object.keys(SOLVERS).map(k => `<option value="${k}"${(MODEL.solver || 'ccx') === k ? ' selected' : ''}>${T(SOLVERS[k][0], SOLVERS[k][1])}</option>`).join('')}</select></label><p class="nt">${T('입력 파일은 두 모듈 모두 CalculiX 문법(.inp) 하나로 냅니다. CalculiX 는 ccx -i 이름, 자체 포트란은 swx_fem 이름.inp', 'One CalculiX-syntax .inp for both: ccx -i name, or swx_fem name.inp')}</p>` + L.map(([k, l, ph]) => `<label class="w">${l}<textarea data-k="${k}" rows="2" placeholder="${esc(ph)}">${esc(D[k] || '')}</textarea></label>`).join(''),
+    b => { MODEL.solver = val(b, 'slv') || 'ccx'; MODEL.ideal = val(b, 'ideal') || 'auto'; MODEL.thick = num(val(b, 'thick'), 0) || ''; L.forEach(([k]) => { D[k] = val(b, k); }); saveLS(); redrawTree(); });
 };
 
 /* ───── 격자 생성 ───── */
@@ -642,12 +732,28 @@ ACT.fem_show = () => { SHOW = SHOWNX[SHOW]; markBars(); draw(); tell([T('격자 
 ACT.fem_exit = () => exitFem();
 
 /* ───── 내보내기: 해석 입력 (.inp, 사람이 읽는 글자) ───── */
+/* 해석 유형(이상화): 3D 고체 · 평면 응력 · 평면 변형 · 축대칭 · 2.5D 쉘 · 1D 빔 (대표님 12/16, 137번 8장)
+   2D(평면 응력·변형·축대칭)는 XY 평면 위 면 격자(쉘 격자)를 CPS/CPE/CAX 3·6 요소로 냄. 축대칭은 x = 반지름, y = 축. 빔은 아직 메뉴에 없음 → AI 가 라이브러리 MOD-005 swx_beam */
+const IDEALS = () => [['auto', T('자동 (격자대로: 고체 → 3D, 면 → 쉘)', 'Auto (from mesh: solid → 3D, surface → shell)')], ['3d', T('3D 고체', '3D solid')], ['plane_stress', T('평면 응력 (얇은 판, 두께 방향 응력 0)', 'Plane stress (thin plate)')], ['plane_strain', T('평면 변형 (두꺼운·긴 물체, 두께 방향 변형 0)', 'Plane strain (thick / long body)')], ['axisym', T('축대칭 (x = 반지름, y = 축)', 'Axisymmetric (x = radius, y = axis)')], ['shell', T('2.5D 쉘 (면 + 두께)', '2.5D shell (surface + thickness)')], ['beam', T('1D 빔 (선 + 단면)', '1D beam (line + section)')]];
+const idealName = k => (IDEALS().find(x => x[0] === (k || 'auto')) || [0, k])[1].replace(/ \(.*$/, '');
+function idealCheck(P) {
+  const id = MODEL.ideal || 'auto';
+  if (id === 'beam') throw new Error(T('1D 빔은 아직 화면 메뉴에 없습니다 — AI 에게 「빔 해석」을 시키면 라이브러리 MOD-005 swx_beam 으로 풉니다', '1D beam is not in the menu yet — ask the AI (library MOD-005 swx_beam)'));
+  if (id === 'shell' && P.some(p => !MESH.get(p.comp).shell)) throw new Error(T('쉘 해석은 면(쉘) 격자가 필요합니다 — 격자 크기 창 「닫힌 형상도 겉면 쉘로」 또는 면 파트', 'shell analysis needs a surface mesh'));
+  if (['plane_stress', 'plane_strain', 'axisym'].includes(id)) P.forEach(p => { const M = MESH.get(p.comp);
+    if (!M.shell) throw new Error(T('2D 해석은 XY 평면 위 면 파트가 필요합니다 — ', '2D analysis needs a flat surface part in the XY plane — ') + p.name);
+    const X = M.nodes; let z0 = X[2], bad = false, xmin = Infinity; for (let i = 0; i < X.length; i += 3) { if (Math.abs(X[i + 2] - z0) > 1e-6) bad = true; xmin = Math.min(xmin, X[i]); }
+    if (bad) throw new Error(T('2D 해석은 면이 XY 평면(z 일정)에 있어야 합니다 — ', '2D analysis: the surface must lie in the XY plane — ') + p.name);
+    if (id === 'axisym' && xmin < -1e-6) throw new Error(T('축대칭은 x ≥ 0 (x = 반지름) 이어야 합니다 — ', 'axisymmetric needs x ≥ 0 (x = radius) — ') + p.name); });
+}
 function buildInp() {
   const L = [], o2 = MODEL.order === 2, D = MODEL.def, solver = MODEL.solver || 'ccx';
   const P = MODEL.parts.filter(p => MESH.has(p.comp));
   if (!P.length) throw new Error(T('격자가 없습니다', 'No mesh'));
   const sname = s => String(s).replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'X';
   const anyShell = P.some(p => MESH.get(p.comp).shell);
+  const ID2 = { plane_stress: 'CPS', plane_strain: 'CPE', axisym: 'CAX' }[MODEL.ideal], is2 = !!ID2;   // 해석 유형 (대표님 12/16 "평면 변형·평면 응력·1D 빔·2.5D 쉘 구분")
+  idealCheck(P);
   // CalculiX(ccx 2.21) 문법 — 자체 포트란 솔버 swx_fem 도 같은 글을 읽음(같은 키워드 부분 집합)
   L.push('*HEADING', `Starworks StarCAD Craft FEM export  ${new Date().toISOString()}  model ${MODEL.name}  product ${PROD}`);
   L.push('** 문법 / Syntax: CalculiX ccx 2.21 (.inp, Abaqus 계열). 단위 / Units: mm, N, MPa, t (tonne)');
@@ -663,12 +769,15 @@ function buildInp() {
   P.forEach(p => { const M = MESH.get(p.comp), X = o2 ? M.nodes2 : M.nodes, b = base.get(p.comp).n; L.push(`** part ${p.name}: nodes ${b + 1} ~ ${b + X.length / 3}`);
     for (let i = 0; i < X.length / 3; i++) L.push(`${b + i + 1}, ${X[i * 3].toFixed(6)}, ${X[i * 3 + 1].toFixed(6)}, ${X[i * 3 + 2].toFixed(6)}`); });
   P.forEach(p => { const M = MESH.get(p.comp), bb = base.get(p.comp), es = 'E_' + sname(p.name);
-    L.push(`*ELEMENT, TYPE=${o2 ? M.ty2 : M.ty1}, ELSET=${es}`);
+    L.push(`*ELEMENT, TYPE=${is2 ? ID2 + (o2 ? 6 : 3) : o2 ? M.ty2 : M.ty1}, ELSET=${es}`);
     const per = o2 ? M.per2 : M.per1, A = o2 ? M.E2 : M.E1;
-    for (let e = 0; e < A.length / per; e++) { const r = [bb.e + e + 1]; for (let k = 0; k < per; k++) r.push(bb.n + A[e * per + k] + 1); L.push(r.join(', ')); } });
+    const X0 = o2 ? M.nodes2 : M.nodes, ord = is2 ? (per === 6 ? [0, 2, 1, 5, 4, 3] : [0, 2, 1]) : null;   // 2D 요소는 반시계 방향이어야 함 → 넓이가 음수면 뒤집음
+    for (let e = 0; e < A.length / per; e++) { const r = [bb.e + e + 1]; let idx = [...Array(per).keys()];
+      if (ord) { const a0 = A[e * per], a1 = A[e * per + 1], a2 = A[e * per + 2]; const ar = (X0[a1 * 3] - X0[a0 * 3]) * (X0[a2 * 3 + 1] - X0[a0 * 3 + 1]) - (X0[a2 * 3] - X0[a0 * 3]) * (X0[a1 * 3 + 1] - X0[a0 * 3 + 1]); if (ar < 0) idx = ord; }
+      idx.forEach(k => r.push(bb.n + A[e * per + k] + 1)); L.push(r.join(', ')); } });
   P.forEach(p => { const M = MESH.get(p.comp), es = 'E_' + sname(p.name), mt = 'M_' + sname(p.name);
-    L.push(`*MATERIAL, NAME=${mt}`, `** ${p.mat || ''}`, '*ELASTIC', `${p.E}, ${p.nu}`);
-    if (M.shell) L.push(`*SHELL SECTION, ELSET=${es}, MATERIAL=${mt}`, `${p.t || 1}`); else L.push(`*SOLID SECTION, ELSET=${es}, MATERIAL=${mt}`); });
+    const mm = matOf(p); L.push(`*MATERIAL, NAME=${mt}`, `** ${p.mat || ''}${mm ? ' · ' + matText(mm) : ''}`, '*ELASTIC', `${p.E}, ${p.nu}`);
+    if (is2) L.push(`*SOLID SECTION, ELSET=${es}, MATERIAL=${mt}`, ...(ID2 === 'CAX' ? [] : [`${+MODEL.thick || p.t || 1}`])); else if (M.shell) L.push(`*SHELL SECTION, ELSET=${es}, MATERIAL=${mt}`, `${p.t || 1}`); else L.push(`*SOLID SECTION, ELSET=${es}, MATERIAL=${mt}`); });
   if (P.length > 1) L.push('** 주의: 파트 사이 묶음(Tie)·접촉은 아직 없음 — 파트마다 따로 구속해야 합니다');
   // 절점 집합 (2차면 모서리 중간 절점 포함, 커플링 반원호면 그쪽만)
   const nsetOf = (it) => { const M = MESH.get(it.comp); if (!M) return []; const lin = nodesOf(it); if (!lin.length) return []; const b = base.get(it.comp).n, s = new Set(lin), X = o2 ? M.nodes2 : M.nodes;
@@ -697,6 +806,7 @@ function buildInp() {
   // 압력: 사면체 = 요소 면(P1~P4), 쉘 = 요소 자체(P, 법선 쪽 +)
   const presLines = [];
   MODEL.bcs.filter(b => b.type === 'pressure' && base.has(b.comp)).forEach(b => { const M = MESH.get(b.comp), faces = facesOf(b), eb = base.get(b.comp).e; if (!faces) return;
+    if (is2) { L.push(`** ${b.name}: ${T('2D 해석에서는 면 압력 대신 테두리 힘(절점 세트)을 쓰십시오', 'use edge forces (node set) in 2D')}`); return; }
     if (M.shell) { faces.forEach(f => presLines.push(`${eb + f + 1}, P, ${b.p}`)); return; }
     const fe = faceElems(M); faces.forEach(f => { const r = fe(f); if (r) presLines.push(`${eb + r[0] + 1}, P${r[1]}, ${b.p}`); }); });
   const SO = setLinesOut(s => { const bb = base.get(s.comp); if (!bb) return []; const M = MESH.get(s.comp), on = new Set(s.ids), out = new Set(s.ids.map(v => bb.n + v + 1)); if (o2) midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) out.add(bb.n + m + 1); }); return [...out].sort((x, y) => x - y); }, rp + 1, sname);
@@ -704,13 +814,13 @@ function buildInp() {
   L.push('*STEP', '*STATIC');
   const bl = [];
   MODEL.bcs.forEach(b => { if (!sets.has(b.id) || !sets.get(b.id).length) return; const n = `N_${sname(b.name)}`;
-    if (b.type === 'fixed') bl.push(`${n}, 1, ${shellOf(b) ? 6 : 3}, 0.0`);
-    if (b.type === 'disp') ['ux', 'uy', 'uz'].forEach((k, i) => { if (b[k] !== '' && b[k] != null) bl.push(`${n}, ${i + 1}, ${i + 1}, ${b[k]}`); }); });
+    if (b.type === 'fixed') bl.push(`${n}, 1, ${is2 ? 2 : shellOf(b) ? 6 : 3}, 0.0`);
+    if (b.type === 'disp') (is2 ? ['ux', 'uy'] : ['ux', 'uy', 'uz']).forEach((k, i) => { if (b[k] !== '' && b[k] != null) bl.push(`${n}, ${i + 1}, ${i + 1}, ${b[k]}`); }); });
   MODEL.cps.forEach(c => { if (!rpId.has(c.id)) return; ['ux', 'uy', 'uz', 'rx', 'ry', 'rz'].forEach((k, i) => { if (c[k] !== '' && c[k] != null) bl.push(`${rpId.get(c.id)}, ${i + 1}, ${i + 1}, ${c[k]}`); }); });
   if (bl.length) L.push('*BOUNDARY', ...bl);
   const cl = [];
   MODEL.bcs.forEach(b => { if (b.type !== 'force' || !sets.has(b.id)) return; const ns = sets.get(b.id); if (!ns.length) return; cl.push(`** ${b.name}: ${T('합력을 절점', 'total over')} ${ns.length}${T('개에 고르게', ' nodes')}`);
-    ['fx', 'fy', 'fz'].forEach((k, i) => { if (+b[k]) cl.push(`N_${sname(b.name)}, ${i + 1}, ${(+b[k] / ns.length).toExponential(6)}`); }); });
+    (is2 ? ['fx', 'fy'] : ['fx', 'fy', 'fz']).forEach((k, i) => { if (+b[k]) cl.push(`N_${sname(b.name)}, ${i + 1}, ${(+b[k] / ns.length).toExponential(6)}`); }); });
   MODEL.cps.forEach(c => { if (!rpId.has(c.id)) return; ['fx', 'fy', 'fz'].forEach((k, i) => { if (+c[k]) cl.push(`${rpId.get(c.id)}, ${i + 1}, ${+c[k]}`); }); });
   if (cl.length) L.push('*CLOAD', ...cl);
   if (presLines.length) L.push('*DLOAD', ...presLines);
@@ -1815,7 +1925,7 @@ function toModalInp(text, n) {
   return o.join('\n');
 }
 async function modalRun(n) { n = Math.max(1, Math.min(50, Math.round(+n || +(MODEL.modal && MODEL.modal.n) || 10))); MODEL.type = 'modal'; MODEL.modal = { ...(MODEL.modal || {}), n };  /* 135번: 해석 타입 = 파일 속성 */ const run = runWhere() === 'cloud' ? 'cloud' : 'web'; return solveWeb(run, { modal: n }); }
-window.SWFem = { quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+window.SWFem = { ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; saveLS(); redrawTree(); } return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: redrawTree,
