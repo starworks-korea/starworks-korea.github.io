@@ -179,7 +179,7 @@
   const is2D = n => /\.(dxf|dwg|svg|ai|pdf|drawing_sw)$/i.test(String(n || ''));
   // V233.3: 열기 창에 보일 형식(3D 스캔 비교·로봇 셀 같은 곁들이 파일도) — 어셈블리를 맨 앞에
   const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i;
-  const OPENACC = [...new Set(('.Product_SW,.Part_SW,.Drawing_SW,.RobotCell_SW,' + CAD3D + ',.robotcell_sw,' + CAD2D).split(','))].join(',');
+  const OPENACC = [...new Set(('.Product_SW,.Part_SW,.Drawing_SW,.RobotCell_SW,.Analysis_SW,' + CAD3D + ',.robotcell_sw,.analysis_sw,' + CAD2D).split(','))].join(',');
   const KNOWN = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + '|robotcell_sw|robot_sw|robotprog_sw|machine_sw)$', 'i');
   const known = n => KNOWN.test(String(n || ''));
   /* V233.3 파일 머리로 형식 알아보기(대표님 12/13: 휴대폰 앱이 STEP 을 .bin 으로 받음). 확장자를 모르는 파일만 앞부분을 보고 알맞은 확장자를 붙임.

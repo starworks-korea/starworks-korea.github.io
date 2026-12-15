@@ -1782,4 +1782,18 @@ window.SWFem = { modal: n => modalRun(n), toModalInp, play: o => playStart({ mod
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: redrawTree,
   parseIds, impExport: () => impExportText(), impMarks: () => { const a = []; impLines((p, q) => a.push(p.slice(), q.slice())); return a; }, importInp, loadResults, setDef: k => { DEF = k; MESH.forEach(M => { M.gl = null; }); draw(); }, grow: () => GROW, imp: () => IMP, res: () => RES, nodesOf, fitHole: it => { const M = MESH.get(it.comp); const c = M && (M.shell ? circleFit(M, nodesOf(it)) : null); if (c) Object.assign(it, c); return c; }, checkStale };
+/* 해석 저장 공통 약속(127번, ext/common/swanalysis.js): Product 저장 때 <Product>.<FEM 이름>.Analysis_SW 로 함께, 열 때 되살림.
+   type = MODEL.type(기본 static, 진동 modal/frf), 복합재 = extra.composite(SWComp.state), 읽은 .inp 는 이름만, 결과는 폴더·이름만 */
+function anaItems() {
+  const has = MODEL.parts.length || MODEL.bcs.length || MODEL.nsets.length || MODEL.nbcs.length || IMP; if (!has) return [];
+  let comp; try { comp = window.SWComp && SWComp.state ? SWComp.state() : undefined; } catch (e) { }
+  return [{ name: MODEL.name || 'FEM.1', type: MODEL.type || 'static', model: MODEL, extra: { composite: comp || undefined, inp: IMP ? IMP.name : undefined },
+    results: RES ? { name: RES.name, stages: STG ? STG.list.length : 1, cols: RES.cols } : undefined }];
+}
+function anaLoad(d) {
+  try { MODEL = Object.assign(blank(), d.model || {}); MESH.clear(); RES = null; NID = 1 + Math.max(0, ...allItems().map(x => x.id || 0)); saveLS();
+    const c = d.extra && d.extra.composite; if (c && window.SWComp && SWComp.load) { try { SWComp.load(c); } catch (e) { } }
+    redrawTree(); draw(); tell(T('해석을 함께 열었습니다: ', 'Analysis restored: ') + (MODEL.name || 'FEM.1') + (d.extra && d.extra.inp ? T(' (읽은 .inp ', ' (imported .inp ') + d.extra.inp + T(' 는 폴더에서 다시 여십시오)', ' — reopen it from its folder)') : '')); return true; } catch (e) { return false; }
+}
+if (window.SWAnalysis) SWAnalysis.add({ id: 'fem', types: ['static', 'modal', 'frf'], items: () => anaItems(), load: d => anaLoad(d) });
 })();
