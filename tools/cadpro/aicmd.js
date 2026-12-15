@@ -221,20 +221,37 @@
   const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
   const nums = a => a.map(x => num(x, 'value'));
   const rbLoad = async id => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); if (!SWRobotWB.shown()) SWRobotWB.enter(); for (let k = 0; k < 150 && !SWRobotWB.ready(); k++) await sleep(100); await SWRobotWB.ready(); return RB({ cmd: 'robot.load', id }); };
-  def('robot', '로봇', 'list|load <id>|joints q1 q2 …|goto x y z [rx ry rz] [L]|point [J|L]|play|clear|run {JSON}', ['로봇 작업대를 글로 (자세·이동·점·재생)', 'Robot workbench by text (pose, move, points, play)'], async o => {
-    const sub = String(o.pos[0] || '').toLowerCase();
+  // 12/16 대표님 지침서 v3 9장: 원호 점(arc), 모르는 점 종류는 ERR, 점 속도 vel=, 점 지우기·고치기, 점 목록·경로 검사·회사별 프로그램 글을 터미널로
+  const RBUSE = 'robot: list | load <id> | joints … | goto x y z [rx ry rz] [L] [vel=] | point J|L [vel=] | arc vx vy vz ex ey ez [angle=] [vel=] | points | del N | set N [vel=] [type=J|L] [here] | play | clear | check | program | api | run {JSON}';
+  def('robot', '로봇', 'list|load <id>|joints q1 q2 …|goto x y z [rx ry rz] [L]|point J|L [vel=]|arc vx vy vz ex ey ez [angle=]|points|del N|set N [vel=] [here]|play|clear|check|program|api|run {JSON}', ['로봇 작업대를 글로 (자세·이동·점·원호·재생·프로그램)', 'Robot workbench by text (pose, move, points, arcs, play, program)'], async o => {
+    const sub = String(o.pos[0] || '').toLowerCase(), vel = o.kv.vel !== undefined ? num(o.kv.vel, 'vel') : undefined;
     if (sub === 'list') { const r = await SWRobotWB.run({ cmd: 'robot.list' }).catch(() => null); return { text: (r && r.robots || []).map(b => `${b.id} — ${b.title}`).join('\n') || 'robot load doosan_a0509' }; }
     if (sub === 'load' || sub === '불러오기') { const r = await rbLoad(need(o.pos[1], 'id')); return { text: T('로봇: ', 'robot: ') + r.robot }; }
-    if (sub === 'run') { const r = await RB(JSON.parse(o.raw.replace(/^\S+\s+\S+\s*/, ''))); return { text: JSON.stringify(r).slice(0, 400) }; }
+    if (sub === 'api') { const r = await SWRobotWB.run({ cmd: '?' }).catch(() => ({})); return { text: T('robot run {"cmd":"…", …} 로 부를 수 있는 것:\n', 'Callable with robot run {"cmd":"…", …}:\n') + (r.commands || []).join(', ') + T('\n예) robot run {"cmd":"check.pose"}', '\ne.g. robot run {"cmd":"check.pose"}') }; }
+    if (sub === 'run') { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); const c = JSON.parse(raw || '{}'); if (!c.cmd) throw new Error(T('robot run 에는 {"cmd":"…"} 가 있어야 합니다 — 목록은 robot api', 'robot run needs {"cmd":"…"} — see robot api')); const r = await RB(c); return { text: JSON.stringify(r).slice(0, 1200) }; }
     if (!(SWRobotWB.state() || {}).robot) await rbLoad('doosan_a0509');
+    const cur = () => (SWRobotWB.state() || {}).pose || [0, 0, 0, 180, 0, 0];
+    const fill = v => { const c = cur(); return v.length >= c.length ? v.slice(0, c.length) : v.concat(c.slice(v.length)); };
     if (sub === 'joints' || sub === '관절') { const r = await RB({ cmd: 'robot.joints', q: nums(o.pos.slice(1)) }); return { text: 'q = ' + r.q.map(v => (+v).toFixed(1)).join(', ') }; }
-    if (sub === 'goto' || sub === '이동') { const L = o.pos.some(p => /^l$/i.test(p)), v = nums(o.pos.slice(1).filter(p => !/^[lj]$/i.test(p))); const cur = (SWRobotWB.state() || {}).pose || [0, 0, 0, 180, 0, 0];
-      const pose = v.length >= cur.length ? v.slice(0, cur.length) : v.concat(cur.slice(v.length)); const r = await RB({ cmd: 'move.goto', pose, type: L ? 'L' : 'J', vel: o.kv.vel ? num(o.kv.vel, 'vel') : undefined }, T('갈 수 없는 자세', 'unreachable pose')); return { text: 'q = ' + r.q.map(x => (+x).toFixed(1)).join(', ') }; }
-    if (sub === 'point' || sub === '점') { const r = await RB({ cmd: 'point.add', type: o.pos.some(p => /^l$/i.test(p)) ? 'L' : 'J' }); return { text: T(`점 ${r.count}개`, `${r.count} points`) }; }
-    if (sub === 'play' || sub === '재생') { await RB({ cmd: 'sim.play' }); return { text: T('재생 끝', 'played') }; }
+    if (sub === 'goto' || sub === '이동') { const L = o.pos.some(p => /^l$/i.test(p)), v = nums(o.pos.slice(1).filter(p => !/^[lj]$/i.test(p)));
+      const r = await RB({ cmd: 'move.goto', pose: fill(v), type: L ? 'L' : 'J', vel }, T('갈 수 없는 자세', 'unreachable pose')); return { text: 'q = ' + (r.q || []).map(x => (+x).toFixed(1)).join(', ') }; }
+    if (sub === 'point' || sub === '점') { const ty = o.pos[1] === undefined ? 'J' : String(o.pos[1]).toUpperCase();
+      if (ty === 'C') throw new Error(T('원호는 robot arc 경유x y z 끝x y z [angle=도] 로 넣으십시오', 'Add arcs with robot arc vx vy vz ex ey ez [angle=deg]'));
+      if (ty !== 'J' && ty !== 'L') throw new Error(T(`점 종류 "${o.pos[1]}" 는 없습니다 — J 또는 L`, `No point type "${o.pos[1]}" — use J or L`));
+      const r = await RB({ cmd: 'point.add', type: ty, vel }); return { text: T(`점 ${r.count}개`, `${r.count} points`) }; }
+    if (sub === 'arc' || sub === '원호') { const v = nums(o.pos.slice(1)); if (v.length !== 6) throw new Error(T('robot arc 경유x 경유y 경유z 끝x 끝y 끝z [angle=도] [vel=mm/s] — 숫자 6개', 'robot arc vx vy vz ex ey ez [angle=deg] [vel=mm/s] — 6 numbers'));
+      const r = await RB({ cmd: 'point.arc', via: v.slice(0, 3), end: v.slice(3, 6), angle: o.kv.angle !== undefined ? num(o.kv.angle, 'angle') : undefined, vel });
+      return { text: T(`원호 점 — 반지름 ${r.radius} mm, ${r.sweep}°, 길이 ${r.length} mm, 중심 ${r.center.join(', ')} · 점 ${r.count}개`, `arc point — R ${r.radius} mm, ${r.sweep}°, length ${r.length} mm, center ${r.center.join(', ')} · ${r.count} points`) }; }
+    if (sub === 'points' || sub === '점목록') { const r = await RB({ cmd: 'point.list' }); const f = a => a.map(x => (+x).toFixed(1)).join(', ');
+      return { text: r.points.map((p, i) => `P${i + 1} ${p.type === 'C' ? 'MoveC' : p.type === 'L' ? 'MoveL' : 'MoveJ'} (${f(p.pose)}) vel=${p.vel}` + (p.type === 'C' ? ` via=(${f(p.via)})` + (p.angle ? ` angle=${p.angle}` : '') : '')).join('\n') || T('점 없음', 'no points') }; }
+    if (sub === 'del' || sub === 'delete' || sub === '지움') { const r = await RB({ cmd: 'point.delete', index: need(o.pos[1] && num(String(o.pos[1]).replace(/^P/i, ''), 'N'), 'N') }); return { text: T(`지움 · 점 ${r.count}개`, `deleted · ${r.count} points`) + (r.warn ? ' · ' + r.warn : '') }; }
+    if (sub === 'set' || sub === '고침') { const r = await RB({ cmd: 'point.set', index: need(o.pos[1] && num(String(o.pos[1]).replace(/^P/i, ''), 'N'), 'N'), vel, type: o.kv.type, here: o.pos.some(p => /^(here|여기)$/i.test(p)) }); return { text: `P${o.pos[1]} ${r.point.type} (${r.point.pose.map(x => (+x).toFixed(1)).join(', ')}) vel=${r.point.vel}` }; }
+    if (sub === 'play' || sub === '재생') { const r = await RB({ cmd: 'sim.play' }, T('재생 중 멈춤(충돌·한계·갈 수 없는 자세)', 'stopped during play (collision, limit or unreachable)')); return { text: T('재생 끝', 'played') }; }
     if (sub === 'clear') { await RB({ cmd: 'point.clear' }); return { text: T('점 지움', 'points cleared') }; }
-    if (sub === 'check') { const r = await RB({ cmd: 'check.pose' }).catch(e => ({ ok: false, error: e.message })); return { text: JSON.stringify(r) }; }
-    throw new Error('robot: list | load <id> | joints … | goto x y z [rx ry rz] [L] | point [J|L] | play | clear | check | run {JSON}');
+    if (sub === 'check') { const a = await SWRobotWB.run({ cmd: 'check.path' }).catch(e => ({ ok: false, issues: [e.message] })); const b = await SWRobotWB.run({ cmd: 'check.pose' }).catch(() => ({}));
+      return { text: (a.ok ? T('경로 문제 없음', 'path OK') : T('경로 문제:\n', 'path issues:\n') + (a.issues || []).join('\n')) + T(' · 지금 자세 ', ' · current pose ') + (b.ok ? 'OK' : JSON.stringify(b)) }; }
+    if (sub === 'program' || sub === '프로그램') { const r = await RB({ cmd: 'prog.text' }); return { text: `# ${r.lang} (${r.robot})\n` + (r.text || T('점이 없습니다', 'no points')) }; }
+    throw new Error(RBUSE);
   }, { raw: true });
 
   // 12/15 대표님 "어떤 AI 든 우리 환경을 한 번에 알게": AI 안내서 한 파일(ext/code/swcode.js 가 만듦) — 터미널 [AI 안내서 복사] 단추와 같은 글
