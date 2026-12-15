@@ -258,8 +258,14 @@
   const KEEP = /^(cmd|sk|part|gsd|asm|draft)$/;
   const ipc0 = window.ipc && window.ipc.postMessage;
   let fromRun = 0;
-  if (ipc0) window.ipc.postMessage = s => { if (M.on && !fromRun) { try { const v = JSON.parse(s); if (KEEP.test(v.t) && !(v.t === 'cmd' && v.c === 'PowerCommand')) M.lines.push('ipc ' + s); } catch (e) {} } return ipc0.call(window.ipc, s); };
-  const rec = (l, r) => { if (M.on && r.ok && !r.read && !/^macro\b/i.test(l)) M.lines.push(l); };
+  // 12/16 코드 ↔ 화면 양방향: 기록 듣는 곳(SW.onRecord) — 코드 모델링(swcode.js)이 화면 작업을 .swcad 에 붙일 때 씀
+  const RL = new Set(); const emit = o => { RL.forEach(f => { try { f(o); } catch (e) {} }); };
+  // 엔진(engine.js)이 일꾼(worker)을 켜면서 window.ipc.postMessage 를 새로 갈아 끼우므로, 갈아 끼워도 기록이 살도록 속성으로 감쌈
+  let ipcIn = ipc0;
+  const ipcWrap = s => { if (!fromRun) { try { const v = JSON.parse(s); const keep = KEEP.test(v.t) && !(v.t === 'cmd' && v.c === 'PowerCommand');
+    if (M.on && keep) M.lines.push('ipc ' + s); if (RL.size) emit({ kind: 'ipc', t: v.t, keep, v, s }); } catch (e) {} } return ipcIn.call(window.ipc, s); };
+  if (ipc0) { try { Object.defineProperty(window.ipc, 'postMessage', { configurable: true, enumerable: true, get: () => ipcWrap, set: f => { ipcIn = f; } }); } catch (e) { window.ipc.postMessage = ipcWrap; } }
+  const rec = (l, r) => { if (r.ok && !r.read && !/^macro\b/i.test(l)) { if (M.on) M.lines.push(l); if (RL.size) emit({ kind: 'line', text: l }); } };
   // 명령 창으로 실행한 것은 글 줄로만 남기고, 그 사이 나간 ipc 는 겹쳐 적지 않는다
   const run0 = run;
   const runRec = text => { fromRun++; return run0(text).finally(() => { fromRun--; }); };
@@ -283,7 +289,7 @@
   // ---------------------------------------------------------------- JS 창구 (홈페이지판·AI 확장용)
   const commands = () => C.map(c => ({ name: c.name, ko: c.ko, args: c.args, desc: T(c.desc[0], c.desc[1]), read: !!c.read }));
   Object.assign(window.SW, {
-    run: runRec, commands,
+    run: runRec, commands, onRecord: f => { RL.add(f); return () => RL.delete(f); },
     tree: () => flat().map(n => ({ id: n.id, name: n.label, kind: n.k, hidden: !!n.hid })),
     macro: { start: () => runRec('macro start'), stop: () => runRec('macro stop'), lines: () => M.lines.slice(), play: t => runRec(String(t || '')) },
   });
