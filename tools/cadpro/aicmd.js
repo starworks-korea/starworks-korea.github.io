@@ -297,6 +297,7 @@
 
   // 12/15 대표님 "어떤 AI 든 우리 환경을 한 번에 알게": AI 안내서 한 파일(ext/code/swcode.js 가 만듦) — 터미널 [AI 안내서 복사] 단추와 같은 글
   const aiGuide = () => (window.SWCode && typeof SWCode.guide === 'function') ? SWCode.guide() : help();
+  def('draft', '도면', 'front|proj|std|iso|section|detail|scale|move|list|geom|dim|centerline|balloon|bom|text|frame|sheet|update|undo|export …', ['도면(드래프팅)을 글로: draft front Part1 → draft proj top → draft proj right → draft centerline all → draft dim overall → draft dim dia all → draft frame A3 title:… → draft export dxf pdf (draft help = 전체)', 'Drawings (drafting) by text: draft front Part1 → proj top → proj right → centerline all → dim overall → dim dia all → frame A3 title:… → export dxf pdf (draft help = all)'], async o => { if (!window.SWDraft) throw new Error(T('도면 화면(draft.js)을 읽지 못했습니다', 'draft.js not loaded')); return window.SWDraft.cmd(o); });
   def('aiguide', 'AI안내서', '', ['AI 안내서 전체(명령·.swcad 문법·창구·규칙) — AI 가 처음 연결될 때 자동으로 받는 글', 'Full AI guide (commands, .swcad syntax, APIs, rules) — sent to an AI automatically on first contact'], () => ({ text: aiGuide() }), { read: true });
   def('cmd', '명령', '<엔진명령> [JSON]', ['엔진 명령 직접(고급)', 'Raw engine command (advanced)'], o => { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); SW.cmd(need(o.pos[0], 'name'), raw ? JSON.parse(raw) : null); }, { raw: true });
   def('ipc', 'ipc', '<JSON>', ['매크로가 기록한 한 줄(고급)', 'One recorded macro line (advanced)'], o => { const v = JSON.parse(o.raw.replace(/^\S+\s*/, '')); SW.send(v); }, { raw: true });
@@ -304,7 +305,7 @@
   def('macro', '매크로', 'start|stop|save|open|play|show', ['명령 기록·저장·재실행', 'Record / save / replay commands'], o => macroCmd(o), { read: true });
 
   const byName = {}; C.forEach(c => { byName[c.name] = c; byName[c.ko] = c; });
-  Object.assign(byName, { 패드: byName.pad, 포켓: byName.pocket, 사각: byName.rect, rectangle: byName.rect, ls: byName.tree, '?': byName.help, ai: byName.aiguide, guide: byName.aiguide, 안내서: byName.aiguide, del: byName.delete, 지움: byName.delete });
+  Object.assign(byName, { 패드: byName.pad, 포켓: byName.pocket, 사각: byName.rect, rectangle: byName.rect, ls: byName.tree, '?': byName.help, ai: byName.aiguide, guide: byName.aiguide, 안내서: byName.aiguide, del: byName.delete, 지움: byName.delete, drw: byName.draft, drawing: byName.draft });
 
   // 작업별 첫 명령 — help 맨 위. AI 도 사람도 여기서 시작 (대표님 12/16: 연결된 AI 는 마우스로 창을 채우지 말고 글 명령)
   const START = () => T('AI·처음 쓰는 분 — 작업별 첫 명령 (마우스로 창을 하나하나 채우지 말고 이 칸에 치세요):',
@@ -314,10 +315,12 @@
     ['진동', 'Vibration', 'fem add; fem material al; fem mesh; fem fix xmin; fem modal 6'],
     ['로봇', 'Robot', 'robot list; robot load <id>'],
     ['모델링', 'Modeling', 'sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3'],
+    ['도면', 'Drawing', 'draft front; draft proj top; draft proj right; draft dim overall; draft export dxf'],
     ['더 보기', 'More', 'help <명령> · aiguide (AI 안내 전체)'],
   ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n' +
     T('  → 예제·기본값으로 먼저 돌려 결과를 보여 주고, 실제 조건(치수·속도·소재)은 그 뒤에 물어 바꾸세요.\n', '  → Run the example / defaults first and show the result; ask for the real conditions afterwards.\n');
   const help = w => {
+    if (w && byName[w.toLowerCase()] === byName.draft && window.SWDraft) return SWDraft.help();
     if (w && byName[w.toLowerCase()]) { const c = byName[w.toLowerCase()]; return `${c.name} (${c.ko}) ${c.args} — ${T(c.desc[0], c.desc[1])}`; }
     return START() + '\n' + T('커맨드 터미널 명령 (한 줄에 ; 로 여러 개, AI 에게 알려 줄 때는 aiguide):', 'Command Terminal commands (separate with ;  — for an AI, use aiguide):') + '\n' + C.map(c => `  ${c.name} ${c.args}  — ${T(c.desc[0], c.desc[1])}`).join('\n') +
       T('\n예) sketch xy; rect 0,0 100,50; pad length:20; fillet r:3  (length=20 처럼 = 도 됩니다)', '\ne.g. sketch xy; rect 0,0 100,50; pad length:20; fillet r:3  (length=20 also works)');
