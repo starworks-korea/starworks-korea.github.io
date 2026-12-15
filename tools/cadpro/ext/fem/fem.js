@@ -40,7 +40,7 @@ const ICONS = {
   fem_save: ['FEM 정의 저장 (.Fem_SW)', 'Save FEM Definition (.Fem_SW)'],
   fem_open: ['폴더 열기 (해석 입력 .inp 와 결과를 폴더에서 찾음)', 'Open Folder (finds the .inp and its results)'],
   fem_exit: ['FEM 나가기 (어셈블리로)', 'Exit FEM (back to Assembly)'],
-  fem_solver: ['솔버 바꾸기 (SWX-FE 포트란 ↔ CalculiX)', 'Switch Solver (SWX-FE Fortran / CalculiX)'],
+  fem_solver: ['해석 실행 위치 (브라우저 · 내 PC=VS Code · 내 클라우드)', 'Where to Solve (Browser · My PC=VS Code · My Cloud)'],
   fem_solve: ['풀기 (PC 솔버 실행 → 결과 폴더)', 'Solve (run the PC solver → result folder)'],
   fem_nset: ['절점 세트 (면·곡면·테두리·절점·블록·상자·번호·좌표 조건)', 'Node Set (face, edge, node, block, box, numbers, coordinates)'],
   fem_rp: ['기준점 RP (좌표 또는 원 가운데)', 'Reference Point (coordinates or circle centre)'],
@@ -906,7 +906,7 @@ function stagesOf(list) {
   const out = [], swx = new Map();
   list.forEach(f => { const m = /^(disp|field)_(.+)\.csv$/i.exec(f.name); if (!m) return; const dir = f.path.slice(0, f.path.length - f.name.length) || './', k = dir + '|' + m[2]; let g = swx.get(k); if (!g) { g = { series: dir, tag: m[2], files: [] }; swx.set(k, g); } g.files.push(f); });
   [...swx.values()].sort((a, b) => a.series.localeCompare(b.series) || tagKey(a.tag) - tagKey(b.tag)).forEach(g => out.push({ kind: 'swx', series: 'SWX-FE · ' + g.series, tag: g.tag, label: tagLab(g.tag), files: g.files }));
-  list.filter(f => /\.(frd|swres)$/i.test(f.name)).sort((a, b) => a.path.localeCompare(b.path)).forEach(f => out.push({ kind: /\.frd$/i.test(f.name) ? 'frd' : 'one', series: (/\.frd$/i.test(f.name) ? 'CalculiX · ' : '') + f.path, label: f.name, files: [f] }));
+  list.filter(f => /\.(frd|swres)$/i.test(f.name)).sort((a, b) => a.path.localeCompare(b.path)).forEach(f => out.push({ kind: /\.frd$/i.test(f.name) ? 'frd' : 'one', series: (/\.frd$/i.test(f.name) ? (/^In_browser\//.test(f.path) ? T('브라우저 솔버 · ', 'Browser solver · ') : 'CalculiX · ') : '') + f.path, label: f.name, files: [f] }));
   return out;
 }
 async function loadFolder(list, quiet) {
@@ -1343,28 +1343,69 @@ function femShellState(s) {
   if (!running && POLL) { clearInterval(POLL); POLL = 0; }
 }
 /* 웹(브라우저)판: 솔버 프로그램을 돌릴 수 없음 → 이유와 다음 할 일을 창으로, 입력 파일은 바로 내려받기 — 대표님 12/15 "솔빙이 안 됨" */
-async function solveWeb() {
-  const solid = MODEL.parts.some(p => MESH.has(p.comp)); let why = '';
+/* ───── 해석 실행 위치 (123번 기획서, 대표님 12/16 "무료 배포판 — 각자 자기 계정으로") ─────
+   web = 브라우저 안 Rust 솔버(femsolve.wasm, 선형 정적, 누구나·휴대폰·태블릿), pc = 내 PC(VS Code·설치판), cloud = 내 클라우드(사용자가 올린 솔버 주소·키), ai = 내 AI 계정(준비 중).
+   키·주소는 이 브라우저(localStorage)에만 두고 어디로도 보내지 않음. */
+const RUNKEY = LSKEY + 'run', CLOUDKEY = LSKEY + 'cloud';
+const runWhere = () => { const v = localStorage.getItem(RUNKEY); return v || (SH ? 'pc' : 'web'); };
+const RUNS = { web: ['브라우저 안', 'In browser'], pc: ['내 PC (VS Code)', 'My PC (VS Code)'], cloud: ['내 클라우드', 'My cloud'], ai: ['내 AI 계정', 'My AI account'] };
+const say = (t, x) => (window.notice ? notice(t, x) : tell(String(x).replace(/\n+/g, ' ')));
+async function solveWeb(run) {
+  run = run || runWhere(); let inp, why = '';
+  const solid = MODEL.parts.some(p => MESH.has(p.comp));
   if (!solid && !IMP) why = T('풀 모델이 없습니다 — 파트를 넣어 [격자 생성]을 하거나 해석 입력(.inp) 폴더를 여십시오', 'Nothing to solve — mesh a part or open an .inp folder');
   else if (solid && !MODEL.bcs.length && !MODEL.cps.length && !(MX(), MODEL.nbcs.length)) why = T('구속·하중이 하나도 없습니다 — 고정·변위·힘을 먼저 넣으십시오', 'No restraints or loads yet');
-  if (!why) { try { await ACT.fem_export(); } catch (e) { why = String(e.message || e); } }
-  const s = MODEL.solver || 'ccx', txt = why ? why : T(`이 화면(웹 브라우저)은 솔버 프로그램을 직접 실행할 수 없습니다. 해석 입력 파일(.inp)을 방금 내려받았습니다.\n\n1. PC 설치판(스타캐드 크래프트)에서 [풀기]를 누르면 바로 풉니다 (${s === 'ccx' ? 'CalculiX' : 'SWX-FE 포트란'}).\n2. 또는 명령 창에서: ${s === 'ccx' ? 'ccx -i <파일 이름에서 .inp 를 뺀 것>' : 'swx_fe2d <파일>.inp'}\n3. 끝나면 결과 폴더를 [결과 폴더 열기]로 여십시오 (기본 = 마지막 단계).`,
-    `This browser page cannot run the solver. The solver input (.inp) was downloaded.\n1. In the PC app press Solve.\n2. Or run: ${s === 'ccx' ? 'ccx -i <name>' : 'swx_fe2d <name>.inp'}\n3. Then open the results folder.`);
-  if (window.notice) notice(T('풀기', 'Solve'), txt); else tell(txt.replace(/\n+/g, ' '));
+  if (!why) { try { if (await checkStale()) return; inp = solveInput(); } catch (e) { why = String(e.message || e); } }
+  if (why) return say(T('풀기', 'Solve'), why);
+  if (run === 'pc') return say(T('풀기 — 내 PC', 'Solve — My PC'), T('내 PC 로 풀기는 VS Code(스타캐드 크래프트 확장)나 PC 설치판에서 됩니다. 이 웹 화면에서는 [솔버] 단추로 실행 위치를 「브라우저 안」이나 「내 클라우드」로 바꾸십시오.', 'Solving on your PC runs in VS Code (extension) or the PC app. Here, use the Solver button to pick In browser or My cloud.'));
+  if (run === 'ai') return say(T('풀기 — 내 AI 계정', 'Solve — My AI account'), T('AI 계정(Claude·GPT)으로 풀기는 아직 시험 중입니다. 지금은 「브라우저 안」이나 「내 클라우드」를 쓰십시오.', 'Solving with an AI account is being tested. Use In browser or My cloud for now.'));
+  const base = inp.name.replace(/\.inp$/i, ''); const t0 = performance.now();
+  const tick = setInterval(() => busy(true, T(`${RUNS[run][0]}에서 푸는 중 … ${((performance.now() - t0) / 1000).toFixed(0)} 초`, `Solving ${RUNS[run][1].toLowerCase()} … ${((performance.now() - t0) / 1000).toFixed(0)} s`)), 500);
+  let out; try { out = run === 'cloud' ? await solveCloud(inp) : await solveBrowser(inp); } catch (e) { out = { err: String(e.message || e) }; } finally { clearInterval(tick); busy(false); }
+  if (out.err) return say(T('풀기 실패', 'Solve failed'), out.err + (run === 'web' ? T('\n\n큰 모델·비선형·균열 진전은 VS Code(내 PC)나 내 클라우드로 푸십시오.', '\n\nLarge, nonlinear or crack-growth models: solve on your PC (VS Code) or your cloud.') : ''));
+  let J = {}; try { J = JSON.parse(out.json || '{}'); } catch (e) { }
+  await loadFolder([{ name: base + '.frd', path: RUNS[run][1].replace(/\W+/g, '_') + '/' + base + '.frd', text: out.frd }], true);
+  const rf = (J.rf || []).map(r => (r.node ? 'RP ' + r.node : r.set) + ' RF ' + r.rf.map(v => (+v).toFixed(1)).join(', ') + ' N').join(' · ');
+  tell(T(`${RUNS[run][0]}에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved ${RUNS[run][1].toLowerCase()} in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)} · 반복 ${J.iter}회`, ` · ${fmtN(J.eq)} DOF · ${J.iter} iterations`) : '') + (out.mem ? ` · ${(out.mem / 1048576).toFixed(0)} MB` : '') + (rf ? ' · ' + rf : '') + ((J.warn || []).length ? ' · ' + T('주의: ', 'note: ') + J.warn.join(' / ') : ''));
 }
-ACT.fem_solver = () => {
-  if (!SH) { MODEL.solver = (MODEL.solver || 'ccx') === 'ccx' ? 'swx' : 'ccx'; saveLS(); redrawTree(); return tell(T('내보낼 해석 모듈: ', 'Export solver: ') + SOLVERS[MODEL.solver][0]); }
-  const want = (SH.solver || 'swx') === 'ccx' ? 'swx' : 'ccx';
-  if (want === 'ccx' && !(SH.solvers && SH.solvers.ccx)) return tell(T('CalculiX(ccx.exe)가 이 PC 에 없습니다 — SWX-FE(포트란)로 풉니다. ccx 를 프로그램 옆 solvers 폴더나 PATH 에 두면 고를 수 있습니다', 'CalculiX (ccx.exe) not found — solving with SWX-FE (Fortran)'));
-  MODEL.solver = want; saveLS(); SW.send({ t: 'fem', op: 'solver', name: want });
-};
+function solveBrowser(inp) {
+  return new Promise(res => { let w; try { w = new Worker(new URL(BASE + 'femsolve_worker.js' + VERQ, location.href).href); } catch (e) { return res({ err: T('이 브라우저는 일꾼(Worker)을 못 씁니다: ', 'Web Worker unavailable: ') + e.message }); }
+    w.onmessage = e => { w.terminate(); res(e.data); }; w.onerror = e => { w.terminate(); res({ err: T('브라우저 메모리가 모자라거나 일꾼이 멈췄습니다 — 격자를 줄이거나 VS Code·내 클라우드로 푸십시오', 'Browser ran out of memory or the worker stopped — use a coarser mesh, or solve on PC / your cloud') + (e.message ? ' (' + e.message + ')' : '') }); };
+    w.postMessage({ wasm: new URL(BASE + 'femsolve.wasm' + VERQ, location.href).href, text: inp.text }); });
+}
+/* 내 클라우드: POST <주소>/solve, 본문 = .inp 글, 머리 Authorization: Bearer <키>, X-Solver: ccx|swx → 답 = .frd 글 (안내서 cad-shell/fem/cloud/README.md) */
+async function solveCloud(inp) {
+  let c = {}; try { c = JSON.parse(localStorage.getItem(CLOUDKEY) || '{}'); } catch (e) { }
+  if (!c.url) return { err: T('내 클라우드 주소가 없습니다 — [솔버] 단추에서 주소와 키를 넣으십시오', 'No cloud address — set it with the Solver button') };
+  const r = await fetch(c.url.replace(/\/+$/, '') + '/solve', { method: 'POST', headers: { 'Content-Type': 'text/plain', 'Authorization': 'Bearer ' + (c.key || ''), 'X-Solver': MODEL.solver || 'ccx' }, body: inp.text });
+  const t = await r.text(); if (!r.ok) return { err: T('클라우드 답: ', 'Cloud answered: ') + r.status + ' ' + t.slice(0, 300) };
+  return { frd: t, json: r.headers.get('X-Result-Json') || '{}' };
+}
+function runDlg() {
+  let c = {}; try { c = JSON.parse(localStorage.getItem(CLOUDKEY) || '{}'); } catch (e) { }
+  const cur = runWhere(), opt = k => `<label style="display:block;margin:3px 0"><input type=radio name=femrun value=${k}${k === cur ? ' checked' : ''}> ${T(...RUNS[k])}</label>`;
+  const b = dlg(T('해석 실행 위치', 'Where to solve'), `${opt('web')}<p class=nt>${T('누구나 무료 · 휴대폰·태블릿 · 선형 정적(2D·3D)', 'Free · phone & tablet · linear static (2D/3D)')}</p>${opt('pc')}<p class=nt>${T('VS Code(스타캐드 크래프트 확장)·PC 설치판 · CalculiX·포트란 · 비선형·균열 진전', 'VS Code extension / PC app · CalculiX & Fortran · nonlinear, crack growth')}</p>${opt('cloud')}<p class=nt>${T('내 클라우드 계정에 올린 솔버', 'Solver you deployed on your own cloud')}</p>
+    <div class=row><span>${T('주소', 'URL')}</span><input data-k=url value="${(c.url || '').replace(/"/g, '&quot;')}" placeholder="https://…run.app" style="width:15em"></div><div class=row><span>${T('키', 'Key')}</span><input data-k=key type=password value="${(c.key || '').replace(/"/g, '&quot;')}" style="width:15em"></div>
+    ${opt('ai')}<p class=nt>${T('Claude·GPT 키 (시험 중)', 'Claude/GPT key (testing)')}</p>
+    <div class=row><span>${T('.inp 솔버', '.inp solver')}</span><select data-k=sv><option value=ccx${(MODEL.solver || 'ccx') === 'ccx' ? ' selected' : ''}>CalculiX</option><option value=swx${MODEL.solver === 'swx' ? ' selected' : ''}>SWX-FE</option></select></div>
+    <p class=nt>${T('키·주소는 이 브라우저에만 저장됩니다.', 'Key and URL stay in this browser only.')}</p>`, b => {
+    const v = (b.querySelector('input[name=femrun]:checked') || {}).value || 'web'; localStorage.setItem(RUNKEY, v);
+    localStorage.setItem(CLOUDKEY, JSON.stringify({ url: b.querySelector('[data-k=url]').value.trim(), key: b.querySelector('[data-k=key]').value.trim() }));
+    const sv = b.querySelector('[data-k=sv]').value; if (sv !== MODEL.solver) { MODEL.solver = sv; saveLS(); if (SH) SW.send({ t: 'fem', op: 'solver', name: sv }); }
+    redrawTree(); tell(T('해석 실행 위치: ', 'Solve on: ') + T(...RUNS[v]));
+  });
+  return b;
+}
+ACT.fem_solver = () => runDlg();   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
+function solveInput() {   // → {name, text} (읽은 .inp 그대로 또는 고친 것, 아니면 CAD 정의로 만든 것)
+  if (IMP && IMP.text && !MODEL.parts.some(p => MESH.has(p.comp))) return { name: IMP.name.split('/').pop(), text: impChanged() ? impExportText() : (IMP.lines ? IMP.lines.join('\n') : IMP.text) };
+  return { name: (PROD || 'Product1').replace(/\.[^.]*$/, '') + '_' + MODEL.name.replace(/\W+/g, '') + '.inp', text: buildInp().text };
+}
 ACT.fem_solve = () => {
-  if (!SH) return solveWeb();
-  if (0) return tell(T('풀기는 PC 설치판에서 됩니다 — 이 화면에서는 [해석 입력 내보내기]로 .inp 를 받아 솔버로 푸십시오', 'Solve runs in the PC app — here, export the .inp and run the solver'));
-  let name, text;
-  if (IMP && IMP.text && !MODEL.parts.some(p => MESH.has(p.comp))) { name = IMP.name; try { text = impChanged() ? impExportText() : IMP.text; } catch (e) { return tell(e.message); } }
-  else { try { text = buildInp().text; } catch (e) { return tell(T('풀 입력이 없습니다: ', 'Nothing to solve: ') + e.message); } name = (PROD || 'Product1').replace(/\.[^.]*$/, '') + '_' + MODEL.name.replace(/\W+/g, '') + '.inp'; }
-  SW.send({ t: 'fem', op: 'solve', name, text });
+  const run = runWhere();
+  if (!SH || run !== 'pc') return solveWeb(run);
+  let r; try { r = solveInput(); } catch (e) { return tell(T('풀 입력이 없습니다: ', 'Nothing to solve: ') + e.message); }
+  SW.send({ t: 'fem', op: 'solve', name: r.name, text: r.text });
 };
 /* ───── 절점 세트·기준점·세트 커플링·세트 구속/하중·시간 이력 — 대표님 12/15 "노드를 잡아 하중·변위를, 시간–하중/변위/속도 그래프로" (121번 기획서) ───── */
 const MX = () => { ['nsets', 'rps', 'scps', 'nbcs', 'amps'].forEach(k => { if (!Array.isArray(MODEL[k])) MODEL[k] = []; }); return MODEL; };
