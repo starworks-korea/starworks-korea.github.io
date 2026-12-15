@@ -97,6 +97,10 @@ function makeCalc(inst) {
     judge(o) { inp([...o.scores.map(Number), o.deform ? 1 : 0]); E.dc_judge(); return Object.assign({ ok: true }, JSON.parse(this.txt())); },
     loopclose(o) { const sl = o.slot | 0; const k = E.dc_loop_close(sl, o.axis | 0, o.seam == null || o.seam === '' ? NaN : +o.seam, o.dedup === false ? 0 : 1); if (k !== 0) return { ok: false, code: k }; const q = out(21);
       return Object.assign({ ok: true, open: !!q[0], radius: q[1], axis: [q[2], q[3], q[4]], center: [q[5], q[6], q[7]], seam: q[8], overlap: q[9], before: [q[10], q[11]], after: [q[12], q[13]], rot: q[14], trans: q[15], deleted: q[16], lv: [q[17], q[18], q[19]], pairs: q[20], undo: E.dc_undo_n(sl) }, meshOf(sl)); },
+    // 12/16 MESH 통합 제어: 점으로 평면 · 평면에 맞추기(위/아래·블록) · 메쉬 강체 이동 (devcalc dc_plane_pts·dc_flat_to_plane·dc_xform_mesh)
+    pfit(o) { const P = o.pts || []; inp(P.flat()); if (!E.dc_plane_pts(P.length)) return { ok: false }; const q = out(8); return { ok: true, c: q.slice(0, 3), n: q.slice(3, 6), rms: q[6], max: q[7] }; },
+    flatp(o) { const sl = o.slot | 0; inp([...o.c, ...o.n, ...(o.lo || [0, 0, 0]), ...(o.hi || [0, 0, 0])]); const k = E.dc_flat_to_plane(sl, o.mode >>> 0, +o.band || 0); const q = out(2); if (!k) return { ok: false, n: 0 }; return Object.assign({ ok: true, n: q[0], max: q[1], undo: E.dc_undo_n(sl) }, meshOf(sl)); },
+    xfm(o) { const sl = o.slot | 0; inp(o.x); if (!E.dc_xform_mesh(sl)) return { ok: false }; return Object.assign({ ok: true, undo: E.dc_undo_n(sl) }, meshOf(sl)); },
     // 스캔 메쉬 고치기(V224): 고르기·지우기·되돌리기. 돌려줌 {n 고른 수, sel 그리기 목록, undo 되돌리기 수, (지우기·되돌리기 뒤) 새 메쉬}
     edit(a) {
       const sl = a.slot | 0, md = a.mode | 0; let r = { ok: true };
@@ -176,6 +180,7 @@ if (isWorker) {
           case 'pattern': r = C.pattern(m); break;
           case 'align': r = C.align(m); break;
           case 'judge': r = C.judge(m); break;
+          case 'pfit': r = C.pfit(m); break; case 'flatp': r = C.flatp(m); break; case 'xfm': r = C.xfm(m); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
