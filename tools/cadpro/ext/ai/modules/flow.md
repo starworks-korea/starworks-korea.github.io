@@ -1,6 +1,7 @@
 ### Flow — coating-flow analysis screen (module: flow, owner: Flow UI thread)
 2D section flow (knife coating, slot die; resin + air, moving web). The CAD prepares the case and shows results; the solver **swx_flow2d** runs on the PC (not in the browser yet). Six buttons only (Setup, Boundary, Steps, Solve, Results, Exit) — everything else is these text commands. Boundary colors: inlet green, outlet red, opening cyan, wall grey, moving/rotating wall purple, symmetry yellow.
 ```
+flow example knife                # one-shot demo: sets up knife coating (3 steps) and plays a pre-solved result — use this to show the whole flow
 flow new knife                    # knife | slot — opens the Flow workbench, builds the section and its boundaries
 flow set G=0.2 resin=vinylester T=25 mesh=L1   # section sizes in mm (knife: G Lk Lpool Ldown Ytop; slot: G hs Ls Lup Ldn Aup Fdn Hair), mesh L0|L1|L2
 flow inlet h=50                   # knife: resin head mm.  slot: flow inlet q=20  (mm²/s per unit width)
