@@ -183,7 +183,7 @@
     return { nodes: R.rows.length, maxMises: +sm.toPrecision(5), maxMisesNode: nm, maxDisp: +um.toPrecision(5) }; };
   window.SWFemSummary = femSum;
   const MATS = { steel: [210000, 0.3, 'Steel'], al: [70000, 0.33, 'Aluminium'], aluminium: [70000, 0.33, 'Aluminium'], ss: [193000, 0.29, 'SUS304'], abs: [2200, 0.35, 'ABS'], pla: [3500, 0.36, 'PLA'], cfrp: [70000, 0.3, 'CFRP (quasi-iso)'] };
-  def('fem', '해석', 'add|size|material|mesh|fix|disp|force|pressure|solve|result|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
+  def('fem', '해석', 'add|size|material|mesh|fix|disp|force|pressure|solve|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
     // 12/16 대표님: 코드·터미널로 하는 해석은 알림 창(풀었습니다 등)을 띄우지 않고 상태줄·결과 글에만(화면 단추로 하면 그대로 창)
     const nt0 = window.notice; let said = '';
     window.notice = (t, x) => { if (!t) return; said = String(x != null ? x : t).replace(/\s+/g, ' ').slice(0, 300); try { const m = document.getElementById('msg'); if (m) m.textContent = said; } catch (e) { } };
@@ -209,7 +209,13 @@
       try { localStorage.setItem('swcad.fem.run', 'web'); } catch (e) { }
       const r0 = F.res(); said = ''; await ACT.fem_solve(); const s = femSum(); if (!s || F.res() === r0) throw new Error(T('풀지 못했습니다 — 구속(fem fix)·하중(fem force)을 확인하세요', 'not solved — check fem fix / fem force') + (said ? ' · ' + said : ''));
       return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) + (said ? ' · ' + said : '') }; }
-    throw new Error(T('fem 다음: add | size h | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | result | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | result | clear'));
+    // 12/16 대표님 "애니메이션으로, 플레이 기능", "결과 파일로 별도 프로그램에서 리뷰" (124번)
+    if (sub === 'play' || sub === '재생') { if (!F.res()) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); const m = String(o.pos[1] || 'deform').toLowerCase(); const mode = /^(step|steps|stg|단계)/.test(m) ? 'stg' : 'def'; const sp = +(o.kv.speed || o.kv.x || 1) || 1;
+      F.play({ mode, speed: sp, loop: !/^(once|한번)$/.test(String(o.pos[2] || o.kv.loop || '')) }); return { text: T(`재생 중 (${mode === 'stg' ? '단계' : '변형'}, ×${sp}) — 멈추려면 fem stop`, `playing (${mode === 'stg' ? 'steps' : 'deform'}, ×${sp}) — fem stop to stop`) }; }
+    if (sub === 'stop' || sub === '멈춤') { F.stop(); return { text: T('재생 멈춤', 'stopped') }; }
+    if (sub === 'vtu' || (sub === 'export' && /vtu/i.test(o.pos[1] || ''))) { if (!F.res()) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); await F.exportVtu(); return { text: T('VTU 저장 — ParaView 로 여십시오', 'VTU saved — open in ParaView') }; }
+    if (sub === 'video' || sub === '영상') { if (!F.res()) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); const m = String(o.pos[1] || 'deform').toLowerCase(); await F.recVideo({ mode: /^(step|steps|stg|단계)/.test(m) ? 'stg' : 'def', speed: +(o.kv.speed || 1) || 1 }); return { text: T('영상 저장', 'video saved') }; }
+    throw new Error(T('fem 다음: add | size h | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | result | play [deform|steps] speed= | stop | vtu | video | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | result | clear'));
     })(); } finally { window.notice = nt0; }
   });
   const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
