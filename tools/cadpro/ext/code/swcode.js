@@ -49,7 +49,7 @@ const fmt = v => { const r = Math.round(v * 1e6) / 1e6; return String(Object.is(
 /* ───────── 2. 펼치기: let · {식} · for/repeat … end → 실행할 줄 목록 [{n, src, text}] ───────── */
 function expand(text) {
   const raw = String(text).replace(/^﻿/, '').split(/\r?\n/);
-  const L = raw.map((s, k) => ({ n: k + 1, s: s.replace(/\s+(#|\/\/).*$/, '').trim() })).filter(o => o.s && !/^(#|\/\/)/.test(o.s));
+  const L = raw.map((s, k) => ({ n: k + 1, s: (/^\s*ipc\s/i.test(s) ? s : s.replace(/\s+(#|\/\/).*$/, '')).trim() })).filter(o => o.s && !/^(#|\/\/)/.test(o.s));
   const vars = {}, out = [];
   const sub = (s, n) => s.replace(/\{([^{}"':]+)\}/g, (_, e) => { try { return fmt(calc(e, vars)); } catch (x) { x.line = n; throw x; } });
   const blockEnd = (k) => { let d = 0; for (let j = k; j < L.length; j++) { if (/^(for|repeat)\b/i.test(L[j].s)) d++; else if (/^end\b/i.test(L[j].s)) { d--; if (d === 0) return j; } } const e = new Error(T(`${L[k].n}째 줄의 ${L[k].s.split(/\s/)[0]} 에 맞는 end 가 없습니다`, `line ${L[k].n}: no matching end`)); e.line = L[k].n; throw e; };
@@ -76,7 +76,7 @@ function expand(text) {
 }
 
 /* ───────── 3. 폴더·파일 ───────── */
-const S = { dir: null, file: null, stamp: {}, obs: null, poll: 0, busy: false, again: false, last: null, fitted: false, on: false, deb: 0 };
+const S = { running: 0, dirty: false, pend: [], flushT: 0, emb: false, dir: null, file: null, stamp: {}, obs: null, poll: 0, busy: false, again: false, last: null, fitted: false, on: false, deb: 0 };
 const canFS = (() => { try { return typeof window.showDirectoryPicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
 const idb = (mode, fn) => new Promise((ok, no) => { const r = indexedDB.open('swcode', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onerror = () => no(r.error);
   r.onsuccess = () => { try { const tx = r.result.transaction('h', mode); const q = fn(tx.objectStore('h')); tx.oncomplete = () => ok(q && q.result); tx.onerror = () => no(tx.error); } catch (e) { no(e); } }; });
@@ -84,7 +84,9 @@ const writeFile = async (name, data) => { const h = await S.dir.getFileHandle(na
 const exists = async name => { try { await S.dir.getFileHandle(name); return true; } catch (e) { return false; } };
 const listSw = async () => { const o = []; for await (const [nm, h] of S.dir.entries()) if (h.kind === 'file' && EXT.test(nm)) { const f = await h.getFile(); o.push({ nm, t: f.lastModified, size: f.size, f }); } return o; };
 
-const EXAMPLE = `# 스타캐드 크래프트 코드 모델 (.swcad) — 저장하면 CAD 화면이 바로 다시 그려집니다
+const EXAMPLE = `# ★ 예제입니다 — 판 + 구멍 2개 + 필렛. 지우고 새로 쓰셔도 됩니다.
+# 3D 는 Product(조립) 안의 Part 로 그려집니다(조립·FEM·로봇을 같은 문서에서 이어서).
+# 스타캐드 크래프트 코드 모델 (.swcad) — 저장하면 CAD 화면이 바로 다시 그려집니다
 # 문법: 글 명령 한 줄에 하나 + let 변수, {식}, for/repeat … end.  명령 목록은 SWCAD_GUIDE.md
 let W = 80      # 가로 mm
 let H = 40      # 세로 mm
@@ -150,6 +152,8 @@ view iso
 |---|---|---|
 ${cmds.map(c => `| \`${c.name}\` | ${String(c.args || '').replace(/\|/g, '\\|')} | ${String(c.desc || '').replace(/\|/g, '/')} |`).join('\n')}
 
+Start state: each run starts a fresh **Product (assembly) with one Part edited in place** — so assembly, FEM, robot, CAM and scan work can follow in the same document. Use \`back\` to return to the Product, \`newpart enter\` for another part. If the first line is \`new part\` / \`new product\`, that line decides instead.
+Two-way: work done on the screen (menus, buttons, Command Terminal) is appended to the end of the .swcad — typed commands as they are, menu actions as \`ipc {…}\` lines (replayable; keep them as they are or rewrite them as commands). Work the code cannot rebuild (opened files, FEM, scan, robot) is written as a \`# (screen) …\` comment and the CAD asks before redrawing over it.
 Notes: enter a sketch with \`sketch xy|yz|zx|Plane.N\`; points are \`x,y\` in that sketch plane (yz: H→Y V→Z, zx: H→Z V→X). \`pad\`/\`pocket\` close the sketch themselves and use the last closed sketch.
 \`hole\`, \`fillet\`, \`chamfer\`, \`shell\` act on the active body. **\`hole x= y=\` are offsets from the center of the body's top face**, not sketch coordinates (a 80×40 block made by \`rect 0,0 80,40\` has its holes at x=-25…25, y=-5…5). Tree names look like Sketch.1, Pad.1, Pocket.1. The CAD often starts in a Product (Product1 with Part1); in a Product, \`sketch xy\` edits the current part in place.
 Only the commands in this table exist — do not invent others; if something is missing, say so to the user.
@@ -183,17 +187,25 @@ const shot = async () => {
     return await new Promise(r => c2.toBlob(r, 'image/png'));
   } catch (e) { return null; }
 };
-const resetModel = async () => {
+// 12/16 대표님 "처음에 어셈블리 상태로 여는 게 목적" → 코드도 Product1 조립 안의 새 Part 를 제자리 편집하며 그린다(조립·FEM·로봇을 같은 문서에서 이어 씀).
+// 코드 첫 줄이 new part / new product 면 그 줄이 정한 대로(자동 Product 없음).
+const resetModel = async (own) => {
   const st = () => SW.state() || {};
   if ((st().docs || []).length) { SW.cmd('CloseAllDocuments'); for (let k = 0; k < 40 && (st().docs || []).length; k++) await sleep(50); }
   if (st().wb === 'sk') SW.cmd('ExitSketcher');
+  if (own) return;
+  const r1 = await SW.run('new product'); if (!r1.ok) return;
+  for (let k = 0; k < 40 && !(SW.tree && SW.tree().some(n => n.kind === 'prod' || /^Product/.test(n.name))); k++) await sleep(50);
+  await SW.run('newpart enter');
 };
 async function runText(text, name) {
   const t0 = performance.now(), res = { file: name || '(text)', time: new Date().toISOString(), ok: true, ms: 0, lines: [], error: null, tree: [], vars: {} };
   let ex;
   try { ex = expand(text); res.vars = Object.fromEntries(Object.entries(ex.vars).map(([k, v]) => [k, +fmt(v)])); }
   catch (e) { res.ok = false; res.error = { line: e.line || 0, msg: String(e.message || e) }; res.ms = Math.round(performance.now() - t0); return res; }
-  await resetModel();
+  if (S.dirty && !(await askReset())) { res.ok = false; res.kept = true; res.error = { line: 0, msg: T('화면 작업을 지키려고 다시 그리지 않았습니다', 'Kept the on-screen work; not redrawn') }; res.ms = Math.round(performance.now() - t0); return res; }
+  S.running++; try {
+  await resetModel(ex.lines.length && /^new\b/i.test(ex.lines[0].text)); S.dirty = false; S.pend = [];
   for (const L of ex.lines) {
     const r = await SW.run(L.text); const ln = (r.lines || [])[0] || {};
     const one = { line: L.n, src: L.src, run: L.text, ok: !!r.ok, msg: String(r.msg || ''), created: r.created || [] };
@@ -203,7 +215,9 @@ async function runText(text, name) {
     if (!S.on && !S.manual) break;
   }
   if (!S.fitted && res.ok) { SW.cmd('FitAll'); S.fitted = true; await sleep(150); }
+  } finally { await sleep(60); S.running--; }
   res.tree = SW.tree ? SW.tree().map(n => n.name) : [];
+  try { res.docs = (SW.state() || {}).docs || []; } catch (e) { res.docs = []; }
   res.ms = Math.round(performance.now() - t0);
   return res;
 }
@@ -276,6 +290,66 @@ async function appendMacro() {
   tell(T(`${lines.length} 줄을 ${S.file} 끝에 붙였습니다`, `Appended ${lines.length} lines to ${S.file}`));
 }
 
+
+/* ───────── 5b. 화면 → 코드 (12/16 대표님 "양방향"): 화면에서 한 작업을 .swcad 끝에 한 줄씩 붙인다 ─────────
+   - 명령 칸(커맨드 터미널)에 친 줄은 그 글 그대로, 메뉴·단추로 한 모델 작업은 "ipc {…}" 줄(다시 실행 가능)로.
+   - 코드로 다시 만들 수 없는 작업(파일 열기·FEM·스캔·로봇 등)은 주석으로만 남기고 S.dirty 표시 → 다음 다시 그리기 전에 묻는다.
+   - 보기(회전·확대·고르기) 같은 것은 적지 않는다. */
+const NOISE = /^(pick|drag|wheel|view|hide|mode|ready|skview|lat|save|measure|sketchcancel|robotframe)$/;
+const NOREP = /^(file|fem|scan|robot|subd|material)$/;
+const VIEWCMD = /^(Fit|View|Zoom|Pan|Rotate|Select|Clear|Highlight|Camera|Persp|Ortho|Power|Undo|Redo)/;
+const recOn = () => !!S.file && !S.running && (S.emb || (S.on && S.dir));
+function onRec(o) {
+  if (!recOn()) return;
+  let line = '';
+  if (o.kind === 'line') line = o.text;
+  else if (o.kind === 'ipc') {
+    const v = o.v || {}, t = String(v.t || '');
+    if (NOISE.test(t)) return;
+    if (NOREP.test(t) || !o.keep) {
+      if (NOISE.test(t)) return;
+      const what = t === 'file' ? T(`파일 열기 ${v.name || ''}`, `opened file ${v.name || ''}`) : `${t} ${v.op || v.c || ''}`.trim();
+      line = '# ' + T(`(화면) ${what} — 코드로 다시 만들 수 없는 작업`, `(screen) ${what} — not reproducible from code`);
+      S.dirty = true;
+      if (S.pend[S.pend.length - 1] === line) return;
+    } else {
+      if (t === 'cmd' && VIEWCMD.test(String(v.c || ''))) return;
+      line = 'ipc ' + o.s;
+    }
+  }
+  if (!line) return;
+  S.pend.push(line); clearTimeout(S.flushT); S.flushT = setTimeout(flushRec, 1200);
+}
+async function flushRec() {
+  const lines = S.pend.splice(0); if (!lines.length || !S.file) return;
+  const head = '# ── ' + T('화면에서 한 작업', 'done on screen') + ' ' + new Date().toLocaleString() + ' ──';
+  if (S.emb) { postEmb({ op: 'append', name: S.file, head, lines }); return; }
+  if (!S.dir) return;
+  try {
+    const h = await S.dir.getFileHandle(S.file); const old = await (await h.getFile()).text();
+    const add = (S.lastHead && old.trimEnd().endsWith(S.lastTail || '\u0000')) ? lines.join('\n') : head + '\n' + lines.join('\n');
+    const txt = old.replace(/\s*$/, '\n') + add + '\n';
+    await writeFile(S.file, txt); S.lastHead = head; S.lastTail = lines[lines.length - 1];
+    const f = await (await S.dir.getFileHandle(S.file)).getFile(); S.stamp[S.file] = f.lastModified + ':' + f.size;   // 내가 쓴 것은 다시 그리지 않음
+    tell(T(`화면 작업 ${lines.length}줄을 ${S.file} 에 적었습니다`, `Wrote ${lines.length} on-screen line(s) to ${S.file}`));
+  } catch (e) { console.warn('swcode 기록', e); }
+}
+if (SW.onRecord) SW.onRecord(onRec);
+let postEmb = () => {};
+
+// 코드로 다시 만들 수 없는 화면 작업이 있을 때, 지우기 전에 묻는 작은 창(브라우저 confirm 은 VS Code 틀 안에서 막힐 수 있어 직접 그림)
+function askReset() {
+  return new Promise(ok => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;font:14px var(--ui,sans-serif)';
+    d.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:8px;padding:16px 18px;max-width:440px;box-shadow:0 8px 30px rgba(0,0,0,.3)">
+      <b>${T('코드대로 다시 그릴까요?', 'Redraw from the code?')}</b><p style="margin:8px 0 14px">${T('화면에 코드로 다시 만들 수 없는 작업(파일 열기·FEM 등)이 있습니다. 다시 그리면 사라집니다. 필요하면 먼저 File > Save 로 저장하세요.', 'The screen has work that the code cannot rebuild (opened files, FEM, …). Redrawing removes it. Save it first with File > Save if you need it.')}</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button data-k="0" style="padding:6px 12px">${T('그대로 두기', 'Keep screen')}</button><button data-k="1" style="padding:6px 12px;background:#1E3252;color:#fff;border:0;border-radius:4px">${T('다시 그리기', 'Redraw')}</button></div></div>`;
+    d.addEventListener('click', e => { const k = e.target && e.target.dataset && e.target.dataset.k; if (k == null) return; d.remove(); ok(k === '1'); });
+    document.body.append(d);
+  });
+}
+
 /* ───────── 6. 화면: 상태 칩 · Tools 메뉴 ───────── */
 const css = document.createElement('style');
 css.textContent = '#swcode-chip{position:fixed;left:8px;bottom:28px;z-index:59;font:12px var(--ui,sans-serif);background:var(--field,#fff);color:var(--ink,#0f172a);border:1px solid var(--line,#b9c4d6);border-radius:4px;padding:2px 8px;cursor:pointer;box-shadow:0 2px 6px rgba(15,23,42,.15);max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -310,10 +384,11 @@ if (typeof mi0 === 'function') window.menuItems = n => { const it = mi0(n); retu
 const EMB = (() => { try { return window.parent !== window && /[?&]source=vscode\b/.test(location.search); } catch (e) { return false; } })();
 if (EMB) {
   const post = m => window.parent.postMessage(Object.assign({ sw: 'swcad' }, m), '*');
+  S.emb = true; postEmb = post;
   addEventListener('message', async e => {
     if (e.source !== window.parent || !(/^vscode-webview:\/\//.test(String(e.origin)) || (navigator.webdriver && /[?&]swtest=1\b/.test(location.search))) || !e.data || e.data.sw !== 'swcad') return;
     const d = e.data;
-    if (d.op === 'run') { S.file = d.name; chip('run'); S.manual = true; let res; try { res = await runText(String(d.text || ''), d.name); } finally { S.manual = false; }
+    if (d.op === 'run') { if (S.pend.length) { clearTimeout(S.flushT); await flushRec(); } S.file = d.name; chip('run'); S.manual = true; let res; try { res = await runText(String(d.text || ''), d.name); } finally { S.manual = false; }
       S.last = res; chip(res.ok ? 'ok' : 'err');
       let png = null; try { const b = await shot(); if (b) png = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); } catch (x) {}
       post({ op: 'result', name: d.name, seq: d.seq, res, png }); }
@@ -322,5 +397,5 @@ if (EMB) {
   (async () => { for (let k = 0; k < 1200 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100); await sleep(800); post({ op: 'ready', ver: (document.getElementById('ver') || {}).textContent || '' }); })();
 }
 
-window.SWCode = { connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name }) };
+window.SWCode = { connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
 })();
