@@ -3041,6 +3041,407 @@
     }, true);   // 잡는 단계에서 먼저 듣는다 (index.html·keys.js 보다 앞)
   new ResizeObserver(() => { if (isDraft()) need(); }).observe($('#view'));
 
+  /* ───── 커맨드 터미널 도면 명령 (12/16, 대표님 "도면화 작업에는 터미널이 안된다. 추가해") ─────
+     aicmd.js 의 `draft …` 가 window.SWDraft.cmd(o) 를 부름. 단추와 같은 엔진 명령({t:'draft', c:…})을 보내고, 끝날 때까지 기다려 글로 답함.
+     좌표 약속: 뷰 좌표 = 그 뷰 테두리 상자의 왼쪽 아래가 0,0 인 실제 mm (뷰 척도를 뺀 값). 간격(gap·off)은 용지 mm(글 크기 배율 K 를 곱해 시트에 놓음).
+     창·단추는 만들지 않음. 화면 도구(tool)가 켜져 있으면 끄고 함 */
+  (function () {
+    if (!SWp) return;
+    const KO = () => !window.SWLang || SWLang.ko;
+    const T = (k, e) => (KO() ? k : e);
+    const f1 = x => (Math.round(x * 10) / 10).toFixed(1);
+    const f2 = x => String(Math.round(x * 100) / 100);
+    const fail = m => { throw new Error(m); };
+    const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+    const BAD = /(없습니다|못|않|오류|실패|먼저|아닙니다|안 됩니다|주세요|골라|not |no |error|fail|cannot)/i;
+    let nst = 0; SWp.onState(() => { nst++; });
+    /* 보내고 기다림: 상태가 한 번 이상 오고 0.2초 조용하면 끝. 도면이 바뀌었는지(rev·n)와 엔진 글을 돌려줌 */
+    const go = (o, ms) => new Promise(ok => {
+      const n0 = nst, t0 = performance.now(), rev0 = D ? D.rev + ':' + D.n : '', m0 = engMsg; let lastN = nst, lastT = t0;
+      tool = null; closeFV(); send(o);
+      const tm = setInterval(() => {
+        const now = performance.now(); if (nst !== lastN) { lastN = nst; lastT = now; }
+        if ((nst > n0 && now - lastT > 200) || now - t0 > (ms || 30000)) { clearInterval(tm); need(); ok({ msg: String(engMsg || ''), changed: !!D && D.rev + ':' + D.n !== rev0, newMsg: engMsg !== m0 }); }
+      }, 30);
+    });
+    /* 답을 받는 엔진 명령(vaxes 등) */
+    const ask = o => new Promise((ok, no) => { const id = ++seq; const t = setTimeout(() => { delete waiting[id]; no(new Error(T('엔진 답이 없습니다', 'no reply from the engine'))); }, 15000); waiting[id] = r => { clearTimeout(t); ok(r); }; send(Object.assign({ id }, o)); });
+    /* 도면 문서 준비: 드래프팅이 아니면 작업대를 바꾸고(도면이 없으면 엔진이 새 Drawing 을 만듦) 도면이 올 때까지 기다림 */
+    async function ensure() {
+      if (!isDraft()) { window.setWB('drw'); await sleep(300); }
+      for (let i = 0; i < 100 && !D; i++) await sleep(50);
+      if (!D) fail(T('도면 문서를 열지 못했습니다 — workbench drafting 으로 먼저 여세요', 'could not open a drawing — run "workbench drafting" first'));
+    }
+    const engOk = (r, what) => { if (!r.changed && BAD.test(r.msg)) fail(r.msg || what); return r.msg; };
+    const flag = (o, k) => o.kv[k] !== undefined ? !/^(0|false|no|off)$/i.test(o.kv[k]) : o.pos.some(p => p.toLowerCase() === k);
+    const take = (o, re) => { const j = o.pos.findIndex(p => re.test(p)); if (j < 0) return null; return o.pos.splice(j, 1)[0]; };
+    const numv = (v, what) => { const x = Number(String(v).replace(/mm$|°$/i, '')); if (!isFinite(x)) fail(`${what}: ${T('숫자가 아닙니다', 'not a number')} (${v})`); return x; };
+    const ptv = (v, what) => { const m = /^(-?[\d.]+),(-?[\d.]+)$/.exec(String(v || '')); if (!m) fail(`${what}: ${T('x,y 꼴로 쓰세요 (예 10,20)', 'write x,y (e.g. 10,20)')}`); return [+m[1], +m[2]]; };
+    const K = () => (D && D.k) || 1;
+
+    /* ── 뷰 찾기: 이름(정면도·Front view), 번호 V1, 영어 front·top·right… ── */
+    const views = () => (D && D.views) || [];
+    const EN = { front: '정면도', top: '평면도', right: '우측면도', left: '좌측면도', bottom: '저면도', rear: '배면도', back: '배면도', iso: '등각도', isometric: '등각도', section: '단면도', detail: '상세도', projection: '투영도', aux: '보조 투상도' };
+    function findView(s) {
+      s = String(s || '').trim(); if (!s) return -1; const vs = views(), low = s.toLowerCase();
+      const m = /^v(\d+)$/i.exec(s); if (m) return +m[1] >= 1 && +m[1] <= vs.length ? +m[1] - 1 : -1;
+      let i = vs.findIndex(w => w.name === s || w.name.toLowerCase() === low || String(vnm(w.name)).toLowerCase() === low); if (i >= 0) return i;
+      const mm = /^([a-z]+)(\d*)$/.exec(low), ko = mm && EN[mm[1]];
+      if (ko) { const nm = mm[2] && mm[2] !== '1' ? ko + ' ' + mm[2] : ko; i = vs.findIndex(w => w.name === nm); }
+      if (i < 0) { const pre = vs.map((w, j) => (w.name.startsWith((ko || s) + ' ') ? j : -1)).filter(j => j >= 0); if (pre.length === 1) return pre[0]; }   // '단면도' → '단면도 A-A' (하나뿐일 때)
+      if (i < 0) { const sd = SIDEKO[s] || (ko && mm && !mm[2] ? mm[1] : null); if (sd) i = vs.findIndex(w => SIDES[D.name + '|' + w.name] === sd); }
+      return i;
+    }
+    let lastV = null;
+    const SIDES = {}, SIDEKO = { 우측면도: 'right', 좌측면도: 'left', 평면도: 'top', 저면도: 'bottom' };   // Projection View 로 만든 뷰는 엔진 이름이 '투영도' 일 수 있어 어느 쪽인지 기억
+    const looksView = p => /도(\s*\d+)?$/.test(p) || /^v\d+$/i.test(p) || /^(front|top|right|left|bottom|rear|back|iso|isometric|section|detail|projection|aux)\d*$/i.test(p);
+    function takeView(o, must) {
+      let i = -1;
+      if (o.kv.view != null) { i = findView(o.kv.view); if (i < 0) fail(T(`뷰 "${o.kv.view}" 가 없습니다 — draft list 로 이름을 보세요`, `no view "${o.kv.view}" — see draft list`)); }
+      else { const j = o.pos.findIndex(p => findView(p) >= 0); if (j >= 0) i = findView(o.pos.splice(j, 1)[0]); else { const b = o.pos.find(looksView); if (b) fail(T(`뷰 "${b}" 가 없습니다 — 있는 뷰: ${views().map((w, k) => 'V' + (k + 1) + ' ' + w.name).join(', ') || '없음'}`, `no view "${b}" — views: ${views().map((w, k) => 'V' + (k + 1) + ' ' + w.name).join(', ') || 'none'}`)); } }
+      if (i < 0 && lastV != null && lastV < views().length) i = lastV;
+      if (i < 0 && views().length) i = 0;
+      if (i < 0 && must !== false) fail(T('뷰가 없습니다 — 먼저 draft front 로 정면도를 넣으세요', 'no views — place one first: draft front'));
+      if (i >= 0) lastV = i;
+      return i;
+    }
+    const vlabel = i => 'V' + (i + 1) + ' ' + views()[i].name;
+
+    /* ── 뷰 안의 선·원(뷰 좌표): L = 직선, C = 원, A = 호. hid = 숨은선 ── */
+    function geom(vi) {
+      const w = views()[vi], r = w.r, sc = w.real || 1, e = 0.05;
+      const inb = (x, y) => x >= r[0] - e && x <= r[2] + e && y >= r[1] - e && y <= r[3] + e;
+      const L = [], C = [], A = [];
+      (D.b || []).forEach(b => {
+        const ln = ((D.layers || [])[b.l] || {}).name || ''; if (!/^(OUTLINE|HIDDEN)/.test(ln)) return; const hid = /^HIDDEN/.test(ln);
+        const seg = (x1, y1, x2, y2) => { if (Math.hypot(x2 - x1, y2 - y1) > 0.01 && inb(x1, y1) && inb(x2, y2)) L.push({ a: [x1, y1], b: [x2, y2], hid }); };
+        for (let i = 0; i + 3 < b.L.length; i += 4) seg(b.L[i], b.L[i + 1], b.L[i + 2], b.L[i + 3]);
+        (b.P || []).forEach(q => { for (let i = 1; i + 3 < q.length; i += 2) seg(q[i], q[i + 1], q[i + 2], q[i + 3]); if (q[0] && q.length > 4) seg(q[q.length - 2], q[q.length - 1], q[1], q[2]); });
+        for (let i = 0; i + 2 < b.C.length; i += 3) if (inb(b.C[i], b.C[i + 1])) C.push({ c: [b.C[i], b.C[i + 1]], r: b.C[i + 2], hid });
+        for (let i = 0; i + 4 < b.A.length; i += 5) if (inb(b.A[i], b.A[i + 1])) A.push({ c: [b.A[i], b.A[i + 1]], r: b.A[i + 2], a0: b.A[i + 3], a1: b.A[i + 4], hid });
+      });
+      // 같은 선 위에서 이어지는 조각은 하나로 (숨은선 처리로 잘린 조각)
+      const out = [];
+      L.forEach(s => { const d = [s.b[0] - s.a[0], s.b[1] - s.a[1]], l = Math.hypot(d[0], d[1]), u = [d[0] / l, d[1] / l];
+        const hit = out.find(t => t.hid === s.hid && Math.abs(t.u[0] * u[1] - t.u[1] * u[0]) < 1e-6 && Math.abs((s.a[0] - t.a[0]) * t.u[1] - (s.a[1] - t.a[1]) * t.u[0]) < 1e-3 && (() => { const p = q => (q[0] - t.a[0]) * t.u[0] + (q[1] - t.a[1]) * t.u[1], s0 = Math.min(p(s.a), p(s.b)), s1 = Math.max(p(s.a), p(s.b)); return s0 <= t.t1 + 1e-3 && s1 >= t.t0 - 1e-3; })());
+        if (hit) { const p = q => (q[0] - hit.a[0]) * hit.u[0] + (q[1] - hit.a[1]) * hit.u[1]; hit.t0 = Math.min(hit.t0, p(s.a), p(s.b)); hit.t1 = Math.max(hit.t1, p(s.a), p(s.b)); }
+        else { const s0 = Math.min(0, (s.b[0] - s.a[0]) * u[0] + (s.b[1] - s.a[1]) * u[1]), s1 = Math.max(0, (s.b[0] - s.a[0]) * u[0] + (s.b[1] - s.a[1]) * u[1]); out.push({ a: s.a, u, t0: s0, t1: s1, hid: s.hid }); } });
+      const lines = out.map(t => { let a = [t.a[0] + t.u[0] * t.t0, t.a[1] + t.u[1] * t.t0], b = [t.a[0] + t.u[0] * t.t1, t.a[1] + t.u[1] * t.t1]; if (a[0] > b[0] + 1e-6 || (Math.abs(a[0] - b[0]) < 1e-6 && a[1] > b[1])) [a, b] = [b, a];
+        const ori = Math.abs(a[1] - b[1]) < 1e-6 ? 'h' : Math.abs(a[0] - b[0]) < 1e-6 ? 'v' : 's'; return { a, b, hid: t.hid, ori, len: Math.hypot(b[0] - a[0], b[1] - a[1]) / sc }; });
+      lines.sort((p, q) => (p.hid - q.hid) || ('hvs'.indexOf(p.ori) - 'hvs'.indexOf(q.ori)) || (p.ori === 'v' ? p.a[0] - q.a[0] || p.a[1] - q.a[1] : p.a[1] - q.a[1] || p.a[0] - q.a[0]));
+      const uniq = (arr, same) => arr.filter((x, i) => arr.findIndex(y => same(x, y)) === i);
+      const cir = uniq(C, (x, y) => Math.hypot(x.c[0] - y.c[0], x.c[1] - y.c[1]) < 1e-3 && Math.abs(x.r - y.r) < 1e-3).sort((p, q) => p.hid - q.hid || p.c[0] - q.c[0] || p.c[1] - q.c[1]);
+      const arc = uniq(A, (x, y) => Math.hypot(x.c[0] - y.c[0], x.c[1] - y.c[1]) < 1e-3 && Math.abs(x.r - y.r) < 1e-3 && Math.abs(x.a0 - y.a0) < 1e-3);
+      return { w, vi, sc, lo: [r[0], r[1]], hi: [r[2], r[3]], L: lines, C: cir, A: arc };
+    }
+    const loc = (g, p) => [(p[0] - g.lo[0]) / g.sc, (p[1] - g.lo[1]) / g.sc];   // 시트 → 뷰 좌표
+    const shp = (g, q) => [g.lo[0] + q[0] * g.sc, g.lo[1] + q[1] * g.sc];        // 뷰 좌표 → 시트
+    const lp = (g, p) => { const q = loc(g, p); return f2(q[0]) + ',' + f2(q[1]); };
+    /* 참조: L3 (선) · L3.a / L3.b / L3.m (끝·가운데) · C2 / A1 (중심) · x,y (뷰 좌표) */
+    function ref(g, s) {
+      const m = /^([lca])(\d+)(?:\.(a|b|m|c))?$/i.exec(String(s || ''));
+      if (m) {
+        const k = m[1].toUpperCase(), n = +m[2], arr = k === 'L' ? g.L : k === 'C' ? g.C : g.A, e = arr[n - 1];
+        if (!e) fail(T(`${s}: ${g.w.name} 에 그런 ${k === 'L' ? '선' : k === 'C' ? '원' : '호'}이 없습니다 — draft geom ${g.w.name} 로 번호를 보세요`, `${s}: no such item in ${g.w.name} — see draft geom`));
+        if (k === 'L') { const p = m[3] === 'b' ? e.b : m[3] === 'm' ? [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2] : e.a; return { k, e, p }; }
+        return { k, e, p: e.c };
+      }
+      return { k: 'P', p: shp(g, ptv(s, T('점', 'point'))) };
+    }
+    /* 치수선 자리: 뷰 상자 밖으로 off(용지 mm, 기본 10) — 같은 쪽에 여러 개면 한 칸씩 더 밖으로 */
+    const STACK = {};
+    function lane(g, side, o) {
+      const key = D.name + '|' + g.w.name + '|' + side + '|' + g.hi.concat(g.lo).map(f2).join(',');
+      const nth = STACK[key] = (STACK[key] || 0) + 1, k = K();
+      const off = o.kv.off != null ? numv(o.kv.off, 'off') * k : (10 + (nth - 1) * 8) * k;
+      return side === 'top' ? g.hi[1] + off : side === 'bottom' ? g.lo[1] - off : side === 'right' ? g.hi[0] + off : g.lo[0] - off;
+    }
+    async function dimLinear(g, p1, p2, vertical, o, text) {
+      const side = o.kv.side || (vertical ? ((p1[0] + p2[0]) / 2 >= (g.lo[0] + g.hi[0]) / 2 ? 'right' : 'left') : ((p1[1] + p2[1]) / 2 >= (g.lo[1] + g.hi[1]) / 2 ? 'top' : 'bottom'));
+      const at = o.kv.at != null ? numv(o.kv.at, 'at') : lane(g, side, o);
+      const q = { c: 'dim', p1, p2, vertical: !!vertical, at }; if (text) q.text = text;
+      return engOk(await go(q), 'dim');
+    }
+    async function dimAligned(g, p1, p2, o) {
+      const k = K(), off = (o.kv.off != null ? numv(o.kv.off, 'off') : 10) * k;
+      // 뷰 가운데에서 먼 쪽으로 띄움
+      const m = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], c = [(g.lo[0] + g.hi[0]) / 2, (g.lo[1] + g.hi[1]) / 2], d = [p2[0] - p1[0], p2[1] - p1[1]], n = [-d[1], d[0]];
+      const sg = (m[0] - c[0]) * n[0] + (m[1] - c[1]) * n[1] >= 0 ? 1 : -1;
+      return engOk(await go({ c: 'dim', kind: 'aligned', p1, p2, off: sg * off }), 'dim');
+    }
+    async function dimRound(g, e, dia, o) {
+      const sc = g.sc;
+      if (flag(o, 'horiz') || flag(o, 'h') || flag(o, 'vert') || flag(o, 'v')) {   // 수평(수직) 지름 치수: 원을 가로질러 잰 선형 치수 + Ø 글
+        const v = flag(o, 'vert') || flag(o, 'v'), p1 = v ? [e.c[0], e.c[1] - e.r] : [e.c[0] - e.r, e.c[1]], p2 = v ? [e.c[0], e.c[1] + e.r] : [e.c[0] + e.r, e.c[1]];
+        const tx = (dia ? 'Ø' : 'R') + f1((dia ? 2 : 1) * e.r / sc); return (await dimLinear(g, p1, p2, v, o, tx)) + ' (' + tx + ')';
+      }
+      const q = { c: 'dim', kind: dia ? 'dia' : 'rad', cen: e.c, r: e.r, ang: o.kv.ang != null ? numv(o.kv.ang, 'ang') : 45 };
+      if (o.kv.auto != null) q.auto = flag(o, 'auto');
+      return engOk(await go(q), 'dim');
+    }
+    async function dim(o) {
+      const sub = (o.pos[0] || '').toLowerCase();
+      if (sub === 'auto' || sub === '자동') { o.pos.shift(); const r = await go({ c: 'gen_dims' }); return engOk(r, 'gen_dims'); }
+      const vi = takeView(o), g = geom(vi), out = [];
+      const kind = (o.pos[0] || '').toLowerCase();
+      if (/^(overall|전체|size)$/.test(kind)) {
+        o.pos.shift(); const both = !flag(o, 'width') && !flag(o, 'height');
+        if (both || flag(o, 'width')) out.push(await dimLinear(g, [g.lo[0], g.hi[1]], [g.hi[0], g.hi[1]], false, Object.assign({}, o, { kv: Object.assign({ side: 'top' }, o.kv) })));
+        if (both || flag(o, 'height')) out.push(await dimLinear(g, [g.hi[0], g.lo[1]], [g.hi[0], g.hi[1]], true, Object.assign({}, o, { kv: Object.assign({ side: 'right' }, o.kv) })));
+        return out.join(' · ');
+      }
+      if (/^(dia|rad|지름|반지름)$/.test(kind)) {
+        o.pos.shift(); const dia = /^(dia|지름)$/.test(kind);
+        const what = (o.pos[0] || (dia ? 'all' : '')).toLowerCase();
+        if (what === 'all' || what === '모두') {   // 지름이 다른 원마다 하나 (같은 지름은 엔진이 N×Ø 로 셈)
+          const list = (dia ? g.C : g.A).filter(c => !c.hid), seen = [];
+          list.forEach(c => { if (!seen.some(s => Math.abs(s.r - c.r) < 1e-3)) seen.push(c); });
+          if (!seen.length) fail(T(`${g.w.name} 에 ${dia ? '원' : '호'}이 없습니다`, `no ${dia ? 'circles' : 'arcs'} in ${g.w.name}`));
+          for (const c of seen) out.push(await dimRound(geom(vi), c, dia, o));
+          return out.join(' · ');
+        }
+        const rr = ref(g, need1(o.pos[0], T('원 (C1 등)', 'circle (C1 …)'))); if (rr.k !== 'C' && rr.k !== 'A') fail(T('지름·반지름은 원(C#)이나 호(A#)에', 'dia/rad needs a circle C# or arc A#'));
+        return dimRound(g, rr.e, dia, o);
+      }
+      if (/^(angle|각도)$/.test(kind)) {
+        o.pos.shift(); const a = ref(g, o.pos[0]), b = ref(g, o.pos[1]); if (a.k !== 'L' || b.k !== 'L') fail(T('각도는 선 둘 (예 draft dim angle L1 L5)', 'angle needs two lines (L1 L5)'));
+        const m = [(a.e.a[0] + a.e.b[0] + b.e.a[0] + b.e.b[0]) / 4, (a.e.a[1] + a.e.b[1] + b.e.a[1] + b.e.b[1]) / 4];
+        const p = o.kv.at ? shp(g, ptv(o.kv.at, 'at')) : m;
+        return engOk(await go({ c: 'dim', kind: 'angle', a1: a.e.a, b1: a.e.b, a2: b.e.a, b2: b.e.b, p }), 'dim');
+      }
+      let mode = null; if (/^(h|v|horiz|vert|aligned|가로|세로|평행)$/.test(kind)) { mode = kind[0] === 'a' || kind === '평행' ? 'a' : kind === 'v' || kind === 'vert' || kind === '세로' ? 'v' : 'h'; o.pos.shift(); }
+      if (o.pos.length === 1) {   // 선 하나의 길이
+        const a = ref(g, o.pos[0]); if (a.k !== 'L') fail(T('선 하나를 쓰거나 두 점을 쓰세요 (예 draft dim L1 · draft dim h L1.a L3.b)', 'give one line or two points'));
+        const e = a.e, m2 = mode || (e.ori === 'h' ? 'h' : e.ori === 'v' ? 'v' : 'a');
+        return m2 === 'a' ? dimAligned(g, e.a, e.b, o) : dimLinear(g, e.a, e.b, m2 === 'v', o);
+      }
+      if (o.pos.length >= 2) {
+        const a = ref(g, o.pos[0]).p, b = ref(g, o.pos[1]).p;
+        const m2 = mode || (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? 'h' : 'v');
+        return m2 === 'a' ? dimAligned(g, a, b, o) : dimLinear(g, a, b, m2 === 'v', o);
+      }
+      fail(T('draft dim: auto · overall · dia C1 · rad A1 · L3 · h|v|aligned <점> <점> · angle L1 L2', 'draft dim: auto | overall | dia C1 | rad A1 | L3 | h|v|aligned p p | angle L1 L2'));
+    }
+    const need1 = (v, what) => { if (v == null || v === '') fail(T(`${what} 을(를) 쓰세요`, `${what} is required`)); return v; };
+
+    /* ── 중심선: 원은 십자, 숨은선 두 줄(옆에서 본 구멍)은 그 가운데 줄 ── */
+    async function centerline(o) {
+      const all = flag(o, 'all') || flag(o, '모두'); if (all) o.pos = o.pos.filter(p => !/^(all|모두)$/i.test(p));
+      const vis = all && o.kv.view == null && !o.pos.some(p => findView(p) >= 0) ? views().map((w, i) => (w.kind === 3 || w.free || w.hid ? -1 : i)).filter(i => i >= 0) : [takeView(o)];
+      let n = 0; const msgs = [];
+      for (const vi of vis) {
+        const g = geom(vi);
+        if (o.pos.length >= 2 && !all) {   // 선 두 개 사이 가운데 줄
+          const a = ref(g, o.pos[0]), b = ref(g, o.pos[1]); if (a.k !== 'L' || b.k !== 'L') fail(T('가운데 줄은 선 둘 (예 draft centerline L4 L6)', 'midline needs two lines'));
+          const sw = Math.hypot(a.e.a[0] - b.e.a[0], a.e.a[1] - b.e.a[1]) > Math.hypot(a.e.a[0] - b.e.b[0], a.e.a[1] - b.e.b[1]), b0 = sw ? b.e.b : b.e.a, b1 = sw ? b.e.a : b.e.b;
+          msgs.push(engOk(await go({ c: 'cline', p1: [(a.e.a[0] + b0[0]) / 2, (a.e.a[1] + b0[1]) / 2], p2: [(a.e.b[0] + b1[0]) / 2, (a.e.b[1] + b1[1]) / 2] }), 'cline')); n++; continue;
+        }
+        if (o.pos.length === 1 && !all) { const a = ref(g, o.pos[0]); if (a.k === 'L') fail(T('선 하나로는 가운데 줄을 못 정합니다 — 선 둘 또는 원(C#)', 'give two lines or a circle')); msgs.push(engOk(await go({ c: 'cline', cen: a.e.c, r: a.e.r }), 'cline')); n++; continue; }
+        // 모두: 원(같은 중심은 하나) + 숨은선 쌍
+        const cs = []; g.C.forEach(c => { const j = cs.findIndex(x => Math.hypot(x.c[0] - c.c[0], x.c[1] - c.c[1]) < 1e-3); if (j < 0) cs.push(c); else if (c.r > cs[j].r) cs[j] = c; });
+        for (const c of cs) { await go({ c: 'cline', cen: c.c, r: c.r }); n++; }
+        const H = g.L.filter(l => l.hid && l.ori !== 's'), used = new Set();
+        for (let i = 0; i < H.length; i++) { if (used.has(i)) continue; const a = H[i];
+          let best = -1, bd = Infinity;
+          H.forEach((b, j) => { if (j === i || used.has(j) || b.ori !== a.ori) return; const same = a.ori === 'h' ? Math.abs(a.a[0] - b.a[0]) < 1e-3 && Math.abs(a.b[0] - b.b[0]) < 1e-3 : Math.abs(a.a[1] - b.a[1]) < 1e-3 && Math.abs(a.b[1] - b.b[1]) < 1e-3; const d = a.ori === 'h' ? Math.abs(a.a[1] - b.a[1]) : Math.abs(a.a[0] - b.a[0]); if (same && d > 1e-3 && d < bd) { bd = d; best = j; } });
+          if (best < 0) continue; used.add(i); used.add(best); const b = H[best];
+          await go({ c: 'cline', p1: [(a.a[0] + b.a[0]) / 2, (a.a[1] + b.a[1]) / 2], p2: [(a.b[0] + b.b[0]) / 2, (a.b[1] + b.b[1]) / 2] }); n++; }
+      }
+      if (!n) fail(T('중심선을 넣을 원·구멍이 없습니다', 'no circles or holes for centre lines'));
+      return msgs.length && n === msgs.length ? msgs.join(' · ') : T(`중심선 ${n}곳 넣음`, `${n} centre line(s) added`);
+    }
+
+    /* ── 뷰 만들기 ── */
+    const DIRN = { front: [0, -1, 0], back: [0, 1, 0], rear: [0, 1, 0], top: [0, 0, 1], bottom: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], 정면: [0, -1, 0], 평면: [0, 0, 1], 우측면: [1, 0, 0], 좌측면: [-1, 0, 0], 배면: [0, 1, 0], 저면: [0, 0, -1] };
+    function pickSrc(o) {
+      const srcs = SRC.srcs.filter(s => !s.empty); if (!srcs.length) fail(T('뷰를 만들 3D 문서가 없습니다 — 먼저 Part·Product 를 만드세요', 'no 3D document to draw — make a Part or Product first'));
+      const low = x => String(x).toLowerCase(); let s = null;
+      const nm = o.kv.doc || o.kv.src; if (nm) { s = srcs.find(x => low(x.name) === low(nm)); if (!s) fail(T(`3D 문서 "${nm}" 가 없습니다 — draft sources 로 보세요`, `no 3D document "${nm}" — see draft sources`)); }
+      else { const j = o.pos.findIndex(p => srcs.some(x => low(x.name) === low(p))); if (j >= 0) { const p = o.pos.splice(j, 1)[0]; s = srcs.find(x => low(x.name) === low(p)); } }
+      s = s || srcs.find(x => x.i === SRC.last) || srcs[srcs.length - 1];
+      let scope = null; if (o.kv.scope) { const p = (s.parts || []).find(q => low(q[1]) === low(o.kv.scope)); if (!p) fail(T(`범위 "${o.kv.scope}" 가 ${s.name} 에 없습니다 (있는 것: ${(s.parts || []).map(q => q[1]).join(', ') || '없음'})`, `scope "${o.kv.scope}" not in ${s.name}`)); scope = p[0]; }
+      return { s, scope };
+    }
+    async function axesOf(o, s) {
+      const plane = o.kv.plane || take(o, /^(xy|yz|zx)$/i), dir = (o.kv.dir || take(o, /^(front|back|rear|top|bottom|right|left|iso|정면|평면|우측면|좌측면|배면|저면|등각)$/i) || '').toLowerCase();
+      if (dir === 'iso' || dir === '등각') { const a = isoAxes(1, -1, 1); return { r: a[0], u: a[1], raw: true, iso: true }; }
+      const q = plane ? { c: 'vaxes', src: s.i, plane: String(plane).toLowerCase() } : { c: 'vaxes', src: s.i, n: DIRN[dir || 'front'] };
+      const r = await ask(q); if (!r.ok) fail(T('그 방향을 정하지 못했습니다', 'could not set the view direction'));
+      return { r: r.r, u: r.u, raw: !!r.raw };
+    }
+    async function front(o) {
+      await ensure();
+      const { s, scope } = pickSrc(o), ax = await axesOf(o, s);
+      const n0 = views().length, at = o.kv.at ? ptv(o.kv.at, 'at') : fvSpot(), box0 = vbox();
+      const q = { c: 'view1', src: s.i, scope, r: ax.r, u: ax.u, at, hidden: ax.iso ? false : !(o.kv.hidden != null && !flag(o, 'hidden')), title: ax.iso ? 'Isometric View' : 'Front View' };
+      if (ax.raw) q.raw = true; if (ax.iso) q.nm = '등각도';
+      const r = await go(q); if (views().length === n0) fail(r.msg || T('뷰를 넣지 못했습니다', 'view not placed'));
+      lastV = views().length - 1; V.fit = true;
+      if (!o.kv.at && box0) { const w = views()[lastV].r, d = [box0[2] + 20 * K() - w[0], box0[3] - w[3]]; await go({ c: 'vmove', v: lastV, d, n: D.n }); }   // 놓인 뷰들 오른쪽, 위 끝 맞춤
+      let msg = r.msg; if (o.kv.scale) msg += ' · ' + (await scaleView(lastV, o.kv.scale));
+      return msg + ' → ' + vinfo(lastV);
+    }
+    async function proj(o) {
+      await ensure();
+      const side = (take(o, /^(top|bottom|left|right|위|아래|왼쪽|오른쪽)$/i) || '').toLowerCase();
+      const sd = { 위: 'top', 아래: 'bottom', 왼쪽: 'left', 오른쪽: 'right' }[side] || side;
+      if (!sd) fail(T('draft proj top|bottom|left|right [of:정면도] [gap:20]', 'draft proj top|bottom|left|right [of:Front view] [gap:20]'));
+      if (o.kv.of != null) o.kv.view = o.kv.of;
+      let vi = takeView(o); if (!views()[vi].ax) { vi = views().findIndex(w => w.ax && w.kind === 0); if (vi < 0) fail(T('3D 에서 만든 뷰가 없습니다', 'no view made from 3D')); }
+      const n0 = views().length, r = await go({ c: 'view1', parent: vi, side: sd, gap: (o.kv.gap != null ? numv(o.kv.gap, 'gap') : 20) * K(), hidden: !(o.kv.hidden != null && !flag(o, 'hidden')) });
+      if (views().length === n0) fail(r.msg || T('뷰를 넣지 못했습니다', 'view not placed'));
+      lastV = views().length - 1; SIDES[D.name + '|' + views()[lastV].name] = sd; V.fit = true; return r.msg + ' → ' + vinfo(lastV);
+    }
+    async function std(o) {   // 정면도 + 둘레 뷰 한 번에 (View From 3D)
+      await ensure();
+      const wIso = flag(o, 'iso'); o.pos = o.pos.filter(p => !/^iso$/i.test(p)); delete o.kv.iso;   // 여기서 iso 는 '등각도도 같이' (정면 방향이 아님)
+      const { s, scope } = pickSrc(o), ax = await axesOf(o, s);
+      const sides = String(o.kv.sides || 'top,right').split(',').map(x => x.trim().toLowerCase()).filter(x => ['top', 'bottom', 'left', 'right', 'rear'].includes(x));
+      const n0 = views().length;
+      const r = await go({ c: 'views3d', src: s.i, scope, r: ax.r, u: ax.u, raw: false, at: o.kv.at ? ptv(o.kv.at, 'at') : fvSpot(), sides, iso: wIso, gap: o.kv.gap != null ? numv(o.kv.gap, 'gap') : 30, hidden: !(o.kv.hidden != null && !flag(o, 'hidden')) });
+      if (views().length === n0) fail(r.msg || T('뷰를 넣지 못했습니다', 'views not placed'));
+      lastV = n0; V.fit = true; return r.msg + ' → ' + views().slice(n0).map((_, j) => vlabel(n0 + j)).join(', ');
+    }
+    const vbox = () => { const vs = views().filter(w => !w.hid); return vs.length ? [Math.min(...vs.map(w => w.r[0])), Math.min(...vs.map(w => w.r[1])), Math.max(...vs.map(w => w.r[2])), Math.max(...vs.map(w => w.r[3]))] : null; };
+    async function scaleView(vi, sv) {
+      const m = /^([\d.]+)(?::([\d.]+))?$/.exec(String(sv)); if (!m) fail(T('척도는 2:1 · 1:2 · 0.5 꼴', 'scale like 2:1, 1:2, 0.5'));
+      const r = await go({ c: 'vscale', view: views()[vi].name, scale: m[2] ? +m[1] / +m[2] : +m[1] }); return engOk(r, 'vscale');
+    }
+    function vinfo(i) {
+      const w = views()[i], sc = w.real || 1, r = w.r;
+      return `${vlabel(i)} ${T('크기', 'size')} ${f1((r[2] - r[0]) / sc)}×${f1((r[3] - r[1]) / sc)} mm${Math.abs(sc - 1) > 1e-9 ? ' ' + T('척도', 'scale') + ' ' + (sc >= 1 ? f2(sc) + ':1' : '1:' + f2(1 / sc)) : ''}${w.hid ? ' (' + T('숨김', 'hidden') + ')' : ''} ${T('상자', 'box')} ${r.map(f2).join(',')}`;
+    }
+    async function section(o) {
+      await ensure(); const vi = takeView(o), g = geom(vi), k = K();
+      const ori = (take(o, /^(h|v|horiz|vert|가로|세로)$/i) || 'v').toLowerCase()[0];
+      const horiz = ori === 'h' || ori === '가';
+      const c = o.kv.at != null ? numv(o.kv.at, 'at') : (horiz ? (g.hi[1] - g.lo[1]) / 2 / g.sc : (g.hi[0] - g.lo[0]) / 2 / g.sc);
+      const ext = 3 * k, gap = (o.kv.gap != null ? numv(o.kv.gap, 'gap') : 30) * k, w = g.hi[0] - g.lo[0], h = g.hi[1] - g.lo[1];
+      let a, b; if (horiz) { const y = shp(g, [0, c])[1]; a = [g.lo[0] - ext, y]; b = [g.hi[0] + ext, y]; } else { const x = shp(g, [c, 0])[0]; a = [x, g.lo[1] - ext]; b = [x, g.hi[1] + ext]; }
+      const side = (o.kv.side || (horiz ? 'bottom' : 'right')).toLowerCase();
+      const cx = (g.lo[0] + g.hi[0]) / 2, cy = (g.lo[1] + g.hi[1]) / 2;
+      const p = side === 'top' ? [cx, g.hi[1] + gap + h / 2] : side === 'bottom' ? [cx, g.lo[1] - gap - h / 2] : side === 'left' ? [g.lo[0] - gap - w / 2, cy] : [g.hi[0] + gap + w / 2, cy];
+      const n0 = views().length, r = await go({ c: 'section', line: [a, b], p, hatch: !(o.kv.hatch != null && !flag(o, 'hatch')) }, 60000);
+      if (views().length === n0) fail(r.msg || T('단면도를 넣지 못했습니다', 'section not placed'));
+      lastV = views().length - 1;
+      { const nb = views()[lastV].r, others = views().slice(0, lastV).filter(w => !w.hid), hit = others.some(w => w.r[0] < nb[2] && w.r[2] > nb[0] && w.r[1] < nb[3] && w.r[3] > nb[1]);
+        if (hit) { const b = [Math.min(...others.map(w => w.r[0])), Math.min(...others.map(w => w.r[1])), Math.max(...others.map(w => w.r[2])), Math.max(...others.map(w => w.r[3]))];
+          const d = side === 'top' ? [0, b[3] + gap - nb[1]] : side === 'bottom' ? [0, b[1] - gap - nb[3]] : side === 'left' ? [b[0] - gap - nb[2], 0] : [b[2] + gap - nb[0], 0];
+          await go({ c: 'vmove', v: lastV, d, n: D.n }); } }   // 다른 뷰와 겹치면 절단선 쪽 방향으로 모든 뷰 밖까지 밀어냄 (정렬 축은 그대로)
+      V.fit = true; return r.msg + ' → ' + vinfo(lastV);
+    }
+    async function detail(o) {
+      await ensure(); const vi = takeView(o), g = geom(vi), k = K();
+      const cen = o.kv.at ? ref(g, o.kv.at).p : fail(T('상세도 중심 at:x,y (뷰 좌표) 또는 at:C1', 'detail centre at:x,y or at:C1'));
+      const rr = numv(need1(o.kv.r, 'r'), 'r') * g.sc, sc = o.kv.scale ? (() => { const m = /^([\d.]+)(?::([\d.]+))?$/.exec(o.kv.scale); return m ? (m[2] ? +m[1] / +m[2] : +m[1]) : 2; })() : 2;
+      const xr = Math.max(...views().map(w => w.r[2])), p = o.kv.place ? ptv(o.kv.place, 'place') : [xr + 30 * k + rr * sc / g.sc, (g.lo[1] + g.hi[1]) / 2];
+      const n0 = views().length, r = await go({ c: 'detail', cen, r: rr, scale: sc, p, n: D.n });
+      if (views().length === n0) fail(r.msg || T('상세도를 넣지 못했습니다', 'detail not placed'));
+      lastV = views().length - 1; V.fit = true; return r.msg + ' → ' + vinfo(lastV);
+    }
+
+    /* ── 표제란·틀 (Frame 세트) ── */
+    const PAPER = { A0: [1189, 841], A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210], A5: [210, 148] };
+    const TBK = ['title', 'no', 'material', 'author', 'designer', 'company', 'date', 'approver', 'check1', 'partno', 'weight', 'unit', 'rev', 'proj', 'contract', 'related', 'coat', 'heat', 'tol_dec', 'tol_ang', 'agency', 'orig', 'usedon', 'sheet', 'parts', 'history'];
+    async function frame(o) {
+      await ensure();
+      const port = flag(o, 'port') || flag(o, 'portrait') || flag(o, '세로');
+      let paper = (take(o, /^a[0-5]$/i) || o.kv.paper || '').toUpperCase();
+      if (!paper) {   // 용지를 안 쓰면 뷰가 다 들어가는 가장 작은 용지 (A4~A0, 표제란 높이만큼 여유)
+        const vb = vbox(), kk = K(); paper = 'A0';
+        if (vb) for (const pz of ['A4', 'A3', 'A2', 'A1', 'A0']) { const W = (port ? PAPER[pz][1] : PAPER[pz][0]) * kk, Hh = (port ? PAPER[pz][0] : PAPER[pz][1]) * kk; if (vb[2] - vb[0] <= W - 40 * kk && vb[3] - vb[1] <= Hh - 110 * kk) { paper = pz; break; } } else paper = 'A3';
+      }
+      if (!PAPER[paper]) fail('paper A0~A5');
+      const form = flag(o, 'en') || flag(o, 'kdf_en') || flag(o, '영문') ? 'kdf_en' : 'kdf';
+      const k = K(), pw = (port ? PAPER[paper][1] : PAPER[paper][0]) * k, ph = (port ? PAPER[paper][0] : PAPER[paper][1]) * k;
+      const vals = {}; TBK.forEach(x => { if (o.kv[x] != null) vals[x] = String(o.kv[x]).replace(/_/g, ' '); });
+      // 자리: 뷰들을 가운데에 품도록 (at:x,y 를 주면 그 자리가 틀의 왼쪽 아래)
+      let p;
+      if (o.kv.at) p = ptv(o.kv.at, 'at');
+      else { const vs = views().filter(w => !w.hid); if (vs.length) { const x0 = Math.min(...vs.map(w => w.r[0])), x1 = Math.max(...vs.map(w => w.r[2])), y0 = Math.min(...vs.map(w => w.r[1])), y1 = Math.max(...vs.map(w => w.r[3])); p = [(x0 + x1) / 2 - pw / 2, (y0 + y1) / 2 - (ph + 64 * k) / 2]; } else p = [0, 0]; }   // 표제란(아래 약 64 mm) 위 빈 곳 가운데
+      const nF = (D.frames || []).length, r = await go({ c: 'tbplace', p, paper, land: !port, form, th: TBTH[paper] || 3, f: 1, vals });
+      if ((D.frames || []).length === nF) fail(r.msg || T('틀을 놓지 못했습니다', 'frame not placed'));
+      V.fit = true; const f = D.frames[D.frames.length - 1], bb = f && f.rec && f.rec._bb;
+      const vb = vbox(), out = bb && vb && (vb[0] < bb[0] || vb[1] < bb[1] || vb[2] > bb[2] || vb[3] > bb[3]);
+      return r.msg + (out ? T(' ⚠ 뷰가 틀 밖으로 나갑니다 — draft move 로 옮기거나 더 큰 용지(A2 등)로 다시 놓으세요 (draft undo)', ' ⚠ views stick out of the frame — move them (draft move) or use a larger paper (draft undo, then A2)') : '') + (bb ? ` → ${T('틀', 'frame')} ${paper}${port ? ' ' + T('세로', 'portrait') : ''} ${T('상자', 'box')} ${bb.map(f2).join(',')}` : '');
+    }
+
+    /* ── 목록 ── */
+    function list() {
+      if (!D) return T('도면 문서가 없습니다 — draft front 로 시작', 'no drawing — start with draft front');
+      const vs = views(), pg = D.pages || [];
+      const head = `${D.name} · ${T('시트', 'sheet')} ${pg[D.page || 0] || 'Sheet.1'} (${(D.page || 0) + 1}/${pg.length || 1}) · K ${f2(K())} · ${T('틀', 'frames')} ${(D.frames || []).length}`;
+      return [head].concat(vs.length ? vs.map((_, i) => vinfo(i)) : [T('뷰 없음 — draft front', 'no views — draft front')]).join('\n');
+    }
+    function geomText(o) {
+      const vi = takeView(o), g = geom(vi), from = Math.max(0, +(o.kv.from || 0) | 0), lim = 60, rows = [];
+      g.C.forEach((c, i) => rows.push(`C${i + 1} Ø${f1(2 * c.r / g.sc)} @${lp(g, c.c)}${c.hid ? ' hid' : ''}`));
+      g.A.forEach((c, i) => rows.push(`A${i + 1} R${f1(c.r / g.sc)} @${lp(g, c.c)} ${f2(c.a0)}°→${f2(c.a1)}°${c.hid ? ' hid' : ''}`));
+      g.L.forEach((l, i) => rows.push(`L${i + 1} ${l.ori} ${lp(g, l.a)}→${lp(g, l.b)} ${f1(l.len)}${l.hid ? ' hid' : ''}`));
+      const page = rows.slice(from, from + lim);
+      return `${vinfo(vi)}\n${T('뷰 좌표 = 상자 왼쪽 아래 0,0 (실제 mm). h 가로 · v 세로 · s 기울어짐 · hid 숨은선', 'view coords: box lower-left = 0,0 (real mm). h horizontal · v vertical · s slanted · hid hidden')}\n` + page.join('\n') + (rows.length > from + lim ? `\n… ${T('다음', 'more')}: draft geom ${g.w.name} from:${from + lim}` : '');
+    }
+    function sources() {
+      const s = SRC.srcs.filter(x => !x.empty); if (!s.length) return T('뷰를 만들 3D 문서 없음', 'no 3D documents');
+      return s.map(x => `${x.name} (${x.kind === 'prod' ? 'Product' : 'Part'})${x.i === SRC.last ? ' *' : ''}${(x.parts || []).length ? ' scope: ' + x.parts.map(p => p[1]).join(', ') : ''}`).join('\n');
+    }
+
+    const HELP = () => T(
+      'draft — 도면을 글로. 순서 예: draft front Part2 → draft proj top → draft proj right → draft centerline all → draft dim overall → draft dim dia all → draft frame A3 title:하우징 → draft export dxf pdf\n' +
+      '보기: list · sources · geom <뷰>(선 L#·원 C#·호 A# 번호와 뷰 좌표)\n' +
+      '뷰: front [문서] [plane:xy|yz|zx | dir:front|top|right|left|back|bottom|iso] [scope:부품] [at:x,y] [scale:2:1] · iso · std [sides:top,right] [iso] [gap:30] · proj top|bottom|left|right [of:뷰] [gap:20] · section <뷰> h|v [at:뷰좌표] [side:] · detail <뷰> at:x,y|C1 r:5 [scale:2] · scale <뷰> 2:1 · move <뷰> dx,dy · delete <뷰> · hide <뷰>\n' +
+      '치수: dim auto · dim <뷰> overall · dim <뷰> dia C1|all [horiz|vert] [ang:45] · dim <뷰> rad A1 · dim <뷰> L3 · dim <뷰> h|v|aligned <점> <점> (점 = L3.a L3.b L3.m C1 x,y) · dim <뷰> angle L1 L2 · [off:용지mm] [side:top|bottom|left|right] [at:시트좌표]\n' +
+      '기호: centerline all|<뷰> [C1 | L4 L6] · balloon auto [<뷰>] · bom · text "글" at:x,y [h:3.5]\n' +
+      '틀·시트·출력: frame A3 [en] [port] [title:… no:… material:… author:…] · sheet | sheet add [이름] | sheet go N · update · undo · export dxf|pdf|svg|swd … [name:] [paper:A3] [color]',
+      'draft — drawings by text. Example: draft front Part2 → draft proj top → draft proj right → draft centerline all → draft dim overall → draft dim dia all → draft frame A3 title:Housing → draft export dxf pdf\n' +
+      'Read: list · sources · geom <view> (L# lines, C# circles, A# arcs in view coords)\n' +
+      'Views: front [doc] [plane:xy|yz|zx | dir:front|top|right|left|back|bottom|iso] [scope:part] [at:x,y] [scale:2:1] · iso · std [sides:top,right] [iso] [gap:30] · proj top|bottom|left|right [of:view] [gap:20] · section <view> h|v [at:] [side:] · detail <view> at:x,y|C1 r:5 [scale:2] · scale <view> 2:1 · move <view> dx,dy · delete <view> · hide <view>\n' +
+      'Dims: dim auto · dim <view> overall · dim <view> dia C1|all [horiz|vert] [ang:45] · dim <view> rad A1 · dim <view> L3 · dim <view> h|v|aligned <pt> <pt> (pt = L3.a L3.b L3.m C1 x,y) · dim <view> angle L1 L2 · [off:paper-mm] [side:] [at:sheet]\n' +
+      'Symbols: centerline all|<view> [C1 | L4 L6] · balloon auto [<view>] · bom · text "…" at:x,y [h:3.5]\n' +
+      'Frame/sheet/output: frame A3 [en] [port] [title:… no:… material:… author:…] · sheet | sheet add [name] | sheet go N · update · undo · export dxf|pdf|svg|swd … [name:] [paper:A3] [color]');
+
+    async function cmd(o) {
+      const sub = String(o.pos.shift() || 'help').toLowerCase();
+      switch (sub) {
+        case 'help': case '도움말': return { text: HELP() };
+        case 'new': case '새': await ensure(); return { text: list() };
+        case 'list': case 'views': case '목록': await ensure(); return { text: list() };
+        case 'sources': case '원본': await ensure(); return { text: sources() };
+        case 'geom': case '형상': await ensure(); return { text: geomText(o) };
+        case 'front': case '정면': return { text: await front(o) };
+        case 'iso': case '등각': o.kv.dir = 'iso'; return { text: await front(o) };
+        case 'std': case '3면': case 'standard': return { text: await std(o) };
+        case 'proj': case 'projection': case '투영': return { text: await proj(o) };
+        case 'section': case '단면': return { text: await section(o) };
+        case 'detail': case '상세': return { text: await detail(o) };
+        case 'scale': case '척도': { await ensure(); const vi = takeView(o); return { text: (await scaleView(vi, need1(o.kv.scale || o.pos[0], T('척도 (예 2:1)', 'scale (e.g. 2:1)')))) + ' → ' + vinfo(vi) }; }
+        case 'move': case '옮기기': { await ensure(); const vi = takeView(o), w = views()[vi];
+          const d = o.kv.to ? (() => { const t = ptv(o.kv.to, 'to'); return [t[0] - (w.r[0] + w.r[2]) / 2, t[1] - (w.r[1] + w.r[3]) / 2]; })() : ptv(need1(o.pos[0], 'dx,dy'), 'dx,dy');
+          const q = { c: 'vmove', v: vi, d, n: D.n }; if (flag(o, 'free')) q.free = true; const r = await go(q); if (!r.changed) fail(r.msg || T('옮기지 못했습니다', 'not moved')); return { text: r.msg + ' → ' + vinfo(vi) }; }
+        case 'delete': case 'del': case '지우기': { await ensure(); const vi = takeView(o), nm = views()[vi].name; engOk(await go({ c: 'vdel', v: vi, n: D.n }), 'vdel'); lastV = null; return { text: T(`${nm} 지움`, `${nm} deleted`) }; }
+        case 'hide': case 'show': case '숨기기': { await ensure(); const vi = takeView(o); const r = await go({ c: 'vhide', name: views()[vi].name }); return { text: engOk(r, 'vhide') + ' → ' + vinfo(vi) }; }
+        case 'dim': case '치수': await ensure(); return { text: await dim(o) };
+        case 'centerline': case 'cline': case '중심선': await ensure(); return { text: await centerline(o) };
+        case 'balloon': case '풍선': { await ensure(); const q = { c: 'gen_balloons' }; take(o, /^(auto|자동)$/i); const vi = takeView(o, false); if (vi >= 0) q.view = views()[vi].name; if (o.kv.per) q.per = o.kv.per; return { text: engOk(await go(q), 'balloon') }; }
+        case 'bom': case '부품표': await ensure(); return { text: engOk(await go({ c: 'bom', per: o.kv.per === 'inst' ? 'inst' : 'part', cols: ['no', 'name', 'qty', 'mat', 'rem'], up: flag(o, 'up'), mats: {}, rems: {} }), 'bom') };
+        case 'text': case '글': { await ensure(); const qm = /"([^"]*)"/.exec(o.raw || ''), s = need1(qm ? qm[1] : (o.pos.join(' ') || o.kv.s), T('글', 'text')); return { text: engOk(await go({ c: 'text', p: ptv(need1(o.kv.at, 'at:x,y'), 'at'), s, h: o.kv.h != null ? numv(o.kv.h, 'h') * K() : undefined }), 'text') }; }
+        case 'frame': case '틀': case '표제란': return { text: await frame(o) };
+        case 'sheet': case '시트': { await ensure(); const a = (o.pos.shift() || '').toLowerCase();
+          if (a === 'add' || a === '추가') { const sh = D.sheet || {}; const r = await go({ c: 'sheet_add', paper: sh.paper || PREF.paper || 'A3', landscape: sh.landscape !== false, third: sh.third !== false, title: { title: o.pos.join(' ') || 'Drawing' } }); engOk(r, 'sheet_add'); if (o.pos.length) await go({ c: 'sheet_ren', i: D.page || 0, name: o.pos.join(' ') }); return { text: list() }; }
+          if (a === 'go' || a === '열기') { const i = (+o.pos[0] || 1) - 1; await go({ c: 'sheet_go', i }); lastV = null; return { text: list() }; }
+          return { text: list() }; }
+        case 'update': case '갱신': await ensure(); return { text: engOk(await go({ c: 'update' }, 60000), 'update') };
+        case 'undo': case '되돌리기': await ensure(); return { text: engOk(await go({ c: 'undo' }), 'undo') };
+        case 'export': case 'save': case '저장': { await ensure(); const fm = o.pos.map(x => x.toLowerCase()).filter(x => /^(dxf|pdf|svg|swd|drawing_sw)$/.test(x)); if (!fm.length) fm.push('dxf'); const out = [];
+          for (const f of fm) { const q = f === 'pdf' ? { fmt: 'pdf', paper: (o.kv.paper || (D.sheet && D.sheet.paper) || PREF.paper || 'A3').toUpperCase(), landscape: !flag(o, 'port'), color: flag(o, 'color'), tiled: false } : f === 'svg' ? { fmt: 'svg' } : f === 'dxf' ? { fmt: 'dxf', ver: o.kv.ver || '2018', text: 'text', clean: true } : { fmt: 'swd' };
+            if (o.kv.name) q.name = o.kv.name; const r = await go(Object.assign({ c: 'export' }, q), 60000); out.push(r.msg); }
+          return { text: out.join(' · ') + T(' (브라우저 내려받기 폴더에 저장)', ' (saved to the browser download folder)') }; }
+        default: fail(T(`draft ${sub}: 모르는 하위 명령 — draft help`, `draft ${sub}: unknown — draft help`));
+      }
+    }
+    window.SWDraft = { cmd, help: HELP, geom: i => geom(i), views };
+  })();
+
   if (SWp) send({ c: 'hello' });
   addEventListener('sw-lang', () => { if (isDraft()) tree(); });
   if (isDraft()) { tree(); need(); }
