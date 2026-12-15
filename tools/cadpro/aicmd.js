@@ -184,14 +184,14 @@
     return { nodes: R.rows.length, maxMises: +sm.toPrecision(5), maxMisesNode: nm, maxDisp: +um.toPrecision(5) }; };
   window.SWFemSummary = femSum;
   const MATS = { steel: [210000, 0.3, 'Steel'], al: [70000, 0.33, 'Aluminium'], aluminium: [70000, 0.33, 'Aluminium'], ss: [193000, 0.29, 'SUS304'], abs: [2200, 0.35, 'ABS'], pla: [3500, 0.36, 'PLA'], cfrp: [70000, 0.3, 'CFRP (quasi-iso)'] };
-  def('fem', '해석', 'add|size|material|mesh|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
+  def('fem', '해석', 'add|size|material|mesh [quality]|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
     // 12/16 대표님: 코드·터미널로 하는 해석은 알림 창(풀었습니다 등)을 띄우지 않고 상태줄·결과 글에만(화면 단추로 하면 그대로 창)
     const nt0 = window.notice; let said = '';
     window.notice = (t, x) => { if (!t) return; said = String(x != null ? x : t).replace(/\s+/g, ' ').slice(0, 300); try { const m = document.getElementById('msg'); if (m) m.textContent = said; } catch (e) { } };
     try { return await (async () => {
     const sub = String(o.pos[0] || '').toLowerCase();
     // 고유 진동(모드) — 129번 기획서, 브라우저 femsolve *FREQUENCY (전문판·주파수 응답은 저장소 모듈 MOD-006 swx_modal)
-    if (sub === 'modal' || sub === '모드' || sub === '진동') { const n = Math.max(1, Math.min(50, +(o.pos[1] || o.kv.n || 10) || 10)); const J = await (await femOn()).modal(n);
+    if (sub === 'modal' || sub === '모드' || sub === '진동') { const n = +(o.pos[1] || o.kv.n) || undefined; const J = await (await femOn()).modal(n);
       if (!J || !J.freq) throw new Error(said || T('고유 진동을 풀지 못했습니다 — fem mesh·fem material(밀도)·fem fix 를 확인하십시오', 'modal solve failed — check fem mesh, fem material and fem fix'));
       const fq = J.freq.map(f => (+f).toPrecision(5)), me = (J.meff || []).map(v => v.map(x => (+x).toFixed(3)));
       return { text: T(`고유 진동수 ${fq.join(', ')} Hz${J.sturm === 0 ? ' (스텀 검사 불일치 — 모드 수를 늘리십시오)' : ''} — fem play deform 으로 모드 흔들기, 결과 창에서 모드 고르기`, `natural frequencies ${fq.join(', ')} Hz${J.sturm === 0 ? ' (Sturm check mismatch — ask for more modes)' : ''} — fem play deform animates the mode; pick modes in the Results window`), modal: { freq_Hz: J.freq, meff_xyz: me, sturm: J.sturm, dof: J.eq } }; }
@@ -206,7 +206,10 @@
     if (sub === 'size' || sub === '크기') { const h = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['h', 'size'], 'h'), 'h'); MD.parts.forEach(p => { p.h = h; p.hmin = +(h / 10).toPrecision(2); }); return { text: T(`격자 크기 ${h} mm`, `mesh size ${h} mm`) }; }
     if (sub === 'material' || sub === '재질') { const k = String(o.pos[1] || '').toLowerCase(), m = MATS[k]; const E = m ? m[0] : num(o.kv.e, 'E'), nu = m ? m[1] : num(o.kv.nu || 0.3, 'nu');
       MD.parts.forEach(p => { p.E = E; p.nu = nu; p.mat = m ? m[2] : 'E' + E; }); return { text: `E ${E} MPa, ν ${nu}` }; }
-    if (sub === 'mesh' || sub === '격자') { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); const s = F.state(); if (!s.meshed) throw new Error(T('격자를 못 만들었습니다', 'meshing failed')); return { text: T(`격자 ${s.meshed}개 파트 완료`, `meshed ${s.meshed} part(s)`) }; }
+    // 12/16 대표님 "격자 크기·모양·품질(가로세로 비)이 깨지면 해석이 맞지 않는다" (136번): fem mesh quality = 품질 숫자, fem mesh 뒤에도 요약
+    const femQ = () => { const L = (F.quality && F.quality()) || []; return { L, text: L.map(q => q.name + ': ' + SWMeshQ.text(q) + ' → ' + ({ ok: T('좋음', 'OK'), warn: T('주의', 'warn'), bad: T('나쁨 — 격자를 고치십시오', 'BAD — remesh'), inverted: T('뒤집힌 요소 — 격자를 고치십시오', 'INVERTED — remesh') })[q.verdict]).join('\n') }; };
+    if ((sub === 'mesh' || sub === '격자') && /^(quality|품질|q)$/i.test(o.pos[1] || '')) { if (!F.state().meshed && !(F.quality && F.quality().length)) throw new Error(T('먼저 fem mesh 로 격자를 만드세요', 'run fem mesh first')); const Q = femQ(); return { text: Q.text || T('품질을 아직 계산하지 못했습니다', 'quality not computed yet'), data: Q.L }; }
+    if (sub === 'mesh' || sub === '격자') { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); const s = F.state(); if (!s.meshed) throw new Error(T('격자를 못 만들었습니다', 'meshing failed')); const Q = femQ(); return { text: T(`격자 ${s.meshed}개 파트 완료`, `meshed ${s.meshed} part(s)`) + (Q.L.length ? '\n' + Q.text : ''), data: Q.L }; }
     if (sub === 'fix' || sub === '고정') return femBc('fixed', o);
     if (sub === 'disp' || sub === '변위') return femBc('disp', o);
     if (sub === 'force' || sub === '힘') return femBc('force', o);
@@ -214,7 +217,7 @@
     if (sub === 'solve' || sub === '풀기') { if (!F.state().meshed) { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); }
       try { localStorage.setItem('swcad.fem.run', 'web'); } catch (e) { }
       const r0 = F.res(); said = ''; await ACT.fem_solve(); const s = femSum(); if (!s || F.res() === r0) throw new Error(T('풀지 못했습니다 — 구속(fem fix)·하중(fem force)을 확인하세요', 'not solved — check fem fix / fem force') + (said ? ' · ' + said : ''));
-      return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) + (said ? ' · ' + said : '') }; }
+      const qb = femQ().L.filter(q => q.verdict === 'bad' || q.verdict === 'inverted'); return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) + (said ? ' · ' + said : '') + (qb.length ? T(` · ⚠ 격자 품질 나쁨(${qb.map(q => q.name + ' ' + q.bad + '개').join(', ')}) — 답을 믿기 전에 fem mesh quality 로 보고 격자를 고치십시오`, ` · ⚠ poor mesh (${qb.map(q => q.name + ' ' + q.bad).join(', ')}) — check fem mesh quality and remesh before trusting the result`) : '') }; }
     // 12/16 대표님 "애니메이션으로, 플레이 기능", "결과 파일로 별도 프로그램에서 리뷰" (124번)
     if (sub === 'play' || sub === '재생') { if (!F.res()) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); const m = String(o.pos[1] || 'deform').toLowerCase(); const mode = /^(step|steps|stg|단계)/.test(m) ? 'stg' : 'def'; const sp = +(o.kv.speed || o.kv.x || 1) || 1;
       F.play({ mode, speed: sp, loop: !/^(once|한번)$/.test(String(o.pos[2] || o.kv.loop || '')) }); return { text: T(`재생 중 (${mode === 'stg' ? '단계' : '변형'}, ×${sp}) — 멈추려면 fem stop`, `playing (${mode === 'stg' ? 'steps' : 'deform'}, ×${sp}) — fem stop to stop`) }; }
