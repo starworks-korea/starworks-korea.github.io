@@ -54,8 +54,8 @@ let RES = null;   // {frames:[{t, alpha, p, mu, ct, u, v}], nx, ny, xf, yf, hist
 let SHOW = { col: 'u', stream: true, nstream: 12, vector: false, chart: false, labels: true };
 let PLAY = null, LINEP = null;
 function blank() {
-  return { name: 'Flow.1', kind: 'slot', frame: '2d', dims: {}, resin: 'vinylester', T: 25, mesh: 1, outdt: 0, solver: 'swx_flow2d',
-    bcs: [], steps: [{ id: 1, name: T('정상 운전', 'Run'), tend: 0.05 }], mons: [], nid: 10 };
+  return { name: 'Flow.1', kind: 'slot', frame: '2d', dims: {}, resin: 'vinylester', T: 25, mesh: 0.7, outdt: 0, solver: 'swx_flow2d',
+    bcs: [], steps: [{ id: 1, name: T('정상 운전', 'Run'), tend: 0.015 }], mons: [], nid: 10 };
 }
 const nid = () => (MODEL.nid = (MODEL.nid || 10) + 1);
 const st = () => (window.SW && SW.state ? SW.state() : null);
@@ -326,12 +326,56 @@ ${rowsDef.map(r => `<tr><td class="l">${r[1]} <small style="color:#475569">${r[2
   paint();
 };
 /* 풀기: 지금은 입력 파일(.flw)을 만들어 내려받음. 계산은 PC 의 swx_flow2d */
+/* ───── 풀기: 크롬 안 솔버(flowsolve.wasm, Worker) — 중간 결과를 장면마다 받아 바로 보임 ───── */
+let RUN = null;   // { w, t0, tend, time, step, hist, n, flw }
+function liveFrame(name, text) {
+  if (!RES || !RES.live) { const keep = MODEL.mons.slice(); loadFiles([{ name, text }], T('풀이 ', 'run ') + (RUN ? RUN.flw.name.replace(/\.flw$/, '') : '')); RES.live = true; if (keep.length) MODEL.mons = keep; return; }
+  const fr = parseVtk(text), R = RES; if (fr.nx !== R.nx || fr.ny !== R.ny) return; const follow = R.at >= R.frames.length - 1; R.frames.push(fr);
+  for (let k = 0; k < fr.u.length; k++) { if (fr.ct && fr.ct[k] !== 0) continue; const s = Math.hypot(fr.u[k], fr.v[k]); if (s > R.rng.u[1]) R.rng.u[1] = s; if (fr.p) { if (fr.p[k] > R.rng.p[1]) R.rng.p[1] = fr.p[k]; if (fr.p[k] < R.rng.p[0]) R.rng.p[0] = fr.p[k]; } if (fr.mu && fr.alpha && fr.alpha[k] > 0.5) { if (fr.mu[k] > R.rng.mu[1]) R.rng.mu[1] = fr.mu[k]; if (!(R.rng.mu[0] > 0) || fr.mu[k] < R.rng.mu[0]) R.rng.mu[0] = fr.mu[k]; } }
+  if (follow && !PLAY) { R.at = R.frames.length - 1; STREAM = null; } timeBar(true); draw(); if (R.frames.length % 5 === 0) redrawTree(); if (SHOW.chart && R.frames.length % 3 === 0) chart();
+}
+function solveBox() {
+  if (!RUN) { const w = $id('flowwin-solve'); if (w) w.remove(); return; }
+  const el = (performance.now() - RUN.t0) / 1000, fr = RUN.tend > 0 ? Math.min(1, RUN.time / RUN.tend) : 0, left = fr > 0.02 ? el * (1 - fr) / fr : NaN, st = RUN.status || {};
+  const hq = isFinite(+st.h_q_um) ? ' · ' + T('막 두께(유량 환산) ', 'film (from flow) ') + sig(+st.h_q_um) + ' μm' : '';
+  const html = `<div style="width:min(360px,86vw)"><div style="height:14px;background:#fff;border:1px solid #475569"><div style="height:100%;width:${(fr * 100).toFixed(1)}%;background:#1E3A8A"></div></div>
+<div style="margin:6px 0 2px"><b>${(fr * 100).toFixed(0)} %</b> &nbsp; t = ${sig(RUN.time)} / ${sig(RUN.tend)} s &nbsp; ${esc(st.stage_name ? 'Step ' + st.stage_name : '')}</div>
+<div class="note">${T('걸린 시간', 'elapsed')} ${el.toFixed(0)} s${isFinite(left) ? ' · ' + T('남은 시간 약 ', 'about ') + left.toFixed(0) + ' s' : ''} · ${T('장면', 'frames')} ${RUN.n}${hq}</div>
+<div class="note">${T('이 크롬 안에서 풀고 있습니다. 푸는 동안에도 화면을 돌리고 확대하고 앞 장면을 볼 수 있습니다.', 'Solving inside this browser. You can turn, zoom and scrub while it runs.')}</div>
+<div style="display:flex;gap:6px;margin-top:8px"><button data-a="stop" style="min-height:30px;flex:1">${T('멈춤', 'Stop')}</button><button data-a="flw" style="min-height:30px;flex:1">${T('입력 파일 받기 (.flw)', 'Download input (.flw)')}</button></div></div>`;
+  const b = fwin('solve', T('풀기 — 크롬 안 솔버', 'Solve — in-browser solver'), html, -400, 300);
+  b.querySelector('[data-a=stop]').onclick = () => solveStop(); b.querySelector('[data-a=flw]').onclick = () => dl(RUN.flw.name, RUN.flw.text);
+  $id('flowwin-solve').querySelector('.dt button').onclick = () => { $id('flowwin-solve').remove(); };
+}
+function solveStop() { if (RUN && RUN.w) { try { RUN.w.postMessage({ op: 'stop' }); } catch (e) { } tell(T('멈추는 중…', 'Stopping…')); } }
+function solveRun() {   // 크롬 안에서 풀기. 끝나면 요약을 돌려줌
+  return new Promise(async (ok, no) => {
+    if (RUN) return no(new Error(T('이미 풀고 있습니다 — flow solve stop 으로 멈춥니다', 'already solving — flow solve stop')));
+    let f; try { if (!ON) await enter(); f = await buildFlw(); } catch (e) { return no(e); }
+    let w; try { w = new Worker(BASE + 'flowsolve_worker.js'); } catch (e) { return no(new Error(T('크롬 안 솔버를 켜지 못했습니다: ', 'Cannot start the in-browser solver: ') + e.message)); }
+    playStop(); RES = null; timeBar(false); STREAM = null; const tend = MODEL.steps.length ? +MODEL.steps[MODEL.steps.length - 1].tend : 0;
+    RUN = { w, t0: performance.now(), tend, time: 0, n: 0, hist: '', flw: f, status: null }; let lastBox = 0; solveBox(); markBars(); draw(); tell(T('크롬 안에서 푸는 중…', 'Solving in the browser…'));
+    const end = (err, d) => { const r = RUN; RUN = null; try { w.terminate(); } catch (e) { } solveBox(); markBars(); if (RES) { RES.live = false; redrawTree(); timeBar(true); if (SHOW.chart) chart(); draw(); }
+      if (err) { tell(err.message); return no(err); }
+      const el = ((performance.now() - r.t0) / 1000).toFixed(0);
+      const msg = d.diverged ? T(`풀이가 발산해 멈췄습니다 (t = ${sig(r.time)} s, 장면 ${r.n}). 격자를 거칠게 하거나 속도·단계 시간을 줄여 보십시오`, `The solution diverged at t = ${sig(r.time)} s`)
+        : d.stopped ? T(`멈췄습니다 — t = ${sig(r.time)} s 까지 장면 ${r.n} (${el} 초)`, `Stopped at t = ${sig(r.time)} s, ${r.n} frames`)
+        : T(`풀었습니다 — 장면 ${r.n}, ${el} 초. 아래 막대로 재생하십시오`, `Solved — ${r.n} frames in ${el} s`);
+      if (RES) RES.summary = d.summary || ''; tell(msg); ok({ text: msg, frames: r.n, seconds: +el, summary: d.summary || '', diverged: !!d.diverged, stopped: !!d.stopped }); };
+    w.onerror = e => end(new Error(T('솔버 오류: ', 'Solver error: ') + (e.message || '')));
+    w.onmessage = e => { const m = e.data || {}; if (!RUN) return;
+      if (m.t === 'frame') { RUN.n++; try { liveFrame(m.name, m.text); } catch (x) { console.error(x); } }
+      else if (m.t === 'hist') { RUN.hist += m.text; if (RES) { try { RES.hist = parseHist(RUN.hist); } catch (x) { } } }
+      else if (m.t === 'prog') { RUN.time = +m.time || 0; if (+m.tend > 0) RUN.tend = +m.tend; RUN.step = m.step; RUN.status = m.status; const n = performance.now(); if (n - lastBox > 400 && $id('flowwin-solve')) { lastBox = n; solveBox(); } }
+      else if (m.t === 'done') { if (m.history && RES) { try { RES.hist = parseHist(m.history); } catch (x) { } } end(null, m); }
+      else if (m.t === 'err') end(new Error(T('솔버: ', 'solver: ') + m.msg)); };
+    w.postMessage({ op: 'run', flw: f.text });
+  });
+}
 ACT.flow_solve = async () => {
-  try { const f = await buildFlw(); await dl(f.name, f.text);
-    const m = T(`해석 입력 ${f.name} 을 저장했습니다.\n\n지금 판은 브라우저 안에서 유동을 풀지 않습니다(자유 표면 계산이 길어 PC 솔버를 씁니다).\nPC 에서:  swx_flow2d ${f.name} 결과폴더\n끝나면 [결과] 단추로 그 폴더를 여십시오. 계산 중에도 폴더를 다시 열면 그때까지의 장면이 보입니다.`,
-      `Saved the solver input ${f.name}.\n\nThis version does not solve flow in the browser.\nOn the PC:  swx_flow2d ${f.name} outdir\nThen open that folder with Results.`);
-    if (window.notice) notice(T('풀기', 'Solve'), m + T('\n\n바로 보시려면 커맨드 터미널에 flow example knife — 미리 풀어 둔 나이프 코팅 예제 결과를 재생합니다.', '\n\nTo see a result right away: flow example knife')); else tell(m.split('\n')[0]); return f;
-  } catch (e) { tell(T('입력 파일을 만들지 못했습니다: ', 'Cannot write the input: ') + e.message); }
+  if (RUN) { solveBox(); return; }
+  if (RES && !(await new Promise(ok => { const b = fwin('re', T('풀기', 'Solve'), `<div style="width:min(320px,84vw)"><div class="note" style="margin-bottom:8px">${T('지금 보이는 결과를 지우고 다시 풉니다.', 'This replaces the current result.')}</div><div style="display:flex;gap:6px"><button data-a="y" style="flex:1;min-height:30px">${T('다시 풀기', 'Solve again')}</button><button data-a="n" style="flex:1;min-height:30px">${T('취소', 'Cancel')}</button></div></div>`, 60, 60), w = $id('flowwin-re'); b.querySelector('[data-a=y]').onclick = () => { w.remove(); ok(true); }; b.querySelector('[data-a=n]').onclick = () => { w.remove(); ok(false); }; w.querySelector('.dt button').onclick = () => { w.remove(); ok(false); }; }))) return;
+  try { return await solveRun(); } catch (e) { tell(e.message); }
 };
 async function dl(name, text) { const u8 = typeof text === 'string' ? new TextEncoder().encode(text) : text; if (window.SW && SW.download) return SW.download(name, u8, 'text/plain'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8])); a.download = name; a.click(); }
 function pickFiles(folder) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (folder) i.webkitdirectory = true; else i.accept = '.vtk,.csv,.txt,.Flow_SW,.json'; i.onchange = async () => { const o = []; for (const f of i.files) if (/\.(vtk|csv|txt|flow_sw|json)$/i.test(f.name)) o.push({ name: f.name, text: await f.text() }); res(o); }; i.oncancel = () => res([]); i.click(); }); }
@@ -570,7 +614,7 @@ async function recVideo(o) {   // 공용 SWVideo (MP4·GIF). view= 저장한 시
 
 /* ───── 예제: 미리 풀어 둔 결과를 불러 설정→경계→단계→결과까지 한 번에 ───── */
 const EXAMPLES = { knife: { file: 'examples/knife_steps.swz', kind: 'knife', H: 50, U: 1, T: 25, line: [[0.5, 0], [0.5, 1.2]],
-  steps: [['기동', 'Start', 0.004, {}], ['가속', 'Speed-up', 0.008, { U: 5 }], ['가열', 'Heated', 0.012, { T: 65 }]] } };
+  steps: [['기동', 'Start', 0.015, {}], ['가속', 'Speed-up', 0.03, { U: 5 }], ['가열', 'Heated', 0.045, { T: 65 }]] } };
 async function example(name, o) {
   o = o || {}; const E = EXAMPLES[name || 'knife']; if (!E) throw new Error('flow example ' + Object.keys(EXAMPLES).join('|'));
   if (!ON) await enter(); if (!ON) throw new Error(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow needs a Product document'));
@@ -582,7 +626,7 @@ async function example(name, o) {
   let txt; if (typeof DecompressionStream === 'function') txt = await new Response(rs.body.pipeThrough(new DecompressionStream('gzip'))).text(); else throw new Error(T('이 브라우저는 압축 풀기를 못 합니다', 'This browser cannot decompress'));
   const J = JSON.parse(txt); MODEL.mons = []; loadFiles(J.files, T('예제 ', 'example ') + J.name); MODEL.mons = []; addLine(E.line[0], E.line[1]);
   SHOW.col = 'u'; SHOW.stream = true; SHOW.nstream = 14; SHOW.chart = false; { const cw = $id('flowwin-chart'); if (cw) cw.remove(); } STREAM = null; saveLS(); redrawTree(); resPanel(true); setFrame(0); if (!o.still) playStart({ speed: 1, loop: true });
-  const msg = T(`나이프 코팅 예제 — 미리 풀어 둔 결과 ${RES.frames.length} 장면(0 → ${sig(RES.frames[RES.frames.length - 1].t)} s)을 재생합니다. 단계: 1 m/min → 5 m/min → 65 ℃. 값은 [경계]·[단계]에서 볼 수 있고, 바꾼 값으로 다시 풀려면 [풀기]로 입력 파일을 내려받아 PC 솔버로 풉니다`, `Knife-coating example — playing ${RES.frames.length} pre-solved frames`); tell(msg); return msg;
+  const msg = T(`나이프 코팅 예제 — 미리 풀어 둔 결과 ${RES.frames.length} 장면(0 → ${sig(RES.frames[RES.frames.length - 1].t)} s)을 재생합니다. 단계: 1 m/min → 5 m/min → 65 ℃. 값은 [경계]·[단계]에서 보고, 바꾼 뒤 [풀기]를 누르면 이 크롬 안에서 다시 풉니다`, `Knife-coating example — playing ${RES.frames.length} pre-solved frames. Change values and press Solve to re-solve in this browser`); tell(msg); return msg;
 }
 
 /* ───── 글 명령 flow … (AI·.swcad) — aicmd.js 가 SWFlow.cmd(o) 를 부름 ───── */
@@ -600,11 +644,12 @@ async function cmd(o) {
   if (sub === 'moving' || sub === '이동벽' || sub === 'rotate' || sub === '회전') { const b = bc('M'); if (kv.rpm != null) { b.mode = 'rot'; b.rpm = n('rpm'); if (kv.d != null) b.D = n('d'); } else { if (!(n('u') > 0)) throw new Error('flow moving u=<m/min> | rpm=<rpm> d=<mm>'); b.mode = 'lin'; b.U = n('u'); } if (kv.slip != null) b.slip = n('slip'); await rebuild(); return { text: b.name + ' · ' + bcWords(b) }; }
   if (sub === 'wall' || sub === '벽') { const b = bc('#'); if (kv.theta != null) b.theta = n('theta'); await rebuild(); return { text: b.name + ' · ' + bcWords(b) }; }
   if (sub === 'step' || sub === '단계') { const a = String(o.pos[1] || 'list').toLowerCase();
-    if (a === 'clear') { MODEL.steps = [{ id: nid(), name: T('정상 운전', 'Run'), tend: 0.05 }]; }
+    if (a === 'clear') { MODEL.steps = [{ id: nid(), name: T('정상 운전', 'Run'), tend: 0.015 }]; }
     else if (a === 'add' || a === '추가') { if (!(n('t') > 0)) throw new Error('flow step add <name> t=<end time s> [u= q= h= temp= ramp]'); const s = { id: nid(), name: o.pos[2] || 'Step' + (MODEL.steps.length + 1), tend: n('t'), ramp: o.pos.some(p => /^ramp$/i.test(p)) || /^(1|on|true)$/i.test(kv.ramp || '') }; if (kv.u != null) s.U = n('u'); if (kv.q != null) s.q = n('q'); if (kv.h != null) s.H = n('h'); if (kv.temp != null) s.T = n('temp');
-      if (o.pos.some(p => /^first$/i.test(p)) || (MODEL.steps.length === 1 && MODEL.steps[0].tend === 0.05 && !MODEL.steps[0].touched && s.tend <= 0.05)) MODEL.steps = [s]; else { const l = MODEL.steps[MODEL.steps.length - 1]; if (!(s.tend > l.tend)) throw new Error(T('끝 시각 t 는 앞 단계보다 커야 합니다', 't must be greater than the previous step')); MODEL.steps.push(s); } s.touched = 1; }
+      if (o.pos.some(p => /^first$/i.test(p)) || (MODEL.steps.length === 1 && MODEL.steps[0].tend === 0.015 && !MODEL.steps[0].touched && s.tend <= 0.015)) MODEL.steps = [s]; else { const l = MODEL.steps[MODEL.steps.length - 1]; if (!(s.tend > l.tend)) throw new Error(T('끝 시각 t 는 앞 단계보다 커야 합니다', 't must be greater than the previous step')); MODEL.steps.push(s); } s.touched = 1; }
     saveLS(); redrawTree(); return { text: stepsResolved().map(s => `Step.${s.i + 1} ${s.name} → ${sig(s.tend)} s · U ${sig(s.U)} m/min${bc('I') ? ' · q ' + sig(s.q) : ''}${bc('R') ? ' · H ' + sig(s.H) : ''} · ${sig(s.T)} ℃${s.ramp ? ' ↗' : ''}`).join('\n') }; }
-  if (sub === 'export' || sub === 'solve' || sub === '풀기') { const f = await buildFlw(); if (sub !== 'export' || !/^(text|글)$/.test(o.pos[1] || '')) await dl(f.name, f.text); return { text: T(`해석 입력 ${f.name} (${f.text.split('\n').length}줄) 저장 — PC 에서 swx_flow2d 로 풀고 결과 폴더를 [결과]로 여십시오. 브라우저 안 유동 풀이는 아직 없습니다`, `Saved ${f.name} — solve with swx_flow2d on the PC, then open the result folder`) }; }
+  if (sub === 'solve' || sub === '풀기') { const a = String(o.pos[1] || '').toLowerCase(); if (a === 'stop' || a === '멈춤') { solveStop(); return { text: T('멈춤을 보냈습니다', 'stop sent') }; } if (a === 'status' || a === '상태') return { text: RUN ? 't = ' + sig(RUN.time) + ' / ' + sig(RUN.tend) + ' s, ' + T('장면 ', 'frames ') + RUN.n : T('풀고 있지 않습니다', 'not solving') }; if (a === 'bg' || a === '뒤에서') { solveRun().catch(() => { }); return { text: T('크롬 안에서 풀기 시작 — flow solve status 로 진행을 봅니다', 'started — flow solve status') }; } const r = await solveRun(); return { text: r.text + (r.summary ? '\n' + r.summary.split('\n').filter(l => /h_at|t_end|steps/.test(l)).join(' | ') : '') }; }
+  if (sub === 'export') { const f = await buildFlw(); if (!/^(text|글)$/.test(o.pos[1] || '')) await dl(f.name, f.text); return { text: T(`해석 입력 ${f.name} (${f.text.split('\n').length}줄) 저장 — PC 솔버 swx_flow2d 용입니다. 크롬 안에서 풀려면 flow solve`, `Saved ${f.name} for the PC solver swx_flow2d. To solve in the browser: flow solve`) }; }
   if (sub === 'info' || sub === '정보') return { text: DOM.stats + '\n' + MODEL.bcs.map(b => b.name + ' · ' + bcWords(b)).join('\n') + '\n' + (DOM.note || '') };
   if (sub === 'view' || sub === '시점') { const a = String(o.pos[1] || 'list').toLowerCase(); if (a === 'save' || a === '저장') return { text: T('시점 저장: ', 'view saved: ') + viewSave(o.pos[2] || kv.name) }; if (a === 'fit') { fit(); return { text: 'fit' }; } return { text: T('저장한 시점: ', 'saved views: ') + (Object.keys(viewsAll()).join(', ') || T('없음', 'none')) }; }
   if (!RES) throw new Error(T('결과가 없습니다 — [결과] 단추로 결과 폴더를 먼저 여십시오', 'no result — open a result folder with the Results button first'));
@@ -619,9 +664,9 @@ async function cmd(o) {
   throw new Error(help);
 }
 
-window.SWFlow = { example, enter, exit, on: () => ON, model: () => MODEL, domain: () => DOM, bnd: () => BND, rebuild, buildFlw, cfgText, stepsResolved, loadFiles, res: () => RES, setFrame, fluxOf, addLine, streams, show: () => SHOW, play: playStart, stop: playStop, playing: () => !!PLAY, recVideo, viewSave, views: viewsAll, cmd, cam: () => ECAM, fit,
+window.SWFlow = { example, solve: solveRun, solveStop, solving: () => (RUN ? { time: RUN.time, tend: RUN.tend, frames: RUN.n } : null), enter, exit, on: () => ON, model: () => MODEL, domain: () => DOM, bnd: () => BND, rebuild, buildFlw, cfgText, stepsResolved, loadFiles, res: () => RES, setFrame, fluxOf, addLine, streams, show: () => SHOW, play: playStart, stop: playStop, playing: () => !!PLAY, recVideo, viewSave, views: viewsAll, cmd, cam: () => ECAM, fit,
   project: (x, y) => { if (!MAT || !cv) return null; const s = proj(MAT, x, y), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, hitAt, state: () => ({ on: ON, tool: TOOL, sel: SEL, cells: DOM ? DOM.nx * DOM.ny : 0, bcs: MODEL.bcs.length, steps: MODEL.steps.length, frames: RES ? RES.frames.length : 0, at: RES ? RES.at : -1, cam: !!ECAM }), tree: redrawTree, draw: drawNow,
-  reset: () => { playStop(); if (ON) exit(true); try { localStorage.removeItem(LSKEY + (PROD || '_')); } catch (e) { } MODEL = blank(); DOM = null; RES = null; } };
+  reset: () => { playStop(); if (RUN) { try { RUN.w.terminate(); } catch (e) { } RUN = null; solveBox(); } if (ON) exit(true); try { localStorage.removeItem(LSKEY + (PROD || '_')); } catch (e) { } MODEL = blank(); DOM = null; RES = null; } };
 function boot() { css(); hook(); watchTree(); bindInput(); topBar(); PROD = prodName(); loadLS(); }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(boot, 0)); else setTimeout(boot, 0);
 let bootN = 0; const bt = setInterval(() => { if (hook.done || ++bootN > 60) return clearInterval(bt); hook(); }, 500);
