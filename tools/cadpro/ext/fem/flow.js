@@ -330,7 +330,7 @@ ACT.flow_solve = async () => {
   try { const f = await buildFlw(); await dl(f.name, f.text);
     const m = T(`해석 입력 ${f.name} 을 저장했습니다.\n\n지금 판은 브라우저 안에서 유동을 풀지 않습니다(자유 표면 계산이 길어 PC 솔버를 씁니다).\nPC 에서:  swx_flow2d ${f.name} 결과폴더\n끝나면 [결과] 단추로 그 폴더를 여십시오. 계산 중에도 폴더를 다시 열면 그때까지의 장면이 보입니다.`,
       `Saved the solver input ${f.name}.\n\nThis version does not solve flow in the browser.\nOn the PC:  swx_flow2d ${f.name} outdir\nThen open that folder with Results.`);
-    if (window.notice) notice(T('풀기', 'Solve'), m); else tell(m.split('\n')[0]); return f;
+    if (window.notice) notice(T('풀기', 'Solve'), m + T('\n\n바로 보시려면 커맨드 터미널에 flow example knife — 미리 풀어 둔 나이프 코팅 예제 결과를 재생합니다.', '\n\nTo see a result right away: flow example knife')); else tell(m.split('\n')[0]); return f;
   } catch (e) { tell(T('입력 파일을 만들지 못했습니다: ', 'Cannot write the input: ') + e.message); }
 };
 async function dl(name, text) { const u8 = typeof text === 'string' ? new TextEncoder().encode(text) : text; if (window.SW && SW.download) return SW.download(name, u8, 'text/plain'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8])); a.download = name; a.click(); }
@@ -358,7 +358,10 @@ function loadFiles(files, name) {
   if (!MODEL.mons.length) { const xm = RES.xf[0] + (RES.xf[RES.nx] - RES.xf[0]) * 0.75; MODEL.mons.push({ id: nid(), name: 'Line.1', a: [xm, RES.yf[0]], b: [xm, RES.yf[RES.ny] * 0.6] }); }
   STREAM = null; redrawTree(); markBars(); timeBar(true); resPanel(); try { SW.send({ t: 'robot', op: 'camfit', lo: [RES.xf[0], RES.yf[0], 0], hi: [RES.xf[RES.nx], RES.yf[RES.ny], 0], top: true }); SW.send({ t: 'robot', op: 'cam' }); } catch (e) { } draw(); return RES;
 }
-ACT.flow_result = async () => { if (RES) { resPanel(); timeBar(true); return; } const fs = await pickFiles(true); if (!fs.length) return; try { loadFiles(fs); tell(T(`결과 ${RES.frames.length} 장면 (${sig(RES.frames[0].t)} → ${sig(RES.frames[RES.frames.length - 1].t)} s) — 아래 막대로 재생, 재생 중에도 돌리기·확대 됩니다`, `${RES.frames.length} frames loaded — play with the bar below`)); } catch (e) { tell(T('결과를 읽지 못했습니다: ', 'Cannot read results: ') + e.message); } };
+ACT.flow_result = async () => { if (RES) { resPanel(); timeBar(true); return; }
+  const pick = await new Promise(ok => { const d = fwin('open', T('결과 (Results)', 'Results'), `<div style="width:min(330px,84vw)"><div class="note" style="margin-bottom:8px">${T('아직 결과가 없습니다. 무엇을 여시겠습니까?', 'No result yet. What would you like to open?')}</div><div style="display:flex;flex-direction:column;gap:6px"><button data-a="ex" style="min-height:34px">${T('나이프 코팅 예제 결과 보기 (미리 풀어 둔 것)', 'Knife-coating example (pre-solved)')}</button><button data-a="dir" style="min-height:34px">${T('내 결과 폴더 열기 (flow_NNNN.vtk)', 'Open my result folder (flow_NNNN.vtk)')}</button></div></div>`, 60, 60); const w = $id('flowwin-open'); w.querySelector('[data-a=ex]').onclick = () => { w.remove(); ok('ex'); }; w.querySelector('[data-a=dir]').onclick = () => { w.remove(); ok('dir'); }; w.querySelector('.dt button').onclick = () => { w.remove(); ok(''); }; void d; });
+  if (!pick) return; if (pick === 'ex') { try { await example('knife'); } catch (e) { tell(e.message); } return; }
+  const fs = await pickFiles(true); if (!fs.length) return; try { loadFiles(fs); tell(T(`결과 ${RES.frames.length} 장면 (${sig(RES.frames[0].t)} → ${sig(RES.frames[RES.frames.length - 1].t)} s) — 아래 막대로 재생, 재생 중에도 돌리기·확대 됩니다`, `${RES.frames.length} frames loaded — play with the bar below`)); } catch (e) { tell(T('결과를 읽지 못했습니다: ', 'Cannot read results: ') + e.message); } };
 const COLS = { u: ['속도', 'Speed', 'mm/s'], alpha: ['수지/공기', 'Resin/Air', ''], p: ['압력', 'Pressure', 'Pa'], mu: ['점도', 'Viscosity', 'Pa·s'] };
 const cellAt = (R, x, y) => { if (!(x >= R.xf[0] && x <= R.xf[R.nx] && y >= R.yf[0] && y <= R.yf[R.ny])) return -1; const bs = (a, n, v) => { let lo = 0, hi = n; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= v) lo = m; else hi = m; } return lo; }; return bs(R.yf, R.ny, y) * R.nx + bs(R.xf, R.nx, x); };
 function velAt(R, F, x, y) {   // 칸 중심 값 겹선형 보간
@@ -565,13 +568,31 @@ async function recVideo(o) {   // 공용 SWVideo (MP4·GIF). view= 저장한 시
   } finally { RES.at = at0; STREAM = null; void sc; timeBar(true); draw(); }
 }
 
+/* ───── 예제: 미리 풀어 둔 결과를 불러 설정→경계→단계→결과까지 한 번에 ───── */
+const EXAMPLES = { knife: { file: 'examples/knife_steps.swz', kind: 'knife', H: 50, U: 1, T: 25, line: [[0.5, 0], [0.5, 1.2]],
+  steps: [['기동', 'Start', 0.004, {}], ['가속', 'Speed-up', 0.008, { U: 5 }], ['가열', 'Heated', 0.012, { T: 65 }]] } };
+async function example(name, o) {
+  o = o || {}; const E = EXAMPLES[name || 'knife']; if (!E) throw new Error('flow example ' + Object.keys(EXAMPLES).join('|'));
+  if (!ON) await enter(); if (!ON) throw new Error(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow needs a Product document'));
+  playStop(); MODEL = blank(); MODEL.kind = E.kind; MODEL.mesh = 0.7; MODEL.T = E.T; RES = null; await rebuild();
+  const r = bc('R'), m = bc('M'); if (r) r.H = E.H; if (m) { m.mode = 'lin'; m.U = E.U; }
+  MODEL.steps = E.steps.map(s => Object.assign({ id: nid(), name: T(s[0], s[1]), tend: s[2] }, s[3])); await rebuild();
+  tell(T('예제 결과를 받는 중…', 'Loading the example result…'));
+  const rs = await fetch(BASE + E.file); if (!rs.ok) throw new Error(T('예제 결과 파일을 받지 못했습니다', 'Cannot fetch the example result'));
+  let txt; if (typeof DecompressionStream === 'function') txt = await new Response(rs.body.pipeThrough(new DecompressionStream('gzip'))).text(); else throw new Error(T('이 브라우저는 압축 풀기를 못 합니다', 'This browser cannot decompress'));
+  const J = JSON.parse(txt); MODEL.mons = []; loadFiles(J.files, T('예제 ', 'example ') + J.name); MODEL.mons = []; addLine(E.line[0], E.line[1]);
+  SHOW.col = 'u'; SHOW.stream = true; SHOW.nstream = 14; SHOW.chart = false; { const cw = $id('flowwin-chart'); if (cw) cw.remove(); } STREAM = null; saveLS(); redrawTree(); resPanel(true); setFrame(0); if (!o.still) playStart({ speed: 1, loop: true });
+  const msg = T(`나이프 코팅 예제 — 미리 풀어 둔 결과 ${RES.frames.length} 장면(0 → ${sig(RES.frames[RES.frames.length - 1].t)} s)을 재생합니다. 단계: 1 m/min → 5 m/min → 65 ℃. 값은 [경계]·[단계]에서 볼 수 있고, 바꾼 값으로 다시 풀려면 [풀기]로 입력 파일을 내려받아 PC 솔버로 풉니다`, `Knife-coating example — playing ${RES.frames.length} pre-solved frames`); tell(msg); return msg;
+}
+
 /* ───── 글 명령 flow … (AI·.swcad) — aicmd.js 가 SWFlow.cmd(o) 를 부름 ───── */
 async function cmd(o) {
   const sub = String(o.pos[0] || '').toLowerCase(), kv = o.kv, n = k => (kv[k] != null ? num(kv[k], NaN) : NaN), need = async () => { if (!ON) await enter(); if (!ON) throw new Error(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow needs a Product document')); if (!DOM) await rebuild(); };
-  const help = T('flow 다음: new slot|knife · set G= hs= … resin= T= mesh=L0|L1|L2 · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <이름> t= [u= q= h= temp= ramp] · step clear · export · result · show color=u|alpha|p|mu stream=N vector=on|off · line x1,y1 x2,y2 · time <초> · play [speed=] · stop · video mp4|gif [view= zoom= fps=] · view save <이름> · info · exit',
-    'flow: new slot|knife · set … · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <name> t= [u= q= h= temp= ramp] · step clear · export · result · show … · line x1,y1 x2,y2 · time s · play · stop · video mp4|gif [view= zoom= fps=] · view save <name> · info · exit');
+  const help = T('flow 다음: example knife (예제를 한 번에) · new slot|knife · set G= hs= … resin= T= mesh=L0|L1|L2 · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <이름> t= [u= q= h= temp= ramp] · step clear · export · result · show color=u|alpha|p|mu stream=N vector=on|off · line x1,y1 x2,y2 · time <초> · play [speed=] · stop · video mp4|gif [view= zoom= fps=] · view save <이름> · info · exit',
+    'flow: example knife · new slot|knife · set … · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <name> t= [u= q= h= temp= ramp] · step clear · export · result · show … · line x1,y1 x2,y2 · time s · play · stop · video mp4|gif [view= zoom= fps=] · view save <name> · info · exit');
   if (!sub || sub === 'help') return { text: help };
   if (sub === 'exit' || sub === '나가기') { exit(); return { text: T('어셈블리로', 'back to Assembly') }; }
+  if (sub === 'example' || sub === '예제') return { text: await example(String(o.pos[1] || 'knife').toLowerCase(), { still: o.pos.some(p => /^(still|멈춤)$/i.test(p)) }) };
   if (sub === 'new' || sub === '새') { const k = String(o.pos[1] || 'slot').toLowerCase(); if (!DIMS[k]) throw new Error('flow new slot|knife'); if (!ON) await enter(); MODEL = blank(); MODEL.kind = k; RES = null; timeBar(false); await rebuild(); fit(); return { text: T(`Flow.1 새로 (${k}) — `, `Flow.1 new (${k}) — `) + DOM.stats }; }
   await need();
   if (sub === 'set' || sub === '설정') { (DIMS[MODEL.kind] || []).forEach(d => { const v = kv[d[0].toLowerCase()]; if (v != null) MODEL.dims[d[0]] = num(v, d[3]); }); if (kv.resin) { if (!RESINS.some(r => r[0] === kv.resin)) throw new Error('resin=' + RESINS.map(r => r[0]).join('|')); MODEL.resin = kv.resin; } if (kv.t != null) MODEL.T = n('t'); if (kv.temp != null) MODEL.T = n('temp'); if (kv.mesh) MODEL.mesh = { l0: 0.7, l1: 1, l2: 1.5 }[String(kv.mesh).toLowerCase()] || num(kv.mesh, 1); await rebuild(); return { text: DOM.stats }; }
@@ -598,7 +619,7 @@ async function cmd(o) {
   throw new Error(help);
 }
 
-window.SWFlow = { enter, exit, on: () => ON, model: () => MODEL, domain: () => DOM, bnd: () => BND, rebuild, buildFlw, cfgText, stepsResolved, loadFiles, res: () => RES, setFrame, fluxOf, addLine, streams, show: () => SHOW, play: playStart, stop: playStop, playing: () => !!PLAY, recVideo, viewSave, views: viewsAll, cmd, cam: () => ECAM, fit,
+window.SWFlow = { example, enter, exit, on: () => ON, model: () => MODEL, domain: () => DOM, bnd: () => BND, rebuild, buildFlw, cfgText, stepsResolved, loadFiles, res: () => RES, setFrame, fluxOf, addLine, streams, show: () => SHOW, play: playStart, stop: playStop, playing: () => !!PLAY, recVideo, viewSave, views: viewsAll, cmd, cam: () => ECAM, fit,
   project: (x, y) => { if (!MAT || !cv) return null; const s = proj(MAT, x, y), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, hitAt, state: () => ({ on: ON, tool: TOOL, sel: SEL, cells: DOM ? DOM.nx * DOM.ny : 0, bcs: MODEL.bcs.length, steps: MODEL.steps.length, frames: RES ? RES.frames.length : 0, at: RES ? RES.at : -1, cam: !!ECAM }), tree: redrawTree, draw: drawNow,
   reset: () => { playStop(); if (ON) exit(true); try { localStorage.removeItem(LSKEY + (PROD || '_')); } catch (e) { } MODEL = blank(); DOM = null; RES = null; } };
 function boot() { css(); hook(); watchTree(); bindInput(); topBar(); PROD = prodName(); loadLS(); }
