@@ -345,6 +345,7 @@
     ['로봇', 'Robot', 'robot list; robot load <id>'],
     ['모델링', 'Modeling', 'sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3'],
     ['도면', 'Drawing', 'draft front; draft proj top; draft proj right; draft dim overall; draft export dxf'],
+    ['조립', 'Assembly', 'asm list; asm fix Part1; asm move Part2 z:50; asm contact Part1:top Part2:bottom; asm cons'],
     ['더 보기', 'More', 'help <명령> · aiguide (AI 안내 전체)'],
   ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n' +
     T('  → 예제·기본값으로 먼저 돌려 결과를 보여 주고, 실제 조건(치수·속도·소재)은 그 뒤에 물어 바꾸세요.\n', '  → Run the example / defaults first and show the result; ask for the real conditions afterwards.\n');
@@ -384,7 +385,7 @@
     const lim = /\b(solve|modal|video|mesh|play|example|export|run|load|scan)\b/i.test(line) ? 900000 : 60000;
     let tm; const to = new Promise((_, no) => { tm = setTimeout(() => no(new Error(T(`${lim / 1000}초 안에 끝나지 않아 기다림을 멈췄습니다 — 작업은 뒤에서 계속될 수 있습니다. state 로 확인하세요`, `did not finish within ${lim / 1000} s — stopped waiting (it may still be running); check with state`))), lim); });
     try { r = await Promise.race([c.run(o), to]); clearTimeout(tm); } catch (e) { clearTimeout(tm); const m = String(e.message || e); return { ok: false, msg: m.startsWith(o.verb + ':') ? m : `${o.verb}: ${m}`, line }; }
-    if (r && r.text !== undefined) return { ok: true, msg: r.text, line, read: true };
+    if (r && r.text !== undefined) return { ok: true, msg: r.text, line, read: !r.keep };   // keep: 글을 돌려주지만 모델을 바꾼 명령(asm move 등) → 매크로·.swcad 에 기록
     await settle(150, 3000);
     const created = [...names()].filter(n => !before.has(n) && !/^(연속선|Chain)/.test(n));
     const msg = msgNow(), changed = msg !== m0 || nState > n0;

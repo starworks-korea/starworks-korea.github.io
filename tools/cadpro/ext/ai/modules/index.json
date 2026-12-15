@@ -3,6 +3,7 @@
   "modules": [
     "modeling",
     "mesh",
+    "asm",
     "fem",
     "comp",
     "modal",
