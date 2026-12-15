@@ -121,7 +121,7 @@ const modText = () => [MODS.text, ...(window.SWGuideParts || [])].filter(Boolean
 function guide(kind) {
   const cmds = (SW.commands ? SW.commands() : []).filter(c => !/^(ipc|cmd|macro|wait)$/.test(c.name));
   const folder = kind !== 'browser';
-  return `# Star CAD Craft (스타 CAD 크래프트 / Starworks Craft CAD) — AI guide
+  return `# Star CAD Craft (스타 CAD 크래프트, formerly Starworks Craft CAD) — AI guide
 
 Star CAD Craft is a 3D CAD that runs in the browser (Rust/WebAssembly engine, CATIA-like workbenches: Part Design, Sketcher, GSD, Assembly, Drafting, Robot, FEM).
 Units are **mm and degrees**. Put the bottom face on the XY plane (Z=0) and main edges along X/Y. Reply to the user in Korean (polite 존댓말) when they write Korean.

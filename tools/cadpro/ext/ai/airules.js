@@ -1,4 +1,4 @@
-/* 스타웍스크래프트 CAD — AI 설계 지침 묶음 (V229, 대표님 12/11 "모든 설계 스킬을 내 캐드 프로그램에 넣고, AI 처음 연결 때 한 번에")
+/* 스타 CAD 크래프트 — AI 설계 지침 묶음 (V229, 대표님 12/11 "모든 설계 스킬을 내 캐드 프로그램에 넣고, AI 처음 연결 때 한 번에")
    지침 파일은 CAD 안 ext/ai/rules/*.md 에 들어 있음(외부에 두지 않음).
    window.SWAIRules
      .list()            파일 이름 목록
@@ -29,7 +29,7 @@ const LIST = [
   '09_dxf-dimstyle-starwork.md',
   '10_judge-error-intent.md',
 ];
-const HEAD = '# 스타웍스 설계 지침 묶음 (스타웍스크래프트 CAD 내장, ' + LIST.length + '개 파일)\n\n'
+const HEAD = '# 스타웍스 설계 지침 묶음 (스타 CAD 크래프트 내장, ' + LIST.length + '개 파일)\n\n'
   + '이 CAD 로 3D 모델·스캔 역설계·2D 도면·DXF·STEP 을 만들거나 고칠 때 아래 지침을 모두 지키십시오.\n'
   + '- 이 묶음은 연결을 시작할 때 한 번만 드립니다. 뒤 요청에서는 다시 보내지 않으니 이 대화 내내 기억해 적용하십시오.\n'
   + '- 다시 보려면 CAD.rules() (크롬 Claude) 또는 SWAIRules.text() 를 부르십시오.\n'

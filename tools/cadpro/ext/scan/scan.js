@@ -1,4 +1,4 @@
-/* 스타웍스크래프트 CAD — 3D Scan 작업대 (대표님 12/09: 기준 STL 과 스캔 STL 을 맞추고 레인보우로 편차 보기)
+/* 스타 CAD 크래프트 — 3D Scan 작업대 (대표님 12/09: 기준 STL 과 스캔 STL 을 맞추고 레인보우로 편차 보기)
    Assembly 작업대 안 스캔 도구(12/14 통합)로 쓴다. 화면 틀(메뉴·도구 막대·상태줄)은 CAD 것을 쓰고, 편차 색·데이텀은 3D 위 겹 WebGL2 캔버스로 그린다.
    계산은 Rust(devcalc.wasm, scan_worker.js 가 Web Worker 로 돌림): STL 읽기·부호 거리·점 쌍 정렬·자동 대략 맞춤·Best-fit(ICP)·찍기.
    색은 셰이더가 편차 값으로 바로 칠한다 → 레인보우 막대의 최대·최소를 끌면 다시 계산 없이 바로 바뀐다.
@@ -895,7 +895,7 @@ function reportCanvas() {
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); const v = verdict(), now = new Date(), pad = n => String(n).padStart(2, '0');
   x.fillStyle = '#1e3a5f'; x.fillRect(0, 0, W, 56); x.fillStyle = '#fff'; x.font = '600 24px system-ui,sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'left';
   x.fillText(T('3D 스캔 형상 검사 보고서', '3D scan shape inspection report'), 24, 28);
-  x.font = '15px system-ui,sans-serif'; x.textAlign = 'right'; x.fillText(now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + '  ·  Starworks Craft CAD', W - 24, 28);
+  x.font = '15px system-ui,sans-serif'; x.textAlign = 'right'; x.fillText(now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + '  ·  Star CAD Craft', W - 24, 28);
   // 3D 그림 + 색 막대
   if (cv && gl) { drawNow(); const bw = 900, bh = 620, s = Math.min(bw / cv.width, bh / cv.height), dw = cv.width * s, dh = cv.height * s; x.drawImage(cv, 20 + (bw - dw) / 2, 120 + (bh - dh) / 2, dw, dh); x.strokeStyle = '#cbd5e1'; x.strokeRect(20.5, 120.5, bw, bh); }
   if (!v.none) { const bx = 940, by = 140, bh = 580; for (let i = 0; i < bh; i++) { const d = G.max - (i + 0.5) / bh * (G.max - G.min); x.fillStyle = devColor(d); x.fillRect(bx, by + i, 24, 1.2); } x.strokeStyle = '#334155'; x.strokeRect(bx + 0.5, by + 0.5, 23, bh - 1);
@@ -1212,13 +1212,13 @@ function dl(name, mime, u8) { if (window.SW && SW.download) return SW.download(n
 function exportScan() {
   const m = M[1]; if (!m) return tell(T('스캔 모델이 없습니다', 'No scan model'));
   if (!m.nt) { // 점구름은 정렬된 점구름 PLY(바이너리, x y z + 편차 있으면 색)로
-    const nv = m.nv, col = DEV && DEV.length === nv; const h = new TextEncoder().encode('ply\nformat binary_little_endian 1.0\ncomment Starworks Craft CAD aligned scan\nelement vertex ' + nv + '\nproperty float x\nproperty float y\nproperty float z\n' + (col ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : '') + 'end_header\n');
+    const nv = m.nv, col = DEV && DEV.length === nv; const h = new TextEncoder().encode('ply\nformat binary_little_endian 1.0\ncomment Star CAD Craft aligned scan\nelement vertex ' + nv + '\nproperty float x\nproperty float y\nproperty float z\n' + (col ? 'property uchar red\nproperty uchar green\nproperty uchar blue\n' : '') + 'end_header\n');
     const rec = col ? 15 : 12, out = new Uint8Array(h.length + nv * rec), dv = new DataView(out.buffer); out.set(h);
     for (let i = 0; i < nv; i++) { const p = xp(X, [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]), o = h.length + i * rec; for (let k = 0; k < 3; k++) dv.setFloat32(o + k * 4, p[k], true); if (col) { const c = devRGB(DEV[i]); out[o + 12] = c[0] * 255; out[o + 13] = c[1] * 255; out[o + 14] = c[2] * 255; } }
     return dl(m.name.replace(/\.(stl|ply|obj)$/i, '') + '_aligned.ply', 'application/octet-stream', out);
   }
   const n = m.idx.length / 3, b = new ArrayBuffer(84 + 50 * n), dv = new DataView(b);
-  const hd = 'Starworks Craft CAD aligned scan'; for (let i = 0; i < hd.length; i++) dv.setUint8(i, hd.charCodeAt(i)); dv.setUint32(80, n, true);
+  const hd = 'Star CAD Craft aligned scan'; for (let i = 0; i < hd.length; i++) dv.setUint8(i, hd.charCodeAt(i)); dv.setUint32(80, n, true);
   for (let t = 0; t < n; t++) { const o = 84 + t * 50; const P = [0, 1, 2].map(k => { const i = m.idx[t * 3 + k] * 3; return xp(X, [m.pos[i], m.pos[i + 1], m.pos[i + 2]]); });
     const nn = nrm3(cross3(sub3(P[1], P[0]), sub3(P[2], P[0]))); [nn, ...P].forEach((v, j) => { for (let k = 0; k < 3; k++) dv.setFloat32(o + j * 12 + k * 4, isFinite(v[k]) ? v[k] : 0, true); }); }
   dl(m.name.replace(/\.(stl|ply|obj)$/i, '') + '_aligned.stl', 'model/stl', new Uint8Array(b));
@@ -1227,7 +1227,7 @@ function saveReport() {
   if (!M[0] || !M[1]) return tell(T('두 모델을 먼저 여십시오', 'Open both models first'));
   const L = [], q = v => '"' + String(v).replace(/"/g, '""') + '"';
   const now = new Date(); const pad = n => String(n).padStart(2, '0');
-  L.push([T('Starworks Craft CAD 3D 스캔 편차 보고서', 'Starworks Craft CAD 3D scan deviation report')].map(q).join(','));
+  L.push([T('Star CAD Craft 3D 스캔 편차 보고서', 'Star CAD Craft 3D scan deviation report')].map(q).join(','));
   L.push([T('날짜', 'Date'), now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes())].map(q).join(','));
   L.push([T('기준', 'Reference'), M[0].name, M[0].nt + T(' 삼각형', ' triangles')].map(q).join(','));
   L.push([T('스캔', 'Scan'), M[1].name, M[1].nt + T(' 삼각형', ' triangles')].map(q).join(','));

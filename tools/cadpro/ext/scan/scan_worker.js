@@ -1,4 +1,4 @@
-/* 스타웍스크래프트 CAD — 3D Scan 작업대 계산 일꾼 (devcalc.wasm, Rust)
+/* 스타 CAD 크래프트 — 3D Scan 작업대 계산 일꾼 (devcalc.wasm, Rust)
    Web Worker 로 돌면 onmessage 로 받고, 일꾼을 못 만드는 곳에서는 <script> 로 읽혀 window.SWScanCalc 를 내놓는다.
    규칙(46번): eval·동적 import 없음. */
 (function (G) {
