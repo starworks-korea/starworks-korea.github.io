@@ -913,10 +913,11 @@ async function loadFolder(list, quiet) {
   GROW = null; const gp = list.filter(f => /^(growth|pv)\.csv$/i.test(f.name)); for (const f of gp) await readF(f);
   let st = stagesOf(list);
   // .frd 는 증분마다 한 단계로 펼침
-  const ex = []; for (const s of st) { if (s.kind !== 'frd') { ex.push(s); continue; } await readF(s.files[0]); const f0 = s.files[0], steps = (f0.steps = f0.steps || frdSteps(f0.text)); if (!steps.length) continue; steps.forEach((p, i) => ex.push({ kind: 'frd', series: s.series, label: T('증분 ', 'inc ') + p.inc + ' · t=' + (+p.time).toPrecision(4), files: s.files, at: i, n: steps.length })); }
+  const ex = []; for (const s of st) { if (s.kind !== 'frd') { ex.push(s); continue; } await readF(s.files[0]); const f0 = s.files[0], steps = (f0.steps = f0.steps || frdSteps(f0.text)); if (!steps.length) continue; const md = /^\s*100CL.*MODAL/m.test(f0.text), fq = /^\s*100CL.*FREQ /m.test(f0.text); if (md) s.modal = true;
+    steps.forEach((p, i) => ex.push({ kind: 'frd', series: s.series, modal: md, label: md ? T('모드 ', 'mode ') + p.inc + ' · ' + (+p.time).toPrecision(5) + ' Hz' : fq ? (+p.time).toPrecision(5) + ' Hz' : T('증분 ', 'inc ') + p.inc + ' · t=' + (+p.time).toPrecision(4), files: s.files, at: i, n: steps.length })); }
   st = ex; if (!st.length && !gp.length) throw new Error(T('폴더에 결과(disp_·field_ csv, .frd, SWRES)가 없습니다', 'no results (disp_/field_ csv, .frd, SWRES) in folder'));
   if (gp.length) loadResults(gp.map(f => ({ name: f.name, text: f.text })), true);
-  STG = { list: st, at: st.length - 1 }; if (st.length) await loadStage(STG.at, true);
+  STG = { list: st, at: st.length && st[0].modal ? 0 : st.length - 1 };  if (st.length) await loadStage(STG.at, true);   // 모드는 1번부터, 나머지는 마지막 단계
   if (GROW && GROW.grow) draw();
   if (st.length) resDlg(); else if (GROW) growDlg();
   tell(T(`결과 ${st.length}단계를 읽었습니다 — 지금 보는 것: ${st.length ? stLabel(st[STG.at]) : '그래프'} (결과 창에서 단계 고르기)`, `${st.length} result steps read — showing ${st.length ? stLabel(st[STG.at]) : 'charts'} (pick a step in the Results window)`));
@@ -1459,12 +1460,12 @@ const RUNKEY = LSKEY + 'run', CLOUDKEY = LSKEY + 'cloud';
 const runWhere = () => { const v = localStorage.getItem(RUNKEY); return v || (SH ? 'pc' : 'web'); };
 const RUNS = { web: ['브라우저 안', 'In browser'], pc: ['내 PC (VS Code)', 'My PC (VS Code)'], cloud: ['내 클라우드', 'My cloud'], ai: ['내 AI 계정', 'My AI account'] };
 const say = (t, x) => (window.notice ? notice(t, x) : tell(String(x).replace(/\n+/g, ' ')));
-async function solveWeb(run) {
-  run = run || runWhere(); let inp, why = '';
+async function solveWeb(run, opt) {
+  run = run || runWhere(); let inp, why = ''; const modal = opt && opt.modal;
   const solid = MODEL.parts.some(p => MESH.has(p.comp));
   if (!solid && !IMP) why = T('풀 모델이 없습니다 — 파트를 넣어 [격자 생성]을 하거나 해석 입력(.inp) 폴더를 여십시오', 'Nothing to solve — mesh a part or open an .inp folder');
-  else if (solid && !MODEL.bcs.length && !MODEL.cps.length && !(MX(), MODEL.nbcs.length)) why = T('구속·하중이 하나도 없습니다 — 고정·변위·힘을 먼저 넣으십시오', 'No restraints or loads yet');
-  if (!why) { try { if (await checkStale()) return; inp = solveInput(); } catch (e) { why = String(e.message || e); } }
+  else if (!modal && solid && !MODEL.bcs.length && !MODEL.cps.length && !(MX(), MODEL.nbcs.length)) why = T('구속·하중이 하나도 없습니다 — 고정·변위·힘을 먼저 넣으십시오', 'No restraints or loads yet');
+  if (!why) { try { if (await checkStale()) return; inp = solveInput(); if (modal) inp = { name: inp.name.replace(/\.inp$/i, '') + '_modal.inp', text: toModalInp(inp.text, modal) }; } catch (e) { why = String(e.message || e); } }
   if (why) return say(T('풀기', 'Solve'), why);
   if (run === 'pc') return say(T('풀기 — 내 PC', 'Solve — My PC'), T('내 PC 로 풀기는 VS Code(스타캐드 크래프트 확장)나 PC 설치판에서 됩니다. 이 웹 화면에서는 [솔버] 단추로 실행 위치를 「브라우저 안」이나 「내 클라우드」로 바꾸십시오.', 'Solving on your PC runs in VS Code (extension) or the PC app. Here, use the Solver button to pick In browser or My cloud.'));
   if (run === 'ai') return say(T('풀기 — 내 AI 계정', 'Solve — My AI account'), T('AI 계정(Claude·GPT)으로 풀기는 아직 시험 중입니다. 지금은 「브라우저 안」이나 「내 클라우드」를 쓰십시오.', 'Solving with an AI account is being tested. Use In browser or My cloud for now.'));
@@ -1475,7 +1476,8 @@ async function solveWeb(run) {
   let J = {}; try { J = JSON.parse(out.json || '{}'); } catch (e) { }
   await loadFolder([{ name: base + '.frd', path: RUNS[run][1].replace(/\W+/g, '_') + '/' + base + '.frd', text: out.frd }], true);
   const rf = (J.rf || []).map(r => (r.node ? 'RP ' + r.node : r.set) + ' RF ' + r.rf.map(v => (+v).toFixed(1)).join(', ') + ' N').join(' · ');
-  tell(T(`${RUNS[run][0]}에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved ${RUNS[run][1].toLowerCase()} in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)} · 반복 ${J.iter}회`, ` · ${fmtN(J.eq)} DOF · ${J.iter} iterations`) : '') + (out.mem ? ` · ${(out.mem / 1048576).toFixed(0)} MB` : '') + (rf ? ' · ' + rf : '') + ((J.warn || []).length ? ' · ' + T('주의: ', 'note: ') + J.warn.join(' / ') : ''));
+  tell(T(`${RUNS[run][0]}에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved ${RUNS[run][1].toLowerCase()} in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)} · 반복 ${J.iter}회`, ` · ${fmtN(J.eq)} DOF · ${J.iter} iterations`) : '') + (out.mem ? ` · ${(out.mem / 1048576).toFixed(0)} MB` : '') + (rf ? ' · ' + rf : '') + ((J.warn || []).length ? ' · ' + T('주의: ', 'note: ') + J.warn.join(' / ') : '') + (J.freq ? ' · ' + T('고유 진동수 ', 'natural frequencies ') + J.freq.map(f => (+f).toPrecision(5)).join(', ') + ' Hz' + (J.sturm === 0 ? T(' (스텀 검사 불일치 — 모드 수를 늘리십시오)', ' (Sturm check mismatch — ask for more modes)') : '') : ''));
+  return J;
 }
 function solveBrowser(inp) {
   return new Promise(res => { let w; try { w = new Worker(new URL(BASE + 'femsolve_worker.js' + VERQ, location.href).href); } catch (e) { return res({ err: T('이 브라우저는 일꾼(Worker)을 못 씁니다: ', 'Web Worker unavailable: ') + e.message }); }
@@ -1753,7 +1755,29 @@ const scpRow = c => item(c, GL.cp, `${esc(c.set)} → ${esc(c.rp)} · ${c.kind =
 function boot() { hook(); watchTree(); bindInput(); bindBack(); redrawTree(); topBar(); try { femShellState(st()); } catch (e) { } }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', boot); else boot();
 setTimeout(boot, 1500);
-window.SWFem = { play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+/* ───── 고유 진동(모드) — 129번 기획서, 저장소 모듈 MOD-006 swx_modal 의 브라우저 기본판 (femsolve *FREQUENCY) ─────
+   정적 .inp 를 고유 진동 .inp 로: 재질마다 *DENSITY, *STEP 안은 *FREQUENCY n + 고정(*BOUNDARY 값 0)만. 하중·변위 값은 뺌 */
+const RHO = [[/steel|강|sm45|s45c|ss400|scm/i, 7.85e-9], [/sus|stainless|스테인/i, 7.93e-9], [/alu|알루|al\b|a\d{4}|60\d\d|70\d\d/i, 2.7e-9], [/\bti\b|titan|티타늄/i, 4.43e-9], [/cfrp|탄소/i, 1.55e-9], [/gfrp|유리/i, 1.9e-9], [/abs/i, 1.04e-9], [/pla/i, 1.24e-9], [/pa\d|nylon|나일론/i, 1.14e-9], [/pp\b/i, 0.9e-9]];
+function rhoOf(name, E) { const p = MODEL.parts.find(q => name && ('M_' + String(q.name).replace(/[^A-Za-z0-9_]+/g, '_')).toUpperCase() === name.toUpperCase()); if (p && +p.rho > 0) return +p.rho;
+  const key = (p && p.mat) || name || ''; for (const [re, r] of RHO) if (re.test(key)) return r;
+  return E > 150000 ? 7.85e-9 : E > 50000 ? 2.7e-9 : E > 0 && E < 10000 ? 1.1e-9 : 7.85e-9; }
+function toModalInp(text, n) {
+  const L = text.split(/\r?\n/), o = []; let i = 0, mat = '', hasRho = /^\*DENSITY/im.test(text);
+  const kw = l => /^\*[^*]/.test(l.trim()), dat = () => { const d = []; while (i < L.length && !kw(L[i])) d.push(L[i++]); return d; };
+  o.push('** 고유 진동 해석 (CAD fem modal) — CalculiX *FREQUENCY. 같은 파일을 ccx 나 저장소 모듈 MOD-006 swx_modal 로도 풂');
+  while (i < L.length) { const l = L[i], u = l.trim().toUpperCase();
+    if (u.startsWith('*MATERIAL')) { mat = (/NAME\s*=\s*([^,\s]+)/i.exec(l) || [])[1] || ''; o.push(l); i++; continue; }
+    if (u.startsWith('*ELASTIC')) { o.push(l); i++; const d = dat(); o.push(...d); if (!hasRho) { const E = parseFloat((d.find(x => x.trim() && !x.trim().startsWith('**')) || '').split(',')[0]); o.push('*DENSITY', String(rhoOf(mat, E))); } continue; }
+    if (u === '*STEP' || u.startsWith('*STEP,')) { i++; const bl = []; let cur = '';
+      while (i < L.length && !L[i].trim().toUpperCase().startsWith('*END STEP')) { const t = L[i].trim(), tu = t.toUpperCase(); i++;
+        if (kw(t)) { cur = tu.split(',')[0]; continue; } if (!t || t.startsWith('**')) continue;
+        if (cur === '*BOUNDARY') { const f = t.split(',').map(x => x.trim()); if (f.length < 4 || !(+f[3])) bl.push(f.slice(0, 3).join(', ')); } }
+      i++; o.push('*STEP', '*FREQUENCY, STORAGE=YES', String(n)); if (bl.length) o.push('*BOUNDARY', ...bl); o.push('*NODE FILE', 'U', '*END STEP'); continue; }
+    o.push(l); i++; }
+  return o.join('\n');
+}
+async function modalRun(n) { n = Math.max(1, Math.min(50, Math.round(+n || 10))); const run = runWhere() === 'cloud' ? 'cloud' : 'web'; return solveWeb(run, { modal: n }); }
+window.SWFem = { modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: redrawTree,

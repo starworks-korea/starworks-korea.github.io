@@ -183,12 +183,17 @@
     return { nodes: R.rows.length, maxMises: +sm.toPrecision(5), maxMisesNode: nm, maxDisp: +um.toPrecision(5) }; };
   window.SWFemSummary = femSum;
   const MATS = { steel: [210000, 0.3, 'Steel'], al: [70000, 0.33, 'Aluminium'], aluminium: [70000, 0.33, 'Aluminium'], ss: [193000, 0.29, 'SUS304'], abs: [2200, 0.35, 'ABS'], pla: [3500, 0.36, 'PLA'], cfrp: [70000, 0.3, 'CFRP (quasi-iso)'] };
-  def('fem', '해석', 'add|size|material|mesh|fix|disp|force|pressure|solve|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
+  def('fem', '해석', 'add|size|material|mesh|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
     // 12/16 대표님: 코드·터미널로 하는 해석은 알림 창(풀었습니다 등)을 띄우지 않고 상태줄·결과 글에만(화면 단추로 하면 그대로 창)
     const nt0 = window.notice; let said = '';
     window.notice = (t, x) => { if (!t) return; said = String(x != null ? x : t).replace(/\s+/g, ' ').slice(0, 300); try { const m = document.getElementById('msg'); if (m) m.textContent = said; } catch (e) { } };
     try { return await (async () => {
     const sub = String(o.pos[0] || '').toLowerCase();
+    // 고유 진동(모드) — 129번 기획서, 브라우저 femsolve *FREQUENCY (전문판·주파수 응답은 저장소 모듈 MOD-006 swx_modal)
+    if (sub === 'modal' || sub === '모드' || sub === '진동') { const n = Math.max(1, Math.min(50, +(o.pos[1] || o.kv.n || 10) || 10)); const J = await (await femOn()).modal(n);
+      if (!J || !J.freq) throw new Error(said || T('고유 진동을 풀지 못했습니다 — fem mesh·fem material(밀도)·fem fix 를 확인하십시오', 'modal solve failed — check fem mesh, fem material and fem fix'));
+      const fq = J.freq.map(f => (+f).toPrecision(5)), me = (J.meff || []).map(v => v.map(x => (+x).toFixed(3)));
+      return { text: T(`고유 진동수 ${fq.join(', ')} Hz${J.sturm === 0 ? ' (스텀 검사 불일치 — 모드 수를 늘리십시오)' : ''} — fem play deform 으로 모드 흔들기, 결과 창에서 모드 고르기`, `natural frequencies ${fq.join(', ')} Hz${J.sturm === 0 ? ' (Sturm check mismatch — ask for more modes)' : ''} — fem play deform animates the mode; pick modes in the Results window`), modal: { freq_Hz: J.freq, meff_xyz: me, sturm: J.sturm, dof: J.eq } }; }
     if (sub === 'result' || sub === '결과') { const s = femSum(); if (!s) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); return { text: T(`최대 Mises ${s.maxMises} MPa (절점 ${s.maxMisesNode}) · 최대 변위 ${s.maxDisp} mm · 절점 ${s.nodes}`, `max Mises ${s.maxMises} MPa (node ${s.maxMisesNode}) · max displacement ${s.maxDisp} mm · ${s.nodes} nodes`) }; }
     const F = await femOn(), MD = F.model();
     if (sub === 'on' || sub === '') return { text: T('FEM 작업대', 'FEM workbench') };
@@ -219,7 +224,7 @@
       return { text: r ? T('영상 저장: ', 'video saved: ') + r.name : T('영상을 못 만들었습니다', 'video failed') }; }
     if (sub === 'view' || sub === '시점') { const a = String(o.pos[1] || 'list').toLowerCase(); if (a === 'save' || a === '저장') { const nm = F.viewSave(o.pos[2] || o.kv.name); return { text: T('시점 저장: ', 'view saved: ') + nm + T(' — fem video view=', ' — fem video view=') + nm }; }
       return { text: T('저장한 시점: ', 'saved views: ') + (Object.keys(F.views()).join(', ') || T('없음', 'none')) + ' · iso|front|back|top|bottom|left|right' }; }
-    throw new Error(T('fem 다음: add | size h | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | result | play [deform|steps] speed= | stop | vtu | video [deform|steps] [mp4|gif] view= zoom= fps= | view save <이름> | view list | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | result | clear'));
+    throw new Error(T('fem 다음: add | size h | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | modal [모드 수] | result | play [deform|steps] speed= | stop | vtu | video [deform|steps] [mp4|gif] view= zoom= fps= | view save <이름> | view list | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | modal [n] | result | clear'));
     })(); } finally { window.notice = nt0; }
   });
   const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
