@@ -117,6 +117,7 @@ Units are **mm and degrees**. Put the bottom face on the XY plane (Z=0) and main
    - \`<name>.result.json\` — \`ok\`, \`error {line, msg, src}\`, every executed line with OK/ERR, created tree names, final tree, variables, elapsed ms, \`time\`
    - \`<name>.png\` — picture of the 3D view after the run
    Loop: edit + save → wait ~2 s → read result.json (its \`time\` must be newer than your save) → fix \`error.line\` → save again.
+   In VS Code, saving a .swcad opens the 3D view by itself. While it runs, result.json says \`"status": "opening"\` or \`"running"\` — wait 3 s and read again (FEM solve can take 5–30 s); \`"status": "done"\` is the real result. Do not ask the user to open the view.
 2. **Command Terminal** (status bar input, "커맨드 터미널") — the same commands, typed one line at a time.
 3. **In the page with JavaScript** (Claude in Chrome etc.): \`await CAD.run("sketch xy; rect 0,0 100,50; pad length=20")\`, \`await CAD.state()\`, \`await CAD.look()\`, \`CAD.click / drag / type / key / menu\`. \`SW.run(text)\` is the raw form. \`SWCode.runText(swcadText)\` runs a whole .swcad program (variables and loops included).
 
@@ -156,6 +157,22 @@ Start state: each run starts a fresh **Product (assembly) with one Part edited i
 Two-way: work done on the screen (menus, buttons, Command Terminal) is appended to the end of the .swcad — typed commands as they are, menu actions as \`ipc {…}\` lines (replayable; keep them as they are or rewrite them as commands). Work the code cannot rebuild (opened files, FEM, scan, robot) is written as a \`# (screen) …\` comment and the CAD asks before redrawing over it.
 Notes: enter a sketch with \`sketch xy|yz|zx|Plane.N\`; points are \`x,y\` in that sketch plane (yz: H→Y V→Z, zx: H→Z V→X). \`pad\`/\`pocket\` close the sketch themselves and use the last closed sketch.
 \`hole\`, \`fillet\`, \`chamfer\`, \`shell\` act on the active body. **\`hole x= y=\` are offsets from the center of the body's top face**, not sketch coordinates (a 80×40 block made by \`rect 0,0 80,40\` has its holes at x=-25…25, y=-5…5). Tree names look like Sketch.1, Pad.1, Pocket.1. The CAD often starts in a Product (Product1 with Part1); in a Product, \`sketch xy\` edits the current part in place.
+## Analysis (FEM) and robot in the same file
+After modeling, the same .swcad can go on to a structural analysis (linear static, solved in the browser by the built-in Rust solver) and robot motion. Faces are chosen by **xmin xmax ymin ymax zmin zmax** (the flat face at that end of the model) or **at=x,y,z** (the face nearest that point).
+\`\`\`
+# … modeling lines above …
+fem add                 # all components of the Product → FEM parts (FEM workbench opens)
+fem material al         # steel | al | ss | abs | pla | cfrp  (or: fem material E=70000 nu=0.33)
+fem size 4              # mesh size mm (optional; default = bounding diagonal / 20)
+fem mesh
+fem fix xmin            # clamp the face at the smallest x
+fem force xmax fz=-500  # total force in N, spread over the face (also: fem pressure zmax p=1, fem disp xmax ux=0.1)
+fem solve               # colors show von Mises; the summary goes to result.json "fem"
+fem result              # max Mises (MPa), max displacement (mm)
+\`\`\`
+Robot: \`robot list\`, \`robot load doosan_a0509\`, \`robot joints 0 -30 90 0 60 0\`, \`robot goto x y z [rx ry rz] [L]\`, \`robot point [J|L]\`, \`robot play\`, \`robot clear\`, \`robot run {JSON}\` (raw robot API).
+Every run starts again from an empty Product, so keep the modeling lines above the fem/robot lines. result.json gets \`fem: {maxMises, maxDisp, nodes}\` after fem solve.
+
 Only the commands in this table exist — do not invent others; if something is missing, say so to the user.
 
 ## Starworks design rules
@@ -191,6 +208,7 @@ const shot = async () => {
 // 코드 첫 줄이 new part / new product 면 그 줄이 정한 대로(자동 Product 없음).
 const resetModel = async (own) => {
   const st = () => SW.state() || {};
+  try { if (window.SWFem && SWFem.reset) SWFem.reset(); } catch (e) { }
   if ((st().docs || []).length) { SW.cmd('CloseAllDocuments'); for (let k = 0; k < 40 && (st().docs || []).length; k++) await sleep(50); }
   if (st().wb === 'sk') SW.cmd('ExitSketcher');
   if (own) return;
@@ -218,6 +236,7 @@ async function runText(text, name) {
   } finally { await sleep(60); S.running--; }
   res.tree = SW.tree ? SW.tree().map(n => n.name) : [];
   try { res.docs = (SW.state() || {}).docs || []; } catch (e) { res.docs = []; }
+  try { const f = window.SWFemSummary && SWFemSummary(); if (f) res.fem = f; } catch (e) { }
   res.ms = Math.round(performance.now() - t0);
   return res;
 }

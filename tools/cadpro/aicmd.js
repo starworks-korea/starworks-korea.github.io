@@ -151,6 +151,81 @@
   def('subproduct', '하위조립', '', ['조립 안에 하위 Product', 'New sub-Product inside the Product'], () => { needProd('subproduct'); SW.cmd('NewProduct'); });
   def('airules', 'AI지침', '', ['CAD 에 들어 있는 스타웍스 설계 지침 묶음 보기', 'Show the Starworks design rules built into the CAD'], async () => { if (!window.SWAIRules) throw new Error('rules'); return { text: await SWAIRules.text() }; });
 
+  // ---- 해석(FEM)·로봇을 글로 (12/16 대표님 "AI 가 코드를 쓰면 모델이 바뀌고 해석까지 이어지는 모습"). 계산은 FEM 작업대(ext/fem/fem.js, 브라우저 안 femsolve.wasm) 그대로
+  const FE = () => { if (!window.SWFem) throw new Error(T('FEM 작업대가 아직 안 켜졌습니다 — 잠시 뒤 다시', 'FEM workbench is not loaded yet')); return SWFem; };
+  const femComps = () => { const s = st(); return (s.ext && s.ext.scan && s.ext.scan.comps) || []; };
+  const femOn = async () => { const F = FE(); if (!isProd()) { SW.cmd('AsmBack'); await settle(150, 2500); } if (!F.on()) F.enter(); await sleep(60); if (!F.on()) throw new Error(T('FEM 은 Product(조립) 문서에서 씁니다 — back 또는 new product', 'FEM works in a Product — use back or new product')); return F; };
+  const femBox = M => { const N = M.nodes, lo = [1e300, 1e300, 1e300], hi = [-1e300, -1e300, -1e300]; for (let i = 0; i < N.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], N[i + k]); hi[k] = Math.max(hi[k], N[i + k]); } return { lo, hi }; };
+  // 면 고르기 글: xmin xmax ymin ymax zmin zmax (그 방향 맨 끝 평면) | at=x,y,z (그 점에서 가장 가까운 면)
+  const femWhere = (F, w) => {
+    const parts = F.model().parts.filter(p => F.mesh(p.comp)); if (!parts.length) throw new Error(T('먼저 fem mesh 로 격자를 만드세요', 'run fem mesh first'));
+    const m = /^at=?(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)$/i.exec(String(w || ''));
+    if (m) { const p = [+m[1], +m[2], +m[3]]; let best = null, bd = 1e300; parts.forEach(P => { const M = F.mesh(P.comp), N = M.nodes; for (let i = 0; i < N.length; i += 3) { const d = (N[i] - p[0]) ** 2 + (N[i + 1] - p[1]) ** 2 + (N[i + 2] - p[2]) ** 2; if (d < bd) { bd = d; best = P.comp; } } }); return { comp: best, p }; }
+    const s = /^([xyz])(min|max)$/i.exec(String(w || '')); if (!s) throw new Error(T('면: xmin|xmax|ymin|ymax|zmin|zmax 또는 at=x,y,z', 'face: xmin|xmax|ymin|ymax|zmin|zmax or at=x,y,z'));
+    const k = 'xyz'.indexOf(s[1].toLowerCase()), sg = s[2].toLowerCase() === 'min' ? -1 : 1;
+    let ext = sg < 0 ? 1e300 : -1e300; parts.forEach(P => { const b = femBox(F.mesh(P.comp)); ext = sg < 0 ? Math.min(ext, b.lo[k]) : Math.max(ext, b.hi[k]); });
+    for (const P of parts) { const M = F.mesh(P.comp), N = M.nodes, B = M.btri, b = femBox(M), tol = 1e-4 * Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]) + 1e-6;
+      for (let f = 0; f < B.length / 3; f++) { const v = [0, 1, 2].map(j => [N[B[f * 3 + j] * 3], N[B[f * 3 + j] * 3 + 1], N[B[f * 3 + j] * 3 + 2]]);
+        if (!v.every(q => Math.abs(q[k] - ext) < tol)) continue;
+        return { comp: P.comp, p: [0, 1, 2].map(i => (v[0][i] + v[1][i] + v[2][i]) / 3) }; } }
+    throw new Error(T(`${w} 에 평평한 면이 없습니다 — at=x,y,z 로 찍으세요`, `no flat face at ${w} — use at=x,y,z`));
+  };
+  const femBc = async (ty, o) => { const F = await femOn(), w = femWhere(F, o.pos[1] || (o.kv.at ? 'at=' + o.kv.at : '')), MD = F.model();
+    const pre = { fixed: 'Fixed', disp: 'Displacement', force: 'Force', pressure: 'Pressure' }[ty]; let n = 1; while (MD.bcs.some(b => b.name === pre + '.' + n)) n++;
+    const b = { id: 800000 + Math.floor(Math.random() * 99999), name: pre + '.' + n, type: ty, comp: w.comp, seeds: [{ p: w.p }], mode: 'flat', code: true };
+    const g = k => (o.kv[k] !== undefined ? num(o.kv[k], k) : 0);
+    if (ty === 'force') { b.fx = g('fx'); b.fy = g('fy'); b.fz = g('fz'); if (!b.fx && !b.fy && !b.fz) throw new Error(T('힘: fx= fy= fz= (N) 중 하나는 넣으세요', 'force: give fx= fy= or fz= (N)')); }
+    if (ty === 'pressure') b.p = need(firstNum({ kv: o.kv, pos: [] }, ['p', 'mpa'], 'p'), 'p');
+    if (ty === 'disp') ['ux', 'uy', 'uz'].forEach(k => { b[k] = o.kv[k] === undefined ? '' : num(o.kv[k], k); });
+    MD.bcs.push(b); F.tree(); return { text: `${b.name} ${T('넣음', 'added')} (${o.pos[1] || 'at=' + o.kv.at})` }; };
+  const femSum = () => { const F = FE(), R = F.res(); if (!R) return null; const c = k => R.cols.indexOf(k), mi = c('mises'), u = ['ux', 'uy', 'uz'].map(c); let sm = 0, um = 0, nm = 0;
+    R.rows.forEach(r => { if (mi >= 0 && isFinite(r[mi]) && r[mi] > sm) { sm = r[mi]; nm = r[0]; } const d = Math.hypot(...u.map(i => (i >= 0 && isFinite(r[i]) ? r[i] : 0))); if (d > um) um = d; });
+    return { nodes: R.rows.length, maxMises: +sm.toPrecision(5), maxMisesNode: nm, maxDisp: +um.toPrecision(5) }; };
+  window.SWFemSummary = femSum;
+  const MATS = { steel: [210000, 0.3, 'Steel'], al: [70000, 0.33, 'Aluminium'], aluminium: [70000, 0.33, 'Aluminium'], ss: [193000, 0.29, 'SUS304'], abs: [2200, 0.35, 'ABS'], pla: [3500, 0.36, 'PLA'], cfrp: [70000, 0.3, 'CFRP (quasi-iso)'] };
+  def('fem', '해석', 'add|size|material|mesh|fix|disp|force|pressure|solve|result|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
+    const sub = String(o.pos[0] || '').toLowerCase();
+    if (sub === 'result' || sub === '결과') { const s = femSum(); if (!s) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); return { text: T(`최대 Mises ${s.maxMises} MPa (절점 ${s.maxMisesNode}) · 최대 변위 ${s.maxDisp} mm · 절점 ${s.nodes}`, `max Mises ${s.maxMises} MPa (node ${s.maxMisesNode}) · max displacement ${s.maxDisp} mm · ${s.nodes} nodes`) }; }
+    const F = await femOn(), MD = F.model();
+    if (sub === 'on' || sub === '') return { text: T('FEM 작업대', 'FEM workbench') };
+    if (sub === 'off') { F.exit(); return { text: T('FEM 끝', 'FEM off') }; }
+    if (sub === 'add' || sub === '추가') { const nm = o.pos[1]; const cs = femComps().filter(c => !MD.parts.some(p => p.comp === c.id) && (!nm || String(c.name).toLowerCase() === nm.toLowerCase()));
+      if (!cs.length) { if (MD.parts.length) return { text: T('이미 들어 있습니다: ', 'already in: ') + MD.parts.map(p => p.name).join(', ') }; throw new Error(T('넣을 부품이 없습니다 — 먼저 모델을 만드세요', 'no component to add — model something first')); }
+      cs.forEach(c => F.addPart(c.id)); return { text: T('FEM 파트: ', 'FEM parts: ') + MD.parts.map(p => p.name).join(', ') }; }
+    if (sub === 'clear' || sub === '지움') { MD.bcs.length = 0; F.tree(); return { text: T('구속·하중 지움', 'restraints and loads cleared') }; }
+    if (sub === 'size' || sub === '크기') { const h = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['h', 'size'], 'h'), 'h'); MD.parts.forEach(p => { p.h = h; p.hmin = +(h / 10).toPrecision(2); }); return { text: T(`격자 크기 ${h} mm`, `mesh size ${h} mm`) }; }
+    if (sub === 'material' || sub === '재질') { const k = String(o.pos[1] || '').toLowerCase(), m = MATS[k]; const E = m ? m[0] : num(o.kv.e, 'E'), nu = m ? m[1] : num(o.kv.nu || 0.3, 'nu');
+      MD.parts.forEach(p => { p.E = E; p.nu = nu; p.mat = m ? m[2] : 'E' + E; }); return { text: `E ${E} MPa, ν ${nu}` }; }
+    if (sub === 'mesh' || sub === '격자') { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); const s = F.state(); if (!s.meshed) throw new Error(T('격자를 못 만들었습니다', 'meshing failed')); return { text: T(`격자 ${s.meshed}개 파트 완료`, `meshed ${s.meshed} part(s)`) }; }
+    if (sub === 'fix' || sub === '고정') return femBc('fixed', o);
+    if (sub === 'disp' || sub === '변위') return femBc('disp', o);
+    if (sub === 'force' || sub === '힘') return femBc('force', o);
+    if (sub === 'pressure' || sub === '압력') return femBc('pressure', o);
+    if (sub === 'solve' || sub === '풀기') { if (!F.state().meshed) { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); }
+      try { localStorage.setItem('swcad.fem.run', 'web'); } catch (e) { }
+      const r0 = F.res(); await ACT.fem_solve(); const s = femSum(); if (!s || F.res() === r0) throw new Error(T('풀지 못했습니다 — 구속(fem fix)·하중(fem force)을 확인하세요', 'not solved — check fem fix / fem force'));
+      return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) }; }
+    throw new Error(T('fem 다음: add | size h | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | result | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | result | clear'));
+  });
+  const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
+  const nums = a => a.map(x => num(x, 'value'));
+  const rbLoad = async id => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); if (!SWRobotWB.shown()) SWRobotWB.enter(); for (let k = 0; k < 150 && !SWRobotWB.ready(); k++) await sleep(100); await SWRobotWB.ready(); return RB({ cmd: 'robot.load', id }); };
+  def('robot', '로봇', 'list|load <id>|joints q1 q2 …|goto x y z [rx ry rz] [L]|point [J|L]|play|clear|run {JSON}', ['로봇 작업대를 글로 (자세·이동·점·재생)', 'Robot workbench by text (pose, move, points, play)'], async o => {
+    const sub = String(o.pos[0] || '').toLowerCase();
+    if (sub === 'list') { const r = await SWRobotWB.run({ cmd: 'robot.list' }).catch(() => null); return { text: (r && r.robots || []).map(b => `${b.id} — ${b.title}`).join('\n') || 'robot load doosan_a0509' }; }
+    if (sub === 'load' || sub === '불러오기') { const r = await rbLoad(need(o.pos[1], 'id')); return { text: T('로봇: ', 'robot: ') + r.robot }; }
+    if (sub === 'run') { const r = await RB(JSON.parse(o.raw.replace(/^\S+\s+\S+\s*/, ''))); return { text: JSON.stringify(r).slice(0, 400) }; }
+    if (!(SWRobotWB.state() || {}).robot) await rbLoad('doosan_a0509');
+    if (sub === 'joints' || sub === '관절') { const r = await RB({ cmd: 'robot.joints', q: nums(o.pos.slice(1)) }); return { text: 'q = ' + r.q.map(v => (+v).toFixed(1)).join(', ') }; }
+    if (sub === 'goto' || sub === '이동') { const L = o.pos.some(p => /^l$/i.test(p)), v = nums(o.pos.slice(1).filter(p => !/^[lj]$/i.test(p))); const cur = (SWRobotWB.state() || {}).pose || [0, 0, 0, 180, 0, 0];
+      const pose = v.length >= cur.length ? v.slice(0, cur.length) : v.concat(cur.slice(v.length)); const r = await RB({ cmd: 'move.goto', pose, type: L ? 'L' : 'J', vel: o.kv.vel ? num(o.kv.vel, 'vel') : undefined }, T('갈 수 없는 자세', 'unreachable pose')); return { text: 'q = ' + r.q.map(x => (+x).toFixed(1)).join(', ') }; }
+    if (sub === 'point' || sub === '점') { const r = await RB({ cmd: 'point.add', type: o.pos.some(p => /^l$/i.test(p)) ? 'L' : 'J' }); return { text: T(`점 ${r.count}개`, `${r.count} points`) }; }
+    if (sub === 'play' || sub === '재생') { await RB({ cmd: 'sim.play' }); return { text: T('재생 끝', 'played') }; }
+    if (sub === 'clear') { await RB({ cmd: 'point.clear' }); return { text: T('점 지움', 'points cleared') }; }
+    if (sub === 'check') { const r = await RB({ cmd: 'check.pose' }).catch(e => ({ ok: false, error: e.message })); return { text: JSON.stringify(r) }; }
+    throw new Error('robot: list | load <id> | joints … | goto x y z [rx ry rz] [L] | point [J|L] | play | clear | check | run {JSON}');
+  }, { raw: true });
+
   // 12/15 대표님 "어떤 AI 든 우리 환경을 한 번에 알게": AI 안내서 한 파일(ext/code/swcode.js 가 만듦) — 터미널 [AI 안내서 복사] 단추와 같은 글
   const aiGuide = () => (window.SWCode && typeof SWCode.guide === 'function') ? SWCode.guide() : help();
   def('aiguide', 'AI안내서', '', ['AI 안내서 전체(명령·.swcad 문법·창구·규칙) — AI 가 처음 연결될 때 자동으로 받는 글', 'Full AI guide (commands, .swcad syntax, APIs, rules) — sent to an AI automatically on first contact'], () => ({ text: aiGuide() }), { read: true });
