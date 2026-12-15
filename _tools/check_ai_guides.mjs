@@ -2,6 +2,9 @@
 import fs from 'fs'; const R = process.argv[2] || 'tools/cadpro';
 const ix = JSON.parse(fs.readFileSync(`${R}/ext/ai/modules/index.json`, 'utf8'));
 const defs = new Set([...fs.readFileSync(`${R}/aicmd.js`, 'utf8').matchAll(/def\('([a-z0-9_]+)'/g)].map(m => m[1]));
+// ext/ 아래 확장이 SW.defCommand('이름', …) 로 넣는 명령도 (comp.js·usage.js 등)
+const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${d}/${e.name}`) : /\.js$/.test(e.name) ? [`${d}/${e.name}`] : []);
+for (const f of walk(`${R}/ext`)) for (const m of fs.readFileSync(f, 'utf8').matchAll(/defCommand\('([a-z0-9_]+)'/g)) defs.add(m[1]);
 let bad = 0; const say = (ok, m) => { console.log((ok ? 'OK   ' : 'FAIL ') + m); if (!ok) bad++; };
 for (const m of ix.modules) {
   const f = `${R}/ext/ai/modules/${m}.md`; if (!fs.existsSync(f)) { say(false, `${m}: 파일 없음`); continue; }

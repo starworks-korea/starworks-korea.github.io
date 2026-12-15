@@ -246,7 +246,7 @@ let ASM0 = null;
 function swapBars(on) {
   if (on && !ASM0) {
     ASM0 = WB.asm;   // 스캔 등 다른 확장이 FEM 동안 tb 를 써 넣어도 원래 Assembly 막대는 건드리지 않음
-    WB.asm = { name: 'FEM Analysis', icon: 'wb_assembly', ins: 'FEM', mode: '3d', doc: ASM0.doc, get tb() { return FEM_TB; }, set tb(v) { } };
+    WB.asm = { name: 'FEM Analysis', icon: 'wb_assembly', ins: 'FEM', mode: '3d', doc: ASM0.doc, get tb() { return FEM_TB + (window.FEM_TB_EXTRA || ''); }, set tb(v) { } };
   } else if (!on && ASM0) {
     WB.asm = ASM0; ASM0 = null;
   }
