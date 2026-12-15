@@ -1,25 +1,24 @@
 ### Drafting — 2D drawings from the 3D model by text (module: draft, owner: drafting text-command thread)
-Makes drawing views, centre lines, dimensions, balloons, BOM, frame + title block and DXF/PDF files. Runs in the browser engine (same commands as the Drafting buttons). Every sub-command starts with `draft`; it opens the Drafting workbench by itself.
+Views, centre lines, dimensions, GD&T/roughness/weld symbols, assembly and exploded views, balloons, BOM, frame + title block, DXF/PDF. Same engine as the Drafting buttons; `draft …` opens the workbench by itself.
 Commands:
 ```
-draft sources
 draft front Part1
 draft proj top
-draft proj right
-draft list
 draft geom V1
-draft centerline all
 draft dim V1 overall
-draft dim V2 dia all
-draft frame A3 title:Housing no:SW-001 material:AL6061
+draft gdt V1 L2 flatness 0.05
+draft exploded scene:분해.1
+draft frame A3 title:Housing
 draft export dxf pdf
 ```
-- Views: `draft front [doc] [plane:xy|yz|zx or dir:front|top|right|left|back|bottom] [scope:<part>] [at:x,y] [scale:2:1]` · `draft iso` · `draft std [sides:top,right] [iso] [gap:30]` (front + neighbours at once) · `draft proj top|bottom|left|right [of:<view>] [gap:20]` · `draft section <view> h|v [at:<view coord>] [side:top|bottom|left|right]` · `draft detail <view> at:x,y|at:C1 r:5 [scale:2]` · `draft scale <view> 2:1` · `draft move <view> dx,dy [free]` · `draft delete <view>` · `draft hide <view>`.
-- View names: V1, V2 … (from `draft list`), the shown name (정면도, 단면도 A-A) or front/top/right/left/iso. Without a view the last one used is taken.
-- `draft geom <view>` lists L# lines, C# circles, A# arcs in view coordinates: the view box lower-left is 0,0, real mm (view scale removed). Points for dims: `L3.a` `L3.b` (ends) `L3.m` (middle) `C1` (centre) or `x,y`.
-- Dims: `draft dim auto` · `draft dim <view> overall` · `draft dim <view> L3` (length; horizontal/vertical/aligned from the line) · `draft dim <view> h|v|aligned <pt> <pt>` · `draft dim <view> dia C1|all [horiz|vert] [ang:45]` (`horiz` = linear Ø across the circle) · `draft dim <view> rad A1` · `draft dim <view> angle L1 L2`. Options `off:` (paper mm from the view box, default 10, next ones stack outward), `side:top|bottom|left|right`.
-- Symbols: `draft centerline all` (circles + hidden-line hole pairs) · `draft centerline <view> C1` · `draft centerline <view> L4 L6` (middle line) · `draft balloon auto [<view>]` · `draft bom` · `draft text "note" at:x,y [h:3.5]` (sheet mm).
-- Frame/sheets/files: `draft frame [A0…A4] [en] [port] [title: no: material: author: company: date:]` (no paper = smallest that fits; warns if views stick out) · `draft sheet` · `draft sheet add <name>` · `draft sheet go N` · `draft update` · `draft undo` · `draft export dxf|pdf|svg|swd [name:] [paper:A3] [color]`.
-Order: model → draft front → draft proj … → draft geom (read numbers) → draft centerline all → draft dim … → draft frame → draft balloon auto · draft bom (after the frame, so the BOM sits above the title block) → draft export.
-Rules (Starworks): the sheet scale stays 1:1 (K only scales text/arrows); dimensions show one decimal; frame and title block are never drawn automatically — only by `draft frame`; front views must not be tilted (use plane:/dir:).
-Limits: no GD&T / roughness / weld symbols by text yet (use the buttons); dims are placed outside the view box automatically — check overlaps with `draft list` and a screenshot; files go to the browser download folder; `draft undo` undoes one drawing step.
+- Views: `draft front [doc] [plane:xy|yz|zx or dir:front|top|right|left|back|bottom] [scope:<part>] [at:x,y] [scale:2:1]` · `draft iso` · `draft std [sides:top,right] [iso]` · `draft proj top|bottom|left|right [of:<view>]` · `draft section <view> h|v [at:]` · `draft detail <view> at:C1 r:5 [scale:2]` · `draft scale|move|delete|hide <view> …` · `draft list` · `draft sources`.
+- View names: V1… (`draft list`), 정면도, or front/top/right/iso; default = last used.
+- `draft geom <view>` lists L# lines, C# circles, A# arcs; view box lower-left is 0,0, real mm. Targets/points: `L3` `L3.a` `L3.b` `L3.m` `C1` or `x,y`.
+- Dims: `draft dim auto` · `draft dim <view> overall` · `draft dim <view> L3` · `draft dim <view> h|v|aligned <pt> <pt>` · `draft dim <view> dia C1|all [horiz|vert]` · `draft dim <view> rad A1` · `draft dim <view> angle L1 L2` · options `off:` (paper mm), `side:`.
+- Marks: `draft centerline all|<view> [C1|L4 L6]` · `draft balloon auto [<view>]` · `draft bom` · `draft text "note" at:x,y`.
+- GD&T etc.: `draft gdt <view> <target> <kind> <tol> [dia] [datum:A,B] [row2:parallelism/0.02/A]` (kind: position flatness straightness circularity cylindricity parallelism perpendicularity angularity concentricity symmetry line_profile surface_profile runout total_runout) · `draft datum <view> <target> A` · `draft rough <view> <target> [Ra1.6] [any|no] [s2:grind]` · `draft weld <view> <target> [v] [s:a4_L50]` · `draft leader <view> <target> "M8 tap"`. Placed outside the view, away from other views, view titles and earlier marks; `at:x,y` (view coords) to force.
+- Assembly (Product source): `draft assembly [Product1] [sides:top,right] [noiso] [noballoons] [nobom]` = std views + iso + balloons + BOM. Exploded: make the scene first in the Product tab with `asm explode` (scene 분해.1), then `draft exploded [scene:분해.1] [notrails] [noballoons] [nobom] [at:x,y] [scale:1:2]`. `draft scene <view> 분해.1|assembled` switches an existing view.
+- Frame/files: `draft frame [A0…A4] [en] [port] [title: no: material: author:]` (no paper = smallest that fits) · `draft sheet [add <name>|go N]` · `draft update` · `draft undo` · `draft export dxf|pdf|svg|swd [name:] [paper:A3]`.
+Order: model → front/proj (or assembly/exploded) → geom → centerline → dim → gdt/datum/rough → frame → balloon · bom → export.
+Rules (Starworks): sheet scale 1:1 (K scales text only); one decimal; frame/title block only by `draft frame`; front views never tilted.
+Limits: rough is drawn upward from the edge (use top/right edges); check overlaps with a screenshot; files go to the download folder.
