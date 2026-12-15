@@ -1000,13 +1000,13 @@ let DEF = 0, GROW = null;
 let PLAY = null;
 const playHtml = () => `<div class=row style="flex-wrap:wrap;gap:4px"><b>${T('재생', 'Play')}</b> <select data-k=pm><option value=def${!PLAY || PLAY.mode === 'def' ? ' selected' : ''}>${T('변형', 'Deform')}</option><option value=stg${PLAY && PLAY.mode === 'stg' ? ' selected' : ''}${STG && STG.list.length > 1 ? '' : ' disabled'}>${T('단계', 'Steps')}</option></select>
   <button data-k=play>${PLAY ? T('■ 멈춤', '■ Stop') : T('▶ 재생', '▶ Play')}</button> <select data-k=ps>${[0.5, 1, 2, 4].map(v => `<option value=${v}${(PLAY ? PLAY.speed : 1) === v ? ' selected' : ''}>×${v}</option>`).join('')}</select>
-  <label><input type=checkbox data-k=loop${!PLAY || PLAY.loop ? ' checked' : ''}> ${T('반복', 'Loop')}</label> <button data-k=rec>${T('영상 저장', 'Save video')}</button> <button data-k=vtu>${T('VTU 내보내기', 'Export VTU')}</button></div>
+  <label><input type=checkbox data-k=loop${!PLAY || PLAY.loop ? ' checked' : ''}> ${T('반복', 'Loop')}</label> <button data-k=rec>${T('영상 저장', 'Save video')}</button><select data-k=vf><option value=mp4>MP4</option><option value=gif>GIF</option></select> <button data-k=vtu>${T('VTU 내보내기', 'Export VTU')}</button></div>
   <p class=nt>${T('단면·그래프 등 자세한 리뷰는 .vtu 를 ParaView(무료)·스크립트로 여십시오', 'For sections and plots, open the .vtu in ParaView (free) or a script')}</p>`;
 function playWire(box) {
   const g = k => box.querySelector(`[data-k=${k}]`);
   g('play').onclick = () => (PLAY ? playStop() : playStart({ mode: g('pm').value, speed: +g('ps').value, loop: g('loop').checked }));
   g('ps').onchange = () => { if (PLAY) PLAY.speed = +g('ps').value; }; g('loop').onchange = () => { if (PLAY) PLAY.loop = g('loop').checked; };
-  g('rec').onclick = () => recVideo({ mode: g('pm').value, speed: +g('ps').value });
+  g('rec').onclick = () => recVideo({ mode: g('pm').value, speed: +g('ps').value, format: g('vf').value });
   g('vtu').onclick = () => exportVtu();
 }
 function autoDef() {   // 최대 변위가 모델 크기의 5 % 로 보이는 배율
@@ -1038,15 +1038,45 @@ function playStop(quiet) {
   if (P.done) P.done();
 }
 /* 영상 저장: 한 바퀴(변형 왕복 또는 모든 단계)를 3D 결과 화면 그대로 .webm 으로 */
-async function recVideo(o) {
-  if (!RES) return tell(T('결과가 없습니다', 'No results')); if (!(window.MediaRecorder && cv && cv.captureStream)) return tell(T('이 브라우저는 영상 저장을 못 합니다', 'Video capture not supported here'));
-  const mt = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)); if (!mt) return tell(T('영상 형식을 못 찾았습니다', 'No video format'));
-  const rec = new MediaRecorder(cv.captureStream(30), { mimeType: mt, videoBitsPerSecond: 6e6 }), parts = []; rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
-  const stopped = new Promise(r => { rec.onstop = r; }); rec.start(200);
-  await new Promise(res => { playStart({ ...o, loop: true }); if (!PLAY) return res(); PLAY.onCycle = () => playStop(); PLAY.done = res; });
-  rec.stop(); await stopped; const blob = new Blob(parts, { type: mt.split(';')[0] }); const name = (RES.name || 'result').replace(/[^\w.-]+/g, '_').slice(0, 60) + (mt.includes('mp4') ? '.mp4' : '.webm');
-  if (window.SW && SW.download) { try { await SW.download(name, new Uint8Array(await blob.arrayBuffer())); return tell(T('영상 저장: ', 'Video saved: ') + name); } catch (e) { } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); tell(T('영상 저장: ', 'Video saved: ') + name);
+/* 영상 저장(MP4 기본·GIF): 공용 SWVideo(ext/common/swvideo.js) 로 프레임마다 그려 묶는다(실시간 녹화 아님).
+   o = { mode:'def'|'stg', format:'mp4'|'gif', fps, cycles, view: 저장한 시점 이름 또는 {t,yaw,pitch,dist,fov}, zoom, w }
+   시점: 지금 3D 시점 그대로가 기본. view 를 주면 영상에만 그 시점을 씀(화면은 그대로) — 반복 해석마다 같은 시점으로 뽑기 */
+let CAMO = null; const VKEY = 'swcad.fem.views';
+const viewsAll = () => { try { return JSON.parse(localStorage.getItem(VKEY) || '{}'); } catch (e) { return {}; } };
+function viewSave(name) { if (!ECAM) throw new Error(T('3D 시점을 아직 못 받았습니다', 'No 3D camera yet')); const v = viewsAll(); v[name || 'v1'] = { t: [...ECAM.t], yaw: ECAM.yaw, pitch: ECAM.pitch, dist: ECAM.dist, fov: ECAM.fov }; localStorage.setItem(VKEY, JSON.stringify(v)); return name || 'v1'; }
+function viewGet(v) {
+  if (!v) return null; if (typeof v === 'object') return v; const all = viewsAll(); if (all[v]) return all[v];
+  if (!ECAM) return null; const D = { iso: [-Math.PI * 0.75, 0.6155], front: [-Math.PI / 2, 0], back: [Math.PI / 2, 0], right: [0, 0], left: [Math.PI, 0], top: [-Math.PI / 2, Math.PI / 2 - 1e-3], bottom: [-Math.PI / 2, -Math.PI / 2 + 1e-3] }[String(v).toLowerCase()];
+  if (!D) throw new Error(T('시점 이름을 모릅니다: ', 'Unknown view: ') + v + ' (' + Object.keys(all).concat(['iso', 'front', 'top', '…']).join(', ') + ')');
+  return { ...ECAM, t: [...ECAM.t], yaw: D[0], pitch: D[1] };
+}
+async function recVideo(o = {}) {
+  if (!RES) return tell(T('결과가 없습니다', 'No results')); if (!window.SWVideo) return tell(T('영상 모듈(swvideo.js)이 없습니다', 'Video module missing'));
+  if (!FEM_ON || !gl || !cv) return tell(T('FEM 화면이 꺼져 있습니다', 'FEM view is off'));
+  playStop(true); const fmt = (o.format || 'mp4').toLowerCase(), fps = o.fps || 20, mode = o.mode === 'stg' && STG && STG.list.length > 1 ? 'stg' : 'def';
+  if (mode === 'def' && ![...MESH.values()].some(M => M.du)) return tell(T('변위가 없는 결과라 변형 영상을 못 만듭니다', 'No displacement in this result'));
+  let cam = null; try { cam = viewGet(o.view); } catch (e) { return tell(e.message); } if (o.zoom && (cam || ECAM)) { cam = { ...(cam || ECAM) }; cam.dist /= +o.zoom || 1; }
+  const def0 = DEF, at0 = STG ? STG.at : 0, amp = DEF > 0 ? DEF : autoDef(), cyc = Math.max(1, o.cycles || 1);
+  const n = mode === 'def' ? Math.round(fps * 2 / (o.speed || 1)) * cyc : STG.list.length * cyc;
+  const d = Math.min(devicePixelRatio || 1, 2), W = o.w || Math.round(cv.clientWidth * d), H = Math.round(W * (cv.clientHeight / Math.max(1, cv.clientWidth)));
+  const title = () => `${RES.name || ''}${STG && STG.list.length > 1 ? '  ·  ' + (STG.list[STG.at] && STG.list[STG.at].label || ('#' + (STG.at + 1))) : ''}`;
+  busy(true, T('영상 만드는 중…', 'Making video…')); CAMO = cam;
+  try {
+    const r = await SWVideo.record({ format: fmt, fps, count: n, w: W, h: H, name: String(RES.name || 'result').split(/[\/]/).pop().replace(/\.frd.*$/i, '').trim() + (mode === 'stg' ? '_steps' : '_deform') + (o.view && typeof o.view === 'string' ? '_' + o.view : ''), tell,
+      progress: (i, N) => { const b = $id('fembusy'); if (b) b.textContent = T('영상 ', 'Video ') + i + '/' + N; },
+      frame: async (i, ctx, w, h) => {
+        let sec;
+        if (mode === 'def') { const k = Math.round(fps * 2 / (o.speed || 1)); DEF = amp * (0.5 - 0.5 * Math.cos(2 * Math.PI * (i % k) / k)); MESH.forEach(M => { M.gl = null; }); }
+        else { const k = i % STG.list.length; if (k !== STG.at) await loadStage(k, true); sec = 0.8 / (o.speed || 1); }
+        drawNow(); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(cv, 0, 0, w, h);
+        ctx.fillStyle = '#111'; ctx.font = '15px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(title(), 14, 24);
+        ctx.font = '12px sans-serif'; ctx.fillStyle = '#555'; ctx.fillText((mode === 'def' ? T('변형 배율 ×', 'Deform ×') + amp + '  ' : '') + 'Star CAD Craft', 14, h - 12);
+        SWVideo.legend(ctx, w, h, { color: rainbow, title: RES.col, hi: f3(rHi()), lo: f3(rLo()) });
+        return sec;
+      } });
+    tell(T('영상 저장: ', 'Video saved: ') + r.name + ` (${r.w}×${r.h}, ${r.frames} ${T('장', 'frames')}, ${(r.bytes.length / 1024).toFixed(0)} KB)`); return r;
+  } catch (e) { tell(T('영상 실패: ', 'Video failed: ') + (e.message || e)); }
+  finally { CAMO = null; DEF = def0; MESH.forEach(M => { M.gl = null; }); if (mode === 'stg' && STG && STG.at !== at0) await loadStage(at0, true); busy(false); draw(); }
 }
 /* VTU(VTK XML 비구조 격자, ASCII): 절점 = 해석 입력 *NODE, 요소 = *ELEMENT(2차 요소 그대로), 절점 값 = 지금 보는 결과 단계의 모든 열 + 변위 벡터 U */
 const VTKT = { CPS3: 5, CPE3: 5, S3: 5, S3R: 5, M3D3: 5, CPS6: 22, CPE6: 22, S6: 22, M3D6: 22, CPS4: 9, CPS4R: 9, CPE4: 9, CPE4R: 9, S4: 9, S4R: 9, M3D4: 9, CPS8: 23, CPS8R: 23, CPE8: 23, CPE8R: 23, S8: 23, S8R: 23, C3D4: 10, C3D10: 24, C3D8: 12, C3D8R: 12, C3D8I: 12, C3D20: 25, C3D20R: 25, C3D6: 13, C3D15: 26 };
@@ -1191,8 +1221,8 @@ const m4 = {
 let MAT = null;
 function sceneR() { let R = 1; MESH.forEach(M => { R = Math.max(R, Math.hypot(M.hi[0] - M.lo[0], M.hi[1] - M.lo[1], M.hi[2] - M.lo[2]) / 2); }); return R; }
 function matrices() {
-  if (!ECAM || !cv) return null; const w = cv.clientWidth || 1, h = cv.clientHeight || 1;
-  const { t, yaw, pitch, dist, fov } = ECAM, cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  if (!(CAMO || ECAM) || !cv) return null; const w = cv.clientWidth || 1, h = cv.clientHeight || 1;
+  const { t, yaw, pitch, dist, fov } = CAMO || ECAM, cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
   const eye = [t[0] + dist * cp * cy, t[1] + dist * cp * sy, t[2] + dist * sp], up = [-sp * cy, -sp * sy, cp];
   const V = m4.look(eye, t, up), P = m4.persp(fov, w / h, Math.max(dist * 0.002, 1e-3), dist * 6 + sceneR() * 8 + 10);
   MAT = { V, P, PV: m4.mul(P, V), w, h, eye }; return MAT;
@@ -1723,7 +1753,7 @@ const scpRow = c => item(c, GL.cp, `${esc(c.set)} → ${esc(c.rp)} · ${c.kind =
 function boot() { hook(); watchTree(); bindInput(); bindBack(); redrawTree(); topBar(); try { femShellState(st()); } catch (e) { } }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', boot); else boot();
 setTimeout(boot, 1500);
-window.SWFem = { play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+window.SWFem = { play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: redrawTree,

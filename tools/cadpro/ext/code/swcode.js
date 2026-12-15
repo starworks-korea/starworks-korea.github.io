@@ -170,7 +170,10 @@ fem force xmax fz=-500  # total force in N, spread over the face (also: fem pres
 fem solve               # colors show von Mises; the summary goes to result.json "fem"
 fem result              # max Mises (MPa), max displacement (mm)
 fem play deform speed=1 # animate the deformation (fem play steps = time steps; fem stop)
-fem vtu                 # save results as .vtu (ParaView); fem video records the animation
+fem vtu                 # save results as .vtu (ParaView: Slice, Plot Over Line, Warp By Vector)
+fem view save side      # remember the current 3D viewpoint (position, direction, zoom) as "side"; fem view list
+fem video mp4 view=side # MP4 (default) or GIF of one deform cycle; view= saved name or iso|front|top|…, zoom=1.5, fps=20, steps = time steps
+                        # the video uses that viewpoint only (screen unchanged), so every re-run can give the same shot
 \`\`\`
 ### Robot (Starworks robot-control guide v3, short form)
 Robots (id): Doosan A0509 \`doosan_a0509\` (DRL, reach 900 mm), A0912 \`doosan_a0912\`, Epson T6-B602S SCARA \`epson_t6b602s\` (SPEL+, reach 600 mm), LS6 \`epson_ls6b602s\`, Denso VS060 \`denso_vs060\` (PacScript, reach 605 mm), router \`router_mr_lm6090\`, MCT \`mct_3axis\`.
