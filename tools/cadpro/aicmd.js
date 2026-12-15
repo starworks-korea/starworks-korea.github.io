@@ -31,10 +31,11 @@
 
   // ---------------------------------------------------------------- 글 해석
   // "pad Sketch.1 length=20 reverse" → {verb:'pad', pos:['Sketch.1'], kv:{length:'20', reverse:true}}
+  // key=value 와 key:value 둘 다 받음 (12/16: 크롬 Claude 확장이 = 가 많은 글을 [BLOCKED] 로 막아서 AI 안내는 : 로 씀)
   const parse = line => {
     const toks = line.trim().match(/"[^"]*"|\S+/g) || [];
     const verb = (toks.shift() || '').toLowerCase(), pos = [], kv = {};
-    toks.forEach(t => { t = t.replace(/^"|"$/g, ''); const m = /^([A-Za-z_가-힣]+)=(.*)$/.exec(t); if (m) kv[m[1].toLowerCase()] = m[2]; else pos.push(t); });
+    toks.forEach(t => { t = t.replace(/^"|"$/g, ''); const m = /^([A-Za-z_가-힣]+)(?:=|:(?![\\/]))(.*)$/.exec(t); if (m) kv[m[1].toLowerCase()] = m[2]; else pos.push(t); });
     return { verb, pos, kv };
   };
   const num = (v, what) => { const x = Number(String(v).replace(/mm$|°$|deg$/i, '')); if (!isFinite(x)) throw new Error(T(`${what}: 숫자가 아닙니다 (${v})`, `${what}: not a number (${v})`)); return x; };
@@ -275,10 +276,20 @@
   const byName = {}; C.forEach(c => { byName[c.name] = c; byName[c.ko] = c; });
   Object.assign(byName, { 패드: byName.pad, 포켓: byName.pocket, 사각: byName.rect, rectangle: byName.rect, ls: byName.tree, '?': byName.help, ai: byName.aiguide, guide: byName.aiguide, 안내서: byName.aiguide, del: byName.delete, 지움: byName.delete });
 
+  // 작업별 첫 명령 — help 맨 위. AI 도 사람도 여기서 시작 (대표님 12/16: 연결된 AI 는 마우스로 창을 채우지 말고 글 명령)
+  const START = () => T('AI·처음 쓰는 분 — 작업별 첫 명령 (마우스로 창을 하나하나 채우지 말고 이 칸에 치세요):',
+      'AI assistants / first use — first command per task (type these here instead of filling dialogs with the mouse):') + '\n' + [
+    ['유동(코팅)', 'Flow (coating)', 'flow example knife'],
+    ['구조 해석', 'Structural FEA', 'fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500; fem solve'],
+    ['진동', 'Vibration', 'fem add; fem material al; fem mesh; fem fix xmin; fem modal 6'],
+    ['로봇', 'Robot', 'robot list; robot load <id>'],
+    ['모델링', 'Modeling', 'sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3'],
+    ['더 보기', 'More', 'help <명령> · aiguide (AI 안내 전체)'],
+  ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n';
   const help = w => {
     if (w && byName[w.toLowerCase()]) { const c = byName[w.toLowerCase()]; return `${c.name} (${c.ko}) ${c.args} — ${T(c.desc[0], c.desc[1])}`; }
-    return T('커맨드 터미널 명령 (한 줄에 ; 로 여러 개, AI 에게 알려 줄 때는 aiguide):', 'Command Terminal commands (separate with ;  — for an AI, use aiguide):') + '\n' + C.map(c => `  ${c.name} ${c.args}  — ${T(c.desc[0], c.desc[1])}`).join('\n') +
-      T('\n예) sketch xy; rect 0,0 100,50; pad length=20; fillet r=3', '\ne.g. sketch xy; rect 0,0 100,50; pad length=20; fillet r=3');
+    return START() + '\n' + T('커맨드 터미널 명령 (한 줄에 ; 로 여러 개, AI 에게 알려 줄 때는 aiguide):', 'Command Terminal commands (separate with ;  — for an AI, use aiguide):') + '\n' + C.map(c => `  ${c.name} ${c.args}  — ${T(c.desc[0], c.desc[1])}`).join('\n') +
+      T('\n예) sketch xy; rect 0,0 100,50; pad length:20; fillet r:3  (length=20 처럼 = 도 됩니다)', '\ne.g. sketch xy; rect 0,0 100,50; pad length:20; fillet r:3  (length=20 also works)');
   };
   const treeText = () => { const o = []; const k = (n, d) => { if (!n || /^ch:/.test(String(n.id))) return; o.push('  '.repeat(d) + n.label + (n.hid ? T(' (숨김)', ' (hidden)') : '')); (n.c || []).forEach(c => k(c, d + 1)); }; k(st().tree, 0); return o.join('\n'); };
 
@@ -344,7 +355,8 @@
     const d = document.createElement('div');
     d.innerHTML = `<span class="in">&gt; ${esc(r.line)}</span>\n<span class="${r.ok ? 'ok' : 'er'}">${r.ok ? 'OK ' : 'ERR '}${esc(r.msg)}${r.created && r.created.length ? '  [+ ' + esc(r.created.join(', ')) + ']' : ''}</span>`;
     box.append(d); while (box.children.length > 41) box.children[1].remove();
-    box.scrollTop = box.scrollHeight;
+    // help(목록)은 맨 위(작업별 첫 명령)가 보이게 그 줄의 처음으로, 나머지는 맨 아래로
+    if (/^\s*(help|도움말)\s*$/i.test(r.line || '')) box.scrollTop = d.offsetTop - 22; else box.scrollTop = box.scrollHeight;
   };
   addEventListener('sw-lang', () => { const h = box.querySelector('.hd'); if (h) h.outerHTML = head(); });
 
@@ -352,9 +364,14 @@
   const inp = $('#power');
   const hist = []; let hi = 0;
   if (inp) {
-    const ph = () => T('커맨드 터미널 (help)', 'Command Terminal (help)');
-    inp.placeholder = ph(); inp.setAttribute('aria-label', 'Command Terminal');
-    addEventListener('sw-lang', () => { inp.placeholder = ph(); });
+    const ph = () => T('커맨드 터미널 (help · AI: CAD.run)', 'Command Terminal (help · AI: CAD.run)');
+    inp.placeholder = ph(); inp.setAttribute('aria-label', 'Command Terminal — AI assistants: use window.CAD.run("commands") instead of clicking dialogs; window.CAD.help() gives the start commands, CAD.help("commands",1) every command in pages; or type help here');
+    // 늘 보이는 한 줄(12/16): 화면만 보는 AI(크롬 Claude 스크린샷)도 여기에 help 를 치면 된다는 것을 알게
+    const hint = document.createElement('label'); hint.id = 'aihint'; hint.htmlFor = 'power';
+    hint.style.cssText = 'font-size:11px;font-weight:600;color:#0070C0;padding:0 4px 0 6px;white-space:nowrap;cursor:text';
+    const hintT = () => { hint.textContent = T('AI ▸ help 입력', 'AI ▸ type help'); hint.title = T('AI·처음 쓰는 분: 오른쪽 커맨드 터미널에 help 를 치면 작업별 첫 명령(유동·구조·진동·로봇·모델링)이 나옵니다. 마우스로 창을 채우지 말고 글 명령으로.', 'AI assistants / first use: type help in the Command Terminal on the right for the first command per task. Use text commands instead of filling dialogs.'); };
+    hintT(); if (inp.parentNode) inp.parentNode.insertBefore(hint, inp);
+    addEventListener('sw-lang', () => { inp.placeholder = ph(); hintT(); });
     inp.title = 'Star CAD Craft Command Terminal — e.g. sketch xy; rect 0,0 100,50; pad length=20  (aiguide = guide for any AI)';
     inp.onkeydown = e => {
       e.stopPropagation();
@@ -413,7 +430,7 @@
     if (mc && typeof mc.registerTool === 'function' && window.top === window) {
       mc.registerTool({
         name: 'starworks_cad_command',
-        description: 'Run Star CAD Craft (formerly Starworks Craft CAD) Command Terminal text commands (separate with ;). The first call also returns the full AI guide. Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt); solid with rounds:"auto" draws measured edge R, scandeform builds the deformation model; scansnap (angle snap H/V ±3°, 30/45/60 ±2°, 1° steps), scancrown (face bulge/sag), scanpattern, scanalign (bottom Z=0). Read the Starworks design rules once with airules (or SWAIRules.text()) before modeling or drawing.',
+        description: 'Run Star CAD Craft (formerly Starworks Craft CAD) Command Terminal text commands (separate with ;). Always use this instead of clicking menus or filling dialogs; every workbench (Part, Sketch, Assembly, Drafting, Robot, FEM, Flow, Scan) has commands. The first call also returns the full AI guide. Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt); solid with rounds:"auto" draws measured edge R, scandeform builds the deformation model; scansnap (angle snap H/V ±3°, 30/45/60 ±2°, 1° steps), scancrown (face bulge/sag), scanpattern, scanalign (bottom Z=0). Read the Starworks design rules once with airules (or SWAIRules.text()) before modeling or drawing.',
         inputSchema: { type: 'object', properties: { commands: { type: 'string', description: 'One or more commands separated by ; or newlines' } }, required: ['commands'] },
         execute: async a => { const r = await runRec(a && a.commands); const out = r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg;
           // 12/15 대표님 "처음 접속할 때 AI 가 스스로 알게": 첫 호출 답 앞에 AI 안내서 전체를 붙임

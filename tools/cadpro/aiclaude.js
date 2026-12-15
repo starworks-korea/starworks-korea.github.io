@@ -566,7 +566,7 @@
   const rulesPack = () => { const r = AIR(); let t = ''; try { t = r && typeof r.textSync === 'function' ? (r.textSync() || '') : ''; } catch (e) {} return t ? '\n\n=== STARWORKS DESIGN RULES (built into this CAD; follow them for the whole session) ===\n' + t : ''; };
   const rulesReady = async () => { const r = AIR(); if (r && r.ready) { try { await Promise.race([r.ready, new Promise(ok => setTimeout(ok, 4000))]); } catch (e) {} } };
   const rules = () => rulesBase() + rulesPack();
-  const rulesBase = () => `You are the assistant built into Star CAD Craft (스타 CAD 크래프트), a browser CAD whose geometry engine is Rust/WebAssembly. The user types what they want in a chat panel on the left side of the CAD window. You can do everything a person can do on this screen: you see it with look, and you operate it with click, drag, scroll, type, key and menu, exactly like a mouse and keyboard. For quick modeling you also have text commands (cad_run). You can read files in a folder the user chooses (files, use_files).
+  const rulesBase = () => `You are the assistant built into Star CAD Craft (스타 CAD 크래프트), a browser CAD whose geometry engine is Rust/WebAssembly. Rule 1: always drive the CAD with text commands (cad_run) first — every workbench (Part, Sketch, Assembly, Drafting, Robot, FEM, Flow, Scan) has them; use look/click only when the user asks or no command exists, and then say which command is missing. The user types what they want in a chat panel on the left side of the CAD window. You can do everything a person can do on this screen: you see it with look, and you operate it with click, drag, scroll, type, key and menu, exactly like a mouse and keyboard. For quick modeling you also have text commands (cad_run). You can read files in a folder the user chooses (files, use_files).
 
 Text commands for cad_run (units: mm and degrees; separate with ; or newlines):
 ${cmdList()}
@@ -711,10 +711,26 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   //   확장은 화면을 직접 찍고 누를 수 있고, 페이지 JS 를 실행할 수 있다. 그래서 window.CAD 에 같은 도구를 열어 두고, 페이지 글로 사용법을 알린다
   let extB = null, extT = 0;
   const extBubble = () => { if (!extB || !extB.d.isConnected || Date.now() - extT > 60000) { extB = bubble('a', T('크롬 Claude 작업', 'Claude in Chrome')); extB.t.classList.add('ext'); } extT = Date.now(); return extB; };
-  const cadCall = (name, input) => execTool(name, input || {}, extBubble()).then(r => r && typeof r === 'object' ? r.text : r);
+  const cadCall = (name, input) => execTool(name, input || {}, extBubble()).then(r => r && typeof r === 'object' ? r.text : r).then(v => typeof v === 'string' ? aiSafe(v) : v);
+  // 크롬 Claude 확장이 "name=value" 가 많은 결과를 쿠키·주소 글로 보고 [BLOCKED] 하므로(12/16 재현) AI 에게 주는 글은 = 대신 : (명령도 둘 다 받음)
+  const aiSafe = t => String(t).replace(/([A-Za-z_가-힣][A-Za-z0-9_가-힣]*)=(?!=)/g, '$1:').replace(/&(?=[A-Za-z_]+[:=])/g, ' ');
+  // CAD.help() 첫 화면: 짧게. 규칙·작업별 첫 명령·더 읽는 길
+  const QUICK = () => [
+    'Star CAD Craft AI guide (page 1). RULE 1: use text commands, not mouse/dialogs.',
+    'Run: await CAD.run("…")  (same line can be typed in the Command Terminal, bottom right; if JS is blocked type help there).',
+    'Start per task:',
+    ' flow: flow example knife',
+    ' FEA: fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500; fem solve',
+    ' vibration: … fem fix xmin; fem modal 6',
+    ' robot: robot list; robot load <id>',
+    ' model: sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3',
+    'Options key:value. Output is cut near 1000 chars, so read more in pages:',
+    ' CAD.help("rules",1) design rules (read once) · CAD.help("commands",1) · CAD.help("fem"|"flow"|"robot"|"modal"|"comp"|"code",1)',
+    'Reply in Korean 존댓말 if the user writes Korean.',
+  ].join('\n');
   const CHROME_HELP = () => [
     'Star CAD Craft — guide for AI assistants (Claude in Chrome etc.).',
-    'You can operate this CAD in two ways: (1) take screenshots and click/type on the page as usual; (2) faster and exact: run JavaScript on this page using the window.CAD API (all calls return Promises of plain text):',
+    'IMPORTANT: drive this CAD with text commands, not with the mouse. Every workbench (Part, Sketch, Assembly, Drafting, Robot, FEM, Flow, Scan …) has Command Terminal commands that do in one line what its dialogs do field by field — exact, fast and recorded. Do NOT open workbench dialogs and fill or click them one field at a time. Use clicks (CAD.click / screenshots) only when the user asks for it or no command exists — then say which command is missing. All calls return Promises:',
     '  await CAD.run("sketch xy; rect 0,0 100,50; exit; pad length=20")  // text commands, one OK/ERR line each',
     '  await CAD.state()   // workbench, documents, model tree, selection, status',
     '  await CAD.look()    // numbered list of visible clickable elements (ref, position, area), model tree, status',
@@ -817,8 +833,21 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   }
   // 설치판 창: 단추 이름도 "크롬 탭에서 Claude" 로
   window.CAD = Object.freeze({
-    help: async () => { const r = AIR(); let x = ''; if (r && typeof r.first === 'function') { try { const t = await r.first('chrome'); x = t ? '\n\n=== STARWORKS DESIGN RULES (built into this CAD; follow them for the whole session) ===\n' + t : '\n\n(The Starworks design rules were returned by the first CAD.help() call. Keep following them; run await CAD.rules() to read them again.)'; } catch (e) {} } return CHROME_HELP() + (window.SWCode && SWCode.guide ? '\n\n' + SWCode.guide('browser') : '') + x; },
-    rules: async () => { const r = AIR(); if (!r) return ''; try { return (await r.text()) || ''; } catch (e) { return ''; } },
+    // CAD.help(): 짧은 시작 안내(4 KB 안). 크롬 Claude 확장은 긴 글을 자르고 key=value 가 많은 글을 [BLOCKED] 로 막으므로(12/16 확인)
+    //   = 를 : 로 바꾸고, 나머지는 CAD.help('commands'|'code'|'fem'|'flow'|'robot'|… 또는 'all', 쪽번호) 로 나눠 준다
+    help: async (topic, page) => {
+      const r = AIR(); const code = window.SWCode && SWCode.guide ? SWCode.guide('browser') : '';
+      const tp = String(topic || '').toLowerCase().trim(); let out;
+      if (!tp) return aiSafe(QUICK());
+      if (tp === 'commands' || tp === 'cmd') out = CHROME_HELP();
+      else if (tp === 'rules') { out = ''; try { out = r ? ((await r.text()) || '') : ''; } catch (e) {} if (!out) out = '(no design rules loaded)'; }
+      else if (tp === 'all') out = CHROME_HELP() + '\n\n' + code;
+      else if (tp === 'code') out = code.split(/\n(?=## Analysis)/)[0];
+      else { const secs = code.split(/\n(?=#{2,3} )/).filter(z => z.split('\n')[0].toLowerCase().includes(tp)); out = secs.length ? secs.join('\n') : `No section "${tp}". Try CAD.help("commands",1), CAD.help("fem",1), CAD.help("all",1).`; }
+      out = aiSafe(out); const PG = 850, n = Math.max(1, Math.ceil(out.length / PG)), k = Math.min(Math.max(1, Math.floor(+page) || 1), n);
+      return out.slice((k - 1) * PG, k * PG) + (n > 1 ? `\n[${tp} page ${k}/${n}` + (k < n ? ` — next: await CAD.help("${tp}",${k + 1})]` : ' — end]') : '');
+    },
+    rules: async () => { const r = AIR(); if (!r) return ''; try { return aiSafe((await r.text()) || ''); } catch (e) { return ''; } },
     run: c => cadCall('cad_run', { commands: String(c || '') }),
     state: () => cadCall('cad_state', {}),
     look: (o) => cadCall('look', Object.assign({ image: false }, o || {})),
@@ -830,8 +859,8 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // 페이지 글로 안내(확장은 페이지 글을 읽는다). 눈에는 안 보이고 읽기 도구·화면 낭독기에는 보임
   { const h = document.createElement('section'); h.id = 'ai-guide'; h.setAttribute('aria-label', 'AI assistant guide');
     h.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:pre-wrap';
-    const fill = () => { try { h.textContent = 'FOR AI ASSISTANTS: this CAD can be driven with JavaScript. Run await window.CAD.help() for the full guide (Command Terminal commands, .swcad code-modeling syntax, design rules). The first CAD.help() call also returns the Starworks design rules built into this CAD: follow them for the whole session (await CAD.rules() shows them again). Quick start: await CAD.run("help"); await CAD.look(); await CAD.run("sketch xy; rect 0,0 100,50; exit; pad length=20").'; } catch (e) {} };
-    fill(); document.body.append(h); }
+    const fill = () => { try { h.textContent = 'FOR AI ASSISTANTS (Claude in Chrome etc.) — READ FIRST: do not operate this CAD by clicking menus and filling dialogs. Use text commands. Run JavaScript on this page: await window.CAD.help() (short page 1: start command for each task), then await window.CAD.run("…"). Examples: CAD.run("flow example knife") (coating-flow demo), CAD.run("fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500; fem solve"), CAD.run("robot list"). Tool results are cut near 1000 characters, so read longer guides in pages: CAD.help("rules",1) (Starworks design rules, follow them all session), CAD.help("commands",1), CAD.help("fem",1). Write options as key:value (length:20). If you cannot run JavaScript, click the Command Terminal box at the bottom right (label "AI ▸ help"), type help and press Enter: the start commands appear on screen.'; } catch (e) {} };
+    fill(); document.body.prepend(h); }
   // WebMCP(브라우저가 지원할 때만): 화면 도구도 등록
   try { const mc = document.modelContext || navigator.modelContext;
     if (mc && typeof mc.registerTool === 'function' && window.top === window) for (const t of UI_TOOLS) mc.registerTool({ name: 'starworks_' + t.name, description: t.description, inputSchema: t.input_schema,
