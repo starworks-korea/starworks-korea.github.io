@@ -154,7 +154,7 @@ view iso
 ${cmds.map(c => `| \`${c.name}\` | ${String(c.args || '').replace(/\|/g, '\\|')} | ${String(c.desc || '').replace(/\|/g, '/')} |`).join('\n')}
 
 Start state: each run starts a fresh **Product (assembly) with one Part edited in place** — so assembly, FEM, robot, CAM and scan work can follow in the same document. Use \`back\` to return to the Product, \`newpart enter\` for another part. If the first line is \`new part\` / \`new product\`, that line decides instead.
-Two-way: work done on the screen (menus, buttons, Command Terminal) is appended to the end of the .swcad — typed commands as they are, menu actions as \`ipc {…}\` lines (replayable; keep them as they are or rewrite them as commands). Work the code cannot rebuild (opened files, FEM, scan, robot) is written as a \`# (screen) …\` comment and the CAD asks before redrawing over it.
+Two-way: work done on the screen (menus, buttons, Command Terminal) is appended to the end of the .swcad — typed commands as they are, menu actions as \`ipc {…}\` lines (replayable; keep them as they are or rewrite them as commands). Work the code cannot rebuild (opened files, FEM, scan, robot) is written as a \`# (screen) …\` comment; the next run redraws from the code without asking and result.json \`warn\` says what screen work was dropped. View-only actions (camera, robot view) are not written.
 Notes: enter a sketch with \`sketch xy|yz|zx|Plane.N\`; points are \`x,y\` in that sketch plane (yz: H→Y V→Z, zx: H→Z V→X). \`pad\`/\`pocket\` close the sketch themselves and use the last closed sketch.
 \`hole\`, \`fillet\`, \`chamfer\`, \`shell\` act on the active body. **\`hole x= y=\` are offsets from the center of the body's top face**, not sketch coordinates (a 80×40 block made by \`rect 0,0 80,40\` has its holes at x=-25…25, y=-5…5). Tree names look like Sketch.1, Pad.1, Pocket.1. The CAD often starts in a Product (Product1 with Part1); in a Product, \`sketch xy\` edits the current part in place.
 ## Analysis (FEM) and robot in the same file
@@ -169,6 +169,8 @@ fem fix xmin            # clamp the face at the smallest x
 fem force xmax fz=-500  # total force in N, spread over the face (also: fem pressure zmax p=1, fem disp xmax ux=0.1)
 fem solve               # colors show von Mises; the summary goes to result.json "fem"
 fem result              # max Mises (MPa), max displacement (mm)
+fem play deform speed=1 # animate the deformation (fem play steps = time steps; fem stop)
+fem vtu                 # save results as .vtu (ParaView); fem video records the animation
 \`\`\`
 Robot: \`robot list\`, \`robot load doosan_a0509\`, \`robot joints 0 -30 90 0 60 0\`, \`robot goto x y z [rx ry rz] [L]\`, \`robot point [J|L]\`, \`robot play\`, \`robot clear\`, \`robot run {JSON}\` (raw robot API).
 Every run starts again from an empty Product, so keep the modeling lines above the fem/robot lines. result.json gets \`fem: {maxMises, maxDisp, nodes}\` after fem solve.
@@ -221,7 +223,8 @@ async function runText(text, name) {
   let ex;
   try { ex = expand(text); res.vars = Object.fromEntries(Object.entries(ex.vars).map(([k, v]) => [k, +fmt(v)])); }
   catch (e) { res.ok = false; res.error = { line: e.line || 0, msg: String(e.message || e) }; res.ms = Math.round(performance.now() - t0); return res; }
-  if (S.dirty && !(await askReset())) { res.ok = false; res.kept = true; res.error = { line: 0, msg: T('화면 작업을 지키려고 다시 그리지 않았습니다', 'Kept the on-screen work; not redrawn') }; res.ms = Math.round(performance.now() - t0); return res; }
+  // 12/16 대표님: 코드 실행이 확인 창에 막혀 AI 가 멈춤 → 묻지 않고 코드대로 다시 그리고, 지운 화면 작업은 결과에 적는다
+  if (S.dirty) res.warn = T('코드로 되살릴 수 없는 화면 작업(# (화면) 줄)은 다시 그리며 지웠습니다 — 필요하면 그 작업을 글 명령으로 코드에 적으세요', 'On-screen work the code cannot rebuild (# (screen) lines) was cleared by the redraw — write it as commands in the code if needed');
   S.running++; try {
   await resetModel(ex.lines.length && /^new\b/i.test(ex.lines[0].text)); S.dirty = false; S.pend = [];
   for (const L of ex.lines) {
@@ -312,10 +315,13 @@ async function appendMacro() {
 
 /* ───────── 5b. 화면 → 코드 (12/16 대표님 "양방향"): 화면에서 한 작업을 .swcad 끝에 한 줄씩 붙인다 ─────────
    - 명령 칸(커맨드 터미널)에 친 줄은 그 글 그대로, 메뉴·단추로 한 모델 작업은 "ipc {…}" 줄(다시 실행 가능)로.
-   - 코드로 다시 만들 수 없는 작업(파일 열기·FEM·스캔·로봇 등)은 주석으로만 남기고 S.dirty 표시 → 다음 다시 그리기 전에 묻는다.
+   - 코드로 다시 만들 수 없는 작업(파일 열기·FEM·스캔·로봇 등)은 주석으로만 남기고 S.dirty 표시 → 다음 다시 그릴 때 묻지 않고 result.warn 에 적는다(12/16).
+   - 로봇 보기·동기화(cam·mesh·pose_mesh 등)는 적지 않는다.
    - 보기(회전·확대·고르기) 같은 것은 적지 않는다. */
 const NOISE = /^(pick|drag|wheel|view|hide|mode|ready|skview|lat|save|measure|sketchcancel|robotframe)$/;
 const NOREP = /^(file|fem|scan|robot|subd|material)$/;
+const ROBOTVIEW = /^(cam|mesh|pose_mesh|frame|curve|view|sel|select|hide|show|state|tree|sync|overlay|pick)/i;   // 로봇 보기·화면 맞춤 — 코드에 안 적음
+const FEMVIEW = /^(view|show|hide|sel|select|state|tree|pick|play|stop|legend|scale)/i;
 const VIEWCMD = /^(Fit|View|Zoom|Pan|Rotate|Select|Clear|Highlight|Camera|Persp|Ortho|Power|Undo|Redo)/;
 const recOn = () => !!S.file && !S.running && (S.emb || (S.on && S.dir));
 function onRec(o) {
@@ -325,6 +331,8 @@ function onRec(o) {
   else if (o.kind === 'ipc') {
     const v = o.v || {}, t = String(v.t || '');
     if (NOISE.test(t)) return;
+    if (t === 'robot' && ROBOTVIEW.test(String(v.op || ''))) return;
+    if (t === 'fem' && FEMVIEW.test(String(v.op || ''))) return;
     if (NOREP.test(t) || !o.keep) {
       if (NOISE.test(t)) return;
       const what = t === 'file' ? T(`파일 열기 ${v.name || ''}`, `opened file ${v.name || ''}`) : `${t} ${v.op || v.c || ''}`.trim();
@@ -355,19 +363,6 @@ async function flushRec() {
 }
 if (SW.onRecord) SW.onRecord(onRec);
 let postEmb = () => {};
-
-// 코드로 다시 만들 수 없는 화면 작업이 있을 때, 지우기 전에 묻는 작은 창(브라우저 confirm 은 VS Code 틀 안에서 막힐 수 있어 직접 그림)
-function askReset() {
-  return new Promise(ok => {
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;font:14px var(--ui,sans-serif)';
-    d.innerHTML = `<div style="background:#fff;color:#0f172a;border-radius:8px;padding:16px 18px;max-width:440px;box-shadow:0 8px 30px rgba(0,0,0,.3)">
-      <b>${T('코드대로 다시 그릴까요?', 'Redraw from the code?')}</b><p style="margin:8px 0 14px">${T('화면에 코드로 다시 만들 수 없는 작업(파일 열기·FEM 등)이 있습니다. 다시 그리면 사라집니다. 필요하면 먼저 File > Save 로 저장하세요.', 'The screen has work that the code cannot rebuild (opened files, FEM, …). Redrawing removes it. Save it first with File > Save if you need it.')}</p>
-      <div style="display:flex;gap:8px;justify-content:flex-end"><button data-k="0" style="padding:6px 12px">${T('그대로 두기', 'Keep screen')}</button><button data-k="1" style="padding:6px 12px;background:#1E3252;color:#fff;border:0;border-radius:4px">${T('다시 그리기', 'Redraw')}</button></div></div>`;
-    d.addEventListener('click', e => { const k = e.target && e.target.dataset && e.target.dataset.k; if (k == null) return; d.remove(); ok(k === '1'); });
-    document.body.append(d);
-  });
-}
 
 /* ───────── 6. 화면: 상태 칩 · Tools 메뉴 ───────── */
 const css = document.createElement('style');
