@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.55</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.56</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -324,7 +324,7 @@ function menuItems(n){
   if(n==='Start')return startMenu();
   if(n==='Insert')return (CAT.menus.InsertByWb||{})[WB[S.wb].ins]||[];
   if(n==='File')return (CAT.menus.File||[]).filter(x=>!x||x.label!=='Save All');   // 대표님 12/05: Save All 은 없앰 (Save 가 Product 와 부품을 같이 저장)
-  if(n==='View')return (CAT.menus.View||[]).map(x=>x&&x.label==='Toolbars'?{label:'Toolbars',children:tbMenu()}:x).concat([{sep:true}],tbColsItems());   // V233.55 대표님: 아이콘 줄 수는 보기 메뉴 맨 아래에 바로
+  if(n==='View')return (CAT.menus.View||[]).map(x=>x&&x.label==='Toolbars'?{label:'Toolbars',children:tbMenu()}:x).concat([{sep:true}],tbColsItems());   // V233.56 대표님: 아이콘 줄 수는 보기 메뉴 맨 아래에 바로
   return CAT.menus[n]||[];
 }
 function mn(l,k){const t=esc(l);if(!k)return t;const i=t.toLowerCase().indexOf(String(k).toLowerCase());return i<0?t:t.slice(0,i)+'<u>'+t[i]+'</u>'+t.slice(i+1)}
@@ -396,7 +396,7 @@ function tbColsPref(){try{const v=localStorage.getItem('swcad.tbcols');return /^
 function tbColsApply(){const v=tbColsPref();let n=+v;if(!n){const coarse=matchMedia('(pointer:coarse)').matches;n=innerWidth<=600||(coarse&&innerWidth<=720)?1:coarse?2:3}
   if(document.documentElement.dataset.tbc!==String(n)){document.documentElement.dataset.tbc=n;try{window.dispatchEvent(new Event('resize'))}catch(e){}}}
 function tbColsItems(){return ['auto','1','2','3'].map(v=>({label:'Icon Columns: '+(v==='auto'?'Auto':v)+(tbColsPref()===v?' ✓':''),fn:()=>tbCols(v)}))}
-/* V233.55 언어 단추 옆 아이콘 줄 수 단추(lang.js)·글 명령 iconcols 가 쓰는 창구: 누를 때마다 자동 → 1 → 2 → 3 → 자동 */
+/* V233.56 언어 단추 옆 아이콘 줄 수 단추(lang.js)·글 명령 iconcols 가 쓰는 창구: 누를 때마다 자동 → 1 → 2 → 3 → 자동 */
 window.SWTbCols={get:()=>tbColsPref(),cols:()=>+document.documentElement.dataset.tbc||3,set:v=>tbCols(String(v)),cycle:()=>{const o=['auto','1','2','3'],v=o[(o.indexOf(tbColsPref())+1)%4];tbCols(v);return v}};
 function tbCols(v){v=String(v).toLowerCase();if(v==='자동')v='auto';if(!/^(auto|[123])$/.test(v))return;try{if(v==='auto')localStorage.removeItem('swcad.tbcols');else localStorage.setItem('swcad.tbcols',v)}catch(e){}tbColsApply();try{window.dispatchEvent(new CustomEvent('swtbcols',{detail:{pref:v,cols:+document.documentElement.dataset.tbc}}))}catch(e){}say(v==='auto'?'도구 막대 아이콘 줄 수: 자동 (휴대폰 1줄, 터치 화면 2줄, PC 3줄)':'도구 막대 아이콘 줄 수: '+v+'줄로 고정')}
 tbColsApply();addEventListener('resize',()=>{if(tbColsPref()==='auto')tbColsApply()});
@@ -852,8 +852,8 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 <script src="part.js?v=233.53"></script>
 <script src="gsd.js?v=233"></script>
 <script src="asm.js?v=233.46"></script>
-<script src="draft.js?v=233.51"></script>
-<script src="aicmd.js?v=233.55"></script>
+<script src="draft.js?v=233.56"></script>
+<script src="aicmd.js?v=233.56"></script>
 <script src="ext/ai/airules.js?v=233.39"></script>
 <script src="aiclaude.js?v=233.51"></script>
 <script src="ext/robot/robot.js?v=233.49"></script>

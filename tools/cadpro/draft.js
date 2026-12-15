@@ -3150,17 +3150,26 @@
     }
     /* 치수선 자리: 뷰 상자 밖으로 off(용지 mm, 기본 10) — 같은 쪽에 여러 개면 한 칸씩 더 밖으로 */
     const STACK = {};
-    function lane(g, side, o) {
+    function lane(g, side, o, peek) {   // peek = 몇 칸 더 바깥을 미리 봄(쌓기 수는 안 바꿈)
       const key = D.name + '|' + g.w.name + '|' + side + '|' + g.hi.concat(g.lo).map(f2).join(',');
-      const nth = STACK[key] = (STACK[key] || 0) + 1, k = K();
+      const nth = (STACK[key] || 0) + 1 + (peek || 0), k = K(); if (peek == null) STACK[key] = nth;
       const off = o.kv.off != null ? numv(o.kv.off, 'off') * k : (10 + (nth - 1) * 8) * k;
       return side === 'top' ? g.hi[1] + off : side === 'bottom' ? g.lo[1] - off : side === 'right' ? g.hi[0] + off : g.lo[0] - off;
     }
+    const OPP = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
     async function dimLinear(g, p1, p2, vertical, o, text) {
-      const side = o.kv.side || (vertical ? ((p1[0] + p2[0]) / 2 >= (g.lo[0] + g.hi[0]) / 2 ? 'right' : 'left') : ((p1[1] + p2[1]) / 2 >= (g.lo[1] + g.hi[1]) / 2 ? 'top' : 'bottom'));
-      const at = o.kv.at != null ? numv(o.kv.at, 'at') : lane(g, side, o);
+      let side = o.kv.side || o.pref || (vertical ? ((p1[0] + p2[0]) / 2 >= (g.lo[0] + g.hi[0]) / 2 ? 'right' : 'left') : ((p1[1] + p2[1]) / 2 >= (g.lo[1] + g.hi[1]) / 2 ? 'top' : 'bottom'));
+      const k = K(), band = (a, q1 = p1, q2 = p2) => vertical ? [a - 3.5 * k, Math.min(q1[1], q2[1]), a + 3.5 * k, Math.max(q1[1], q2[1])] : [Math.min(q1[0], q2[0]), a - 3.5 * k, Math.max(q1[0], q2[0]), a + 3.5 * k];
+      let at;
+      if (o.kv.at != null) at = numv(o.kv.at, 'at');
+      else {   // 치수 줄이 다른 뷰·뷰 이름·앞서 놓은 기호와 겹치면 더 바깥 칸 → 반대쪽 (side: 를 주면 그 쪽만)
+        const obs = obstacles(g); let pick = null;
+        const cands = o.kv.side || o.kv.off != null ? [[side, p1, p2]] : [[side, p1, p2], o.alt || [OPP[side], p1, p2]];   // alt = 반대쪽에서 잴 점(전체 치수는 반대 모서리)
+        for (const [sd, q1, q2] of cands) { for (let t = 0; t < 3 && !pick; t++) { const a = lane(g, sd, o, t); if (!obs.some(x => over(band(a, q1, q2), x))) pick = { sd, t, q1, q2 }; } if (pick) break; }
+        if (pick) { side = pick.sd; p1 = pick.q1; p2 = pick.q2; for (let t = 0; t <= pick.t; t++) at = lane(g, side, o); } else at = lane(g, side, o);
+      }
       const q = { c: 'dim', p1, p2, vertical: !!vertical, at }; if (text) q.text = text;
-      return engOk(await go(q), 'dim');
+      const m = engOk(await go(q), 'dim'); (PLACED[D.name] = PLACED[D.name] || []).push(band(at)); return m;
     }
     async function dimAligned(g, p1, p2, o) {
       const k = K(), off = (o.kv.off != null ? numv(o.kv.off, 'off') : 10) * k;
@@ -3186,8 +3195,8 @@
       const kind = (o.pos[0] || '').toLowerCase();
       if (/^(overall|전체|size)$/.test(kind)) {
         o.pos.shift(); const both = !flag(o, 'width') && !flag(o, 'height');
-        if (both || flag(o, 'width')) out.push(await dimLinear(g, [g.lo[0], g.hi[1]], [g.hi[0], g.hi[1]], false, Object.assign({}, o, { kv: Object.assign({ side: 'top' }, o.kv) })));
-        if (both || flag(o, 'height')) out.push(await dimLinear(g, [g.hi[0], g.lo[1]], [g.hi[0], g.hi[1]], true, Object.assign({}, o, { kv: Object.assign({ side: 'right' }, o.kv) })));
+        if (both || flag(o, 'width')) out.push(await dimLinear(g, [g.lo[0], g.hi[1]], [g.hi[0], g.hi[1]], false, Object.assign({}, o, { pref: 'top', alt: ['bottom', [g.lo[0], g.lo[1]], [g.hi[0], g.lo[1]]] })));
+        if (both || flag(o, 'height')) out.push(await dimLinear(g, [g.hi[0], g.lo[1]], [g.hi[0], g.hi[1]], true, Object.assign({}, o, { pref: 'right', alt: ['left', [g.lo[0], g.lo[1]], [g.lo[0], g.hi[1]]] })));
         return out.join(' · ');
       }
       if (/^(dia|rad|지름|반지름)$/.test(kind)) {
@@ -3386,18 +3395,164 @@
       return s.map(x => `${x.name} (${x.kind === 'prod' ? 'Product' : 'Part'})${x.i === SRC.last ? ' *' : ''}${(x.parts || []).length ? ' scope: ' + x.parts.map(p => p[1]).join(', ') : ''}`).join('\n');
     }
 
+    /* ── 기하공차·거칠기·용접·데이텀·지시선 글 (12/16 대표님 "이런 것도 명령어로") ──
+       대상 = L3 (선 가운데, L3.a·L3.b 끝) · C1 (원 둘레 45°) · x,y (뷰 좌표). 기호 자리는 뷰 가운데에서 대상 쪽 바깥으로 자동(at:x,y 로 뷰 좌표 지정) */
+    const GSYM = { position: 'position', 위치도: 'position', flatness: 'flatness', 평면도: 'flatness', straightness: 'straightness', 진직도: 'straightness', circularity: 'circularity', roundness: 'circularity', 진원도: 'circularity',
+      cylindricity: 'cylindricity', 원통도: 'cylindricity', parallelism: 'parallelism', parallel: 'parallelism', 평행도: 'parallelism', perpendicularity: 'perpendicularity', perp: 'perpendicularity', 직각도: 'perpendicularity',
+      angularity: 'angularity', 경사도: 'angularity', concentricity: 'concentricity', coaxiality: 'concentricity', 동심도: 'concentricity', symmetry: 'symmetry', 대칭도: 'symmetry',
+      line_profile: 'line_profile', 선의윤곽도: 'line_profile', surface_profile: 'surface_profile', profile: 'surface_profile', 면의윤곽도: 'surface_profile',
+      runout: 'circular_runout', circular_runout: 'circular_runout', 원주흔들림: 'circular_runout', total_runout: 'total_runout', 온흔들림: 'total_runout' };
+    const PLACED = {};   // 도면 이름 → 글 명령으로 놓은 기호 상자(시트 좌표) — 다음 기호가 피해 감
+    const wid = (t, h) => [...String(t || '')].reduce((s, c) => s + (c.charCodeAt(0) < 128 ? 0.8 : 1.1), 0) * h;
+    // 대상 후보: 맨 L# 은 선 위 여러 자리(가운데 먼저, 뷰 이름 등을 피해 옆으로), 원·호는 45°·135°·-45°·-135°, 나머지는 그 점 하나
+    function targets(g, s) {
+      const r = ref(g, need1(s, T('대상 (L3 · C1 · x,y)', 'target (L3 · C1 · x,y)')));
+      if (r.k === 'L') { // 선의 바깥쪽 법선(뷰 가운데에서 먼 쪽)으로 나감
+        const u = [r.e.b[0] - r.e.a[0], r.e.b[1] - r.e.a[1]], l = Math.hypot(u[0], u[1]) || 1, c = [(g.lo[0] + g.hi[0]) / 2, (g.lo[1] + g.hi[1]) / 2];
+        let n = [-u[1] / l, u[0] / l]; const m = [(r.e.a[0] + r.e.b[0]) / 2, (r.e.a[1] + r.e.b[1]) / 2]; if ((m[0] - c[0]) * n[0] + (m[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
+        const ts = /\.(a|b|m)$/i.test(s) ? [] : [0.5, 0.3, 0.7, 0.15, 0.85]; const ps = ts.length ? ts.map(t => [r.e.a[0] + u[0] * t, r.e.a[1] + u[1] * t]) : [r.p]; ps.forEach(p => p.n = n); return ps;
+      }
+      if (r.k === 'C' || r.k === 'A') return [45, 135, -45, -135].map(d => d * Math.PI / 180).map(t => [r.e.c[0] + r.e.r * Math.cos(t), r.e.c[1] + r.e.r * Math.sin(t)]);
+      return [r.p];
+    }
+    function obstacles(g) {   // 다른 뷰 상자 · 모든 뷰 이름 칸(뷰 아래 가운데) · 앞서 놓은 기호
+      const k = K(), out = [];
+      views().forEach(w => { if (w.hid) return; if (w !== g.w) out.push([w.r[0] - 2 * k, w.r[1] - 2 * k, w.r[2] + 2 * k, w.r[3] + 2 * k]); const cx = (w.r[0] + w.r[2]) / 2; out.push([cx - 13 * k, w.r[1] - 10 * k, cx + 13 * k, w.r[1] - 0.5 * k]); });
+      return out.concat(PLACED[D.name] || []);
+    }
+    const over = (r, b) => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1];
+    // 대상(a 후보)에서 뷰 바깥쪽으로 dist(용지 mm) 나가 놓되, 기호 상자(box(p,a,q) → {p,r,...})가 다른 것과 겹치면 선 위 다른 자리 → 옆 방향 → 반대쪽 → 더 멀리
+    function placeOut(g, as, o, dist, box) {
+      const k = K(), c = [(g.lo[0] + g.hi[0]) / 2, (g.lo[1] + g.hi[1]) / 2], obs = obstacles(g);
+      if (o.kv.at) { const p = shp(g, ptv(o.kv.at, 'at')), a = as[0]; return box(p, a, [Math.sign(p[0] - a[0]), Math.sign(p[1] - a[1])]); }
+      const own = [g.lo[0], g.lo[1], g.hi[0], g.hi[1]];
+      const dirs = a => { let d = a.n || [a[0] - c[0], a[1] - c[1]]; const l = Math.hypot(d[0], d[1]); d = l < 1e-9 ? [0.7071, 0.7071] : [d[0] / l, d[1] / l];
+        const ax = Math.abs(d[0]) >= Math.abs(d[1]) ? [Math.sign(d[0]) || 1, 0] : [0, Math.sign(d[1]) || 1]; return [d, ax, [ax[1], ax[0]], [-ax[1], -ax[0]], [-d[0], -d[1]]]; };
+      const put = (a, q, ex) => {
+        const tx = q[0] > 1e-9 ? (g.hi[0] - a[0]) / q[0] : q[0] < -1e-9 ? (g.lo[0] - a[0]) / q[0] : Infinity, ty = q[1] > 1e-9 ? (g.hi[1] - a[1]) / q[1] : q[1] < -1e-9 ? (g.lo[1] - a[1]) / q[1] : Infinity;
+        const t = Math.max(0, Math.min(tx, ty)) + (dist + ex) * k; return box([a[0] + q[0] * t, a[1] + q[1] * t], a, q);
+      };
+      let first = null;
+      for (let i = 0; i < 5; i++) for (const ex of [0, 7, 14]) for (const a of as) {
+        const b = put(a, dirs(a)[i], ex); first = first || b;
+        if (!over(b.r, own) && !obs.some(x => over(b.r, x))) return b;
+      }
+      return first;
+    }
+    async function noteGo(q, what, rect) {
+      const n0 = D.n, r = await go(Object.assign({ c: 'note' }, q)); if (D.n === n0 && !r.changed) fail(r.msg || what);
+      if (rect) (PLACED[D.name] = PLACED[D.name] || []).push(rect); return r.msg;
+    }
+    async function gdt(o) {
+      o.pos = o.pos.filter(t => { const m = /^(row[23])[:=](.+)$/i.exec(t); if (m) o.kv[m[1].toLowerCase()] = m[2]; return !m; });   // 글 명령 해석기는 숫자 든 키(row2)를 위치 인자로 둠
+      const vi = takeView(o), g = geom(vi), tg = o.pos.shift();
+      const sk = String(o.pos.shift() || '').toLowerCase(), sym = GSYM[sk] || GSYM[sk.replace(/\s/g, '')];
+      if (!sym) fail(T(`기하공차 종류: ${Object.keys(GSYM).filter(x => /^[a-z_]+$/.test(x)).join(' · ')}`, `GD&T kind: ${Object.keys(GSYM).filter(x => /^[a-z_]+$/.test(x)).join(' · ')}`));
+      const tol = String(need1(o.pos.shift() || o.kv.tol, T('공차 값 (예 0.05)', 'tolerance (e.g. 0.05)'))), pre = flag(o, 'dia') || flag(o, 'ø') ? 'Ø' : '';
+      const refs = String(o.kv.datum || o.kv.ref || '').replace(/[,_]/g, ' ').trim().toUpperCase();
+      const rows = [{ sym, s: pre + tol.replace(/^ø/i, 'Ø'), refs }];
+      for (const key of ['row2', 'row3']) if (o.kv[key]) { const p = String(o.kv[key]).split('/'), s2 = GSYM[(p[0] || '').toLowerCase()]; if (!s2 || !p[1]) fail(T(`${key}: 종류/공차/데이텀 (예 row2:parallelism/0.02/A)`, `${key}: kind/tol/datum`)); rows.push({ sym: s2, s: p[1].replace(/^ø/i, 'Ø'), refs: (p[2] || '').replace(/[,_]/g, ' ').toUpperCase() }); }
+      // 틀 크기(엔진과 같은 셈): 글 높이 h, 줄 높이 2h, 기호 칸 2.6h, 공차 칸 = 가장 긴 공차 + 1.2h, 데이텀 칸마다 max(글+1.2h, 2h)
+      const h = 3.5 * K(), ch = 2 * h, tw = Math.max(...rows.map(r => wid(r.s, h) + 1.2 * h));
+      const W = Math.max(...rows.map(r => 1.3 * ch + tw + r.refs.split(' ').filter(Boolean).reduce((s, x) => s + Math.max(wid(x, h) + 1.2 * h, ch), 0)));
+      const ul = o.kv.lead === 'h' || o.kv.lead === 'v' ? o.kv.lead : '';
+      const b = placeOut(g, targets(g, tg), o, 10, (p, a, q) => {
+        let x = p[0], lead = ul;
+        if (Math.abs(q[1]) > Math.abs(q[0])) { x = a[0] - W / 2; lead = lead || 'v'; } else if (q[0] < 0) x = p[0] - W;
+        const y = q[1] < -0.5 ? p[1] - (rows.length - 1) * ch : p[1];
+        return { p: [x, y], a, lead, r: [x, y - ch / 2 - (rows.length - 1) * ch, x + W, y + ch / 2] };
+      });
+      return noteGo({ kind: 'gdt', a: b.a, p: b.p, s: rows[0].s, sym: rows[0].sym, refs: rows[0].refs, rows, lead: b.lead }, 'gdt', b.r);
+    }
+    async function rough(o) {
+      const vi = takeView(o), g = geom(vi), tg = o.pos.shift(), k = K(), h = 3.5 * k;
+      let s = o.kv.s || o.pos.find(x => /^(ra|rz|rmax)?[\d.]+$/i.test(x)) || 'Ra 3.2'; s = String(s).replace(/^(ra|rz|rmax)\s*([\d.]+)$/i, (m, a, b) => a[0].toUpperCase() + a.slice(1).toLowerCase() + ' ' + b).replace(/^([\d.]+)$/, 'Ra $1');
+      const typ = /^(req|any|no)$/.test(o.kv.typ || '') ? o.kv.typ : flag(o, 'any') ? 'any' : flag(o, 'no') ? 'no' : 'req';
+      const s2 = String(o.kv.s2 || o.kv.method || '').replace(/_/g, ' ');
+      // 기호는 대상 점(p)에 꼭짓점을 대고 위로 그려짐 — 선 위 여러 자리 중 뷰 이름·다른 기호와 안 겹치는 곳
+      const rect = p => [p[0] - 0.7 * h, p[1] + 0.05 * k, p[0] + 1.4 * h + Math.max(wid(s, h), wid(s2, h)) + 3 * k, p[1] + 2.43 * h + 1.3 * h];
+      const obs = obstacles(g), as = o.kv.at ? [shp(g, ptv(o.kv.at, 'at'))] : targets(g, tg), p = as.find(p => !obs.some(x => over(rect(p), x))) || as[0];
+      return noteGo({ kind: 'rough', p, s, typ, s2 }, 'rough', rect(p));
+    }
+    async function weld(o) {
+      const vi = takeView(o), g = geom(vi), tg = o.pos.shift(), k = K(), h = 3.5 * k;
+      const wsym = flag(o, 'v') || /^v/i.test(o.kv.type || '') ? 'v' : 'fillet';
+      const s = String(o.kv.s || o.pos.filter(x => !/^(v|fillet)$/i.test(x)).join(' ') || 'a4').replace(/_/g, ' ');
+      const L = Math.max(wid(s, h) + 10 * k, 18 * k);
+      const b = placeOut(g, targets(g, tg), o, 10, (p, a, q) => { if (Math.abs(q[1]) > Math.abs(q[0])) p = [p[0] + 4 * k, p[1]]; const sd = p[0] >= a[0] ? 1 : -1, x2 = p[0] + sd * L; return { p, a, r: [Math.min(p[0], x2), p[1] - 1 * k, Math.max(p[0], x2), p[1] + 5 * k] }; });
+      return noteGo({ kind: 'weld', a: b.a, p: b.p, s, wsym }, 'weld', b.r);
+    }
+    async function datum(o) {
+      const vi = takeView(o), g = geom(vi), tg = o.pos.shift(), s = String(o.pos.shift() || o.kv.s || 'A').toUpperCase(), h = 3.5 * K();
+      const b = placeOut(g, targets(g, tg), o, 7, (p, a) => ({ p, a, r: [p[0] - h, p[1] - h, p[0] + h, p[1] + h] }));
+      return noteGo({ kind: 'datum', a: b.a, p: b.p, s }, 'datum', b.r);
+    }
+    async function leader(o) {
+      const vi = takeView(o), g = geom(vi), tg = o.pos.shift(), qm = /"([^"]*)"/.exec(o.raw || ''), s = need1(qm ? qm[1] : o.pos.join(' '), T('글', 'text')), k = K(), h = 3.5 * k;
+      const W = 4 * k + wid(s, h);
+      const b = placeOut(g, targets(g, tg), o, 10, (p, a, q) => { if (Math.abs(q[1]) > Math.abs(q[0])) p = [p[0] + 4 * k, p[1]]; const sd = p[0] >= a[0] ? 1 : -1; return { p, a, r: sd > 0 ? [p[0], p[1] - 0.8 * h, p[0] + W, p[1] + 0.8 * h] : [p[0] - W, p[1] - 0.8 * h, p[0], p[1] + 0.8 * h] }; });
+      return noteGo({ kind: 'leader', a: b.a, p: b.p, s }, 'leader', b.r);
+    }
+
+    /* ── 조립도·분해도: Product 원본. 분해 장면은 어셈블리의 장면(asm explode 로 만듦, 이름 분해.1…)을 그대로 씀 ── */
+    const offf = (o, k) => flag(o, 'no' + k) || (o.kv[k] !== undefined && !flag(o, k));
+    function prodSrc(o) {
+      const ps = SRC.srcs.filter(s => s.kind === 'prod' && !s.empty), low = x => String(x).toLowerCase();
+      if (!ps.length) fail(T('조립(Product) 문서가 없습니다 — 조립도·분해도는 Product 를 열고 부품을 넣은 뒤 만듭니다', 'no Product document — assembly / exploded views need a Product with parts'));
+      const nm = o.kv.doc || o.kv.src; let s = null;
+      if (nm) { s = ps.find(x => low(x.name) === low(nm)); if (!s) fail(T(`조립 문서 "${nm}" 가 없습니다 (있는 것: ${ps.map(x => x.name).join(', ')})`, `no Product "${nm}" (have: ${ps.map(x => x.name).join(', ')})`)); }
+      else { const j = o.pos.findIndex(p => ps.some(x => low(x.name) === low(p))); if (j >= 0) { const p = o.pos.splice(j, 1)[0]; s = ps.find(x => low(x.name) === low(p)); } }
+      return s || ps.find(x => x.i === SRC.last) || ps[0];
+    }
+    async function assembly(o) {   // 조립도 = 정면도 + 둘레 뷰 + 등각도 → 풍선 → 부품표
+      await ensure();
+      const s = prodSrc(o); o.kv.doc = s.name;
+      const nb = offf(o, 'balloons'), nbom = offf(o, 'bom'), niso = offf(o, 'iso');
+      o.pos = o.pos.filter(p => !/^no(balloons|bom|iso)$/i.test(p)); ['balloons', 'bom', 'iso'].forEach(k => delete o.kv[k]); if (!niso) o.pos.push('iso');
+      const n0 = views().length, out = [await std(o)];
+      const nv = views().slice(n0), bi = nv.findIndex(w => w.kind === 3), bv = (bi >= 0 ? nv[bi] : nv[0]).name;
+      if (!nb) out.push(engOk(await go({ c: 'gen_balloons', view: bv, per: o.kv.per === 'inst' ? 'inst' : '' }), 'balloon'));
+      if (!nbom) out.push(engOk(await go({ c: 'bom', per: o.kv.per === 'inst' ? 'inst' : 'part', cols: ['no', 'name', 'qty', 'mat', 'rem'], up: false, mats: {}, rems: {} }), 'bom'));
+      return out.join('\n');
+    }
+    async function exploded(o) {   // 분해도 = 분해 장면 배치의 등각도 + 안내선 + 풍선 + 부품표
+      await ensure();
+      const s = prodSrc(o), r = await ask({ c: 'scenes_peek', src: s.i }), scs = r.scenes || [];
+      if (!scs.length) fail(T(`${s.name} 에 분해 장면이 없습니다 — 먼저 조립 창(${s.name} 탭)에서 asm explode 로 자동 분해 장면(분해.1)을 만든 뒤 다시 draft exploded 를 실행하세요`, `${s.name} has no exploded scene — run asm explode in the ${s.name} tab first, then draft exploded`));
+      const want = o.kv.scene || o.pos.find(p => scs.includes(p));
+      if (o.kv.scene && !scs.includes(want)) fail(T(`장면 "${want}" 가 없습니다 (있는 것: ${scs.join(', ')})`, `no scene "${want}" (have: ${scs.join(', ')})`));
+      const n0 = views().length, q = { c: 'explode', src: s.i, scene: want || r.active || scs[0], trails: !offf(o, 'trails'), balloons: !offf(o, 'balloons'), bom: !offf(o, 'bom') };
+      if (o.kv.per) q.per = o.kv.per === 'inst' ? 'inst' : 'part'; if (o.kv.at) q.p = ptv(o.kv.at, 'at');
+      const rr = await go(q); if (views().length === n0) fail(rr.msg || T('분해도를 넣지 못했습니다', 'exploded view not placed'));
+      lastV = n0; V.fit = true;
+      if (o.kv.scale) await scaleView(n0, o.kv.scale);
+      return rr.msg + ' → ' + vlabel(n0) + (scs.length > 1 ? T(` (장면: ${scs.join(', ')})`, ` (scenes: ${scs.join(', ')})`) : '');
+    }
+    async function sceneView(o) {   // 있는 뷰를 분해 장면 배치로(또는 조립 상태로) 바꿈
+      await ensure();
+      const vi = takeView(o), w = views()[vi], r = await ask({ c: 'scenes_peek' }), scs = r.scenes || [];
+      let sc = String(o.kv.scene || o.pos.shift() || '');
+      if (/^(assembled|조립|조립상태|none|off)$/i.test(sc)) sc = '';
+      else if (!scs.includes(sc)) fail(T(`장면을 적어 주세요 — ${scs.length ? '있는 것: ' + scs.join(', ') : '분해 장면이 없습니다 (조립 창에서 asm explode)'} · 조립 상태로 되돌리려면 assembled`, `give a scene — ${scs.length ? 'have: ' + scs.join(', ') : 'no scenes (asm explode in the Product tab)'} · or assembled`));
+      return engOk(await go({ c: 'vscene', view: w.name, scene: sc, trails: !offf(o, 'trails') }), 'vscene');
+    }
+
     const HELP = () => T(
       'draft — 도면을 글로. 순서 예: draft front Part2 → draft proj top → draft proj right → draft centerline all → draft dim overall → draft dim dia all → draft frame A3 title:하우징 → draft export dxf pdf\n' +
       '보기: list · sources · geom <뷰>(선 L#·원 C#·호 A# 번호와 뷰 좌표)\n' +
       '뷰: front [문서] [plane:xy|yz|zx | dir:front|top|right|left|back|bottom|iso] [scope:부품] [at:x,y] [scale:2:1] · iso · std [sides:top,right] [iso] [gap:30] · proj top|bottom|left|right [of:뷰] [gap:20] · section <뷰> h|v [at:뷰좌표] [side:] · detail <뷰> at:x,y|C1 r:5 [scale:2] · scale <뷰> 2:1 · move <뷰> dx,dy · delete <뷰> · hide <뷰>\n' +
       '치수: dim auto · dim <뷰> overall · dim <뷰> dia C1|all [horiz|vert] [ang:45] · dim <뷰> rad A1 · dim <뷰> L3 · dim <뷰> h|v|aligned <점> <점> (점 = L3.a L3.b L3.m C1 x,y) · dim <뷰> angle L1 L2 · [off:용지mm] [side:top|bottom|left|right] [at:시트좌표]\n' +
       '기호: centerline all|<뷰> [C1 | L4 L6] · balloon auto [<뷰>] · bom · text "글" at:x,y [h:3.5]\n' +
+      '조립도·분해도 (원본 Product): assembly [Product1] [sides:top,right] [noiso] [noballoons] [nobom] · exploded [scene:분해.1] [notrails] [noballoons] [nobom] [at:x,y] [scale:1:2] — 분해 장면은 조립 창에서 asm explode 로 먼저 · scene <뷰> 분해.1|assembled\n' +
+      '공차·기호 (대상 = L3·L3.a·C1·x,y): gdt <뷰> <대상> <종류> <공차> [dia] [datum:A,B] [row2:parallelism/0.02/A] · datum <뷰> <대상> A · rough <뷰> <대상> [Ra3.2] [any|no] [s2:연삭] · weld <뷰> <대상> [v] [s:a4_L50] · leader <뷰> <대상> "글" · [at:뷰좌표]\n' +
       '틀·시트·출력: frame A3 [en] [port] [title:… no:… material:… author:…] · sheet | sheet add [이름] | sheet go N · update · undo · export dxf|pdf|svg|swd … [name:] [paper:A3] [color]',
       'draft — drawings by text. Example: draft front Part2 → draft proj top → draft proj right → draft centerline all → draft dim overall → draft dim dia all → draft frame A3 title:Housing → draft export dxf pdf\n' +
       'Read: list · sources · geom <view> (L# lines, C# circles, A# arcs in view coords)\n' +
       'Views: front [doc] [plane:xy|yz|zx | dir:front|top|right|left|back|bottom|iso] [scope:part] [at:x,y] [scale:2:1] · iso · std [sides:top,right] [iso] [gap:30] · proj top|bottom|left|right [of:view] [gap:20] · section <view> h|v [at:] [side:] · detail <view> at:x,y|C1 r:5 [scale:2] · scale <view> 2:1 · move <view> dx,dy · delete <view> · hide <view>\n' +
       'Dims: dim auto · dim <view> overall · dim <view> dia C1|all [horiz|vert] [ang:45] · dim <view> rad A1 · dim <view> L3 · dim <view> h|v|aligned <pt> <pt> (pt = L3.a L3.b L3.m C1 x,y) · dim <view> angle L1 L2 · [off:paper-mm] [side:] [at:sheet]\n' +
       'Symbols: centerline all|<view> [C1 | L4 L6] · balloon auto [<view>] · bom · text "…" at:x,y [h:3.5]\n' +
+      'Assembly / exploded (Product source): assembly [Product1] [sides:top,right] [noiso] [noballoons] [nobom] · exploded [scene:분해.1] [notrails] [noballoons] [nobom] [at:x,y] [scale:1:2] — make the scene first with asm explode in the Product tab · scene <view> 분해.1|assembled\n' +
+      'GD&T etc. (target = L3, L3.a, C1, x,y): gdt <view> <target> <kind> <tol> [dia] [datum:A,B] [row2:parallelism/0.02/A] · datum <view> <target> A · rough <view> <target> [Ra3.2] [any|no] [s2:grind] · weld <view> <target> [v] [s:a4_L50] · leader <view> <target> "text" · [at:view xy]\n' +
       'Frame/sheet/output: frame A3 [en] [port] [title:… no:… material:… author:…] · sheet | sheet add [name] | sheet go N · update · undo · export dxf|pdf|svg|swd … [name:] [paper:A3] [color]');
 
     async function cmd(o) {
@@ -3411,6 +3566,9 @@
         case 'front': case '정면': return { text: await front(o) };
         case 'iso': case '등각': o.kv.dir = 'iso'; return { text: await front(o) };
         case 'std': case '3면': case 'standard': return { text: await std(o) };
+        case 'assembly': case 'asm': case '조립도': return { text: await assembly(o) };
+        case 'exploded': case 'explode': case '분해도': return { text: await exploded(o) };
+        case 'scene': case '장면': return { text: await sceneView(o) };
         case 'proj': case 'projection': case '투영': return { text: await proj(o) };
         case 'section': case '단면': return { text: await section(o) };
         case 'detail': case '상세': return { text: await detail(o) };
@@ -3424,6 +3582,11 @@
         case 'centerline': case 'cline': case '중심선': await ensure(); return { text: await centerline(o) };
         case 'balloon': case '풍선': { await ensure(); const q = { c: 'gen_balloons' }; take(o, /^(auto|자동)$/i); const vi = takeView(o, false); if (vi >= 0) q.view = views()[vi].name; if (o.kv.per) q.per = o.kv.per; return { text: engOk(await go(q), 'balloon') }; }
         case 'bom': case '부품표': await ensure(); return { text: engOk(await go({ c: 'bom', per: o.kv.per === 'inst' ? 'inst' : 'part', cols: ['no', 'name', 'qty', 'mat', 'rem'], up: flag(o, 'up'), mats: {}, rems: {} }), 'bom') };
+        case 'gdt': case 'tol': case '기하공차': await ensure(); return { text: await gdt(o) };
+        case 'rough': case 'roughness': case '거칠기': await ensure(); return { text: await rough(o) };
+        case 'weld': case '용접': await ensure(); return { text: await weld(o) };
+        case 'datum': case '데이텀': await ensure(); return { text: await datum(o) };
+        case 'leader': case '지시선': await ensure(); return { text: await leader(o) };
         case 'text': case '글': { await ensure(); const qm = /"([^"]*)"/.exec(o.raw || ''), s = need1(qm ? qm[1] : (o.pos.join(' ') || o.kv.s), T('글', 'text')); return { text: engOk(await go({ c: 'text', p: ptv(need1(o.kv.at, 'at:x,y'), 'at'), s, h: o.kv.h != null ? numv(o.kv.h, 'h') * K() : undefined }), 'text') }; }
         case 'frame': case '틀': case '표제란': return { text: await frame(o) };
         case 'sheet': case '시트': { await ensure(); const a = (o.pos.shift() || '').toLowerCase();
