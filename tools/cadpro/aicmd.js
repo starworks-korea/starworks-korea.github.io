@@ -1,4 +1,4 @@
-/* 52번 기획서: AI·사람 공통 글 명령 창 (스타웍스크래프트 CAD)
+/* 52번 기획서: AI·사람 공통 글 명령 창 (스타 CAD 크래프트)
    - 상태줄 명령 칸(#power)에 "pad length=20" 처럼 쓰면 창 없이 실행하고 OK/ERR 글을 기록 칸에 돌려준다
    - window.SW.run(글) → Promise<{ok,msg,created,lines}>, SW.commands(), SW.tree(), SW.macro
    - 크롬 옆 AI(Claude in Chrome·Gemini)는 명령 칸에 글을 쳐 넣고 기록 칸(#swcmdlog)의 글을 읽는다
@@ -382,7 +382,7 @@
     if (k === 'start') { M.on = true; M.lines = []; return { text: T('매크로 기록 시작 — 명령 창과 화면 조작을 적습니다. macro stop 으로 끝', 'Recording — macro stop to end') }; }
     if (k === 'stop') { M.on = false; return { text: T(`기록 끝: ${M.lines.length} 줄 (macro save 로 저장)`, `Stopped: ${M.lines.length} lines (macro save)`) }; }
     if (k === 'show') return { text: M.lines.join('\n') || T('(기록 없음)', '(empty)') };
-    if (k === 'save') { const body = '# Starworks Craft CAD macro\n' + M.lines.join('\n') + '\n'; SW.download((o.pos[1] || 'macro') + '.swm', 'text/plain', new TextEncoder().encode(body)); return { text: T('저장했습니다 (.swm)', 'Saved (.swm)') }; }
+    if (k === 'save') { const body = '# Star CAD Craft macro\n' + M.lines.join('\n') + '\n'; SW.download((o.pos[1] || 'macro') + '.swm', 'text/plain', new TextEncoder().encode(body)); return { text: T('저장했습니다 (.swm)', 'Saved (.swm)') }; }
     if (k === 'open' || k === 'play') {
       let text = M.lines.join('\n');
       if (k === 'open') { const f = await SW.pickFile('.swm,.txt'); if (!f) return { text: T('취소했습니다', 'Cancelled') }; text = new TextDecoder().decode(f.u8); M.lines = text.split('\n').filter(l => l.trim() && !/^#/.test(l)); }
@@ -408,7 +408,7 @@
     if (mc && typeof mc.registerTool === 'function' && window.top === window) {
       mc.registerTool({
         name: 'starworks_cad_command',
-        description: 'Run Star CAD Craft (Starworks Craft CAD) Command Terminal text commands (separate with ;). The first call also returns the full AI guide. Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt); solid with rounds:"auto" draws measured edge R, scandeform builds the deformation model; scansnap (angle snap H/V ±3°, 30/45/60 ±2°, 1° steps), scancrown (face bulge/sag), scanpattern, scanalign (bottom Z=0). Read the Starworks design rules once with airules (or SWAIRules.text()) before modeling or drawing.',
+        description: 'Run Star CAD Craft (formerly Starworks Craft CAD) Command Terminal text commands (separate with ;). The first call also returns the full AI guide. Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt); solid with rounds:"auto" draws measured edge R, scandeform builds the deformation model; scansnap (angle snap H/V ±3°, 30/45/60 ±2°, 1° steps), scancrown (face bulge/sag), scanpattern, scanalign (bottom Z=0). Read the Starworks design rules once with airules (or SWAIRules.text()) before modeling or drawing.',
         inputSchema: { type: 'object', properties: { commands: { type: 'string', description: 'One or more commands separated by ; or newlines' } }, required: ['commands'] },
         execute: async a => { const r = await runRec(a && a.commands); const out = r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg;
           // 12/15 대표님 "처음 접속할 때 AI 가 스스로 알게": 첫 호출 답 앞에 AI 안내서 전체를 붙임

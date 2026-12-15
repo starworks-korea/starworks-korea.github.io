@@ -154,9 +154,9 @@
     stl: ['STL', 'model/stl', ['.stl']], obj: ['Wavefront OBJ', 'model/obj', ['.obj']], dxf: ['AutoCAD DXF', 'image/vnd.dxf', ['.dxf']], dwg: ['AutoCAD DWG', 'image/vnd.dwg', ['.dwg']], svg: ['SVG', 'image/svg+xml', ['.svg']],
     pdf: ['PDF', 'application/pdf', ['.pdf']], png: ['PNG', 'image/png', ['.png']], json: ['JSON', 'application/json', ['.json']], csv: ['CSV', 'text/csv', ['.csv']], txt: ['Text', 'text/plain', ['.txt']],
     nc: ['NC program', 'text/plain', ['.nc']], catvbs: ['CATIA macro', 'text/plain', ['.catvbs']], fcstd: ['FreeCAD', 'application/octet-stream', ['.FCStd']],
-    part_sw: ['Starworks Craft CAD Part', 'application/x-starworks-part', ['.Part_SW']], product_sw: ['Starworks Craft CAD Product', 'application/x-starworks-product', ['.Product_SW']],
-    drawing_sw: ['Starworks Craft CAD Drawing', 'application/x-starworks-drawing', ['.Drawing_SW']], robotcell_sw: ['Starworks Craft CAD Robot Cell', 'application/x-starworks-robotcell', ['.RobotCell_SW']],
-    machine_sw: ['Starworks Craft CAD Machine', 'application/x-starworks-machine', ['.Machine_SW']], robot_sw: ['Starworks Craft CAD Robot', 'application/x-starworks-robot', ['.Robot_SW']] };
+    part_sw: ['Star CAD Craft Part', 'application/x-starworks-part', ['.Part_SW']], product_sw: ['Star CAD Craft Product', 'application/x-starworks-product', ['.Product_SW']],
+    drawing_sw: ['Star CAD Craft Drawing', 'application/x-starworks-drawing', ['.Drawing_SW']], robotcell_sw: ['Star CAD Craft Robot Cell', 'application/x-starworks-robotcell', ['.RobotCell_SW']],
+    machine_sw: ['Star CAD Craft Machine', 'application/x-starworks-machine', ['.Machine_SW']], robot_sw: ['Star CAD Craft Robot', 'application/x-starworks-robot', ['.Robot_SW']] };
   const fileTypes = name => { const m = /\.([A-Za-z0-9_]+)$/.exec(String(name || '')); if (!m) return null; const x = m[1], f = FTYPES[x.toLowerCase()];
     const d = f ? f[0] : x.toUpperCase(), mime = f ? f[1] : 'application/octet-stream', exts = f ? f[2] : ['.' + x];
     return { desc: d + ' (' + exts.map(e => '*' + e).join(', ') + ')', mime, exts, plain: exts.every(e => /^\.[A-Za-z0-9+.]+$/.test(e)) }; };
@@ -267,7 +267,7 @@
     saveFile('native'); };
   // 방금 누른 메뉴 줄 바로 옆 (단축키로 불렀으면 File 메뉴 아래)
   const menuAt = () => { const a = window.SWMenuAt; if (a && Date.now() - a.t < 800) return [Math.max(4, Math.min(innerWidth - 330, a.x - 6)), Math.max(4, a.y)]; const f = document.querySelector('#menubar'); const r = f ? f.getBoundingClientRect() : { left: 20, bottom: 40 }; return [r.left + 40, r.bottom]; };
-  const saveAs = () => window.popMenu ? popMenu([{ label: 'Starworks Craft CAD (.Part_SW / .Product_SW)', fn: () => { saveAsk(); saveNative(); } }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => { saveAsk(); saveFile('stp'); } }, { label: 'STL (.stl)', fn: () => { saveAsk(); saveFile('stl'); } }], ...menuAt()) : saveFile('native');
+  const saveAs = () => window.popMenu ? popMenu([{ label: 'Star CAD Craft (.Part_SW / .Product_SW)', fn: () => { saveAsk(); saveNative(); } }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => { saveAsk(); saveFile('stp'); } }, { label: 'STL (.stl)', fn: () => { saveAsk(); saveFile('stl'); } }], ...menuAt()) : saveFile('native');
   const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
     'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
     'Profile': 'sk_profile', 'Rectangle': 'sk_rectangle', 'Oriented Rectangle': 'Oriented Rectangle',
@@ -1032,9 +1032,9 @@
     const ver = (document.getElementById('ver') || {}).textContent || '';
     const gpu = window.SWWEB && SWWEB.backend ? ((E ? 'Now: ' : '지금: ') + (/WebGpu/i.test(SWWEB.backend) ? 'WebGPU' : 'WebGL')) : '';
     const kb = k => `<div style="margin:6px 0"><b>${KTXT[k][E ? 1 : 0]}</b>${k === cur ? ` <span style="color:var(--ok);font-weight:600">${E ? '(in use)' : '(지금 사용 중)'}</span>` : ''}<small style="display:block;color:var(--ink-2);margin-top:2px;white-space:normal">${KTXT[k][E ? 3 : 2]}</small></div>`;
-    const d = win(E ? 'About Starworks Craft CAD' : '스타웍스크래프트 CAD 정보', false);
+    const d = win(E ? 'About Star CAD Craft' : '스타 CAD 크래프트 정보', false);
     d.classList.add('swabout');
-    const body = el('div', 'db', `<div style="font-size:15px;font-weight:700">Star<span style="opacity:.65">works</span> Craft CAD <span style="font-weight:400;font-size:12px;opacity:.7">${esc(ver)}</span></div>
+    const body = el('div', 'db', `<div style="font-size:15px;font-weight:700">Star CAD Craft <span style="font-weight:400;font-size:12px;opacity:.7">${esc(ver)}</span></div>
       <small style="display:block;color:var(--ink-2);margin:2px 0 6px">${E ? 'Web CAD: the Rust engine runs inside the browser (WebAssembly, WebGPU or WebGL). Nothing is computed on a server.' : '웹 CAD: Rust 엔진이 브라우저 안에서 돌아갑니다 (WebAssembly, WebGPU 또는 WebGL). 서버에서 계산하지 않습니다.'}${gpu ? ' · ' + esc(gpu) : ''}</small>
       <fieldset><legend>${E ? 'Kernel and precision' : '커널과 정밀도'}</legend>${kb('mesh')}${kb('brep')}<small style="display:block;margin-top:4px;color:var(--ink-2)">${E ? 'Change in Tools > Precision.' : 'Tools > Precision (정밀도) 에서 바꿀 수 있습니다.'}</small></fieldset>
       <fieldset><legend>${E ? 'Mouse (3D)' : '마우스 (3D)'}</legend><small style="display:block;white-space:normal">${E ? 'Left: select · Right drag: rotate · Right click: menu · Middle (or Shift): pan · Wheel: zoom' : '왼쪽: 고르기 · 오른쪽 끌기: 회전 · 오른쪽 클릭: 메뉴 · 가운데(또는 Shift): 이동 · 휠: 확대·축소'}</small></fieldset>`);

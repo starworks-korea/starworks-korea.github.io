@@ -1,4 +1,4 @@
-/* lang.js — 메뉴 한글·영어 전환 (Starworks Craft CAD 웹 화면)
+/* lang.js — 메뉴 한글·영어 전환 (Star CAD Craft 웹 화면)
    PC 프로그램(crates/cad-ui/src/catia_menu.rs)과 같은 방식:
      · Help 옆 큰 단추 "🌐 Language 한국어 English" 로 바꿈 (처음은 한국어)
      · 한국어일 때 메뉴 제목은 시작(S) 파일(F) 편집(E) 보기(V) 삽입(I) 도구(T) 분석(A) 창(W) 도움말(H)
@@ -50,7 +50,7 @@
     'Text Height': '글 높이', 'Visualization': '표시', 'Show All Toolbars': '모든 도구 막대 보이기', 'Restore Positions': '기본 자리로', 'Other Size': '다른 크기', 'Nothing selected': '고른 것 없음',
     'Hide this toolbar': '이 도구 막대 숨기기', 'Color': '색', 'Title Block': '표제란', 'Standard': '표준', 'View Mode': '뷰 모드', 'Measure': '측정',
     'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
-    'Starworks Craft CAD (.Part_SW / .Product_SW)': '스타웍스크래프트 CAD (.Part_SW / .Product_SW)',
+    'Star CAD Craft (.Part_SW / .Product_SW)': '스타 CAD 크래프트 (.Part_SW / .Product_SW)',
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
     'Sheet Title': '시트 제목', 'Numbering': '번호 매기기', 'Columns': '열', 'Notes': '주기', 'Rows': '행',
     'Tabs (Single Window)': '탭 (한 창으로)',
@@ -222,7 +222,7 @@
     'New Window': '새 창', 'Tile Horizontally': '가로 바둑판식 배열', 'Tile Vertically': '세로 바둑판식 배열',
     'Cascade': '계단식 배열', 'Workbench Help': '작업대 도움말', 'Contents, Index and Search': '목차, 색인 및 검색',
     'User Companion': '사용자 길잡이', "What's This?": '이것은 무엇입니까?', 'Starworks 교재 예제': 'Starworks 교재 예제',
-    'About Starworks Craft CAD': '스타웍스크래프트 CAD 정보', 'Starworks Craft CAD': '스타웍스크래프트 CAD',
+    'About Star CAD Craft': '스타 CAD 크래프트 정보', 'Star CAD Craft': '스타 CAD 크래프트',
     // 트리 오른쪽 단추 메뉴 (bridge.js)
     'Reframe On': '화면에 맞추기', 'Center graph': '트리 가운데로', 'Define In Work Object': '작업 오브젝트로 정의',
     'Open in New Window': '새 창에서 열기',
@@ -325,7 +325,7 @@
     'Capture (Image / Album / Video)': '캡처 (이미지 / 앨범 / 비디오)', 'Macros': '매크로', 'Batch Monitor (Utility)': '배치 모니터 (유틸리티)',
     'Show / Hide by Element Type': '요소 종류별 표시 / 숨기기', 'Parents and Children': '부모와 자식',
     'Delete Useless Elements': '쓸모없는 요소 삭제', 'Publication': '공개', 'Customize': '사용자 정의',
-    'Visualization Filters': '표시 필터', 'Standard Definition': '표준 정의', 'About Starworks Craft CAD': '스타웍스크래프트 CAD 정보', 'Starworks Craft CAD': '스타웍스크래프트 CAD',
+    'Visualization Filters': '표시 필터', 'Standard Definition': '표준 정의', 'About Star CAD Craft': '스타 CAD 크래프트 정보', 'Star CAD Craft': '스타 CAD 크래프트',
     // 탭
     'List of Types': '유형 목록', 'Select Template': '템플릿 선택', 'Open File': '파일 열기', 'Documents': '문서',
     'Print Settings': '인쇄 설정', 'Page Setup': '페이지 설정', 'Document Graph': '문서 그래프', 'Send To': '보내기',
@@ -788,10 +788,10 @@
       if (tip) return one(tip[1]) + tip[2];
       const nm = /^(.+?)( — .+)$/.exec(text);                         // 엔진이 연 창 제목: 'Pad Definition — Pad.1' → 앞쪽만 바꾼다
       const r = nm && one(text) === text ? one(nm[1]) + nm[2] : one(text);
-      if (r === text && /Starworks Craft CAD/.test(text)) return L.mix(text.replace(/Starworks Craft CAD/g, '스타웍스크래프트 CAD'));   // 프로그램 이름 (대표님 12/02)
+      if (r === text && /Star CAD Craft/.test(text)) return L.mix(text.replace(/Star CAD Craft/g, '스타 CAD 크래프트'));   // 프로그램 이름 (대표님 12/02)
       return r === text ? L.mix(text) : r;
     },
-    /** 영어 이름 'Starworks Craft CAD' 의 works 를 조금 투명하게 (대표님 12/02). 메뉴 줄처럼 매번 새로 그리는 곳에만 쓴다 */
+    /** 영어 이름 'Star CAD Craft' 의 works 를 조금 투명하게 (대표님 12/02). 메뉴 줄처럼 매번 새로 그리는 곳에만 쓴다 */
     brand(el) {
       if (!el || L.ko) return;
       const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), hits = [];

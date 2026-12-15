@@ -1,4 +1,4 @@
-/* 53번 기획서: CAD 화면 왼쪽 Claude 대화 창 (스타웍스크래프트 CAD)
+/* 53번 기획서: CAD 화면 왼쪽 Claude 대화 창 (스타 CAD 크래프트)
    - 글로 지시하면 Claude 가 aicmd.js 의 글 명령(SW.run)을 도구로 불러 직접 모델을 만든다
    - 길 A(구독): claude.ai 아티팩트·Claude 데스크톱 앱 설치판 → claude.use("sample") + tools (키 없음, 보는 사람 Claude 사용량)
    - 길 B(API 키): 홈페이지·PWA 설치판 → 본인 API 키(이 브라우저 localStorage 에만), 공식 SDK(anthropic_sdk.js, 필요할 때만 script 로 읽음)
@@ -557,7 +557,7 @@
       input_schema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, folder: { type: 'string' }, filter: { type: 'string' }, mode: { type: 'string', enum: ['next_dialog', 'open'] } }, additionalProperties: false } },
   ];
   const TOOLS = [
-    { name: 'cad_run', description: 'Run one or more Starworks Craft CAD text commands (separate with ; or newlines) in the user\'s open CAD. Execution stops at the first ERR. Returns one OK/ERR line per command plus the current workbench and the end of the model tree.',
+    { name: 'cad_run', description: 'Run one or more Star CAD Craft text commands (separate with ; or newlines) in the user\'s open CAD. Execution stops at the first ERR. Returns one OK/ERR line per command plus the current workbench and the end of the model tree.',
       input_schema: { type: 'object', properties: { commands: { type: 'string', description: 'Commands, e.g. "sketch xy; rect 0,0 100,50; pad length=20"' } }, required: ['commands'], additionalProperties: false } },
     { name: 'cad_state', description: 'Read the CAD state: workbench, open documents, model tree names, current selection and status message. Use before editing an existing model.',
       input_schema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -566,7 +566,7 @@
   const rulesPack = () => { const r = AIR(); let t = ''; try { t = r && typeof r.textSync === 'function' ? (r.textSync() || '') : ''; } catch (e) {} return t ? '\n\n=== STARWORKS DESIGN RULES (built into this CAD; follow them for the whole session) ===\n' + t : ''; };
   const rulesReady = async () => { const r = AIR(); if (r && r.ready) { try { await Promise.race([r.ready, new Promise(ok => setTimeout(ok, 4000))]); } catch (e) {} } };
   const rules = () => rulesBase() + rulesPack();
-  const rulesBase = () => `You are the assistant built into Starworks Craft CAD (스타웍스크래프트 CAD), a browser CAD whose geometry engine is Rust/WebAssembly. The user types what they want in a chat panel on the left side of the CAD window. You can do everything a person can do on this screen: you see it with look, and you operate it with click, drag, scroll, type, key and menu, exactly like a mouse and keyboard. For quick modeling you also have text commands (cad_run). You can read files in a folder the user chooses (files, use_files).
+  const rulesBase = () => `You are the assistant built into Star CAD Craft (스타 CAD 크래프트), a browser CAD whose geometry engine is Rust/WebAssembly. The user types what they want in a chat panel on the left side of the CAD window. You can do everything a person can do on this screen: you see it with look, and you operate it with click, drag, scroll, type, key and menu, exactly like a mouse and keyboard. For quick modeling you also have text commands (cad_run). You can read files in a folder the user chooses (files, use_files).
 
 Text commands for cad_run (units: mm and degrees; separate with ; or newlines):
 ${cmdList()}
@@ -713,7 +713,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   const extBubble = () => { if (!extB || !extB.d.isConnected || Date.now() - extT > 60000) { extB = bubble('a', T('크롬 Claude 작업', 'Claude in Chrome')); extB.t.classList.add('ext'); } extT = Date.now(); return extB; };
   const cadCall = (name, input) => execTool(name, input || {}, extBubble()).then(r => r && typeof r === 'object' ? r.text : r);
   const CHROME_HELP = () => [
-    'Starworks Craft CAD — guide for AI assistants (Claude in Chrome etc.).',
+    'Star CAD Craft — guide for AI assistants (Claude in Chrome etc.).',
     'You can operate this CAD in two ways: (1) take screenshots and click/type on the page as usual; (2) faster and exact: run JavaScript on this page using the window.CAD API (all calls return Promises of plain text):',
     '  await CAD.run("sketch xy; rect 0,0 100,50; exit; pad length=20")  // text commands, one OK/ERR line each',
     '  await CAD.state()   // workbench, documents, model tree, selection, status',
@@ -731,7 +731,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // 키가 없을 때 대화 창 맨 위에 띄우는 안내: 크롬 Claude 로 쓰는 법 (대표님 12/11 "API 방식 말고 크롬 Claude 로")
   const ARTIFACT_URL = 'https://claude.ai/artifact/UFm5Soyff4QfgTNZWxJbGS';  // claude.ai 안 CAD(구독 Claude 가 직접 다룸)
   const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches; } catch (e) { return false; } })();
-  const STARTER = () => T('이 탭은 스타웍스크래프트 CAD 입니다. 먼저 이 페이지에서 자바스크립트로 CAD.help() 를 실행해 사용법을 읽고, 그 방법(CAD.run·CAD.look·CAD.click 등)과 화면 조작으로 작업해 주세요. 할 일: ', 'This tab is Starworks Craft CAD. First run CAD.help() in this page with JavaScript, then work with CAD.run / CAD.look / CAD.click and the screen. Task: ');
+  const STARTER = () => T('이 탭은 스타 CAD 크래프트 입니다. 먼저 이 페이지에서 자바스크립트로 CAD.help() 를 실행해 사용법을 읽고, 그 방법(CAD.run·CAD.look·CAD.click 등)과 화면 조작으로 작업해 주세요. 할 일: ', 'This tab is Star CAD Craft. First run CAD.help() in this page with JavaScript, then work with CAD.run / CAD.look / CAD.click and the screen. Task: ');
   // V228 대표님 12/11 "기본이 크롬 탭으로, 불편한 단계 없이": 설치판 창에서 단추 = 바로 크롬 탭으로 열기.
   // 크롬 탭에서는 첫 말 복사가 필요 없음 — 크롬의 Claude 가 이 페이지의 #ai-guide 글과 window.CAD 를 스스로 읽음.
   function tabUrl() {
