@@ -51,15 +51,55 @@ const RESINS = [['vinylester', '비닐에스터 일반 (가정)', 'Vinyl ester (
 /* ───── 상태 ───── */
 let ON = false, MODEL = blank(), DOM = null, BASEV = null, BND = [], SEL = null, TOOL = null, ECAM = null, PROD = '';
 let RES = null;   // {frames:[{t, alpha, p, mu, ct, u, v}], nx, ny, xf, yf, hist:{cols, rows}, at, name}
-let SHOW = { col: 'u', stream: true, nstream: 12, vector: false, chart: false, labels: true, mesh: false, bnd: true };
+let SHOW = { col: 'u', stream: true, nstream: 12, vector: false, chart: false, labels: true, mesh: false, bnd: true, q: false };
 /* 아래 막대 [보기] 단추 하나로 돌려 가며 (대표님 12/16 "격자 보기·안 보기, 바운더리 보기·안 보기를 단추 하나로") */
-const VIEWS = [[false, true, '경계', 'Boundaries'], [true, true, '격자+경계', 'Mesh + boundaries'], [true, false, '격자', 'Mesh'], [false, false, '결과만', 'Result only']];
-const viewIdx = () => Math.max(0, VIEWS.findIndex(v => v[0] === !!SHOW.mesh && v[1] === (SHOW.bnd !== false)));
-const viewName = () => { const v = VIEWS[viewIdx()]; return T(v[2], v[3]); };
-function viewNext() { const v = VIEWS[(viewIdx() + 1) % VIEWS.length]; SHOW.mesh = v[0]; SHOW.bnd = v[1]; timeBar(!!RES); draw(); tell(T('보기: ', 'View: ') + viewName() + T(' — 다시 누르면 다음 보기', ' — press again for the next view')); return viewName(); }
+const VIEWS = [[false, true, '경계', 'Boundaries'], [true, true, '격자+경계', 'Mesh + boundaries'], [true, true, '격자 품질', 'Mesh quality', true], [true, false, '격자', 'Mesh'], [false, false, '결과만', 'Result only']];
+const viewList = () => (RES ? VIEWS : VIEWS.slice(0, 3));   // 풀기 전에는 경계 → 격자+경계 → 격자 품질
+const viewIdx = () => Math.max(0, viewList().findIndex(v => v[0] === !!SHOW.mesh && v[1] === (SHOW.bnd !== false) && !!v[4] === !!SHOW.q));
+const viewName = () => { const v = viewList()[viewIdx()]; return T(v[2], v[3]); };
+function viewNext() { const L = viewList(), v = L[(viewIdx() + 1) % L.length]; SHOW.mesh = v[0]; SHOW.bnd = v[1]; SHOW.q = !!v[4]; timeBar(!!RES); meshBar(); draw(); const q = SHOW.q && meshQ(); tell(T('보기: ', 'View: ') + viewName() + (q ? ' — ' + q.line : T(' — 다시 누르면 다음 보기', ' — press again for the next view'))); return viewName(); }
 let PLAY = null, LINEP = null;
+/* ───── 격자 품질 (대표님 12/16 "격자 크기·모양·가로세로 비가 깨지면 해석이 안 맞는다") ─────
+   기준(직교 격자, 자유 표면 유동에 흔히 쓰는 값 — 화면 스레드가 정함):
+   가로세로 비 ≤5 좋음 / ≤20 주의 / 그 위 나쁨 · 이웃 칸 크기 비 ≤1.3 / ≤2 · 좁은 곳을 가로지르는 칸 수 ≥4 / ≥2 */
+const QLIM = { ar: [5, 20], arPar: [50, 100], grow: [1.3, 2], thin: [4, 2] }, QCOL = ['#22C55E', '#FACC15', '#EF4444'];
+function meshQ() {
+  const D = DOM; if (!D || !D.map) return null; if (D._q) return D._q; const nx = D.nx, ny = D.ny, fl = (i, j) => { const c = D.map[j][i]; return c === '.' || c === 'L'; };
+  const dx = Array.from({ length: nx }, (_, i) => D.xf[i + 1] - D.xf[i]), dy = Array.from({ length: ny }, (_, j) => D.yf[j + 1] - D.yf[j]);
+  const runx = new Int32Array(nx * ny), runy = new Int32Array(nx * ny), colF = new Uint8Array(nx), rowF = new Uint8Array(ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx;) { if (!fl(i, j)) { i++; continue; } let e = i; while (e < nx && fl(e, j)) e++; for (let k = i; k < e; k++) runx[j * nx + k] = e - i; rowF[j] = 1; i = e; }
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny;) { if (!fl(i, j)) { j++; continue; } let e = j; while (e < ny && fl(i, e)) e++; for (let k = j; k < e; k++) runy[k * nx + i] = e - j; colF[i] = 1; j = e; }
+  const gx = new Float32Array(nx).fill(1), gy = new Float32Array(ny).fill(1); const gr = (a, b) => (a > b ? a / b : b / a);
+  for (let i = 0; i < nx; i++) { if (i > 0 && colF[i] && colF[i - 1]) gx[i] = Math.max(gx[i], gr(dx[i], dx[i - 1])); if (i + 1 < nx && colF[i] && colF[i + 1]) gx[i] = Math.max(gx[i], gr(dx[i], dx[i + 1])); }
+  for (let j = 0; j < ny; j++) { if (j > 0 && rowF[j] && rowF[j - 1]) gy[j] = Math.max(gy[j], gr(dy[j], dy[j - 1])); if (j + 1 < ny && rowF[j] && rowF[j + 1]) gy[j] = Math.max(gy[j], gr(dy[j], dy[j + 1])); }
+  const g = new Uint8Array(nx * ny); let n = 0, cnt = [0, 0, 0], arM = 1, arS = 0, grM = 1, thM = 1e9, dxa = 1e9, dxb = 0, dya = 1e9, dyb = 0, why = [0, 0, 0], npar = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (!fl(i, j)) { g[j * nx + i] = 255; continue; } n++; const ar = gr(dx[i], dy[j]), gw = Math.max(gx[i], gy[j]), th = Math.min(runx[j * nx + i], runy[j * nx + i]);
+    /* 통로 높이가 그대로인 곳에서 흐름 방향으로 긴 칸(얇은 막·평행 통로)은 변화가 작아 길어도 됨 — 솔버 스레드 근거: 나이프 예제가 윤활식과 −5~+1 % */
+    const same = (R, k1, k2) => (!R[k1] || R[k1] === R[k]) && (!R[k2] || R[k2] === R[k]), k = j * nx + i, par = dx[i] > dy[j] ? same(runy, i > 0 ? k - 1 : k, i + 1 < nx ? k + 1 : k) : same(runx, j > 0 ? k - nx : k, j + 1 < ny ? k + nx : k), AL = ar > QLIM.ar[0] && par ? QLIM.arPar : QLIM.ar; if (AL === QLIM.arPar) npar++;
+    const a = ar > AL[1] ? 2 : ar > AL[0] ? 1 : 0, b = gw > QLIM.grow[1] ? 2 : gw > QLIM.grow[0] + 1e-6 ? 1 : 0, c = th < QLIM.thin[1] ? 2 : th < QLIM.thin[0] ? 1 : 0, q = Math.max(a, b, c);
+    g[j * nx + i] = q; cnt[q]++; if (a) why[0]++; if (b) why[1]++; if (c) why[2]++; arM = Math.max(arM, ar); arS += ar; grM = Math.max(grM, gw); thM = Math.min(thM, th);
+    dxa = Math.min(dxa, dx[i]); dxb = Math.max(dxb, dx[i]); dya = Math.min(dya, dy[j]); dyb = Math.max(dyb, dy[j]); }
+  if (!n) return null; const um = v => sig(v * 1000) + ' μm', pc = k => (cnt[k] / n * 100).toFixed(cnt[k] / n < 0.1 ? 1 : 0) + ' %';
+  const grade = cnt[2] / n > 0.05 ? 2 : (cnt[2] || why[2] || cnt[1] / n > 0.1) ? 1 : 0, gname = [T('좋음', 'good'), T('주의', 'caution'), T('나쁨', 'poor')][grade];
+  const line = T(`격자 ${nx}×${ny} · 가로세로 비 최대 ${arM.toFixed(1)} · 품질 ${gname}`, `mesh ${nx}×${ny} · max aspect ${arM.toFixed(1)} · ${gname}`) + (cnt[1] + cnt[2] ? T(` (주의 ${pc(1)}, 나쁨 ${pc(2)})`, ` (caution ${pc(1)}, poor ${pc(2)})`) : '');
+  const text = [T(`격자: ${nx} × ${ny} = ${(nx * ny).toLocaleString('en-US')} 칸, 유체 ${n.toLocaleString('en-US')} 칸`, `mesh: ${nx} × ${ny}, fluid ${n} cells`),
+    T(`칸 크기: dx ${um(dxa)} ~ ${um(dxb)}, dy ${um(dya)} ~ ${um(dyb)}`, `cell size: dx ${um(dxa)} ~ ${um(dxb)}, dy ${um(dya)} ~ ${um(dyb)}`),
+    T(`가로세로 비: 최대 ${arM.toFixed(2)}, 평균 ${(arS / n).toFixed(2)} (기준 ≤${QLIM.ar[0]} 좋음, ≤${QLIM.ar[1]} 주의; 높이가 일정한 통로에서 흐름 방향으로 긴 칸은 ≤${QLIM.arPar[0]} 좋음 — ${npar}칸)`, `aspect ratio: max ${arM.toFixed(2)}, mean ${(arS / n).toFixed(2)} (≤${QLIM.ar[0]} good, ≤${QLIM.ar[1]} caution; streamwise-stretched cells in a constant-height passage ≤${QLIM.arPar[0]} good — ${npar} cells)`),
+    T(`이웃 칸 크기 비: 최대 ${grM.toFixed(2)} (기준 ≤${QLIM.grow[0]} 좋음, ≤${QLIM.grow[1]} 주의)`, `neighbour size ratio: max ${grM.toFixed(2)} (≤${QLIM.grow[0]} good, ≤${QLIM.grow[1]} caution)`),
+    T(`가장 좁은 곳을 가로지르는 칸 수: ${thM} (기준 ≥${QLIM.thin[0]} 좋음, ≥${QLIM.thin[1]} 주의)`, `cells across the narrowest passage: ${thM} (≥${QLIM.thin[0]} good, ≥${QLIM.thin[1]} caution)`),
+    T(`품질: ${gname} — 좋음 ${pc(0)}, 주의 ${pc(1)}, 나쁨 ${pc(2)} (가로세로 비 ${why[0]}칸, 크기 비 ${why[1]}칸, 좁은 곳·계단 ${why[2]}칸)`, `quality: ${gname} — good ${pc(0)}, caution ${pc(1)}, poor ${pc(2)} (aspect ${why[0]}, growth ${why[1]}, thin/stair ${why[2]} cells)`)].join('\n');
+  const fix = grade ? T('격자 크기를 줄이거나([설정]의 격자·칸 크기) 좁은 곳에 칸이 4개 이상 들어가게 하십시오. 보기 단추의 「격자 품질」에서 노랑·빨강 칸이 그 자리입니다', 'Use a smaller cell size so that narrow passages get 4+ cells. Yellow/red cells in the "Mesh quality" view show where') : '';
+  return (D._q = { n, nx, ny, g, cnt, arM, arMean: arS / n, grM, thM, dx: [dxa, dxb], dy: [dya, dyb], grade, gname, line, text, fix });
+}
+function meshBar() {   // 풀기 전: 3D 아래 한 줄(보기 단추 + 격자 요약). 결과가 있으면 재생 막대가 대신함
+  let b = $id('flowmq'); const q = ON && !RES && DOM ? meshQ() : null; if (!q) { if (b) b.remove(); return; } css();
+  if (!b) { b = document.createElement('div'); b.id = 'flowmq'; b.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:#F3F6FB;border-top:1px solid #B9C4D6;padding:4px 10px;z-index:7;font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;pointer-events:auto'; ($id('view') || document.body).append(b);
+    b.innerHTML = '<button data-a="view" style="min-width:104px;height:26px;border:1px solid #475569;background:#fff;cursor:pointer"></button><span data-k="q"></span>'; b.querySelector('button').onclick = () => viewNext(); }
+  b.querySelector('button').textContent = T('보기: ', 'View: ') + viewName(); b.querySelector('button').title = T('누를 때마다 경계 → 격자+경계 → 격자 품질', 'Cycles: boundaries → mesh + boundaries → mesh quality');
+  b.querySelector('[data-k=q]').innerHTML = `<span style="display:inline-block;width:10px;height:10px;background:${QCOL[q.grade]};border:1px solid #475569;vertical-align:-1px"></span> ${esc(q.line)}`; b.querySelector('[data-k=q]').title = q.text;
+}
 function blank() {
-  return { name: 'Flow.1', kind: 'slot', frame: '2d', dims: {}, resin: 'vinylester', T: 25, mesh: 0.7, outdt: 0, solver: 'swx_flow2d',
+  return { name: 'Flow.1', kind: 'slot', frame: '2d', dims: {}, resin: 'vinylester', T: 25, mesh: 0.7, outdt: 0, solver: 'swx_flow2d', geo: 'parts', parts: [], plane: 'xy', off: 0, h: 0, fill: 'full', sides: [],
     bcs: [], steps: [{ id: 1, name: T('정상 운전', 'Run'), tend: 0.015 }], mons: [], nid: 10 };
 }
 const nid = () => (MODEL.nid = (MODEL.nid || 10) + 1);
@@ -67,7 +107,7 @@ const st = () => (window.SW && SW.state ? SW.state() : null);
 const isProd = () => { const s = st(), a = s && s.ext && s.ext.asm; return !!(a && a.kind === 'prod'); };
 const prodName = () => { const s = st(); return (s && s.ext && s.ext.scan && s.ext.scan.prod) || ''; };
 const saveLS = () => { try { localStorage.setItem(LSKEY + (PROD || '_'), JSON.stringify(MODEL)); } catch (e) { } };
-function loadLS() { try { const s = localStorage.getItem(LSKEY + (PROD || '_')); MODEL = s ? Object.assign(blank(), JSON.parse(s)) : blank(); } catch (e) { MODEL = blank(); } DOM = null; }
+function loadLS() { try { const s = localStorage.getItem(LSKEY + (PROD || '_')); if (s) { const o = JSON.parse(s); if (!o.geo) o.geo = 'preset'; MODEL = Object.assign(blank(), o); } else MODEL = blank(); } catch (e) { MODEL = blank(); } DOM = null; }
 const bc = key => MODEL.bcs.find(b => b.key === key);
 const bcType = b => (b ? KEYTYPE[b.key] : 'wall');
 const dimv = k => { const d = (DIMS[MODEL.kind] || []).find(x => x[0] === k); const v = MODEL.dims[k]; return isFinite(v) ? +v : d ? d[3] : 0; };
@@ -106,6 +146,7 @@ function cfgText() {
 }
 const flwVal = (txt, k) => { const m = new RegExp('^' + k + '\\s+(\\S+)', 'm').exec(txt); return m ? +m[1] : NaN; };
 async function rebuild() {
+  if (isParts()) return rebuildParts();
   trace('wasm'); const X = await coat(); trace('cf1'); const j = JSON.parse(cfRun(X, 1, cfgText())); if (j.error) { trace('done'); throw new Error(j.error); }
   trace('cf2'); const flw = cfRun(X, 2, cfgText());
   DOM = j; BASEV = { U: flwVal(flw, 'U'), qin: flwVal(flw, 'qin'), pres0: flwVal(flw, 'pres0'), TK: flwVal(flw, 'T'), rho: flwVal(flw, 'rho_l') };
@@ -113,10 +154,10 @@ async function rebuild() {
 }
 /* 칸 지도 → 경계 선분 (유체 칸의 네 이웃을 봄). 바닥(y=0) = 움직이는 벽 M */
 function edges() {
-  const D = DOM, nx = D.nx, ny = D.ny, at = (i, j) => (i < 0 || j < 0 || i >= nx || j >= ny ? null : D.map[j][i]), fl = c => c === '.' || c === 'L';
+  const D = DOM, E = D.edge || ['M', '#', '#', '#'], nx = D.nx, ny = D.ny, at = (i, j) => (i < 0 || j < 0 || i >= nx || j >= ny ? null : D.map[j][i]), fl = c => c === '.' || c === 'L';
   const by = {}; const add = (key, a, b, n) => { (by[key] || (by[key] = [])).push([a[0], a[1], b[0], b[1], n[0], n[1]]); };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (!fl(at(i, j))) continue; const x0 = D.xf[i], x1 = D.xf[i + 1], y0 = D.yf[j], y1 = D.yf[j + 1];
-    const nb = [[at(i, j - 1), [x0, y0], [x1, y0], [0, -1], j === 0 ? 'M' : '#'], [at(i, j + 1), [x0, y1], [x1, y1], [0, 1], '#'], [at(i - 1, j), [x0, y0], [x0, y1], [-1, 0], '#'], [at(i + 1, j), [x1, y0], [x1, y1], [1, 0], '#']];
+    const nb = [[at(i, j - 1), [x0, y0], [x1, y0], [0, -1], E[0]], [at(i, j + 1), [x0, y1], [x1, y1], [0, 1], E[1]], [at(i - 1, j), [x0, y0], [x0, y1], [-1, 0], E[2]], [at(i + 1, j), [x1, y0], [x1, y1], [1, 0], E[3]]];
     nb.forEach(q => { const c = q[0]; if (fl(c)) return; add(c == null ? q[4] : KEYTYPE[c] ? c : '#', q[1], q[2], q[3]); }); }
   BND = Object.keys(by).map(key => { // 한 줄로 이어진 선분 합치기
     const S = by[key], H = S.filter(s => s[5] !== 0).sort((a, b) => a[5] - b[5] || a[1] - b[1] || a[0] - b[0]), V = S.filter(s => s[5] === 0).sort((a, b) => a[4] - b[4] || a[0] - b[0] || a[1] - b[1]), out = [];
@@ -151,6 +192,7 @@ function stepsResolved() {   // 빈 칸 = 앞 단계 값 그대로
     return { i, name: s.name || 'Step.' + (i + 1), tend: +s.tend, U, q, H, T: Tc, ramp: !!s.ramp, set, from }; });
 }
 async function buildFlw() {
+  if (isParts()) { if (!DOM) await rebuild(); if (!DOM) throw new Error(T('먼저 [설정]에서 파트를 고르십시오', 'Pick the parts in Setup first')); const t = await fdomText(true); return { name: ((/^title\s+(\S+)/m.exec(t) || [0, 'flow'])[1]) + '.fdom', text: t, fdom: true }; }
   if (!DOM) await rebuild(); const X = await coat(); let flw = cfRun(X, 2, cfgText()); if (/^# error/m.test(flw)) throw new Error(flw.split('\n').find(l => /^# error/.test(l)));
   const rho = BASEV.rho || 1050, L = stepsResolved().map(s => `step ${String(s.name).replace(/\s+/g, '_')} ${s.tend} ${(s.U / 60).toPrecision(8)} ${(bc('I') ? s.q * 1e-6 : 0).toPrecision(8)} ${(s.T + 273.15).toFixed(2)} ${(bc('R') ? rho * 9.81 * s.H / 1000 : 0).toPrecision(6)} ${MODEL.outdt > 0 ? MODEL.outdt : 0} ${s.ramp ? 1 : 0}`);
   const lines = flw.split('\n').filter(l => !/^step\s/.test(l)); let e = lines.map(l => l.trim()).lastIndexOf('end'); if (e < 0) e = lines.length; lines.splice(e, 0, ...L);
@@ -170,7 +212,7 @@ function swapBars(on) {
 const ICON_SVG = {"flow_setup":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M8 13h32v22H8z\" fill=\"#fff\" stroke=\"#8a94a6\" stroke-width=\"1.1\"/><path d=\"M8 20h14v8h18\" fill=\"none\" stroke=\"#223047\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M8 28h32v7H8z\" fill=\"#BAE6FD\" stroke=\"none\"/><path d=\"M8 35h32\" stroke=\"#223047\" stroke-width=\"1.6\"/><circle cx=\"33\" cy=\"17\" r=\"6.2\" fill=\"#F8FAFC\" stroke=\"#1E3A8A\" stroke-width=\"1.4\"/><path d=\"M33 13.4v7.2M29.4 17h7.2M30.5 14.5l5 5M35.5 14.5l-5 5\" stroke=\"#1E3A8A\" stroke-width=\"1.3\" stroke-linecap=\"round\"/><circle cx=\"33\" cy=\"17\" r=\"1.7\" fill=\"#F8FAFC\" stroke=\"#1E3A8A\" stroke-width=\"1.1\"/></svg>","flow_bc":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><rect x=\"15\" y=\"13\" width=\"18\" height=\"22\" fill=\"#F8FAFC\" stroke=\"none\"/><path d=\"M15 13h18\" stroke=\"#475569\" stroke-width=\"2.2\"/><path d=\"M17 13l-2-3M22 13l-2-3M27 13l-2-3M32 13l-2-3\" stroke=\"#475569\" stroke-width=\"1\"/><path d=\"M15 35h18\" stroke=\"#7C3AED\" stroke-width=\"2.4\"/><path d=\"M19 39h9m-3-2.4l3 2.4-3 2.4\" fill=\"none\" stroke=\"#7C3AED\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15 13v22\" stroke=\"#16A34A\" stroke-width=\"2.4\"/><path d=\"M6 19h7m-2.6-2.4L13 19l-2.6 2.4M6 29h7m-2.6-2.4L13 29l-2.6 2.4\" fill=\"none\" stroke=\"#16A34A\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M33 13v22\" stroke=\"#DC2626\" stroke-width=\"2.4\"/><path d=\"M35 19h7m-2.6-2.4L42 19l-2.6 2.4M35 29h7m-2.6-2.4L42 29l-2.6 2.4\" fill=\"none\" stroke=\"#DC2626\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>","flow_step":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M9 36h31M9 36V11\" fill=\"none\" stroke=\"#475569\" stroke-width=\"1.3\" stroke-linecap=\"round\"/><path d=\"M9 31h8l4-9h8v-7h10\" fill=\"none\" stroke=\"#1E3A8A\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M19 13v23M29 13v23\" stroke=\"#EA580C\" stroke-width=\"1.1\" stroke-dasharray=\"2.4 2\"/><g font-family=\"Arial\" font-size=\"7\" font-weight=\"700\" fill=\"#EA580C\" text-anchor=\"middle\"><text x=\"14\" y=\"42\">1</text><text x=\"24\" y=\"42\">2</text><text x=\"34.5\" y=\"42\">3</text></g></svg>","flow_solve":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M8 14h20v20H8z\" fill=\"#fff\" stroke=\"#8a94a6\" stroke-width=\"1\"/><path d=\"M8 19c6-3 10 3 20 0M8 25c6-3 10 3 20 0M8 31c6-3 10 3 20 0\" fill=\"none\" stroke=\"#0891B2\" stroke-width=\"1.3\"/><path d=\"M27 12l14 12-14 12z\" fill=\"#00a06b\" stroke=\"#007a52\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/></svg>","flow_result":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><defs><linearGradient id=\"g\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#2563EB\"/><stop offset=\".35\" stop-color=\"#22D3EE\"/><stop offset=\".6\" stop-color=\"#A3E635\"/><stop offset=\".8\" stop-color=\"#FACC15\"/><stop offset=\"1\" stop-color=\"#EF4444\"/></linearGradient></defs><rect x=\"8\" y=\"12\" width=\"32\" height=\"19\" fill=\"url(#g)\" stroke=\"#223047\" stroke-width=\"1.1\"/><path d=\"M8 17c8 0 10 4 16 4s9-5 16-5M8 22c8 0 10 3 16 3s9-4 16-4M8 27c8 0 11 1 16 1s10-2 16-2\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.2\" stroke-opacity=\".9\"/><path d=\"M9 40h4l4-3 5 2 5-5 5 1 6-4\" fill=\"none\" stroke=\"#1E3A8A\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>","flow_exit":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M22 11H11v26h11\" fill=\"none\" stroke=\"#223047\" stroke-width=\"1.8\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M18 24h20m-6.5-6.5L38 24l-6.5 6.5\" fill=\"none\" stroke=\"#DC2626\" stroke-width=\"2.4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>"};
 const DIAG = { icons: 0, wasm: 'no', err: '', prev: '', safe: '' };
 /* 발자국(대표님 12/16 "flow info 치면 화면이 멈춤"): 들어가는 단계마다 이름을 저장해 두고, 끝까지 못 가고 꺼졌으면 다음에는 그 단계를 건너뜀 */
-const FV = '233.45', TKEY = 'swcad.flow.trace', SKEY = 'swcad.flow.safe';
+const FV = '233.48', TKEY = 'swcad.flow.trace', SKEY = 'swcad.flow.safe';
 const STAGE = { bars: ['도구 막대', 'toolbar'], view: ['3D 겹 화면', 'overlay'], tree: ['트리', 'tree'], wasm: ['계산 파일 받기', 'loading coatflow'], cf1: ['단면 계산', 'section build'], cf2: ['입력 글 만들기', 'input text'], edges: ['경계 찾기', 'boundary scan'], sync: ['경계 목록', 'boundary list'], tree2: ['트리 다시 그리기', 'tree redraw'], fit: ['화면 맞춤(카메라)', 'camera fit'], draw: ['단면 그리기', 'drawing'] };
 const trace = s => { try { localStorage.setItem(TKEY, s + '|' + Date.now() + '|' + FV); } catch (e) { } };
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -185,7 +227,7 @@ function markBars() { clearTimeout(markBars.t); markBars.t = setTimeout(iconChec
 async function enter() {
   if (!isProd()) return tell(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow works in a Product (assembly) document'));
   try { if (window.SWFem && SWFem.on()) SWFem.exit(true); if (window.SWRobotWB && SWRobotWB.shown && SWRobotWB.shown()) SWRobotWB.show(false); } catch (e) { }
-  trace('bars'); hook(); ON = true; swapBars(true); trace('view'); ensureView(); view.hidden = false; trace('tree'); redrawTree();
+  trace('bars'); hook(); STLC.clear(); ON = true; swapBars(true); trace('view'); ensureView(); view.hidden = false; trace('tree'); redrawTree();
   banner(null); DRAWN = 0; const safe = DIAG.safe; await tick();
   if (safe && /^(cf1|cf2|edges|sync|tree2)$/.test(safe)) { MODEL = blank(); DOM = null; saveLS(); }
   if (!DOM) { tell(T('Flow: 단면 만드는 중…', 'Flow: building the section…')); try { await rebuild(); } catch (e) { trace('done'); DIAG.err = String(e && e.message || e); banner(T('단면을 만들지 못했습니다: ', 'Cannot build the section: ') + DIAG.err); tell(T('단면을 만들지 못했습니다: ', 'Cannot build the section: ') + DIAG.err); return; } }
@@ -195,7 +237,7 @@ async function enter() {
   if (safe !== 'draw') { trace('draw'); try { drawNow(); } catch (e) { DIAG.err = String(e && e.message || e); } }
   trace('done'); draw();
   if (safe) banner(T('지난번에 「' + stageWord(safe) + '」 단계에서 화면이 멈춘 기록이 있어 이번에는 그 단계를 건너뛰었습니다. 커맨드에 flow diag 를 쳐서 나오는 글을 알려 주시면 원인을 고치겠습니다.', 'Last time the page froze at "' + stageWord(safe) + '", so that step was skipped. Run: flow diag'), true);
-  tell(T('Flow: [설정]에서 단면·수지 → [경계] 값 → [단계] → [풀기] → [결과]. 트리 줄을 두 번 누르면 고침', 'Flow: Setup → Boundary → Steps → Solve → Results. Double-click a tree row to edit'));
+  tell(isParts() && !DOM ? T('Flow: [설정]에서 유체 영역이 될 파트를 고르십시오 (트리의 부품을 Flow.1 로 끌어 놓아도 됩니다)', 'Flow: pick the parts in Setup (or drag a component onto Flow.1)') : T('Flow: [설정]에서 단면·수지 → [경계] 값 → [단계] → [풀기] → [결과]. 트리 줄을 두 번 누르면 고침', 'Flow: Setup → Boundary → Steps → Solve → Results. Double-click a tree row to edit'));
 }
 function exit(quiet) { if (!ON) return; playStop(); ON = false; TOOL = null; swapBars(false); if (view) view.hidden = true; timeBar(false); SEL = null; redrawTree(); if (!quiet) tell(T('어셈블리로 돌아왔습니다 (위 Flow 단추를 누르면 다시 유동 해석)', 'Back to Assembly')); }
 function banner(msg, info) {   // 3D 가운데 알림(상태줄은 엔진 글이 덮어써서 안 보일 수 있음)
@@ -209,10 +251,14 @@ function diagText() {
   let sw = '?', coi = '?'; try { sw = navigator.serviceWorker && navigator.serviceWorker.controller ? 'on' : 'off'; coi = String(self.crossOriginIsolated); } catch (e) { }
   return ['flow diag', 'on=' + ON + ' cells=' + (DOM ? DOM.nx * DOM.ny : 0) + ' cam=' + !!ECAM + ' view=' + !!(view && !view.hidden), 'icons ' + (ic.join(' ') || '(없음)') + ' · 내장으로 바꾼 횟수 ' + DIAG.icons, 'coatflow.wasm ' + DIAG.wasm, 'sw=' + sw + ' isolated=' + coi + ' wb=' + (typeof S !== 'undefined' ? S.wb : '?'), 'err ' + (DIAG.err || '-'), 'trace prev=' + (DIAG.prev || '-') + ' safe=' + (DIAG.safe || '-') + ' v=' + FV + ' dpr=' + (self.devicePixelRatio || 1) + ' view=' + (cv ? cv.clientWidth + 'x' + cv.clientHeight : '-') + ' cam=' + (ECAM ? JSON.stringify({ t: ECAM.t, yaw: ECAM.yaw, pitch: ECAM.pitch, dist: ECAM.dist, fov: ECAM.fov }) : '-')].join('\n');
 }
-function fit() { if (!DOM) return; try { SW.send({ t: 'robot', op: 'camfit', lo: [DOM.xf[0], DOM.yf[0], 0], hi: [DOM.xf[DOM.nx], DOM.yf[DOM.ny], 0], top: true }); SW.send({ t: 'robot', op: 'cam' }); } catch (e) { } }
+function fit() {
+  if (!DOM) return; let lo = [DOM.xf[0], DOM.yf[0], 0], hi = [DOM.xf[DOM.nx], DOM.yf[DOM.ny], 0], top = true;
+  if (isParts()) { const P = planeMat(), w = q => [P[0] * q[0] + P[4] * q[1] + P[12], P[1] * q[0] + P[5] * q[1] + P[13], P[2] * q[0] + P[6] * q[1] + P[14]], a = w(lo), c = w(hi); lo = a.map((v, i) => Math.min(v, c[i])); hi = a.map((v, i) => Math.max(v, c[i])); top = (MODEL.plane || 'xy') === 'xy'; }
+  try { SW.send({ t: 'robot', op: 'camfit', lo, hi, top }); SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
+}
 function hook() {
   if (hook.done || !(window.SW && SW.onState)) return; hook.done = true;
-  SW.onState(() => { const p = prodName(); if (p !== PROD) { PROD = p; if (!ON) loadLS(); } if (ON && !isProd()) { const s = st(); if (s && s.ext && s.ext.asm && s.ext.asm.kind && s.ext.asm.kind !== 'prod') exit(true); } });
+  SW.onState(() => { meshState(); const p = prodName(); if (p !== PROD) { PROD = p; if (!ON) loadLS(); } if (ON && !isProd()) { const s = st(); if (s && s.ext && s.ext.asm && s.ext.asm.kind && s.ext.asm.kind !== 'prod') exit(true); } });
   const prev = window.nativeCamFull; window.nativeCamFull = c => { if (c && isFinite(c.dist)) { ECAM = c; if (ON) draw(); } if (prev) try { prev(c); } catch (e) { } };
   try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
 }
@@ -222,7 +268,7 @@ if (typeof setWB0 === 'function') window.setWB = (k, m) => { if (ON && k !== 'as
 function topBar() {
   if ($id('flowTop')) return; const g = $id('femWbs'); if (!g) return void setTimeout(topBar, 600);
   const b = document.createElement('button'); b.id = 'flowTop'; b.className = 'femwb'; b.innerHTML = '<img src="icons/wb_flow.svg" alt="">';
-  b.onclick = e => { e.stopPropagation(); if (ON) return exit(); if (typeof S !== 'undefined' && S.wb !== 'asm') { setWB('asm'); setTimeout(enter, 150); } else enter(); };
+  b.onclick = e => { e.stopPropagation(); if (ON) return exit(); const go = () => enter().then(() => { if (ON && isParts() && !(MODEL.parts || []).length && !document.querySelector('.dlg')) ACT.flow_setup(); }); if (typeof S !== 'undefined' && S.wb !== 'asm') { setWB('asm'); setTimeout(go, 150); } else go(); };
   g.append(b); paintTop();
   // Flow 중에 어셈블리·로봇·FEM 단추를 누르면 먼저 Flow 를 끔 (막대 원래대로 돌린 뒤 넘김)
   document.addEventListener('click', e => { if (ON && e.target.closest && e.target.closest('#asmTop,#rbTop,#femTop')) exit(true); }, true);
@@ -247,9 +293,10 @@ function buildTree() {
   rr.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); if (typeof closeMenus === 'function') closeMenus(); if (typeof popMenu === 'function') popMenu([
     { label: T('Flow 정의 저장 (.Flow_SW)', 'Save Flow Definition (.Flow_SW)'), fn: saveDef }, { label: T('Flow 정의 열기', 'Open Flow Definition'), fn: openDef },
     { label: T('해석 입력 내보내기 (.flw)', 'Export Solver Input (.flw)'), fn: () => ACT.flow_solve() }, { sep: true }, { label: T('화면에 맞추기', 'Fit to Section'), fn: fit }, { label: T('Flow 처음부터', 'Reset Flow'), fn: () => { MODEL = blank(); DOM = null; RES = null; rebuild().then(fit); } }], e.clientX, e.clientY); };
+  rr.ondragover = e => { e.preventDefault(); }; rr.ondrop = e => { e.preventDefault(); e.stopPropagation(); let id = NaN; try { id = parseInt(e.dataTransfer.getData('text/plain'), 10); } catch (x) { } if (isFinite(id)) addPart(id).catch(x => tell(x.message)); };
   if (CLOSED.flow) return root; const ul = document.createElement('ul'); root.append(ul);
-  const kn = MODEL.kind === 'knife' ? T('나이프 코팅', 'knife coating') : T('슬롯 다이', 'slot die'), rs = (RESINS.find(r => r[0] === MODEL.resin) || RESINS[0]);
-  { const [li, r] = rowEl('k-dom', 'Domain.1', '▦', false, 'dom', `· ${T('2D 평면', '2D planar')} · ${kn} · ${esc(T(rs[1], rs[2]).replace(/ \(.*/, ''))} ${MODEL.T} ℃${DOM ? ' · ' + (DOM.nx * DOM.ny).toLocaleString('en-US') + T(' 칸', ' cells') : ''}`); r.ondblclick = e => { e.stopPropagation(); ACT.flow_setup(); }; ul.append(li); }
+  const kn = isParts() ? ((MODEL.parts || []).length ? T('단면 ', 'section ') + (MODEL.plane || 'xy') + ' · ' + MODEL.parts.map(p => esc(p.name) + (p.role === 'wall' ? T('(벽)', '(wall)') : '')).join(', ') : T('파트 없음 — 부품을 여기로 끌어 놓기', 'no parts — drag a component here')) : MODEL.kind === 'knife' ? T('나이프 코팅', 'knife coating') : T('슬롯 다이', 'slot die'), rs = (RESINS.find(r => r[0] === MODEL.resin) || RESINS[0]);
+  { const [li, r] = rowEl('k-dom', 'Domain.1', '▦', false, 'dom', `· ${T('2D 평면', '2D planar')} · ${kn} · ${esc(T(rs[1], rs[2]).replace(/ \(.*/, ''))} ${MODEL.T} ℃${DOM ? ' · ' + DOM.nx + '×' + DOM.ny + (meshQ() ? T(' · 비 ', ' · AR ') + meshQ().arM.toFixed(1) + ['', ' ⚠', ' ✖'][meshQ().grade] : '') : ''}`); if (meshQ()) r.title = meshQ().text; r.ondblclick = e => { e.stopPropagation(); ACT.flow_setup(); }; ul.append(li); }
   { const [li] = rowEl('k-grp', 'Boundaries', '▸', true, 'bcs', '· ' + MODEL.bcs.length); ul.append(li);
     if (!CLOSED.bcs) { const u2 = document.createElement('ul'); li.append(u2); MODEL.bcs.forEach(b => { const K = KIND[bcType(b)]; const [l2, r2] = rowEl('k-bc', esc(b.name), K.g, false, 'bc' + b.id, '· ' + esc(bcWords(b)), K.l); r2.ondblclick = e => { e.stopPropagation(); bcDlg(b); }; u2.append(l2); }); } }
   { const [li, r] = rowEl('k-grp', 'Steps', '▸', true, 'steps', '· ' + MODEL.steps.length); r.ondblclick = e => { e.stopPropagation(); ACT.flow_step(); }; ul.append(li);
@@ -262,7 +309,7 @@ function buildTree() {
 function redrawTree() {
   const box = $id('tree'); if (!box) return; const old = box.querySelector('li.flowroot'); if (old) old.remove(); if (!isProd() || (!ON && !MODEL.bcs.length)) return;
   const rootRow = box.querySelector(':scope > ul > li > .row.k-prod'); if (!rootRow) return; const ul = rootRow.parentElement.querySelector(':scope > ul'); if (!ul) return;
-  treeBusy = true; try { const li = buildTree(); li.classList.add('flowroot'); ul.append(li); } finally { treeBusy = false; }
+  treeBusy = true; try { const li = buildTree(); li.classList.add('flowroot'); ul.append(li); } finally { treeBusy = false; } try { meshBar(); } catch (e) { }
 }
 function watchTree() { const box = $id('tree'); if (!box || watchTree.on) return; watchTree.on = true; new MutationObserver(() => { if (treeBusy || (!ON && !MODEL.bcs.length)) return; if (!box.querySelector('li.flowroot')) redrawTree(); }).observe(box, { childList: true }); }
 
@@ -301,12 +348,13 @@ const val = (b, k) => { const e = b.querySelector(`[data-k="${k}"]`); return e ?
 const row = (k, label, v, unit) => `<div class="rw"><label>${label}</label><input type="text" data-k="${k}" value="${esc(v == null ? '' : v)}"><span class="u">${unit || ''}</span></div>`;
 
 /* 설정: 단면 종류·치수·수지·격자 */
-ACT.flow_setup = () => {
+ACT.flow_setup = () => (isParts() ? setupParts() : setupPreset());
+const setupPreset = () => {
   const dimRows = k => DIMS[k].map(d => row('d_' + d[0], T(d[1], d[2]), MODEL.kind === k && isFinite(MODEL.dims[d[0]]) ? MODEL.dims[d[0]] : d[3], 'mm')).join('');
   const b = dlg(T('설정 (Setup) — ', 'Setup — ') + MODEL.name, `
 <fieldset><legend>${T('해석 틀', 'Analysis frame')}</legend>
 <div class="rw"><label>${T('틀', 'Frame')}</label><select data-k="frame"><option value="2d">${T('2D 평면 (폭 방향 무한)', '2D planar')}</option></select><span class="u"></span></div>
-<div class="rw"><label>${T('단면 종류', 'Section')}</label><select data-k="kind"><option value="slot">${T('슬롯 다이', 'Slot die')}</option><option value="knife">${T('나이프(칼) 코팅', 'Knife coating')}</option></select><span class="u"></span></div>
+<div class="rw"><label>${T('단면 종류', 'Section')}</label><select data-k="kind"><option value="slot">${T('슬롯 다이', 'Slot die')}</option><option value="knife">${T('나이프(칼) 코팅', 'Knife coating')}</option><option value="parts">${T('← 어셈블리 파트로 (범용)', '← Assembly parts (general)')}</option></select><span class="u"></span></div>
 <div class="note">${T('축대칭·한 층 준2D·회전 영역은 솔버 다음 판에서 열립니다', 'Axisymmetric, one-layer quasi-2D and rotating zones arrive with the next solver version')}</div></fieldset>
 <fieldset><legend>${T('단면 치수', 'Section dimensions')}</legend><div data-k="dims"></div></fieldset>
 <fieldset><legend>${T('수지·격자', 'Resin and mesh')}</legend>
@@ -317,7 +365,7 @@ ${row('T', T('수지 온도', 'Resin temperature'), MODEL.T, '℃')}
     MODEL.resin = val(bx, 'resin'); MODEL.T = num(val(bx, 'T'), 25); MODEL.mesh = num(val(bx, 'mesh'), 1); if (ch) { MODEL.bcs = []; MODEL.mons = []; RES = null; timeBar(false); }
     await rebuild(); if (ch) fit(); tell(DOM.stats + (DOM.note ? ' — ' + DOM.note.split('\n').pop() : '')); });
   if (!b) return; b.querySelector('[data-k=kind]').value = MODEL.kind; b.querySelector('[data-k=resin]').value = MODEL.resin; b.querySelector('[data-k=mesh]').value = String(MODEL.mesh);
-  const dd = b.querySelector('[data-k=dims]'), fill = () => { dd.innerHTML = dimRows(b.querySelector('[data-k=kind]').value); }; fill(); b.querySelector('[data-k=kind]').onchange = fill;
+  const dd = b.querySelector('[data-k=dims]'), fill = () => { dd.innerHTML = dimRows(b.querySelector('[data-k=kind]').value); }; fill(); b.querySelector('[data-k=kind]').onchange = e => { if (e.target.value !== 'parts') return fill(); document.querySelector('.dlg')?.remove(); MODEL.geo = 'parts'; MODEL.bcs = []; MODEL.mons = []; RES = null; timeBar(false); rebuild().catch(x => tell(x.message)).then(() => { fit(); ACT.flow_setup(); }); };
 };
 /* 경계: 종류 6개(색·기호) + 값 한두 칸 */
 const glyphSvg = t => { const c = KIND[t].c, a = (x, y, dx, dy, l) => { const x2 = x + dx * l, y2 = y + dy * l; return `<path d="M${x} ${y}L${x2} ${y2}M${x2 - dx * 5 - dy * 3.5} ${y2 - dy * 5 + dx * 3.5}L${x2} ${y2}L${x2 - dx * 5 + dy * 3.5} ${y2 - dy * 5 - dx * 3.5}" stroke="${c}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`; };
@@ -342,7 +390,7 @@ function bcDlg(b0) {
   const bx = dlg(T('경계 (Boundary) — ', 'Boundary — ') + b.name, `
 <div class="rw"><label>${T('경계', 'Boundary')}</label><select data-k="which">${MODEL.bcs.map(x => `<option value="${x.id}" ${x === b ? 'selected' : ''}>${esc(x.name)} · ${T(KIND[bcType(x)].ko, KIND[bcType(x)].en)}</option>`).join('')}</select></div>
 <fieldset><legend>${T('종류 — 색과 기호가 3D 에 그대로 보입니다', 'Type — the same colour and symbol appear in 3D')}</legend>${kinds}
-<div class="note">${T('이 단면은 자리마다 종류가 정해져 있습니다(단면 종류가 정함). 3D 에서 경계를 누르면 그 경계로 바뀝니다', 'In this section each boundary has a fixed type. Click a boundary in 3D to switch')}</div></fieldset>
+<div class="note">${isParts() ? T('3D 에서 단면의 변(검은 선)을 누르면 그 변의 종류(입구·출구·벽·움직이는 벽·열림·대칭)를 고릅니다. 값은 같은 종류끼리 함께 씁니다.', 'Click a side of the section in 3D to choose its type. Values are shared by type.') : T('이 단면은 자리마다 종류가 정해져 있습니다(단면 종류가 정함). 3D 에서 경계를 누르면 그 경계로 바뀝니다', 'In this section each boundary has a fixed type. Click a boundary in 3D to switch')}</div></fieldset>
 <fieldset><legend>${T('값', 'Value')}</legend>${row('name', T('이름', 'Name'), b.name, '')}${vals}</fieldset>`, async x => {
     b.name = val(x, 'name') || b.name;
     if (b.key === 'I') { b.q = num(val(x, 'q'), b.q); if (!(b.q > 0)) throw new Error(T('유량은 0보다 커야 합니다', 'Flow rate must be > 0')); }
@@ -396,7 +444,7 @@ function solveBox() {
   const hq = isFinite(+st.h_q_um) ? ' · ' + T('막 두께(유량 환산) ', 'film (from flow) ') + sig(+st.h_q_um) + ' μm' : '';
   const html = `<div style="width:min(360px,86vw)"><div style="height:14px;background:#fff;border:1px solid #475569"><div style="height:100%;width:${(fr * 100).toFixed(1)}%;background:#1E3A8A"></div></div>
 <div style="margin:6px 0 2px"><b>${(fr * 100).toFixed(0)} %</b> &nbsp; t = ${sig(RUN.time)} / ${sig(RUN.tend)} s &nbsp; ${esc(st.stage_name ? 'Step ' + st.stage_name : '')}</div>
-<div class="note">${T('걸린 시간', 'elapsed')} ${el.toFixed(0)} s${isFinite(left) ? ' · ' + T('남은 시간 약 ', 'about ') + left.toFixed(0) + ' s' : ''} · ${T('장면', 'frames')} ${RUN.n}${hq}</div>
+${RUN.mwarn ? `<div class="note" style="color:#B91C1C;margin-bottom:4px">⚠ ${esc(RUN.mwarn)}</div>` : ''}<div class="note">${T('걸린 시간', 'elapsed')} ${el.toFixed(0)} s${isFinite(left) ? ' · ' + T('남은 시간 약 ', 'about ') + left.toFixed(0) + ' s' : ''} · ${T('장면', 'frames')} ${RUN.n}${hq}</div>
 <div class="note">${T('이 크롬 안에서 풀고 있습니다. 푸는 동안에도 화면을 돌리고 확대하고 앞 장면을 볼 수 있습니다.', 'Solving inside this browser. You can turn, zoom and scrub while it runs.')}</div>
 <div style="display:flex;gap:6px;margin-top:8px"><button data-a="stop" style="min-height:30px;flex:1">${T('멈춤', 'Stop')}</button><button data-a="flw" style="min-height:30px;flex:1">${T('입력 파일 받기 (.flw)', 'Download input (.flw)')}</button></div></div>`;
   const b = fwin('solve', T('풀기 — 크롬 안 솔버', 'Solve — in-browser solver'), html, -400, 300);
@@ -408,16 +456,17 @@ function solveRun() {   // 크롬 안에서 풀기. 끝나면 요약을 돌려�
   return new Promise(async (ok, no) => {
     if (RUN) return no(new Error(T('이미 풀고 있습니다 — flow solve stop 으로 멈춥니다', 'already solving — flow solve stop')));
     let f; try { if (!ON) await enter(); f = await buildFlw(); } catch (e) { return no(e); }
+    const mq = meshQ(), mwarn = mq && mq.grade ? T('격자 ' + mq.gname + ': ', 'Mesh ' + mq.gname + ': ') + mq.line + '. ' + mq.fix : '';
     let w; try { w = new Worker(BASE + 'flowsolve_worker.js'); } catch (e) { return no(new Error(T('크롬 안 솔버를 켜지 못했습니다: ', 'Cannot start the in-browser solver: ') + e.message)); }
-    playStop(); RES = null; timeBar(false); STREAM = null; const tend = MODEL.steps.length ? +MODEL.steps[MODEL.steps.length - 1].tend : 0;
-    RUN = { w, t0: performance.now(), tend, time: 0, n: 0, hist: '', flw: f, status: null }; let lastBox = 0; solveBox(); markBars(); draw(); tell(T('크롬 안에서 푸는 중…', 'Solving in the browser…'));
+    playStop(); RES = null; SHOW.q = false; timeBar(false); STREAM = null; const tend = MODEL.steps.length ? +MODEL.steps[MODEL.steps.length - 1].tend : 0;
+    RUN = { w, t0: performance.now(), tend, time: 0, n: 0, hist: '', flw: f, status: null, mwarn }; let lastBox = 0; solveBox(); markBars(); draw(); tell(T('크롬 안에서 푸는 중…', 'Solving in the browser…'));
     const end = (err, d) => { const r = RUN; RUN = null; try { w.terminate(); } catch (e) { } solveBox(); markBars(); if (RES) { RES.live = false; redrawTree(); timeBar(true); if (SHOW.chart) chart(); draw(); }
       if (err) { tell(err.message); return no(err); }
       const el = ((performance.now() - r.t0) / 1000).toFixed(0);
       const msg = d.diverged ? T(`풀이가 발산해 멈췄습니다 (t = ${sig(r.time)} s, 장면 ${r.n}). 격자를 거칠게 하거나 속도·단계 시간을 줄여 보십시오`, `The solution diverged at t = ${sig(r.time)} s`)
         : d.stopped ? T(`멈췄습니다 — t = ${sig(r.time)} s 까지 장면 ${r.n} (${el} 초)`, `Stopped at t = ${sig(r.time)} s, ${r.n} frames`)
         : T(`풀었습니다 — 장면 ${r.n}, ${el} 초. 아래 막대로 재생하십시오`, `Solved — ${r.n} frames in ${el} s`);
-      if (RES) RES.summary = d.summary || ''; tell(msg); ok({ text: msg, frames: r.n, seconds: +el, summary: d.summary || '', diverged: !!d.diverged, stopped: !!d.stopped }); };
+      if (RES) RES.summary = d.summary || ''; tell(msg); ok({ text: msg + (r.mwarn ? '\n⚠ ' + r.mwarn : ''), meshWarn: r.mwarn || '', frames: r.n, seconds: +el, summary: d.summary || '', diverged: !!d.diverged, stopped: !!d.stopped }); };
     w.onerror = e => end(new Error(T('솔버 오류: ', 'Solver error: ') + (e.message || '')));
     w.onmessage = e => { const m = e.data || {}; if (!RUN) return;
       if (m.t === 'frame') { RUN.n++; try { liveFrame(m.name, m.text); } catch (x) { console.error(x); } }
@@ -425,12 +474,13 @@ function solveRun() {   // 크롬 안에서 풀기. 끝나면 요약을 돌려�
       else if (m.t === 'prog') { RUN.time = +m.time || 0; if (+m.tend > 0) RUN.tend = +m.tend; RUN.step = m.step; RUN.status = m.status; const n = performance.now(); if (n - lastBox > 400 && $id('flowwin-solve')) { lastBox = n; solveBox(); } }
       else if (m.t === 'done') { if (m.history && RES) { try { RES.hist = parseHist(m.history); } catch (x) { } } end(null, m); }
       else if (m.t === 'err') end(new Error(T('솔버: ', 'solver: ') + m.msg)); };
-    w.postMessage({ op: 'run', flw: f.text });
+    w.postMessage(f.fdom ? { op: 'run', fdom: f.text } : { op: 'run', flw: f.text });
   });
 }
 ACT.flow_solve = async () => {
   if (RUN) { solveBox(); return; }
   if (RES && !(await new Promise(ok => { const b = fwin('re', T('풀기', 'Solve'), `<div style="width:min(320px,84vw)"><div class="note" style="margin-bottom:8px">${T('지금 보이는 결과를 지우고 다시 풉니다.', 'This replaces the current result.')}</div><div style="display:flex;gap:6px"><button data-a="y" style="flex:1;min-height:30px">${T('다시 풀기', 'Solve again')}</button><button data-a="n" style="flex:1;min-height:30px">${T('취소', 'Cancel')}</button></div></div>`, 60, 60), w = $id('flowwin-re'); b.querySelector('[data-a=y]').onclick = () => { w.remove(); ok(true); }; b.querySelector('[data-a=n]').onclick = () => { w.remove(); ok(false); }; w.querySelector('.dt button').onclick = () => { w.remove(); ok(false); }; }))) return;
+  { if (!DOM) { try { await rebuild(); } catch (e) { } } const q = meshQ(); if (q && q.grade === 2 && !(await new Promise(ok => { const b = fwin('mq', T('풀기 — 격자 확인', 'Solve — check the mesh'), `<div style="width:min(380px,86vw)"><div class="note" style="margin-bottom:6px;color:#B91C1C">⚠ ${esc(T('격자 품질이 나쁩니다. 이대로 풀면 결과가 맞지 않을 수 있습니다.', 'The mesh quality is poor; the result may be wrong.'))}</div><pre style="margin:0 0 6px;font:12px/1.45 sans-serif;white-space:pre-wrap">${esc(q.text)}</pre><div class="note" style="margin-bottom:8px">${esc(q.fix)}</div><div style="display:flex;gap:6px"><button data-a="v" style="flex:1;min-height:30px">${T('격자 품질 보기', 'Show mesh quality')}</button><button data-a="y" style="flex:1;min-height:30px">${T('그래도 풀기', 'Solve anyway')}</button></div></div>`, 60, 60), w = $id('flowwin-mq'); b.querySelector('[data-a=y]').onclick = () => { w.remove(); ok(true); }; b.querySelector('[data-a=v]').onclick = () => { w.remove(); SHOW.mesh = true; SHOW.bnd = true; SHOW.q = true; meshBar(); draw(); ok(false); }; w.querySelector('.dt button').onclick = () => { w.remove(); ok(false); }; }))) return; }
   try { return await solveRun(); } catch (e) { tell(e.message); }
 };
 async function dl(name, text) { const u8 = typeof text === 'string' ? new TextEncoder().encode(text) : text; if (window.SW && SW.download) return SW.download(name, u8, 'text/plain'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8])); a.download = name; a.click(); }
@@ -455,7 +505,7 @@ function loadFiles(files, name) {
   RES.xc = Float64Array.from({ length: f0.nx }, (_, i) => (f0.xf[i] + f0.xf[i + 1]) / 2); RES.yc = Float64Array.from({ length: f0.ny }, (_, j) => (f0.yf[j] + f0.yf[j + 1]) / 2);
   let um = 0, pm = 1e-9, pn = 0, m0 = 1e300, m1 = 0; fr.forEach(f => { for (let i = 0; i < f.u.length; i++) { if (f.ct && f.ct[i] !== 0) continue; const s = Math.hypot(f.u[i], f.v[i]); if (s > um) um = s; if (f.p) { if (f.p[i] > pm) pm = f.p[i]; if (f.p[i] < pn) pn = f.p[i]; } if (f.mu && f.alpha && f.alpha[i] > 0.5) { if (f.mu[i] < m0) m0 = f.mu[i]; if (f.mu[i] > m1) m1 = f.mu[i]; } } });
   RES.rng = { u: [0, um || 1], alpha: [0, 1], p: [pn, pm], mu: [m0 < m1 ? m0 : 0, m1 || 1] };
-  if (!MODEL.mons.length) { const xm = RES.xf[0] + (RES.xf[RES.nx] - RES.xf[0]) * 0.75; MODEL.mons.push({ id: nid(), name: 'Line.1', a: [xm, RES.yf[0]], b: [xm, RES.yf[RES.ny] * 0.6] }); }
+  if (!MODEL.mons.length) { const xm = RES.xf[0] + (RES.xf[RES.nx] - RES.xf[0]) * 0.75; MODEL.mons.push({ id: nid(), name: 'Line.1', a: [xm, RES.yf[0]], b: [xm, isParts() ? RES.yf[RES.ny] : RES.yf[RES.ny] * 0.6] }); }
   STREAM = null; redrawTree(); markBars(); timeBar(true); resPanel(); try { SW.send({ t: 'robot', op: 'camfit', lo: [RES.xf[0], RES.yf[0], 0], hi: [RES.xf[RES.nx], RES.yf[RES.ny], 0], top: true }); SW.send({ t: 'robot', op: 'cam' }); } catch (e) { } draw(); return RES;
 }
 ACT.flow_result = async () => { if (RES) { resPanel(); timeBar(true); return; }
@@ -498,7 +548,7 @@ const m4 = {
 };
 function matOf(cam, w, h) { if (!cam) return null; const { t, yaw, pitch, dist, fov } = cam, cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
   const eye = [t[0] + dist * cp * cy, t[1] + dist * cp * sy, t[2] + dist * sp], up = [-sp * cy, -sp * sy, cp], V = m4.look(eye, t, up), P = m4.persp(fov, w / h, Math.max(dist * 0.002, 1e-4), dist * 8 + 50);
-  return { PV: m4.mul(P, V), w, h, eye }; }
+  return { PV: isParts() ? m4.mul(m4.mul(P, V), planeMat()) : m4.mul(P, V), w, h, eye }; }
 const proj = (mt, x, y) => { const M = mt.PV, X = M[0] * x + M[4] * y + M[12], Y = M[1] * x + M[5] * y + M[13], W = M[3] * x + M[7] * y + M[15]; return W <= 0 ? null : [(X / W * 0.5 + 0.5) * mt.w, (1 - (Y / W * 0.5 + 0.5)) * mt.h]; };
 function inv4(m) { const a = Array.from(m), n = 4, A = []; for (let i = 0; i < n; i++) { A.push([]); for (let j = 0; j < n; j++) A[i].push(a[j * 4 + i]); for (let j = 0; j < n; j++) A[i].push(i === j ? 1 : 0); }
   for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; if (Math.abs(A[p][c]) < 1e-30) return null; [A[c], A[p]] = [A[p], A[c]]; const d = A[c][c]; for (let j = 0; j < 8; j++) A[c][j] /= d; for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c]; if (f) for (let j = 0; j < 8; j++) A[r][j] -= f * A[c][j]; } }
@@ -512,13 +562,14 @@ function rainbow(t) { t = Math.max(0, Math.min(1, t)); const h = (1 - t) * 0.666
 const NB = 40, BINC = Array.from({ length: NB }, (_, i) => { const c = rainbow(i / (NB - 1)); return `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`; });
 let HITS = [];   // 화면에서 누를 수 있는 것 [{x,y,w,h | seg, id}]
 function render(ctx, W, H, mt, o) {
-  o = o || {}; const res = RES && !o.setup, G = res ? RES : DOM; if (!G) return; const nx = G.nx, ny = G.ny, xf = G.xf, yf = G.yf;
+  o = o || {}; const qv = !!(SHOW.q && DOM && meshQ()), res = RES && !o.setup && !qv, G = res ? RES : DOM; if (!G) return; const nx = G.nx, ny = G.ny, xf = G.xf, yf = G.yf;
   // 격자 점 화면 좌표
   const PX = new Float32Array((nx + 1) * (ny + 1)), PY = new Float32Array((nx + 1) * (ny + 1)); let okp = true;
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const s = proj(mt, xf[i], yf[j]); if (!s) { okp = false; PX[j * (nx + 1) + i] = NaN; continue; } PX[j * (nx + 1) + i] = s[0]; PY[j * (nx + 1) + i] = s[1]; }
   const quad = (i, j) => { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 2, d = a + nx + 1; if (!okp && (PX[a] !== PX[a] || PX[b] !== PX[b] || PX[c] !== PX[c] || PX[d] !== PX[d])) return; ctx.moveTo(PX[a], PY[a]); ctx.lineTo(PX[b], PY[b]); ctx.lineTo(PX[c], PY[c]); ctx.lineTo(PX[d], PY[d]); ctx.closePath(); };
   const fillSet = (test, style, alpha) => { ctx.beginPath(); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (test(i, j)) quad(i, j); ctx.globalAlpha = alpha; ctx.fillStyle = style; ctx.fill(); ctx.globalAlpha = 1; };
-  if (!res) { const mp = DOM.map; fillSet((i, j) => mp[j][i] === '#', '#8FA3C4', 0.62); fillSet((i, j) => mp[j][i] === '.', '#E0F2FE', 0.16); fillSet((i, j) => mp[j][i] === 'L', '#FCD34D', 0.6); }
+  if (!res) { const mp = DOM.map; fillSet((i, j) => mp[j][i] === '#', '#8FA3C4', 0.62); fillSet((i, j) => mp[j][i] === '.', '#E0F2FE', 0.16); fillSet((i, j) => mp[j][i] === 'L', '#FCD34D', 0.6);
+    if (qv) { const q = meshQ(); for (let k = 0; k < 3; k++) fillSet((i, j) => q.g[j * nx + i] === k, QCOL[k], k ? 0.85 : 0.4); } }
   else { const F = RES.frames[RES.at], col = SHOW.col, rg = RES.rng[col], A = col === 'u' ? null : F[col], bins = Array.from({ length: NB }, () => []);
     const wallc = []; for (let k = 0; k < nx * ny; k++) { if (F.ct && F.ct[k] === 1) { wallc.push(k); continue; } if (F.ct && F.ct[k] !== 0) continue; if (col === 'mu' && F.alpha && F.alpha[k] < 0.5) continue; const v = col === 'u' ? Math.hypot(F.u[k], F.v[k]) : A ? A[k] : 0; bins[Math.max(0, Math.min(NB - 1, Math.round((v - rg[0]) / ((rg[1] - rg[0]) || 1) * (NB - 1))))].push(k); }
     ctx.beginPath(); wallc.forEach(k => quad(k % nx, (k / nx) | 0)); ctx.globalAlpha = 0.62; ctx.fillStyle = '#8FA3C4'; ctx.fill(); ctx.globalAlpha = 1;
@@ -528,17 +579,21 @@ function render(ctx, W, H, mt, o) {
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!flu(k)) continue; if (i + 1 < nx && flu(k + 1) && liq(k) !== liq(k + 1)) { const a = j * (nx + 1) + i + 1, b = a + nx + 1; ctx.moveTo(PX[a], PY[a]); ctx.lineTo(PX[b], PY[b]); } if (j + 1 < ny && flu(k + nx) && liq(k) !== liq(k + nx)) { const a = (j + 1) * (nx + 1) + i; ctx.moveTo(PX[a], PY[a]); ctx.lineTo(PX[a + 1], PY[a + 1]); } }
       ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.6; ctx.stroke(); } }
   if (SHOW.mesh) { ctx.beginPath(); for (let j = 0; j <= ny; j++) { let pen = false; for (let i = 0; i <= nx; i++) { const a = j * (nx + 1) + i; if (PX[a] !== PX[a]) { pen = false; continue; } if (pen) ctx.lineTo(PX[a], PY[a]); else ctx.moveTo(PX[a], PY[a]); pen = true; } }
-    for (let i = 0; i <= nx; i++) { let pen = false; for (let j = 0; j <= ny; j++) { const a = j * (nx + 1) + i; if (PX[a] !== PX[a]) { pen = false; continue; } if (pen) ctx.lineTo(PX[a], PY[a]); else ctx.moveTo(PX[a], PY[a]); pen = true; } } ctx.strokeStyle = 'rgba(15,23,42,.5)'; ctx.lineWidth = 0.6; ctx.stroke(); }
+    for (let i = 0; i <= nx; i++) { let pen = false; for (let j = 0; j <= ny; j++) { const a = j * (nx + 1) + i; if (PX[a] !== PX[a]) { pen = false; continue; } if (pen) ctx.lineTo(PX[a], PY[a]); else ctx.moveTo(PX[a], PY[a]); pen = true; } } ctx.strokeStyle = qv ? 'rgba(15,23,42,.22)' : 'rgba(15,23,42,.5)'; ctx.lineWidth = qv ? 0.4 : 0.6; ctx.stroke(); }
   // 경계: 색·기호
   const arrow = (x, y, dx, dy, len, col, w) => { const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; const x2 = x + dx * len, y2 = y + dy * len, h = Math.min(7, len * 0.45); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.moveTo(x2 - dx * h - dy * h * 0.55, y2 - dy * h + dx * h * 0.55); ctx.lineTo(x2, y2); ctx.lineTo(x2 - dx * h + dy * h * 0.55, y2 - dy * h - dx * h * 0.55); ctx.strokeStyle = col; ctx.lineWidth = w || 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); ctx.lineCap = 'butt'; };
   const tags = []; if (!o.noHits) HITS = [];
+  if (isParts() && !res && DOM) SIDES.forEach(s => { const sel = SEL === 'sd' + s.id; ctx.beginPath(); let pv = null; s.pts.forEach(q => { const a = proj(mt, q[0], q[1]); if (!a) { pv = null; return; } if (pv) { ctx.moveTo(pv[0], pv[1]); ctx.lineTo(a[0], a[1]); if (!o.noHits) HITS.push({ seg: [pv[0], pv[1], a[0], a[1]], id: 'sd' + s.id }); } pv = a; }); ctx.strokeStyle = sel ? '#FF7A1A' : '#0F172A'; ctx.lineWidth = sel ? 9 : 1.3; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt'; });
   const dimB = res ? 0.8 : 1;
+  if (qv) { const q = meshQ(), L = [[QCOL[0], T('좋음', 'good')], [QCOL[1], T('주의', 'caution')], [QCOL[2], T('나쁨', 'poor')]]; ctx.font = '12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const tx = T('격자 품질 — 가로세로 비 최대 ', 'Mesh quality — max aspect ') + q.arM.toFixed(1) + T(', 좁은 곳 칸 수 ', ', cells across ') + q.thM; let x = 12, y = H - 46; const w = ctx.measureText(tx).width + 200;
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(x - 6, y - 12, w, 24); ctx.strokeStyle = '#B9C4D6'; ctx.lineWidth = 1; ctx.strokeRect(x - 6, y - 12, w, 24); ctx.fillStyle = '#0F172A'; ctx.fillText(tx, x, y); x += ctx.measureText(tx).width + 12;
+    L.forEach(l => { ctx.fillStyle = l[0]; ctx.fillRect(x, y - 6, 12, 12); ctx.strokeStyle = '#475569'; ctx.strokeRect(x, y - 6, 12, 12); ctx.fillStyle = '#0F172A'; ctx.fillText(l[1], x + 16, y); x += 16 + ctx.measureText(l[1]).width + 10; }); }
   if (DOM && (!res || DOM.nx === nx) && (!res || SHOW.bnd !== false)) BND.forEach(B => { const K = KIND[B.type], b = bc(B.key), sel = b && SEL === 'bc' + b.id, col = K.l; let best = null;
     ctx.globalAlpha = dimB;
     B.segs.forEach(g => { const a = proj(mt, g[0], g[1]), c = proj(mt, g[2], g[3]); if (!a || !c) return; const tx = c[0] - a[0], ty = c[1] - a[1], L = Math.hypot(tx, ty); if (!(L >= 0.5 && L < 2e4)) return; const ux = tx / L, uy = ty / L;
       const pn = proj(mt, (g[0] + g[2]) / 2 + g[4] * 1e-3, (g[1] + g[3]) / 2 + g[5] * 1e-3), pm = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; let nxs = pn ? pn[0] - pm[0] : -uy, nys = pn ? pn[1] - pm[1] : ux; const nl = Math.hypot(nxs, nys) || 1; nxs /= nl; nys /= nl;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.strokeStyle = sel ? '#FF7A1A' : col; ctx.lineWidth = (B.type === 'wall' ? 2.5 : 4) + (sel ? 2 : 0); ctx.setLineDash(B.type === 'open' ? [9, 5] : B.type === 'sym' ? [12, 4, 3, 4] : []); ctx.stroke(); ctx.setLineDash([]);
-      if (!o.noHits && b) HITS.push({ seg: [a[0], a[1], c[0], c[1]], id: 'bc' + b.id });
+      if (!o.noHits && b && !isParts()) HITS.push({ seg: [a[0], a[1], c[0], c[1]], id: 'bc' + b.id });
       const gap = B.type === 'wall' ? 9 : B.type === 'moving' ? 86 : 44, cnt = Math.min(400, L < 16 ? (B.type === 'wall' ? Math.floor(L / gap) : 0) : Math.max(1, Math.floor(L / gap)));
       for (let k = 0; k < cnt; k++) { const t = (k + 0.5) / cnt, x = a[0] + tx * t, y = a[1] + ty * t;
         if (B.type === 'inlet') arrow(x + nxs * 30, y + nys * 30, -nxs, -nys, 26, col, 2.5);
@@ -591,7 +646,7 @@ function bindInput() {
   addEventListener('pointerdown', e => { if (!want(e)) return; dn = { x: e.clientX, y: e.clientY, id: e.pointerId }; e.stopPropagation(); e.preventDefault(); }, true);
   addEventListener('pointerup', e => { if (!dn || e.pointerId !== dn.id) return; const d = dn; dn = null; e.stopPropagation(); e.preventDefault(); if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) return;
     if (TOOL === 'line') { const p = worldAt(e.clientX, e.clientY); if (!p) return; if (!LINEP || !LINEP.a) { LINEP = { a: p }; tell(T('선의 둘째 점을 찍으십시오', 'Pick the second point')); } else { addLine(LINEP.a, p); LINEP = null; TOOL = null; resPanel(true); } draw(); return; }
-    const id = hitAt(e.clientX, e.clientY); if (id) { SEL = id; redrawTree(); draw(); if (TOOL === 'bc' && /^bc/.test(id)) { document.querySelector('.dlg')?.remove(); bcDlg(MODEL.bcs.find(b => 'bc' + b.id === id)); } } }, true);
+    const id = hitAt(e.clientX, e.clientY); if (id) { SEL = id; redrawTree(); draw(); if (/^sd/.test(id)) { sideDlg(+id.slice(2)); return; } if (TOOL === 'bc' && /^bc/.test(id)) { document.querySelector('.dlg')?.remove(); bcDlg(MODEL.bcs.find(b => 'bc' + b.id === id)); } } }, true);
   ['mousedown', 'mouseup', 'click'].forEach(k => addEventListener(k, e => { if (want(e)) { e.stopPropagation(); e.preventDefault(); } }, true));
   addEventListener('dblclick', e => { if (!ON || !host() || !host().contains(e.target) || ui(e.target)) return; const id = hitAt(e.clientX, e.clientY); if (id && /^bc/.test(id)) { e.stopPropagation(); e.preventDefault(); bcDlg(MODEL.bcs.find(b => 'bc' + b.id === id)); } }, true);
   addEventListener('keydown', e => { if (!ON) return; const tg = e.target; if (tg && /INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return;
@@ -641,14 +696,14 @@ function chart() {
   fwin('chart', T('시간 그래프 — 유량·두께', 'Time Chart — flow rate, thickness'), `<div style="width:min(540px,90vw)">${plot(T('유량', 'Flow rate'), 'mm²/s', qS)}${hS.length ? plot(T('막 두께', 'Film thickness'), 'μm', hS) : ''}<div class="note">${T('빨간 선 = 지금 보는 시각', 'red line = current time')} · t = ${sig(fr[RES.at].t)} s</div></div>`, 320, -420);
 }
 function timeBar(on) {
-  let b = $id('flowbar'); if (!on || !RES || !ON) { if (b) b.remove(); return; } css(); const fr = RES.frames, n = fr.length;
+  try { meshBar(); } catch (e) { } let b = $id('flowbar'); if (!on || !RES || !ON) { if (b) b.remove(); return; } css(); const fr = RES.frames, n = fr.length;
   if (!b) { b = document.createElement('div'); b.id = 'flowbar'; ($id('view') || document.body).append(b);
     b.innerHTML = `<div class="r1"><span><button data-a="first" aria-label="first">⏮</button><button data-a="prev" aria-label="previous">◀</button><button data-a="play" aria-label="play">▶</button><button data-a="next" aria-label="next">▶|</button><button data-a="last" aria-label="last">⏭</button></span><span data-k="info"></span>
 <span>${T('속도', 'Speed')} <button data-a="spd" style="min-width:44px">×1</button></span><label><input type="checkbox" data-k="loop" checked> ${T('반복', 'Loop')}</label><button data-a="view" style="min-width:96px"></button><span style="margin-left:auto"><button data-a="mp4" style="min-width:52px">MP4</button> <button data-a="gif" style="min-width:52px">GIF</button></span></div><input type="range" min="0" max="${n - 1}" step="1" data-k="sl"><div class="bands" data-k="bands"></div>`;
     const A = k => b.querySelector(`[data-a=${k}]`); A('first').onclick = () => setFrame(0); A('last').onclick = () => setFrame(RES.frames.length - 1); A('prev').onclick = () => { playStop(); setFrame(RES.at - 1); }; A('next').onclick = () => { playStop(); setFrame(RES.at + 1); };
     A('play').onclick = () => (PLAY ? playStop() : playStart()); A('spd').onclick = e => { const s = [1, 2, 4, 0.5], i = s.indexOf(SPEED); SPEED = s[(i + 1) % s.length]; e.target.textContent = '×' + SPEED; if (PLAY) { playStop(); playStart(); } };
     A('view').onclick = () => viewNext(); A('mp4').onclick = () => recVideo({ format: 'mp4' }); A('gif').onclick = () => recVideo({ format: 'gif' }); b.querySelector('[data-k=sl]').oninput = e => { playStop(); setFrame(+e.target.value); }; }
-  { const vb = b.querySelector('[data-a=view]'); if (vb) { vb.textContent = T('보기: ', 'View: ') + viewName(); vb.title = T('누를 때마다 경계 → 격자+경계 → 격자 → 결과만', 'Cycles: boundaries → mesh + boundaries → mesh → result only'); } }
+  { const vb = b.querySelector('[data-a=view]'); if (vb) { vb.textContent = T('보기: ', 'View: ') + viewName(); vb.title = T('누를 때마다 경계 → 격자+경계 → 격자 품질 → 격자 → 결과만', 'Cycles: boundaries → mesh + boundaries → mesh quality → mesh → result only') + (meshQ() ? '\n' + meshQ().text : ''); } }
   b.querySelector('[data-k=sl]').max = n - 1; b.querySelector('[data-k=sl]').value = RES.at; b.querySelector('[data-a=play]').textContent = PLAY ? '❚❚' : '▶'; b.querySelector('[data-a=play]').classList.toggle('on', !!PLAY);
   const t = fr[RES.at].t; b.querySelector('[data-k=info]').innerHTML = `${T('장면', 'Frame')} <b>${RES.at + 1}</b> / ${n} &nbsp; t = <b>${sig(t)} s</b> &nbsp; ${esc(stepAt(t))}`;
   const h = RES.hist, bands = b.querySelector('[data-k=bands]'); if (h && h.cols.includes('step')) { const ci = h.cols.indexOf('step'), t0 = fr[0].t, t1 = fr[n - 1].t || 1, seg = []; let ps = h.rows[0][ci], pt = t0; h.rows.forEach(r => { if (r[ci] !== ps) { seg.push([pt, r[0], ps]); ps = r[ci]; pt = r[0]; } }); seg.push([pt, t1, ps]);
@@ -677,7 +732,7 @@ const EXAMPLES = { knife: { file: 'examples/knife_steps.swz', kind: 'knife', H: 
 async function example(name, o) {
   o = o || {}; const E = EXAMPLES[name || 'knife']; if (!E) throw new Error('flow example ' + Object.keys(EXAMPLES).join('|'));
   if (!ON) await enter(); if (!ON) throw new Error(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow needs a Product document'));
-  playStop(); MODEL = blank(); MODEL.kind = E.kind; MODEL.mesh = 0.7; MODEL.T = E.T; RES = null; await rebuild();
+  playStop(); MODEL = blank(); MODEL.geo = 'preset'; MODEL.kind = E.kind; MODEL.mesh = 0.7; MODEL.T = E.T; RES = null; await rebuild();
   const r = bc('R'), m = bc('M'); if (r) r.H = E.H; if (m) { m.mode = 'lin'; m.U = E.U; }
   MODEL.steps = E.steps.map(s => Object.assign({ id: nid(), name: T(s[0], s[1]), tend: s[2] }, s[3])); await rebuild();
   tell(T('예제 결과를 받는 중…', 'Loading the example result…'));
@@ -691,18 +746,20 @@ async function example(name, o) {
 /* ───── 글 명령 flow … (AI·.swcad) — aicmd.js 가 SWFlow.cmd(o) 를 부름 ───── */
 async function cmd(o) {
   const sub = String(o.pos[0] || '').toLowerCase(), kv = o.kv, n = k => (kv[k] != null ? num(kv[k], NaN) : NaN), need = async () => { if (!ON) await enter(); if (!ON) throw new Error(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow needs a Product document')); if (!DOM) await rebuild(); };
-  const help = T('flow 다음: example knife (예제를 한 번에) · new slot|knife · set G= hs= … resin= T= mesh=L0|L1|L2 · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <이름> t= [u= q= h= temp= ramp] · step clear · export · result · show color=u|alpha|p|mu stream=N vector=on|off · line x1,y1 x2,y2 · time <초> · play [speed=] · stop · video mp4|gif [view= zoom= fps=] · view save <이름> · info · diag(단추·단면이 안 보일 때 진단) · exit',
-    'flow: example knife · new slot|knife · set … · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <name> t= [u= q= h= temp= ramp] · step clear · export · result · show … · line x1,y1 x2,y2 · time s · play · stop · video mp4|gif [view= zoom= fps=] · view save <name> · info · diag · exit');
+  const help = T('flow 다음: [범용] new (파트로 시작) · parts · add <파트|all> [wall] · remove <파트|all> · plane xy|yz|zx [off=] · set h=<칸 mm> fill=full|empty resin= T= · sides · side <번호> wall|moving|inlet|pinlet|outlet|opening|symmetry  [예제 틀] example knife (예제를 한 번에) · new slot|knife · set G= hs= … resin= T= mesh=L0|L1|L2 · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <이름> t= [u= q= h= temp= ramp] · step clear · export · result · show color=u|alpha|p|mu stream=N vector=on|off · line x1,y1 x2,y2 · time <초> · play [speed=] · stop · video mp4|gif [view= zoom= fps=] · view save <이름> · info · diag(단추·단면이 안 보일 때 진단) · exit',
+    'flow: [general] new · parts · add <part|all> [wall] · remove · plane xy|yz|zx [off=] · set h= fill= resin= T= · sides · side <n> <type>  [templates] example knife · new slot|knife · set … · inlet q=|H= · moving u=|rpm= d= · wall theta= · step add <name> t= [u= q= h= temp= ramp] · step clear · export · result · show … · line x1,y1 x2,y2 · time s · play · stop · video mp4|gif [view= zoom= fps=] · view save <name> · info · diag · exit');
   if (!sub || sub === 'help') return { text: help };
   if (sub === 'diag' || sub === '진단') { if (/^(reset|초기화)$/i.test(o.pos[1] || '')) { try { localStorage.removeItem(SKEY); } catch (e) { } DIAG.safe = ''; return { text: T('안전 건너뛰기를 풀었습니다', 'safe-skip cleared') }; } return { text: diagText() }; }
   if (sub === 'exit' || sub === '나가기') { exit(); return { text: T('어셈블리로', 'back to Assembly') }; }
   if (sub === 'example' || sub === '예제') return { text: await example(String(o.pos[1] || 'knife').toLowerCase(), { still: o.pos.some(p => /^(still|멈춤)$/i.test(p)) }) };
-  if (sub === 'new' || sub === '새') { const k = String(o.pos[1] || 'slot').toLowerCase(); if (!DIMS[k]) throw new Error('flow new slot|knife'); if (!ON) await enter(); MODEL = blank(); MODEL.kind = k; RES = null; timeBar(false); await rebuild(); fit(); return { text: T(`Flow.1 새로 (${k}) — `, `Flow.1 new (${k}) — `) + DOM.stats }; }
+  if ((sub === 'new' || sub === '새') && /^(parts?|파트|general|범용)?$/i.test(o.pos[1] || '')) { if (!ON) await enter(); MODEL = blank(); DOM = null; GEO = null; SIDES = []; BND = []; RES = null; timeBar(false); STLC.clear(); await rebuild(); saveLS(); redrawTree(); draw(); return { text: T('Flow.1 새로 (범용: 어셈블리 파트). 다음: flow parts → flow add <파트> [wall] → flow sides → flow side <번호> inlet|pinlet|outlet|opening|moving|symmetry → flow inlet q= / flow moving u= → flow step add … → flow solve', 'Flow.1 new (general: assembly parts). Next: flow parts → flow add <part> [wall] → flow sides → flow side <n> inlet|pinlet|outlet|opening|moving|symmetry → flow inlet q= / flow moving u= → flow step add … → flow solve') }; }
+  { const r = await partsCmd(sub, o, kv, n); if (r) return r; }
+  if (sub === 'new' || sub === '새') { const k = String(o.pos[1] || 'slot').toLowerCase(); if (!DIMS[k]) throw new Error('flow new slot|knife'); if (!ON) await enter(); MODEL = blank(); MODEL.geo = 'preset'; MODEL.kind = k; RES = null; timeBar(false); await rebuild(); fit(); return { text: T(`Flow.1 새로 (${k}) — `, `Flow.1 new (${k}) — `) + DOM.stats }; }
   await need();
   if (sub === 'set' || sub === '설정') { (DIMS[MODEL.kind] || []).forEach(d => { const v = kv[d[0].toLowerCase()]; if (v != null) MODEL.dims[d[0]] = num(v, d[3]); }); if (kv.resin) { if (!RESINS.some(r => r[0] === kv.resin)) throw new Error('resin=' + RESINS.map(r => r[0]).join('|')); MODEL.resin = kv.resin; } if (kv.t != null) MODEL.T = n('t'); if (kv.temp != null) MODEL.T = n('temp'); if (kv.mesh) MODEL.mesh = { l0: 0.7, l1: 1, l2: 1.5 }[String(kv.mesh).toLowerCase()] || num(kv.mesh, 1); await rebuild(); return { text: DOM.stats }; }
   if (sub === 'inlet' || sub === '입구') { const b = bc('I') || bc('R'); if (!b) throw new Error(T('입구가 없습니다', 'no inlet')); if (b.key === 'I') { if (!(n('q') > 0)) throw new Error('flow inlet q=<mm²/s>'); b.q = n('q'); } else { if (!(n('h') > 0)) throw new Error('flow inlet h=<mm>'); b.H = n('h'); } await rebuild(); return { text: b.name + ' · ' + bcWords(b) }; }
-  if (sub === 'moving' || sub === '이동벽' || sub === 'rotate' || sub === '회전') { const b = bc('M'); if (kv.rpm != null) { b.mode = 'rot'; b.rpm = n('rpm'); if (kv.d != null) b.D = n('d'); } else { if (!(n('u') > 0)) throw new Error('flow moving u=<m/min> | rpm=<rpm> d=<mm>'); b.mode = 'lin'; b.U = n('u'); } if (kv.slip != null) b.slip = n('slip'); await rebuild(); return { text: b.name + ' · ' + bcWords(b) }; }
-  if (sub === 'wall' || sub === '벽') { const b = bc('#'); if (kv.theta != null) b.theta = n('theta'); await rebuild(); return { text: b.name + ' · ' + bcWords(b) }; }
+  if (sub === 'moving' || sub === '이동벽' || sub === 'rotate' || sub === '회전') { const b = bc('M'); if (!b) throw new Error(T('움직이는 벽이 없습니다 — flow side <번호> moving', 'no moving wall — flow side <n> moving')); if (kv.rpm != null) { b.mode = 'rot'; b.rpm = n('rpm'); if (kv.d != null) b.D = n('d'); } else { if (!(n('u') > 0)) throw new Error('flow moving u=<m/min> | rpm=<rpm> d=<mm>'); b.mode = 'lin'; b.U = n('u'); } if (kv.slip != null) b.slip = n('slip'); await rebuild(); return { text: b.name + ' · ' + bcWords(b) }; }
+  if (sub === 'wall' || sub === '벽') { const b = bc('#'); if (!b) throw new Error(T('벽이 없습니다', 'no wall')); if (kv.theta != null) b.theta = n('theta'); await rebuild(); return { text: b.name + ' · ' + bcWords(b) }; }
   if (sub === 'step' || sub === '단계') { const a = String(o.pos[1] || 'list').toLowerCase();
     if (a === 'clear') { MODEL.steps = [{ id: nid(), name: T('정상 운전', 'Run'), tend: 0.015 }]; }
     else if (a === 'add' || a === '추가') { if (!(n('t') > 0)) throw new Error('flow step add <name> t=<end time s> [u= q= h= temp= ramp]'); const s = { id: nid(), name: o.pos[2] || 'Step' + (MODEL.steps.length + 1), tend: n('t'), ramp: o.pos.some(p => /^ramp$/i.test(p)) || /^(1|on|true)$/i.test(kv.ramp || '') }; if (kv.u != null) s.U = n('u'); if (kv.q != null) s.q = n('q'); if (kv.h != null) s.H = n('h'); if (kv.temp != null) s.T = n('temp');
@@ -710,11 +767,13 @@ async function cmd(o) {
     saveLS(); redrawTree(); return { text: stepsResolved().map(s => `Step.${s.i + 1} ${s.name} → ${sig(s.tend)} s · U ${sig(s.U)} m/min${bc('I') ? ' · q ' + sig(s.q) : ''}${bc('R') ? ' · H ' + sig(s.H) : ''} · ${sig(s.T)} ℃${s.ramp ? ' ↗' : ''}`).join('\n') }; }
   if (sub === 'solve' || sub === '풀기') { const a = String(o.pos[1] || '').toLowerCase(); if (a === 'stop' || a === '멈춤') { solveStop(); return { text: T('멈춤을 보냈습니다', 'stop sent') }; } if (a === 'status' || a === '상태') return { text: RUN ? 't = ' + sig(RUN.time) + ' / ' + sig(RUN.tend) + ' s, ' + T('장면 ', 'frames ') + RUN.n : T('풀고 있지 않습니다', 'not solving') }; if (a === 'bg' || a === '뒤에서') { solveRun().catch(() => { }); return { text: T('크롬 안에서 풀기 시작 — flow solve status 로 진행을 봅니다', 'started — flow solve status') }; } const r = await solveRun(); return { text: r.text + (r.summary ? '\n' + r.summary.split('\n').filter(l => /h_at|t_end|steps/.test(l)).join(' | ') : '') }; }
   if (sub === 'export') { const f = await buildFlw(); if (!/^(text|글)$/.test(o.pos[1] || '')) await dl(f.name, f.text); return { text: T(`해석 입력 ${f.name} (${f.text.split('\n').length}줄) 저장 — PC 솔버 swx_flow2d 용입니다. 크롬 안에서 풀려면 flow solve`, `Saved ${f.name} for the PC solver swx_flow2d. To solve in the browser: flow solve`) }; }
-  if (sub === 'info' || sub === '정보') return { text: DOM.stats + '\n' + MODEL.bcs.map(b => b.name + ' · ' + bcWords(b)).join('\n') + '\n' + (DOM.note || '') };
+  if (sub === 'quality' || sub === '품질' || ((sub === 'mesh' || sub === '격자') && !Object.keys(kv).length && !o.pos[1])) { const q = meshQ(); if (!q) throw new Error(T('격자가 아직 없습니다 — flow new … 로 모델을 먼저 만드십시오', 'no mesh yet')); SHOW.mesh = true; SHOW.bnd = true; SHOW.q = true; timeBar(!!RES); meshBar(); draw(); return { text: q.text + (q.fix ? '\n→ ' + q.fix : ''), grade: q.gname, aspectMax: +q.arM.toFixed(3), growthMax: +q.grM.toFixed(3), cellsAcrossMin: q.thM }; }
+  if (sub === 'info' || sub === '정보') return { text: (meshQ() ? meshQ().text + '\n' : '') + DOM.stats + '\n' + MODEL.bcs.map(b => b.name + ' · ' + bcWords(b)).join('\n') + '\n' + (DOM.note || '') };
   if (sub === 'view' || sub === '시점') { const a = String(o.pos[1] || 'list').toLowerCase(); if (a === 'save' || a === '저장') return { text: T('시점 저장: ', 'view saved: ') + viewSave(o.pos[2] || kv.name) }; if (a === 'fit') { fit(); return { text: 'fit' }; } return { text: T('저장한 시점: ', 'saved views: ') + (Object.keys(viewsAll()).join(', ') || T('없음', 'none')) }; }
+  if (!RES && DOM && (sub === 'show' || sub === '보기')) { const off = v => /^(off|0|no)$/i.test(v), qk = kv.quality != null ? kv.quality : kv.q; if (kv.mesh != null) { SHOW.mesh = !off(kv.mesh); SHOW.q = false; } if (kv.bnd != null) { SHOW.bnd = !off(kv.bnd); SHOW.q = false; } if (qk != null) { SHOW.q = !off(qk); if (SHOW.q) { SHOW.mesh = true; SHOW.bnd = true; } } if (o.pos.some(p => /^(next|다음)$/i.test(p))) viewNext(); meshBar(); draw(); return { text: `mesh=${SHOW.mesh ? 'on' : 'off'} bnd=${SHOW.bnd !== false ? 'on' : 'off'} quality=${SHOW.q ? 'on' : 'off'} (` + T('결과가 없어 격자·경계 보기만 바꿈', 'no result yet: mesh/boundary view only') + ')' }; }
   if (!RES) throw new Error(T('결과가 없습니다 — [결과] 단추로 결과 폴더를 먼저 여십시오', 'no result — open a result folder with the Results button first'));
   if (sub === 'result' || sub === '결과') { const F = RES.frames, L = MODEL.mons.map(m => { const q = fluxOf(m); return q ? `${m.name}: ${sig(q.q)} mm²/s, ${T('평균', 'mean')} ${sig(q.mean)} mm/s, ${T('수지 두께', 'wet')} ${sig(q.wet * 1000)} μm` : m.name; }); return { text: T(`결과 ${F.length} 장면, t = ${sig(F[0].t)} → ${sig(F[F.length - 1].t)} s, 지금 ${sig(F[RES.at].t)} s (${stepAt(F[RES.at].t)}), 최대 속도 ${sig(RES.rng.u[1])} mm/s`, `${F.length} frames, t = ${sig(F[0].t)} → ${sig(F[F.length - 1].t)} s, now ${sig(F[RES.at].t)} s, max speed ${sig(RES.rng.u[1])} mm/s`) + '\n' + L.join('\n') }; }
-  if (sub === 'show' || sub === '보기') { const c = kv.color || kv.col; if (c) { if (!COLS[c]) throw new Error('color=u|alpha|p|mu'); SHOW.col = c; } if (kv.stream != null) { if (/^(off|0|no)$/i.test(kv.stream)) SHOW.stream = false; else { SHOW.stream = true; if (isFinite(+kv.stream)) SHOW.nstream = Math.max(1, Math.min(60, +kv.stream | 0)); } STREAM = null; } if (kv.vector != null) SHOW.vector = !/^(off|0|no)$/i.test(kv.vector); if (kv.labels != null) SHOW.labels = !/^(off|0|no)$/i.test(kv.labels); if (kv.mesh != null) SHOW.mesh = !/^(off|0|no)$/i.test(kv.mesh); if (kv.bnd != null) SHOW.bnd = !/^(off|0|no)$/i.test(kv.bnd); if (o.pos.some(p => /^(next|다음)$/i.test(p))) viewNext(); resPanel(true); timeBar(!!RES); draw(); return { text: `color=${SHOW.col} stream=${SHOW.stream ? SHOW.nstream : 'off'} vector=${SHOW.vector ? 'on' : 'off'} mesh=${SHOW.mesh ? 'on' : 'off'} bnd=${SHOW.bnd !== false ? 'on' : 'off'}` }; }
+  if (sub === 'show' || sub === '보기') { const c = kv.color || kv.col; if (c) { if (!COLS[c]) throw new Error('color=u|alpha|p|mu'); SHOW.col = c; } if (kv.stream != null) { if (/^(off|0|no)$/i.test(kv.stream)) SHOW.stream = false; else { SHOW.stream = true; if (isFinite(+kv.stream)) SHOW.nstream = Math.max(1, Math.min(60, +kv.stream | 0)); } STREAM = null; } if (kv.vector != null) SHOW.vector = !/^(off|0|no)$/i.test(kv.vector); if (kv.labels != null) SHOW.labels = !/^(off|0|no)$/i.test(kv.labels); if (kv.mesh != null) SHOW.mesh = !/^(off|0|no)$/i.test(kv.mesh); if (kv.bnd != null) SHOW.bnd = !/^(off|0|no)$/i.test(kv.bnd); { const qk = kv.quality != null ? kv.quality : kv.q; if (qk != null) { SHOW.q = !/^(off|0|no)$/i.test(qk); if (SHOW.q) { SHOW.mesh = true; SHOW.bnd = true; } } else if (kv.mesh != null || kv.bnd != null || c || kv.stream != null || kv.vector != null) SHOW.q = false; } if (o.pos.some(p => /^(next|다음)$/i.test(p))) viewNext(); resPanel(true); timeBar(!!RES); draw(); return { text: `color=${SHOW.col} stream=${SHOW.stream ? SHOW.nstream : 'off'} vector=${SHOW.vector ? 'on' : 'off'} mesh=${SHOW.mesh ? 'on' : 'off'} bnd=${SHOW.bnd !== false ? 'on' : 'off'} quality=${SHOW.q ? 'on' : 'off'}` }; }
   if (sub === 'line' || sub === '선') { const p = s => { const m = /^(-?[\d.eE+-]+),(-?[\d.eE+-]+)$/.exec(String(s || '')); if (!m) throw new Error('flow line x1,y1 x2,y2 (mm)'); return [+m[1], +m[2]]; }; const m = addLine(p(o.pos[1]), p(o.pos[2])), q = fluxOf(m); return { text: `${m.name}: ${T('통과 유량', 'flux')} ${sig(q.q)} mm²/s · ${T('평균 속도', 'mean')} ${sig(q.mean)} mm/s · ${T('수지 두께', 'wet')} ${sig(q.wet * 1000)} μm` }; }
   if (sub === 'chart' || sub === '그래프') { SHOW.chart = true; chart(); resPanel(true); return { text: T('시간 그래프를 열었습니다', 'chart opened') }; }
   if (sub === 'time' || sub === '시각') { const t = num(o.pos[1], NaN); if (!isFinite(t)) throw new Error('flow time <s>'); let bi = 0, bd = 1e300; RES.frames.forEach((f, i) => { const d = Math.abs(f.t - t); if (d < bd) { bd = d; bi = i; } }); setFrame(bi); return { text: `t = ${sig(RES.frames[bi].t)} s (${bi + 1}/${RES.frames.length})` }; }
@@ -724,11 +783,166 @@ async function cmd(o) {
   throw new Error(help);
 }
 
-window.SWFlow = { example, solve: solveRun, solveStop, solving: () => (RUN ? { time: RUN.time, tend: RUN.tend, frames: RUN.n } : null), enter, exit, on: () => ON, model: () => MODEL, domain: () => DOM, bnd: () => BND, rebuild, buildFlw, cfgText, stepsResolved, loadFiles, res: () => RES, setFrame, fluxOf, addLine, streams, show: () => SHOW, play: playStart, stop: playStop, playing: () => !!PLAY, recVideo, viewSave, views: viewsAll, cmd, cam: () => ECAM, fit,
+window.SWFlow = { meshQ: () => { const q = meshQ(); return q ? { n: q.n, nx: q.nx, ny: q.ny, cnt: q.cnt, arM: q.arM, grM: q.grM, thM: q.thM, grade: q.grade, line: q.line, text: q.text } : null; }, example, solve: solveRun, solveStop, solving: () => (RUN ? { time: RUN.time, tend: RUN.tend, frames: RUN.n } : null), enter, exit, on: () => ON, model: () => MODEL, domain: () => DOM, bnd: () => BND, rebuild, buildFlw, cfgText, stepsResolved, loadFiles, res: () => RES, setFrame, fluxOf, addLine, streams, show: () => SHOW, play: playStart, stop: playStop, playing: () => !!PLAY, recVideo, viewSave, views: viewsAll, cmd, cam: () => ECAM, fit,
   project: (x, y) => { if (!MAT || !cv) return null; const s = proj(MAT, x, y), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, hitAt, state: () => ({ on: ON, tool: TOOL, sel: SEL, cells: DOM ? DOM.nx * DOM.ny : 0, bcs: MODEL.bcs.length, steps: MODEL.steps.length, frames: RES ? RES.frames.length : 0, at: RES ? RES.at : -1, cam: !!ECAM }), tree: redrawTree, draw: drawNow,
-  diag: diagText, viewNext, viewName,
+  diag: diagText, viewNext, viewName, parts: () => MODEL.parts || [], sides: () => SIDES.map(s => ({ id: s.id, key: s.key, mid: s.mid, len: s.len, part: s.part })), geo: () => GEO, addPart, setSide, sideDlg, fdom: () => fdomText(true),
   reset: () => { playStop(); if (RUN) { try { RUN.w.terminate(); } catch (e) { } RUN = null; solveBox(); } if (ON) exit(true); try { localStorage.removeItem(LSKEY + (PROD || '_')); } catch (e) { } MODEL = blank(); DOM = null; RES = null; } };
-function boot() { css(); hook(); watchTree(); bindInput(); topBar(); PROD = prodName(); loadLS(); setTimeout(() => coat().catch(() => { }), 5000); }   // 계산 파일은 한가할 때 미리 받아 둠
+/* ───── 범용: 어셈블리 파트 → 2D 단면 → .fdom → 격자 (133번 기획서, 솔버 약속 125번 10절. 대표님 12/16 "범용 해석 모델, 파트를 당겨와서 격자") ───── */
+const isParts = () => MODEL.geo === 'parts';
+const comps = () => { const s = st(); return (s && s.ext && s.ext.scan && s.ext.scan.comps) || []; };
+const FDT = { '#': 'wall', M: 'moving', I: 'inlet', R: 'pinlet', A: 'opening', O: 'outlet', S: 'symmetry' };
+const SIDEW = [['#', '벽', 'Wall'], ['M', '움직이는 벽', 'Moving wall'], ['I', '유량 입구', 'Flow inlet'], ['R', '압력 입구(고임)', 'Pressure inlet (pool)'], ['O', '출구', 'Outlet'], ['A', '열림(대기)', 'Opening (atmosphere)'], ['S', '대칭', 'Symmetry']];
+const sideKey = w => { w = String(w || '').toLowerCase(); const m = { wall: '#', '벽': '#', moving: 'M', '이동벽': 'M', inlet: 'I', '입구': 'I', '유량입구': 'I', pinlet: 'R', '압력입구': 'R', pool: 'R', outlet: 'O', '출구': 'O', opening: 'A', open: 'A', '열림': 'A', symmetry: 'S', sym: 'S', '대칭': 'S' }; return m[w] || null; };
+let MSEQ = 800000, MW = null, GEO = null, SIDES = []; const STLC = new Map();
+function engineMesh(comp) {   // 엔진의 부품 삼각형(STL) — fem.js 와 같은 창구, 번호대만 다름
+  return new Promise(res => { const seq = ++MSEQ, t = setTimeout(() => { if (MW && MW.seq === seq) { MW = null; res(null); } }, 30000);
+    MW = { seq, f: m => { clearTimeout(t); if (!m || m.err || !m.b64) return res(null); const b = atob(m.b64), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); res(u8); } };
+    try { SW.send({ t: 'scan', op: 'mesh', comp, seq }); } catch (e) { clearTimeout(t); MW = null; res(null); } });
+}
+function meshState() { const s = st(), sc = s && s.ext && s.ext.scan; if (sc && sc.mesh && MW && sc.mesh.seq === MW.seq) { const w = MW; MW = null; try { SW.send({ t: 'scan', op: 'meshAck', seq: sc.mesh.seq }); } catch (e) { } w.f(sc.mesh); } }
+function planeMat() { const a = MODEL.plane || 'xy', o = +MODEL.off || 0;   // 단면 좌표 (u, v, w) → 세계 좌표 (열 우선). CATIA 스케치 축과 같음: yz H→Y V→Z, zx H→Z V→X
+  return a === 'yz' ? [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, o, 0, 0, 1] : a === 'zx' ? [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, o, 0, 1] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, o, 1]; }
+function sectionOf(u8, m) {   // 삼각형을 단면 평면으로 잘라 닫힌 윤곽(단면 좌표 mm)으로
+  if (!u8 || u8.length < 84) return { loops: [], open: 0 }; const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = dv.getUint32(80, true); if (84 + n * 50 > u8.length) return { loops: [], open: 0 };
+  const a = MODEL.plane || 'xy', o = +MODEL.off || 0, uvw = (x, y, z) => { if (m) { const X = m[0] * x + m[4] * y + m[8] * z + m[12], Y = m[1] * x + m[5] * y + m[9] * z + m[13], Z = m[2] * x + m[6] * y + m[10] * z + m[14]; x = X; y = Y; z = Z; } return a === 'yz' ? [y, z, x - o] : a === 'zx' ? [z, x, y - o] : [x, y, z - o]; };
+  const segs = [];
+  for (let i = 0; i < n; i++) { const q = 84 + i * 50 + 12, P = [0, 1, 2].map(k => uvw(dv.getFloat32(q + k * 12, true), dv.getFloat32(q + k * 12 + 4, true), dv.getFloat32(q + k * 12 + 8, true)));
+    const d = P.map(p => (Math.abs(p[2]) < 1e-7 ? 1e-7 : p[2])); if ((d[0] > 0) === (d[1] > 0) && (d[1] > 0) === (d[2] > 0)) continue; const X = [];
+    for (let k = 0; k < 3; k++) { const p = P[k], r = P[(k + 1) % 3], dp = d[k], dr = d[(k + 1) % 3]; if ((dp > 0) !== (dr > 0)) { const t = dp / (dp - dr); X.push([p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t]); } }
+    if (X.length === 2 && Math.hypot(X[0][0] - X[1][0], X[0][1] - X[1][1]) > 1e-7) segs.push(X); }
+  const key = p => Math.round(p[0] * 1e4) + ',' + Math.round(p[1] * 1e4), adj = new Map(); segs.forEach((s, i) => s.forEach((p, e) => { const k = key(p); (adj.get(k) || adj.set(k, []).get(k)).push([i, e]); }));
+  const used = new Uint8Array(segs.length), loops = []; let open = 0;
+  for (let i = 0; i < segs.length; i++) { if (used[i]) continue; used[i] = 1; const pts = [segs[i][0], segs[i][1]], k0 = key(segs[i][0]); let closed = false;
+    for (let guard = 0; guard < segs.length + 2; guard++) { const kc = key(pts[pts.length - 1]); if (kc === k0) { closed = true; break; } const nx = (adj.get(kc) || []).find(q => !used[q[0]]); if (!nx) break; used[nx[0]] = 1; pts.push(segs[nx[0]][1 - nx[1]]); }
+    if (!closed) { if (Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) > 1e-2) { open++; continue; } }
+    pts.pop(); let p = pts.filter((q, j) => j === 0 || Math.hypot(q[0] - pts[j - 1][0], q[1] - pts[j - 1][1]) > 1e-6);
+    for (let ch = true; ch && p.length > 3;) { ch = false; for (let j = 0; j < p.length && p.length > 3; j++) { const A = p[(j - 1 + p.length) % p.length], B = p[j], C = p[(j + 1) % p.length], ax = B[0] - A[0], ay = B[1] - A[1], bx = C[0] - B[0], by = C[1] - B[1]; if (Math.abs(ax * by - ay * bx) <= 1e-6 * Math.hypot(ax, ay) * Math.hypot(bx, by) && ax * bx + ay * by > 0) { p.splice(j, 1); j--; ch = true; } } }
+    let ar = 0; for (let j = 0; j < p.length; j++) { const A = p[j], B = p[(j + 1) % p.length]; ar += A[0] * B[1] - B[0] * A[1]; } if (p.length >= 3 && Math.abs(ar) > 1e-8) loops.push(p); }
+  return { loops, open };
+}
+const inPoly = (pt, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+function sidesOf(P, pi, out) {   // 윤곽을 꺾이는 곳(25° 넘게)에서 끊어 "변"으로. 원·둥근 곳은 한 변
+  let p = P.pts; const n = p.length, turn = k => { const A = p[(k - 1 + n) % n], B = p[k], C = p[(k + 1) % n]; return Math.abs(Math.atan2((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0]), (B[0] - A[0]) * (C[0] - B[0]) + (B[1] - A[1]) * (C[1] - B[1]))); }, CUT = 25 * Math.PI / 180;
+  let c0 = -1; for (let k = 0; k < n; k++) if (turn(k) > CUT) { c0 = k; break; } if (c0 > 0) { p = P.pts = p.slice(c0).concat(p.slice(0, c0)); }
+  const mk = (e0, e1) => { const pts = []; for (let k = e0; k <= e1 + 1; k++) pts.push(p[k % n]); let len = 0; const L = [0]; for (let k = 1; k < pts.length; k++) { len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); L.push(len); }
+    let mid = pts[0]; for (let k = 1; k < pts.length; k++) if (L[k] >= len / 2) { const t = (len / 2 - L[k - 1]) / ((L[k] - L[k - 1]) || 1); mid = [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * t, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t]; break; }
+    out.push({ id: out.length + 1, pi, e0, e1, pts, len, mid, key: '#', box: !!P.box, part: P.part || '' }); };
+  if (c0 < 0) return mk(0, n - 1); let s = 0; for (let k = 1; k <= n; k++) if (k === n || turn(k) > CUT) { mk(s, k - 1); s = k; }
+}
+async function partsGeo() {   // MODEL.parts → GEO { polys:[{role, pts, part, box}], box:[x0,y0,x1,y1], warn:[] } 와 SIDES
+  const polys = [], warn = [];
+  for (const P of MODEL.parts || []) { const c = comps().find(x => x.id === P.comp); if (!c) { warn.push(T(`${P.name}: 어셈블리에 없습니다`, `${P.name}: not in the assembly`)); continue; }
+    let u8 = STLC.get(P.comp); if (!u8) { u8 = await engineMesh(P.comp); if (u8) STLC.set(P.comp, u8); } if (!u8) { warn.push(T(`${P.name}: 형상을 받지 못했습니다`, `${P.name}: no geometry`)); continue; }
+    const S = sectionOf(u8, c.m); if (S.open) warn.push(T(`${P.name}: 닫히지 않은 윤곽 ${S.open}개를 뺐습니다`, `${P.name}: ${S.open} open outlines skipped`)); if (!S.loops.length) { warn.push(T(`${P.name}: 단면 평면이 이 파트를 지나지 않습니다`, `${P.name}: the section plane misses this part`)); continue; }
+    S.loops.forEach((L, i) => { const depth = S.loops.filter((O, j) => j !== i && inPoly(L[0], O)).length, even = depth % 2 === 0; if (P.role === 'wall') { if (even) polys.push({ role: 'solid', pts: L, part: P.name }); } else polys.push({ role: even ? 'fluid' : 'solid', pts: L, part: P.name }); }); }
+  if (polys.length && !polys.some(p => p.role === 'fluid')) {   // 벽 파트만 있으면: 둘러싼 상자가 유체, 상자 변은 열림
+    let x0 = 1e30, y0 = 1e30, x1 = -1e30, y1 = -1e30; polys.forEach(p => p.pts.forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); })); const mg = 0.25 * Math.max(x1 - x0, y1 - y0);
+    polys.unshift({ role: 'fluid', box: true, part: T('상자', 'Box'), pts: [[x0 - mg, y0 - mg], [x1 + mg, y0 - mg], [x1 + mg, y1 + mg], [x0 - mg, y1 + mg]] }); }
+  const fl = polys.filter(p => p.role === 'fluid'); let box = null; if (fl.length) { box = [1e30, 1e30, -1e30, -1e30]; fl.forEach(p => p.pts.forEach(q => { box[0] = Math.min(box[0], q[0]); box[1] = Math.min(box[1], q[1]); box[2] = Math.max(box[2], q[0]); box[3] = Math.max(box[3], q[1]); })); }
+  const sides = []; polys.forEach((P, pi) => sidesOf(P, pi, sides));
+  const tol = box ? Math.max(1e-4, 2e-3 * Math.hypot(box[2] - box[0], box[3] - box[1])) : 1e-3;
+  sides.forEach(s => { const m = (MODEL.sides || []).find(q => Math.hypot(q.p[0] - s.mid[0], q.p[1] - s.mid[1]) < tol); s.key = m ? m.key : s.box ? 'A' : '#'; });
+  GEO = { polys, box, warn }; SIDES = sides; return GEO;
+}
+const autoH = () => { const b = GEO && GEO.box; if (!b) return 1; const v = Math.max(b[2] - b[0], b[3] - b[1]) / 60; return +v.toPrecision(2); };
+const cellH = () => (MODEL.h > 0 ? +MODEL.h : autoH());
+async function fdomText(withSteps) {
+  const M = MODEL, G = GEO, f = v => (+v).toFixed(6).replace(/\.?0+$/, ''), tend = M.steps.length ? +M.steps[M.steps.length - 1].tend : 0.05, outdt = M.outdt > 0 ? M.outdt : tend / 40;
+  const X = await coat(), w = bc('#'), mw = bc('M'), pf = cfRun(X, 2, ['kind knife', 'resin ' + M.resin, 'T ' + M.T, 'mesh 0.7', 'tend ' + tend, 'outdt ' + outdt].concat(w && isFinite(w.theta) ? ['theta ' + w.theta] : [], mw && mw.slip ? ['slip_um ' + mw.slip] : []).join('\n'));
+  const props = pf.split('\n').filter(l => /^(rho_l|sigma|theta|visc|shift|T|rho_g|mu_g|slip|g|co|dtmax)\s/.test(l)), rho = flwVal(pf, 'rho_l') || 1050;
+  const I = bc('I'), R = bc('R'), U = mw ? wallU(mw) : 5, q = I && isFinite(I.q) ? I.q : 10, H = R && isFinite(R.H) ? R.H : 10;
+  BASEV = { U: U / 60, qin: q * 1e-6, pres0: rho * 9.81 * H / 1000, TK: M.T + 273.15, rho };
+  const b = G.box, h = cellH(), nc = (b[2] - b[0]) * (b[3] - b[1]) / (h * h); if (nc > 60000) throw new Error(T(`칸이 너무 많습니다(약 ${Math.round(nc).toLocaleString('en-US')}칸). [설정]에서 칸 크기를 ${sig(Math.sqrt((b[2] - b[0]) * (b[3] - b[1]) / 20000))} mm 쯤으로 키우십시오`, `Too many cells (~${Math.round(nc)}). Increase the cell size in Setup`));
+  const L = ['# Star CAD Craft Flow — 범용 영역(.fdom): 파트 단면 ' + (M.plane || 'xy') + ' @ ' + (+M.off || 0) + ' mm', 'title ' + (PROD || 'flow').replace(/\.[^.]*$/, '').replace(/\s+/g, '_') + '_parts', 'size ' + f(h), 'ratio 1.2'];
+  G.polys.forEach((P, pi) => { L.push((P.role === 'solid' ? 'solid ' : 'fluid ') + P.pts.map(p => f(p[0]) + ' ' + f(p[1])).join('  ')); SIDES.filter(s => s.pi === pi && s.key !== '#').forEach(s => { for (let k = s.e0; k <= s.e1; k++) L.push('bc ' + (k + 1) + ' ' + FDT[s.key]); }); });
+  if (M.fill !== 'empty') { const mx = (b[2] - b[0]) * 0.1 + h * 3, my = (b[3] - b[1]) * 0.1 + h * 3; L.push('liquid ' + [[b[0] - mx, b[1] - my], [b[2] + mx, b[1] - my], [b[2] + mx, b[3] + my], [b[0] - mx, b[3] + my]].map(p => f(p[0]) + ' ' + f(p[1])).join('  ')); }
+  L.push('probe ' + f((b[0] + b[2]) / 2), ...props, 'pres0 ' + (R ? BASEV.pres0 : 0).toPrecision(6), 'U ' + (mw ? BASEV.U : 0).toPrecision(8)); if (I) L.push('qin ' + BASEV.qin.toPrecision(8));
+  const ms = SIDES.find(s => s.key === 'M'); if (ms) { const a = ms.pts[0], c = ms.pts[ms.pts.length - 1]; let dx = c[0] - a[0], dy = c[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; if (Math.abs(dx) >= Math.abs(dy) ? dx < 0 : dy < 0) { dx = -dx; dy = -dy; } if (mw && mw.rev) { dx = -dx; dy = -dy; } L.push('wallmove ' + f(dx) + ' ' + f(dy)); }
+  if (M.fill !== 'empty' && SIDES.some(s => s.key === 'O')) L.push('outlet_hydro 1');   // 액체가 찬 출구: 압력을 정수압으로(0 Pa 고정이면 중력 때문에 아래로 쏠림 — 솔버 v0.2.1)
+  L.push('tend ' + tend, 'outdt ' + outdt);
+  if (withSteps) stepsResolved().forEach(s => L.push(`step ${String(s.name).replace(/\s+/g, '_')} ${s.tend} ${(mw ? s.U / 60 : 0).toPrecision(8)} ${(I ? s.q * 1e-6 : 0).toPrecision(8)} ${(s.T + 273.15).toFixed(2)} ${(R ? rho * 9.81 * s.H / 1000 : 0).toPrecision(6)} ${M.outdt > 0 ? M.outdt : 0} ${s.ramp ? 1 : 0}`));
+  return L.join('\n') + '\n';
+}
+function meshRun(fdom) {   // 솔버 쪽 격자 생성기(Worker op mesh) — 격자 코드는 솔버에만 둠
+  return new Promise((ok, no) => { let w; try { w = new Worker(BASE + 'flowsolve_worker.js'); } catch (e) { return no(e); }
+    const t = setTimeout(() => { try { w.terminate(); } catch (e) { } no(new Error(T('격자를 60초 안에 만들지 못했습니다', 'Meshing timed out'))); }, 60000), end = (e, m) => { clearTimeout(t); try { w.terminate(); } catch (x) { } e ? no(e) : ok(m); };
+    w.onerror = e => end(new Error(T('격자 생성 오류: ', 'Mesher error: ') + (e.message || ''))); w.onmessage = e => { const m = e.data || {}; if (m.t === 'mesh') end(null, m); else if (m.t === 'err') end(new Error(T('격자: ', 'mesh: ') + m.msg)); };
+    w.postMessage({ op: 'mesh', fdom }); });
+}
+function parseFlw(text) {   // 솔버 입력(.flw)에서 격자만 읽음. 좌표 m → mm, 칸 지도는 아래 줄부터
+  const L = text.split(/\r?\n/), at = k => L.findIndex(l => l.trim() === k), ix = at('xf'), iy = at('yf'), im = at('map'), nx = flwVal(text, 'nx'), ny = flwVal(text, 'ny'); if (ix < 0 || iy < 0 || im < 0 || !(nx > 0) || !(ny > 0)) throw new Error(T('격자 글을 읽지 못했습니다', 'Cannot read the mesh text'));
+  const nums = (a, b) => L.slice(a + 1, b).join(' ').trim().split(/\s+/).map(v => +v * 1000), map = L.slice(im + 1, im + 1 + ny).map(s => s.trim()).reverse(), e = /^edges\s+(\d)\s+(\d)\s+(\d)\s+(\d)/m.exec(text), el = c => (c === '1' ? 'M' : c === '2' ? 'S' : '#');
+  return { nx, ny, xf: nums(ix, iy), yf: nums(iy, im), map, edge: e ? [el(e[1]), el(e[2]), el(e[3]), el(e[4])] : ['#', '#', '#', '#'] };
+}
+async function rebuildParts() {
+  await partsGeo(); if (!GEO.box) { DOM = null; BND = []; redrawTree(); draw(); const m = GEO.warn.length ? GEO.warn.join(' · ') : T('[설정]에서 유체 영역이 될 파트를 고르십시오 (또는 트리의 부품을 Flow.1 로 끌어 놓기)', 'Pick the parts in Setup (or drag a component onto Flow.1)'); tell('Flow: ' + m); return null; }
+  const m = await meshRun(await fdomText(false)), D = parseFlw(m.flw); D.stats = String(m.report || '').trim(); D.note = GEO.warn.join('\n'); D.flw = m.flw; DOM = D; if (RES && !RUN && (RES.nx !== D.nx || RES.ny !== D.ny || RES.xf[0] !== D.xf[0])) { RES = null; STREAM = null; timeBar(false); }   // 형상·격자가 바뀌면 옛 결과는 맞지 않음
+  edges(); syncBcs(); saveLS(); redrawTree(); draw(); return D;
+}
+async function addPart(id, role) {
+  const c = comps().find(x => x.id === id); if (!c) throw new Error(T('그 부품이 어셈블리에 없습니다', 'No such component'));
+  if (!isParts()) { MODEL.geo = 'parts'; MODEL.bcs = []; MODEL.mons = []; RES = null; timeBar(false); } MODEL.parts = MODEL.parts || [];
+  const p = MODEL.parts.find(x => x.comp === id); if (p) { if (role) p.role = role; } else MODEL.parts.push({ comp: id, name: c.name || 'Part.' + id, role: role || 'fluid' });
+  STLC.delete(id); if (!ON) await enter(); await rebuild(); fit(); return c.name;
+}
+function setSide(n, key) { const s = SIDES.find(x => x.id === n); if (!s) throw new Error(T('그 번호의 변이 없습니다 (flow sides 로 목록)', 'No such side (see: flow sides)')); MODEL.sides = (MODEL.sides || []).filter(q => Math.hypot(q.p[0] - s.mid[0], q.p[1] - s.mid[1]) > 1e-4); MODEL.sides.push({ p: [+s.mid[0].toFixed(5), +s.mid[1].toFixed(5)], key }); }
+const sideWord = k => { const w = SIDEW.find(x => x[0] === k) || SIDEW[0]; return T(w[1], w[2]); };
+const sidesText = () => SIDES.map(s => `${s.id}  ${sideWord(s.key)}  ${T('길이', 'len')} ${sig(s.len)} mm  @(${sig(s.mid[0])}, ${sig(s.mid[1])})  ${s.part}`).join('\n');
+function sideDlg(n) {
+  const s = SIDES.find(x => x.id === n); if (!s) return; SEL = 'sd' + n; TOOL = 'bc'; markBars(); draw(); document.querySelector('.dlg')?.remove();
+  const bx = dlg(T('변의 경계 종류 — ', 'Side boundary — ') + T('변 ', 'Side ') + n, `
+<fieldset><legend>${esc(s.part)} · ${T('길이', 'length')} ${sig(s.len)} mm</legend>
+<div class="rw"><label>${T('종류', 'Type')}</label><select data-k="key">${SIDEW.map(w => `<option value="${w[0]}" ${w[0] === s.key ? 'selected' : ''}>${T(w[1], w[2])}</option>`).join('')}</select><span class="u"></span></div>
+<div class="note">${T('주황색 변이 지금 고른 변입니다. 정하지 않은 변은 벽입니다. 값(유량·속도·고임 높이·접촉각)은 같은 종류끼리 함께 쓰고, 확인을 누르면 이어서 값 창이 열립니다. 대칭은 영역 바깥의 가로·세로 변에만 됩니다.', 'The orange side is selected. Unset sides are walls. Values are shared by type; the value dialog opens after OK. Symmetry works on outer horizontal/vertical sides only.')}</div></fieldset>`, async x => {
+    const key = val(x, 'key'); setSide(n, key); RES = null; timeBar(false); await rebuild(); const b = bc(key); if (b) { SEL = 'bc' + b.id; redrawTree(); draw(); if ('IRM#'.includes(key)) setTimeout(() => bcDlg(b), 0); } });
+  return bx;
+}
+function setupParts() {
+  const cs = comps(), have = id => (MODEL.parts || []).find(p => p.comp === id);
+  const rows = cs.length ? cs.map(c => { const p = have(c.id); return `<div class="rw"><label style="width:58%"><input type="checkbox" data-k="p${c.id}" ${p ? 'checked' : ''}> ${esc(c.name || 'Part.' + c.id)}</label><select data-k="r${c.id}"><option value="fluid" ${!p || p.role !== 'wall' ? 'selected' : ''}>${T('유체 영역', 'Fluid region')}</option><option value="wall" ${p && p.role === 'wall' ? 'selected' : ''}>${T('벽(고체)', 'Wall (solid)')}</option></select></div>`; }).join('') : `<div class="note">${T('어셈블리에 파트가 없습니다. 먼저 유체가 차는 모양의 파트를 만드십시오.', 'No parts in the assembly yet.')}</div>`;
+  const b = dlg(T('설정 (Setup) — ', 'Setup — ') + MODEL.name, `
+<fieldset><legend>${T('형상', 'Geometry')}</legend>
+<div class="rw"><label>${T('만드는 법', 'Source')}</label><select data-k="geo"><option value="parts">${T('어셈블리 파트 (범용)', 'Assembly parts (general)')}</option><option value="knife">${T('예제 치수 틀: 나이프 코팅', 'Example template: knife coating')}</option><option value="slot">${T('예제 치수 틀: 슬롯 다이', 'Example template: slot die')}</option></select><span class="u"></span></div></fieldset>
+<fieldset><legend>${T('파트 — 체크한 파트의 단면이 해석 영역', 'Parts — checked parts form the domain')}</legend>${rows}
+<div class="note">${T('유체 영역 = 그 파트 모양에 유체가 참(파트 겉이 벽). 벽 = 유체에서 빼는 고체. 벽만 고르면 둘러싼 상자가 유체가 됩니다. 트리의 부품을 Flow.1 로 끌어 놓아도 들어갑니다.', 'Fluid region = fluid fills the part shape (its skin is the wall). Wall = solid removed from the fluid. With walls only, a surrounding box becomes the fluid.')}</div></fieldset>
+<fieldset><legend>${T('2D 단면·격자', '2D section and mesh')}</legend>
+<div class="rw"><label>${T('단면 평면', 'Section plane')}</label><select data-k="plane"><option value="xy">xy</option><option value="yz">yz</option><option value="zx">zx</option></select><span class="u"></span></div>
+${row('off', T('평면 위치(법선 방향)', 'Plane offset'), +MODEL.off || 0, 'mm')}${row('h', T('칸 크기 (빈칸 = 자동)', 'Cell size (blank = auto)'), MODEL.h > 0 ? MODEL.h : '', 'mm')}
+<div class="rw"><label>${T('처음 상태', 'Initial state')}</label><select data-k="fill"><option value="full">${T('액체로 가득', 'Full of liquid')}</option><option value="empty">${T('비어 있음(공기)', 'Empty (air)')}</option></select><span class="u"></span></div>
+<div class="note">${T('중력은 단면의 아래(−세로) 방향입니다. 경사·곡면은 칸 크기만큼 계단으로 풉니다.', 'Gravity points down (−V) in the section. Slopes and curves are stair-stepped by the cell size.')}</div></fieldset>
+<fieldset><legend>${T('수지', 'Resin')}</legend>
+<div class="rw"><label>${T('수지', 'Resin')}</label><select data-k="resin">${RESINS.map(r => `<option value="${r[0]}">${esc(T(r[1], r[2]))}</option>`).join('')}</select><span class="u"></span></div>
+${row('T', T('수지 온도', 'Resin temperature'), MODEL.T, '℃')}</fieldset>`, async bx => {
+    const parts = cs.filter(c => val(bx, 'p' + c.id)).map(c => ({ comp: c.id, name: c.name || 'Part.' + c.id, role: val(bx, 'r' + c.id) === 'wall' ? 'wall' : 'fluid' }));
+    const ch = JSON.stringify(parts) !== JSON.stringify(MODEL.parts || []) || val(bx, 'plane') !== (MODEL.plane || 'xy') || num(val(bx, 'off'), 0) !== (+MODEL.off || 0);
+    MODEL.parts = parts; MODEL.plane = val(bx, 'plane') || 'xy'; MODEL.off = num(val(bx, 'off'), 0); const h = num(val(bx, 'h'), 0); MODEL.h = h > 0 ? h : 0; MODEL.fill = val(bx, 'fill') === 'empty' ? 'empty' : 'full'; MODEL.resin = val(bx, 'resin'); MODEL.T = num(val(bx, 'T'), 25);
+    STLC.clear(); RES = null; timeBar(false); const D = await rebuild(); if (ch) fit(); if (D) tell(D.stats + (D.note ? ' — ' + D.note.split('\n').join(' · ') : '') + T(' · 3D 에서 변을 눌러 입구·출구를 정하십시오', ' · click a side in 3D to set inlets/outlets')); });
+  if (!b) return; b.querySelector('[data-k=plane]').value = MODEL.plane || 'xy'; b.querySelector('[data-k=fill]').value = MODEL.fill === 'empty' ? 'empty' : 'full'; b.querySelector('[data-k=resin]').value = MODEL.resin;
+  b.querySelector('[data-k=geo]').onchange = e => { const k = e.target.value; if (k === 'parts') return; document.querySelector('.dlg')?.remove(); MODEL.geo = 'preset'; MODEL.kind = k; MODEL.bcs = []; MODEL.mons = []; RES = null; timeBar(false); rebuild().then(() => { fit(); ACT.flow_setup(); }).catch(x => tell(x.message)); };
+}
+async function partsCmd(sub, o, kv, n) {   // 글 명령 (범용). 처리했으면 결과, 아니면 undefined
+  const find = w => { const cs = comps(), s = String(w || ''); return cs.find(c => String(c.id) === s) || cs.find(c => (c.name || '').toLowerCase() === s.toLowerCase()) || cs.find(c => (c.name || '').toLowerCase().includes(s.toLowerCase())); };
+  if (sub === 'parts' || sub === '파트') return { text: comps().map(c => `${c.id}  ${c.name}  ${(MODEL.parts || []).some(p => p.comp === c.id) ? '← ' + ((MODEL.parts.find(p => p.comp === c.id) || {}).role === 'wall' ? T('벽', 'wall') : T('유체', 'fluid')) : ''}`).join('\n') || T('어셈블리에 파트가 없습니다', 'no parts') };
+  if (sub === 'add' || sub === '넣기') { const role = o.pos.some(p => /^(wall|벽)$/i.test(p)) ? 'wall' : 'fluid', w = o.pos[1]; if (!w) throw new Error('flow add <파트 이름|번호|all> [wall|fluid]');
+    const list = /^(all|모두)$/i.test(w) ? comps() : [find(w)]; if (!list.length || !list[0]) throw new Error(T('그 파트를 못 찾았습니다 — flow parts 로 목록', 'part not found — see: flow parts')); let nm = []; for (const c of list) nm.push(await addPart(c.id, role)); return { text: T('넣음: ', 'added: ') + nm.join(', ') + (DOM ? ' — ' + DOM.stats : '') + '\n' + sidesText() }; }
+  if (sub === 'remove' || sub === '빼기') { const w = o.pos[1], c = /^(all|모두)$/i.test(w || '') ? null : find(w); if (w && !/^(all|모두)$/i.test(w) && !c) throw new Error(T('그 파트를 못 찾았습니다', 'part not found')); MODEL.parts = c ? (MODEL.parts || []).filter(p => p.comp !== c.id) : []; RES = null; timeBar(false); await rebuild(); return { text: T('남은 파트 ', 'parts left ') + MODEL.parts.length }; }
+  if (!isParts()) return undefined;
+  if (/^(plane|평면|set|설정|mesh|격자|sides|변목록|side|변)$/.test(sub) && !ON) await enter();
+  if (sub === 'plane' || sub === '평면') { const a = String(o.pos[1] || '').toLowerCase(); if (!/^(xy|yz|zx)$/.test(a)) throw new Error('flow plane xy|yz|zx [off=<mm>]'); MODEL.plane = a; if (kv.off != null) MODEL.off = n('off'); RES = null; timeBar(false); const D = await rebuild(); fit(); return { text: (D ? D.stats : T('단면 없음', 'no section')) + '\n' + sidesText() }; }
+  if (sub === 'set' || sub === '설정' || sub === 'mesh' || sub === '격자') { if (kv.h != null) MODEL.h = n('h') > 0 ? n('h') : 0; if (kv.fill) MODEL.fill = /^(empty|air|공기)$/i.test(kv.fill) ? 'empty' : 'full'; if (kv.resin) { if (!RESINS.some(r => r[0] === kv.resin)) throw new Error('resin=' + RESINS.map(r => r[0]).join('|')); MODEL.resin = kv.resin; } if (kv.t != null) MODEL.T = n('t'); if (kv.temp != null) MODEL.T = n('temp'); if (kv.off != null) MODEL.off = n('off'); RES = null; timeBar(false); const D = await rebuild(); return { text: D ? D.stats + T(` · 칸 크기 ${sig(cellH())} mm`, ` · cell ${sig(cellH())} mm`) : T('파트를 먼저 넣으십시오 (flow add)', 'add parts first (flow add)') }; }
+  if (sub === 'sides' || sub === '변목록') { if (!GEO) await rebuild(); return { text: sidesText() || T('변이 없습니다 — flow add 로 파트를 넣으십시오', 'no sides — flow add first') }; }
+  if (sub === 'side' || sub === '변') { if (!GEO) await rebuild(); const k = sideKey(o.pos[2]); if (!k || !(+o.pos[1] > 0)) throw new Error('flow side <번호> wall|moving|inlet|pinlet|outlet|opening|symmetry'); setSide(+o.pos[1], k); RES = null; timeBar(false); await rebuild(); return { text: sidesText() }; }
+  if ((sub === 'moving' || sub === '이동벽') && kv.dir != null && bc('M')) { bc('M').rev = /^(rev|-|반대)/i.test(kv.dir); }
+  return undefined;
+}
+/* 공통 해석 저장(ext/common/swanalysis.js, <Product>.<해석 이름>.Analysis_SW — 대표님 12/16 "다른 해석도 같은 스타일로 같이 저장, 해석 타입만 파일 속성에").
+   설정(영역·경계·단계·선)을 넣고, 결과는 이름·장면 수만(결과 파일은 따로) */
+let ANAREG = false;
+function anaReg() { if (ANAREG || !window.SWAnalysis || !SWAnalysis.add) return; ANAREG = true;
+  SWAnalysis.add({ id: 'flow', types: ['flow'],
+    items: () => { if (!(DOM || MODEL.bcs.length || (MODEL.parts || []).length || MODEL.mons.length || ON)) return []; return [{ name: MODEL.name || 'Flow.1', type: 'flow', model: JSON.parse(JSON.stringify(MODEL)), results: RES ? { name: RES.name || '', frames: RES.frames.length } : undefined }]; },
+    load: async d => { if (!d || !d.model) return false; const o = Object.assign({}, d.model); if (!o.geo) o.geo = 'preset'; playStop(); RES = null; STREAM = null; timeBar(false); MODEL = Object.assign(blank(), o); DOM = null; GEO = null; SIDES = []; BND = []; saveLS(); if (ON) { try { await rebuild(); } catch (e) { tell(e.message); } } redrawTree(); return true; } }); }
+function boot() { css(); hook(); watchTree(); bindInput(); topBar(); PROD = prodName(); loadLS(); setTimeout(() => { if (!isParts()) coat().catch(() => { }); }, 5000); anaReg(); window.addEventListener('load', anaReg); }   // 계산 파일은 한가할 때 미리 받아 둠
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(boot, 0)); else setTimeout(boot, 0);
 let bootN = 0; const bt = setInterval(() => { if (hook.done || ++bootN > 60) return clearInterval(bt); hook(); }, 500);
 })();
