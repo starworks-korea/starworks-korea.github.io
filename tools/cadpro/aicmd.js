@@ -233,7 +233,7 @@
   const rbLoad = async id => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); if (!SWRobotWB.shown()) SWRobotWB.enter(); for (let k = 0; k < 150 && !SWRobotWB.ready(); k++) await sleep(100); await SWRobotWB.ready(); return RB({ cmd: 'robot.load', id }); };
   // 12/16 대표님 지침서 v3 9장: 원호 점(arc), 모르는 점 종류는 ERR, 점 속도 vel=, 점 지우기·고치기, 점 목록·경로 검사·회사별 프로그램 글을 터미널로
   const RBUSE = 'robot: list | load <id> | joints … | goto x y z [rx ry rz] [L] [vel=] | point J|L [vel=] | arc vx vy vz ex ey ez [angle=] [vel=] | points | del N | set N [vel=] [type=J|L] [here] | play | clear | check | program | api | run {JSON}';
-  def('flow', '유동', 'new slot|knife|set|inlet|moving|rotate|wall|step add|export|result|show|line|chart|time|play|stop|video|view|info|exit …', ['유동(코팅) 해석을 글로: flow new knife → flow moving u=5 → flow step add 가속 t=0.004 u=10 ramp → flow export → (PC 에서 풀고) flow show stream=12 → flow line 3,0 3,0.3 → flow video mp4', 'Coating-flow analysis by text: flow new knife → moving u=5 → step add … → export → show stream=12 → line … → video mp4'], async o => { if (!window.SWFlow) throw new Error(T('유동 작업대(flow.js)를 읽지 못했습니다', 'flow.js not loaded')); return window.SWFlow.cmd(o); });
+  def('flow', '유동', 'example knife|new slot|knife|set|inlet|moving|rotate|wall|step add|solve|export|result|show|line|chart|time|play|stop|video|view|info|exit …', ['유동(코팅) 해석을 글로: flow example knife(예제를 바로 보여 줌) · 새로: flow new knife → flow moving u:5 → flow step add 가속 t:0.004 u:10 ramp → flow solve(크롬 안에서 풀기) → flow show stream:12 → flow line 3,0 3,0.3 → flow video mp4', 'Coating-flow analysis by text: flow example knife (instant demo) · new case: flow new knife → moving u:5 → step add … → solve (in the browser) → show stream:12 → line … → video mp4'], async o => { if (!window.SWFlow) throw new Error(T('유동 작업대(flow.js)를 읽지 못했습니다', 'flow.js not loaded')); return window.SWFlow.cmd(o); });
   def('robot', '로봇', 'list|load <id>|joints q1 q2 …|goto x y z [rx ry rz] [L]|point J|L [vel=]|arc vx vy vz ex ey ez [angle=]|points|del N|set N [vel=] [here]|play|clear|check|program|api|run {JSON}', ['로봇 작업대를 글로 (자세·이동·점·원호·재생·프로그램)', 'Robot workbench by text (pose, move, points, arcs, play, program)'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase(), vel = o.kv.vel !== undefined ? num(o.kv.vel, 'vel') : undefined;
     if (sub === 'list') { const r = await SWRobotWB.run({ cmd: 'robot.list' }).catch(() => null); return { text: (r && r.robots || []).map(b => `${b.id} — ${b.title}`).join('\n') || 'robot load doosan_a0509' }; }
@@ -285,7 +285,8 @@
     ['로봇', 'Robot', 'robot list; robot load <id>'],
     ['모델링', 'Modeling', 'sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3'],
     ['더 보기', 'More', 'help <명령> · aiguide (AI 안내 전체)'],
-  ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n';
+  ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n' +
+    T('  → 예제·기본값으로 먼저 돌려 결과를 보여 주고, 실제 조건(치수·속도·소재)은 그 뒤에 물어 바꾸세요.\n', '  → Run the example / defaults first and show the result; ask for the real conditions afterwards.\n');
   const help = w => {
     if (w && byName[w.toLowerCase()]) { const c = byName[w.toLowerCase()]; return `${c.name} (${c.ko}) ${c.args} — ${T(c.desc[0], c.desc[1])}`; }
     return START() + '\n' + T('커맨드 터미널 명령 (한 줄에 ; 로 여러 개, AI 에게 알려 줄 때는 aiguide):', 'Command Terminal commands (separate with ;  — for an AI, use aiguide):') + '\n' + C.map(c => `  ${c.name} ${c.args}  — ${T(c.desc[0], c.desc[1])}`).join('\n') +
@@ -317,7 +318,10 @@
     if (!c) return { ok: false, msg: T(`"${o.verb}" 은(는) 모르는 명령입니다 — help 로 목록을 보세요`, `Unknown command "${o.verb}" — type help`), line };
     const before = names(), m0 = msgNow(), n0 = nState;
     let r;
-    try { r = await c.run(o); } catch (e) { const m = String(e.message || e); return { ok: false, msg: m.startsWith(o.verb + ':') ? m : `${o.verb}: ${m}`, line }; }
+    // 안전장치(12/16): 명령이 끝나지 않으면 기다림을 끊고 ERR 를 돌려준다(AI·사람이 멈춘 줄 알고 계속 기다리지 않게). 풀기·영상 등 긴 일은 15분
+    const lim = /\b(solve|modal|video|mesh|play|example|export|run|load)\b/i.test(line) ? 900000 : 60000;
+    let tm; const to = new Promise((_, no) => { tm = setTimeout(() => no(new Error(T(`${lim / 1000}초 안에 끝나지 않아 기다림을 멈췄습니다 — 작업은 뒤에서 계속될 수 있습니다. state 로 확인하세요`, `did not finish within ${lim / 1000} s — stopped waiting (it may still be running); check with state`))), lim); });
+    try { r = await Promise.race([c.run(o), to]); clearTimeout(tm); } catch (e) { clearTimeout(tm); const m = String(e.message || e); return { ok: false, msg: m.startsWith(o.verb + ':') ? m : `${o.verb}: ${m}`, line }; }
     if (r && r.text !== undefined) return { ok: true, msg: r.text, line, read: true };
     await settle(150, 3000);
     const created = [...names()].filter(n => !before.has(n) && !/^(연속선|Chain)/.test(n));
