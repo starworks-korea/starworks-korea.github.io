@@ -233,6 +233,31 @@
   });
   const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
   const nums = a => a.map(x => num(x, 'value'));
+  // 12/16 대표님 137번: 「MESH 통합 제어」 = mesh …, 「해석 조건」 = analysis …  (옛 fem … 은 그대로 쓰임)
+  const femRun = o => C.find(c => c.name === 'fem').run(o);
+  def('mesh', 'MESH 통합 제어', 'add|size|make|quality — 스캔 메쉬: scan|check|holes|fill|clean|cut|cutball|keep|reduce|revert|apply|copy|export|planes|rebuild', ['격자·메쉬를 다루는 곳 하나(MESH 통합 제어): 해석 격자 mesh add → mesh size 4 → mesh make → mesh quality, 스캔 메쉬 고치기 mesh holes / mesh fill / mesh clean …', 'MESH Integrated Control: analysis mesh (mesh add, size, make, quality) and scan mesh repair (mesh holes, fill, clean …)'], async o => {
+    const sub = String(o.pos[0] || '').toLowerCase();
+    if (window.SWScan && SWScan.meshSubs && SWScan.meshSubs.includes(sub)) return SWScan.meshCmd(o);   // 스캔 메쉬 고치기 (스캔 글 명령 스레드)
+    const MAP = { make: ['mesh'], generate: ['mesh'], '만들기': ['mesh'], '생성': ['mesh'], quality: ['mesh', 'quality'], q: ['mesh', 'quality'], '품질': ['mesh', 'quality'], add: ['add'], '넣기': ['add'], size: ['size'], '크기': ['size'] };
+    const m = MAP[sub || 'quality']; if (!m) throw new Error(T('mesh 하위 명령: add · size · make · quality (스캔 메쉬: ', 'mesh sub-commands: add · size · make · quality (scan mesh: ') + ((window.SWScan && SWScan.meshSubs) || []).join(' · ') + ')');
+    return femRun(Object.assign({}, o, { pos: m.concat(o.pos.slice(1)) }));
+  });
+  def('analysis', '해석 조건', 'status|type static|modal|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
+    const sub = String(o.pos[0] || '').toLowerCase(), F = FE();
+    if (!sub || sub === 'status' || sub === '상태') {
+      const M = F.model(), Q = (F.quality && F.quality()) || [], R = F.res && F.res(), sm = femSum();
+      const S = { type: M.type || 'static', parts: M.parts.map(p => p.name), meshed: F.state().meshed, quality: Q.map(q => ({ name: q.name, ne: q.ne, qmin: +q.qmin.toFixed(3), armax: +q.armax.toFixed(1), bad: q.bad, warn: q.warn, inverted: q.inv, verdict: q.verdict })),
+        restraints: M.bcs.filter(b => b.type === 'fixed' || b.type === 'disp').length, loads: M.bcs.filter(b => b.type === 'force' || b.type === 'pressure').length, couplings: M.cps.length, sets: (M.nsets || []).length,
+        result: R ? { name: R.name, cols: R.cols, ...(sm || {}) } : null, run: (() => { try { return localStorage.getItem('swcad.fem.run') || 'web'; } catch (e) { return 'web'; } })() };
+      const bad = S.quality.filter(q => q.verdict === 'bad' || q.verdict === 'inverted');
+      const next = !S.parts.length ? 'mesh add' : !S.meshed ? 'mesh make' : bad.length ? 'mesh size (smaller) / mesh local → mesh make' : !S.restraints ? 'analysis fix …' : !S.loads ? 'analysis force … / pressure …' : !R ? 'analysis solve' : 'analysis result / analysis video';
+      return { text: T(`해석 ${S.type} · 파트 ${S.parts.length} · 격자 ${S.meshed ? '있음' : '없음'}${bad.length ? ' ⚠ 품질 나쁨' : ''} · 구속 ${S.restraints} · 하중 ${S.loads} · 결과 ${R ? '있음' : '없음'} → 다음: ${next}`, `analysis ${S.type} · parts ${S.parts.length} · mesh ${S.meshed ? 'yes' : 'no'}${bad.length ? ' ⚠ poor quality' : ''} · restraints ${S.restraints} · loads ${S.loads} · result ${R ? 'yes' : 'no'} → next: ${next}`), data: Object.assign(S, { next }) };
+    }
+    if (sub === 'type' || sub === '타입') { const t = String(o.pos[1] || '').toLowerCase(), K = { static: 'static', '구조': 'static', modal: 'modal', '진동': 'modal' };
+      if (t === 'flow' || t === '유동') return { text: T('유동은 flow 명령으로 시작합니다 (예: flow example knife) — 단추는 같은 「해석 조건」 묶음으로 합치는 중', 'Flow starts with the flow command (e.g. flow example knife)') };
+      if (!K[t]) throw new Error(T('타입: static(구조) · modal(진동) · flow(유동)', 'type: static · modal · flow')); F.model().type = K[t]; return { text: T('해석 타입 = ', 'analysis type = ') + K[t] }; }
+    return femRun(o);
+  });
   const rbLoad = async id => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); if (!SWRobotWB.shown()) SWRobotWB.enter(); for (let k = 0; k < 150 && !SWRobotWB.ready(); k++) await sleep(100); await SWRobotWB.ready(); return RB({ cmd: 'robot.load', id }); };
   // 12/16 대표님 지침서 v3 9장: 원호 점(arc), 모르는 점 종류는 ERR, 점 속도 vel=, 점 지우기·고치기, 점 목록·경로 검사·회사별 프로그램 글을 터미널로
   const RBUSE = 'robot: list | load <id> | joints … | goto x y z [rx ry rz] [L] [vel=] | point J|L [vel=] | arc vx vy vz ex ey ez [angle=] [vel=] | points | del N | set N [vel=] [type=J|L] [here] | play | clear | check | program | tcp x y z [rx ry rz] | origin here|clear|x y z … | mount floor|wall|ceiling | place x y z [nx ny nz] | add <id> [x y z] | use <uid> | remove <uid> | cell | import tool|env | collide on|off [stop] | save cell|all|program | export [tsv] | api | run {JSON}';

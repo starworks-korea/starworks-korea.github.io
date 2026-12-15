@@ -579,7 +579,7 @@
     'Line (With draft direction)': '선 (구배 방향 포함)', 'Reference direction': '기준 방향', 'Starting Point': '시작점',
     'Three points': '세 점', 'Whole Circle': '전체 원', 'Part Arc': '부분 호', 'Trim element 1': '요소 1 트림', 'Trim element 2': '요소 2 트림',
     'Trim elements': '요소 트림', 'Support face': '서포트 면', 'Point Using Coordinates': '좌표로 점',
-    'Product Structure Tools': '프로덕트 구조 도구', 'Sketch tools': '스케치 도구', 'Undo/Redo': '실행 취소/다시 실행', 'View': '뷰',
+    'Product Structure Tools': '프로덕트 구조 도구', 'MESH Integrated Control': 'MESH 통합 제어', 'Analysis Conditions': '해석 조건', 'Analysis File': '해석 파일', 'Sketch tools': '스케치 도구', 'Undo/Redo': '실행 취소/다시 실행', 'View': '뷰',
     'Reframe On (Fit All)': '화면에 맞추기 (전체 보기)', 'Power Input': '파워 입력',
     'Offset section': '오프셋 단면',
     'Positioning': '위치 지정', 'Position': '위치', 'First component': '첫째 컴포넌트', 'Second component': '둘째 컴포넌트', 'First': '첫째', 'Second': '둘째',
