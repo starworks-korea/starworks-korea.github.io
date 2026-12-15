@@ -1046,7 +1046,7 @@
     const ac = SW.acceptFor ? SW.acceptFor(accept) : accept;
     const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (folder) i.webkitdirectory = true; else if (ac) i.accept = ac; i.style.display = 'none'; document.body.append(i);
     let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
-    i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw|robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
+    i.onchange = async () => { const out = []; for (const f of [...i.files]) { if (folder && !/\.(part_sw|product_sw|robotcell_sw|robot_sw|robotprog_sw|machine_sw|analysis_sw)$/i.test(f.name)) continue; out.push({ name: f.name, path: (f.webkitRelativePath || f.name), file: f }); } fin(out); };
     i.addEventListener('cancel', () => fin([])); window.swAsmPick = i;   // 시험에서 파일을 넣을 수 있게 이름을 남김
     i.click();
   });
@@ -1055,6 +1055,10 @@
   let DIRSKIP = false;
   const openMany = async pre => {
     const picked = Array.isArray(pre) ? pre.slice() : await pickMany(SW.OPENACC || ((SW.CAD3D || '.Part_SW,.Product_SW') + (SW.CAD2D ? ',' + SW.CAD2D : ''))); if (!picked.length) return;   // V218: 2D(DXF·DWG·SVG·AI·PDF)도 골라 도면 새 탭으로
+    /* 12/16 해석 파일(.Analysis_SW, 127번): Product 와 함께 고르면 Product 를 연 뒤, 혼자면 바로 그 해석만 되살림 (ext/common/swanalysis.js) */
+    { const ana = picked.filter(f => /\.analysis_sw$/i.test(f.name)); if (ana.length && window.SWAnalysis) { const withP = picked.some(f => /\.product_sw$/i.test(f.name));
+      for (const f of ana) { const u8 = new Uint8Array(await f.file.arrayBuffer()); setTimeout(() => SWAnalysis.open(f.name, u8).then(r => { if (!r) say('해석 파일을 되살리지 못했습니다: ' + f.name); }), withP ? 2500 : 0); }
+      picked.splice(0, picked.length, ...picked.filter(f => !/\.analysis_sw$/i.test(f.name))); if (!picked.length) return; } }
     if (SW.sniff && SW.known) for (const f of picked) if (!SW.known(f.name)) { const u8 = new Uint8Array(await f.file.arrayBuffer()), nm = await SW.sniff(f.name, u8); if (nm !== f.name) { f.name = nm; f.path = nm; f.file = new File([u8], nm); } }   // V233.3: .bin 등은 파일 머리로
     const prod = picked.find(f => /\.product_sw$/i.test(f.name));
     /* 12/15 대표님 "그런 파일들을 열면 우리 캐드랑 자동으로 연동": 로봇 셀 파일만 열면 → 기억한 저장 폴더에서 짝 Product("<이름>.Product_SW")를 찾아 함께 엶(로봇·부품까지 다 되살림).

@@ -16,3 +16,4 @@ fem view save side      # remember the current 3D viewpoint (position, direction
 fem video mp4 view=side # MP4 (default) or GIF of one deform cycle; view= saved name or iso|front|top|…, zoom=1.5, fps=20, steps = time steps
                         # the video uses that viewpoint only (screen unchanged), so every re-run can give the same shot
 ```
+Saving: every analysis (structural, vibration, composite, flow, electromagnetic) is one file type, `<Product>.<analysis name>.Analysis_SW` (JSON; only its `type` differs: static · modal · frf · flow · em_static). It is saved together with the Product (Ctrl+S / File > Save Management shows a row like "FEM.1 · 구조 해석") and comes back when the Product is opened. Results (.frd, .vtk, csv) stay in their result folder; the file only records their names. There is no separate analysis save command.
