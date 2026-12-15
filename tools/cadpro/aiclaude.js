@@ -717,14 +717,15 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // CAD.help() 첫 화면: 짧게. 규칙·작업별 첫 명령·더 읽는 길
   const QUICK = () => [
     'Star CAD Craft AI guide (page 1). RULE 1: use text commands, not mouse/dialogs.',
-    'Run: await CAD.run("…")  (same line can be typed in the Command Terminal, bottom right; if JS is blocked type help there).',
+    'Run: await CAD.run("…") (or type it in the Command Terminal, bottom right; if JS is blocked type help there).',
     'Start per task:',
     ' flow: flow example knife',
     ' FEA: fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500; fem solve',
     ' vibration: … fem fix xmin; fem modal 6',
     ' robot: robot list; robot load <id>',
     ' model: sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3',
-    'Run the example/defaults FIRST and show the result; ask for real conditions (sizes, speed, material) after, then change them. No plan documents before a first run.',
+    'Run the example/defaults FIRST and show the result; ask for real conditions after. No plan documents before a first run.',
+    'Not in the commands (new algorithm, mesh refinement mid-run)? You build it with starworks-cae-library procedures.',
     'Options key:value. Output is cut near 1000 chars, so read more in pages:',
     ' CAD.help("rules",1) design rules (read once) · CAD.help("commands",1) · CAD.help("fem"|"flow"|"robot"|"modal"|"comp"|"code",1)',
     'Reply in Korean 존댓말 if the user writes Korean.',

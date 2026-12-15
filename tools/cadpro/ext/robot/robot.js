@@ -214,7 +214,7 @@ function resetCell(keepEnv) { if (!R || !CUR) return; disarm(); if (Link.connect
   objs.slice().forEach(o => { if (keepEnv && o.attach === 'world') return; o.group.parent && o.group.parent.remove(o.group); objs.splice(objs.indexOf(o), 1); }); PROG.steps.length = 0; pts.length = 0; trajs.length = 0; trajSeq = 0; curTraj = 0; SEL = null;
   Object.assign(st, { base: [0, 0, 0], mount: (R.mount && R.mount.type) || 'floor', yaw: (R.mount && R.mount.yaw) || 0, nrm: null, quat: null, on: '', off: 0, q: R.home.slice(), blocked: '' }); CUR.name = 'Robot.1';
   apply(); drawPath(); stash(); refreshTree(); rebuildWins(); if (cellRedraw) cellRedraw(); }
-function docWatch() { if (!started || !R || !rd || !window.SW || !SW.state) return; if (playing) { stopFlag = true; setTimeout(docWatch, 400); return; }
+function docWatch() { if (!started || !R || !rd || !window.SW || !SW.state) return; if (playing) { if (CELLDOC !== undefined && docKey() !== CELLDOC) stopFlag = true; setTimeout(docWatch, 400); return; }   // 12/16: 문서가 정말 바뀔 때만 움직임을 멈춤(로봇을 불러온 직후의 상태 갱신이 첫 이동을 74 % 에서 끊고도 OK 로 돌려주던 문제)
   const n = SW.state() || {}, docs = (n.docs || []).slice(), k = docKey(), was = CELLDOC;
   if (CELLDOC === undefined) CELLDOC = k;
   else if (CELLDOC === '' && k && S.wb === 'rb') CELLDOC = k;
@@ -1197,7 +1197,7 @@ function leave() { if (SOLO) solo(false); ENGWB = null; const vw = $id('view'); 
 addEventListener('sw-lang', () => { if (R && S.wb === 'rb') { rebuildWins(); refreshTree(); apply(); markBars(); } });
 
 /* ───── AI·다른 모듈 창구 ───── */
-async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { ok: false, error: 'Robot 작업대에 먼저 들어가야 합니다 (SWRobotWB.enter())' };
+async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load' && c.cmd !== 'robot.list' && c.cmd !== '?') return { ok: false, error: 'Robot 작업대에 먼저 들어가야 합니다 (SWRobotWB.enter())' };
   switch (c.cmd) {
     case 'robot.list': return { ok: true, robots: LIB };
     case 'robot.load': if (S.wb !== 'rb') setWB('rb'); await threeP; await loadLibrary(c.id); return { ok: !!R && R.id === c.id, robot: R && R.id };
@@ -1228,7 +1228,7 @@ async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { 
     case 'pattern.list': return { ok: true, patterns: trajs.filter(t => t.kind === 'pattern').map(t => { const [a, b] = trajRange(t.id); return { id: t.id, name: t.name, params: t.prm, first: a + 1, last: b + 1 }; }) };
     case 'pattern.delete': delTraj(c.id); drawPath(); refreshTree(); rebuildWins(); save(); return { ok: true };
     case 'robot.add': { const r = await addRobot(c.id, c.base); return r ? { ok: true, uid: r.uid, name: r.name } : { ok: false }; }
-    case 'robot.activate': return { ok: activate(robOf(c.uid)) !== false && !!CUR && CUR.uid === c.uid };
+    case 'robot.activate': { const r = robOf(c.uid); if (r && r === CUR) return { ok: true }; return { ok: !!r && activate(r) !== false && !!CUR && CUR.uid === c.uid, error: r ? undefined : 'no robot uid ' + c.uid }; }
     case 'robot.remove': return { ok: removeRobot(robOf(c.uid)) };
     case 'cellprog.set': PROG.steps.length = 0; (c.steps || []).forEach(s => PROG.steps.push({ sync: s.sync === 'end' ? 'end' : 'start', items: Object.assign({}, s.items) })); refreshTree(); rebuildWins(); save(); return { ok: true, steps: PROG.steps.length };
     case 'cellprog.check': return checkCell();
@@ -1260,6 +1260,7 @@ async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { 
     case 'origin.set': return c.clear ? setWO(null) : c.tcp ? setWO(poseOf(st.q), 'tcp') : Array.isArray(c.world) ? setWO(woFromWorld(c.world)) : Array.isArray(c.point) ? setWO(c.point) : { ok: false };
     case 'robot.hide': { const r = c.uid ? robOf(c.uid) : CUR; if (c.all) hideCell(c.on); else hideRobot(r, c.on); return { ok: true, hidden: ROBOTS.filter(x => x.R).map(x => !!(x === CUR ? st : x.st).hid) }; }
     case 'cell.snapshot': return { ok: true, cell: cellSnap() };
+    case 'robot.cell': return { ok: true, robots: ROBOTS.filter(r => r.R).map(r => ({ uid: r.uid, name: r.name, id: r.R.id, active: r === CUR, points: (r === CUR ? pts : r.pts || []).length })), objects: objs.map(o => ({ id: o.id, name: o.name, attach: o.attach })) };
     case 'cell.reset': resetCell(); save(); return { ok: true };
     case 'cell.list': return { ok: true, objects: objs.map(o => ({ id: o.id, name: o.name, attach: o.attach, pose: o.pose, scale: o.scale, size: o.size, triangles: o.tris })) };
     case 'cell.pose': { const o = objs.find(x => x.id === c.id); if (!o) return { ok: false }; if (c.pose) o.pose = c.pose.slice(0, 6); if (c.scale) o.scale = +c.scale; if (c.attach) attach(o, c.attach); apply(); if (cellRedraw) cellRedraw(); refreshTree(); return { ok: true }; }
@@ -1267,7 +1268,7 @@ async function run(c) { c = c || {}; if (!R && c.cmd !== 'robot.load') return { 
     case 'window.close': closeWin(c.id); return { ok: true };
     case 'link.send': return { ok: Link.connected, reply: await Link.send(c.line) };
     case 'link.stop': stopFlag = true; Link.stop(); setTimeout(() => { stopFlag = false; }, 300); return { ok: true };
-    default: return { ok: false, error: '모르는 명령', commands: ['robot.list', 'robot.load', 'robot.joints', 'move.goto', 'point.add', 'point.arc', 'point.list', 'point.delete', 'point.set', 'point.clear', 'prog.text', 'pattern.preview', 'pattern.add', 'pattern.update', 'pattern.list', 'pattern.delete', 'curve.add', 'curve.request', 'robot.add', 'robot.activate', 'robot.remove', 'robot.model', 'robot.place', 'robot.align', 'robot.flip', 'cell.reset', 'cellprog.set', 'cellprog.check', 'cellprog.play', 'tree.select', 'tree.props', 'traj.play', 'traj.reverse', 'traj.delete', 'check.pose', 'collide.set', 'check.path', 'sim.play', 'export', 'tcp.set', 'mount.set', 'cell.list', 'cell.pose', 'window.open', 'window.close', 'link.send', 'link.stop'] }; } }
+    default: return { ok: false, error: '모르는 명령', commands: ['robot.list', 'robot.load', 'robot.cell', 'robot.joints', 'move.goto', 'point.add', 'point.arc', 'point.list', 'point.delete', 'point.set', 'point.clear', 'prog.text', 'pattern.preview', 'pattern.add', 'pattern.update', 'pattern.list', 'pattern.delete', 'curve.add', 'curve.request', 'robot.add', 'robot.activate', 'robot.remove', 'robot.model', 'robot.place', 'robot.align', 'robot.flip', 'cell.reset', 'cellprog.set', 'cellprog.check', 'cellprog.play', 'tree.select', 'tree.props', 'traj.play', 'traj.reverse', 'traj.delete', 'check.pose', 'collide.set', 'check.path', 'sim.play', 'export', 'tcp.set', 'mount.set', 'cell.list', 'cell.pose', 'window.open', 'window.close', 'link.send', 'link.stop'] }; } }
 /* Product 저장과 맞추는 창구 (어셈블리 저장 관리·묶음 저장용).
    cell.has() 셀에 로봇이 있고 지금 문서 것인지 · cell.info() {doc, file, robots, dirty} · cell.export() {name, text(JSON 글), bytes} → 내준 뒤 저장된 것으로 표시(markSaved 로 따로도 가능)
    cell.import(객체·글·바이트) 되살리기(로봇·위치·티칭 포인트·프로그램·통합 제어) · cell.clear() 비우기 */
