@@ -32,7 +32,7 @@ const ICONS = {
   fem_disp: ['변위 지정 (면 찍기)', 'Prescribed Displacement (pick faces)'],
   fem_force: ['힘 (면 찍기, 합력)', 'Force (pick faces, total)'],
   fem_pressure: ['압력 (면 찍기)', 'Pressure (pick faces)'],
-  fem_coupling: ['구멍 커플링 → 파일럿 노드 (구멍 면 찍기)', 'Hole Coupling → Pilot Node (pick hole face)'],
+  fem_coupling: ['결합 (구멍 커플링 → 파일럿 노드 · 세트 커플링 → 기준점)', 'Coupling (hole → pilot node · node set → reference point)'],
   fem_dim: ['치수 표기 (두 점 거리)', 'Dimension (distance between two points)'],
   fem_def: ['해석 정의 8항목', 'Analysis Definition (8 items)'],
   fem_export: ['해석 입력 내보내기 (.inp 글자 파일)', 'Export Solver Input (.inp text)'],
@@ -49,7 +49,8 @@ const ICONS = {
   fem_scp: ['세트 커플링 (세트 → 기준점)', 'Set Coupling (node set → reference point)'],
 };
 // 묶음 순서는 늘 FEM File → Solver → FEM Mesh → Restraints & Loads → Couplings & Dimensions (대표님 12/15), 모두 오른쪽 막대
-const FEM_TB = 'fem_save fem_open fem_exit | fem_result fem_def fem_solver fem_solve fem_export | fem_add_part fem_size fem_local fem_mesh fem_show fem_nset fem_rp | fem_fixed fem_disp fem_force fem_pressure fem_nbc fem_amp | fem_coupling fem_scp fem_dim';
+// 12/16 대표님: 「MESH 통합 제어」(격자 만들기·도메인) + 「해석 조건」(모든 해석 공통 조건·풀기·결과), 기획 137번. 단추 24 → 21 (fem_save 는 Product 저장으로, fem_scp 는 결합에 합침)
+const FEM_TB = 'fem_result fem_open fem_exit | fem_add_part fem_nset fem_rp fem_size fem_local fem_mesh fem_show fem_dim | fem_def fem_fixed fem_disp fem_force fem_pressure fem_nbc fem_amp fem_coupling fem_solver fem_solve fem_export';
 // 묶음 이름은 index.html GNAME(첫 아이콘 기준) — fem_save 'FEM File' 등
 /* 아이콘 줄 수 기본값으로 한 번 되돌림: PC 3개씩, 휴대폰 1개씩 (대표님 12/15) */
 try { if (localStorage.getItem('swcad.tbc23312') !== '1') { localStorage.setItem('swcad.tbc23312', '1'); localStorage.removeItem('swcad.tbcols'); if (typeof tbColsApply === 'function') tbColsApply(); } } catch (e) { }
@@ -362,6 +363,11 @@ function buildFemTree() {
     ul.append(gli); }
   femExtraRows(ul);
   if (RES) { const [li, r] = rowEl('k-femr', T('결과: ', 'Result: ') + esc(RES.name), '▤', false, 'res', `${RES.col} · ${f3(RES.min)} ~ ${f3(RES.max)}`); r.onclick = e => { e.stopPropagation(); resDlg(); }; ul.append(li); }
+  // 12/16 대표님: 두 머리줄 — 「MESH 통합 제어」(파트·격자·도메인 세트·기준점·치수) / 「해석 조건」(정의·구속·하중·결합·시간 이력·풀기·결과), 137번
+  { const fid = li => (li.querySelector(':scope > .row') || {}).dataset?.femid || '', isMesh = li => /^g:(parts|mesh|loc|dim|ns|rp)/i.test(fid(li)), kids = [...ul.children];
+    const TY = { static: T('구조', 'Structural'), modal: T('진동', 'Vibration'), frf: T('주파수 응답', 'Frequency response'), flow: T('유동', 'Flow'), em_static: T('전자기장', 'Electromagnetic') };
+    const head = (id, label, glyph, list, extra) => { const [li, r] = rowEl('k-femh', label, glyph, list.length, id, extra); r.onclick = e => { e.stopPropagation(); pick({ k: 'grp', id }); }; if (list.length && !CLOSED[id]) { const u = document.createElement('ul'); list.forEach(x => u.append(x)); li.append(u); } return li; };
+    ul.replaceChildren(head('h:mesh', T('MESH 통합 제어', 'MESH Integrated Control'), '▦', kids.filter(isMesh), ''), head('h:ana', T('해석 조건', 'Analysis Conditions'), '⚙', kids.filter(l => !isMesh(l)), TY[MODEL.type || 'static'] || MODEL.type)); }
   return root;
 }
 /* 자유도 번호를 말로 — 대표님 12/15 "1 2 3 이 무엇인지 설명 가능하게" */
@@ -580,7 +586,9 @@ function cpDlg(c, fresh) {
       if (fresh && !MODEL.cps.includes(c)) MODEL.cps.push(c); PREV = null; saveLS(); redrawTree(); draw(); });
   setTool('fem_coupling'); cntText();
 }
-ACT.fem_coupling = () => { if (!MESH.size) return tell(T('먼저 격자를 생성하십시오', 'Generate a mesh first')); const n = nextNo(MODEL.cps, 'Coupling'); cpDlg({ id: nid(), name: n, rp: 'RP.' + n.split('.')[1], comp: null, seeds: [], mode: 'smooth', kind: 'kin', ux: '', uy: '', uz: '', fx: 0, fy: 0, fz: 0 }, true); };
+ACT.fem_coupling = (ev) => { if (!ev || ev.direct !== true) { const b = document.querySelector('.ib[data-n="fem_coupling"]'), r = b && b.getBoundingClientRect(); if (r && setList().length && MODEL.rps.length) return menu([{ label: T('구멍 커플링 (구멍 면 찍기 → 파일럿 노드)', 'Hole Coupling (pick hole faces → pilot node)'), fn: () => ACT.fem_coupling({ direct: true }) }, { label: T('세트 커플링 (절점 세트 → 기준점)', 'Set Coupling (node set → reference point)'), fn: () => ACT.fem_scp() }], r.left, r.bottom); }
+  ACT.fem_coupling0(); };
+ACT.fem_coupling0 = () => { if (!MESH.size) return tell(T('먼저 격자를 생성하십시오', 'Generate a mesh first')); const n = nextNo(MODEL.cps, 'Coupling'); cpDlg({ id: nid(), name: n, rp: 'RP.' + n.split('.')[1], comp: null, seeds: [], mode: 'smooth', kind: 'kin', ux: '', uy: '', uz: '', fx: 0, fy: 0, fz: 0 }, true); };
 let DIMP = null;
 function dimDlg(d, fresh) {
   dlg(T('치수 — ', 'Dimension — ') + d.name, `<p class="nt">${T('3D 에서 점 두 개를 찍으십시오 (격자 면 위)', 'Click two points on the mesh')}</p><p class="cnt">${d.a && d.b ? T('거리 ', 'Distance ') + f3(d.val) + ' mm' : ''}</p>` + inp('label', T('이름(예: W, a, B) ', 'Label (e.g. W, a, B) '), d.label || '', ''),
