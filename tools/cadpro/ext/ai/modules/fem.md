@@ -1,0 +1,18 @@
+### FEM — structural analysis (module: fem, owner: FEM thread)
+After modeling, the same .swcad can go on to a structural analysis (linear static, solved in the browser by the built-in Rust solver) and robot motion. Faces are chosen by **xmin xmax ymin ymax zmin zmax** (the flat face at that end of the model) or **at=x,y,z** (the face nearest that point).
+```
+# … modeling lines above …
+fem add                 # all components of the Product → FEM parts (FEM workbench opens)
+fem material al         # steel | al | ss | abs | pla | cfrp  (or: fem material E=70000 nu=0.33)
+fem size 4              # mesh size mm (optional; default = bounding diagonal / 20)
+fem mesh
+fem fix xmin            # clamp the face at the smallest x
+fem force xmax fz=-500  # total force in N, spread over the face (also: fem pressure zmax p=1, fem disp xmax ux=0.1)
+fem solve               # colors show von Mises; the summary goes to result.json "fem"
+fem result              # max Mises (MPa), max displacement (mm)
+fem play deform speed=1 # animate the deformation (fem play steps = time steps; fem stop)
+fem vtu                 # save results as .vtu (ParaView: Slice, Plot Over Line, Warp By Vector)
+fem view save side      # remember the current 3D viewpoint (position, direction, zoom) as "side"; fem view list
+fem video mp4 view=side # MP4 (default) or GIF of one deform cycle; view= saved name or iso|front|top|…, zoom=1.5, fps=20, steps = time steps
+                        # the video uses that viewpoint only (screen unchanged), so every re-run can give the same shot
+```

@@ -104,6 +104,19 @@ view iso
 // AI 안내서 — 한 곳에서 만들고 모든 길에 같은 글을 준다 (12/15 대표님 "처음 AI 시스템에 접속할 때 AI 가 스스로 알게, 내가 주는 게 아니라")
 //  · VS Code 폴더: CLAUDE.md·AGENTS.md·GEMINI.md 자동(Claude Code·Codex·Gemini CLI 가 세션 시작 때 스스로 읽음) + SWCAD_GUIDE.md·SWCAD_RULES.md
 //  · 크롬 AI: CAD.help() 첫 호출 / 페이지 숨은 글 #ai-guide,  · WebMCP: 첫 도구 호출 답 앞,  · CAD 안 API 대화: 시스템 글
+// 모듈 안내 조각 — ext/ai/modules/<모듈>.md (index.json 순서). 각 모듈 스레드가 코드와 같은 커밋에서 고침 (12/16 대표님 "해석 프로그램을 만들면 AI 안내서도 같이")
+const MODS = { text: '', at: 0 };
+const MODBASE = document.currentScript && document.currentScript.src ? document.currentScript.src.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + '../ai/modules/' : location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'ext/ai/modules/';
+async function loadMods() {
+  try {
+    const ix = await (await fetch(MODBASE + 'index.json', { cache: 'no-cache' })).json(); const out = [];
+    for (const m of ix.modules || []) { try { const r = await fetch(MODBASE + m + '.md', { cache: 'no-cache' }); if (r.ok) out.push((await r.text()).trim()); } catch (e) {} }
+    MODS.text = out.join('\n\n'); MODS.at = Date.now();
+  } catch (e) {}
+  return MODS.text;
+}
+const modsReady = loadMods();
+const modText = () => MODS.text || '(module guides are loading — ask again in a moment, or read ext/ai/modules/*.md)';
 function guide(kind) {
   const cmds = (SW.commands ? SW.commands() : []).filter(c => !/^(ipc|cmd|macro|wait)$/.test(c.name));
   const folder = kind !== 'browser';
@@ -157,30 +170,8 @@ Start state: each run starts a fresh **Product (assembly) with one Part edited i
 Two-way: work done on the screen (menus, buttons, Command Terminal) is appended to the end of the .swcad — typed commands as they are, menu actions as \`ipc {…}\` lines (replayable; keep them as they are or rewrite them as commands). Work the code cannot rebuild (opened files, FEM, scan, robot) is written as a \`# (screen) …\` comment; the next run redraws from the code without asking and result.json \`warn\` says what screen work was dropped. View-only actions (camera, robot view) are not written.
 Notes: enter a sketch with \`sketch xy|yz|zx|Plane.N\`; points are \`x,y\` in that sketch plane (yz: H→Y V→Z, zx: H→Z V→X). \`pad\`/\`pocket\` close the sketch themselves and use the last closed sketch.
 \`hole\`, \`fillet\`, \`chamfer\`, \`shell\` act on the active body. **\`hole x= y=\` are offsets from the center of the body's top face**, not sketch coordinates (a 80×40 block made by \`rect 0,0 80,40\` has its holes at x=-25…25, y=-5…5). Tree names look like Sketch.1, Pad.1, Pocket.1. The CAD often starts in a Product (Product1 with Part1); in a Product, \`sketch xy\` edits the current part in place.
-## Analysis (FEM) and robot in the same file
-After modeling, the same .swcad can go on to a structural analysis (linear static, solved in the browser by the built-in Rust solver) and robot motion. Faces are chosen by **xmin xmax ymin ymax zmin zmax** (the flat face at that end of the model) or **at=x,y,z** (the face nearest that point).
-\`\`\`
-# … modeling lines above …
-fem add                 # all components of the Product → FEM parts (FEM workbench opens)
-fem material al         # steel | al | ss | abs | pla | cfrp  (or: fem material E=70000 nu=0.33)
-fem size 4              # mesh size mm (optional; default = bounding diagonal / 20)
-fem mesh
-fem fix xmin            # clamp the face at the smallest x
-fem force xmax fz=-500  # total force in N, spread over the face (also: fem pressure zmax p=1, fem disp xmax ux=0.1)
-fem solve               # colors show von Mises; the summary goes to result.json "fem"
-fem result              # max Mises (MPa), max displacement (mm)
-fem play deform speed=1 # animate the deformation (fem play steps = time steps; fem stop)
-fem vtu                 # save results as .vtu (ParaView: Slice, Plot Over Line, Warp By Vector)
-fem view save side      # remember the current 3D viewpoint (position, direction, zoom) as "side"; fem view list
-fem video mp4 view=side # MP4 (default) or GIF of one deform cycle; view= saved name or iso|front|top|…, zoom=1.5, fps=20, steps = time steps
-                        # the video uses that viewpoint only (screen unchanged), so every re-run can give the same shot
-\`\`\`
-### Robot (Starworks robot-control guide v3, short form)
-Robots (id): Doosan A0509 \`doosan_a0509\` (DRL, reach 900 mm), A0912 \`doosan_a0912\`, Epson T6-B602S SCARA \`epson_t6b602s\` (SPEL+, reach 600 mm), LS6 \`epson_ls6b602s\`, Denso VS060 \`denso_vs060\` (PacScript, reach 605 mm), router \`router_mr_lm6090\`, MCT \`mct_3axis\`.
-Commands: \`robot list\` · \`robot load <id>\` · \`robot joints q1 … q6\` · \`robot goto x y z [rx ry rz] [L] [vel=]\` · \`robot point J|L [vel=mm/s or °/s]\` · \`robot arc vx vy vz ex ey ez [angle=deg] [vel=]\` (arc from the last point through the via point to the end; \`angle=360\` = full circle) · \`robot points\` · \`robot del N\` · \`robot set N [vel=] [type=J|L] [here]\` · \`robot play\` · \`robot clear\` · \`robot check\` (path + pose) · \`robot program\` (DRL / SPEL+ / PacScript text for the loaded robot) · \`robot api\` (list for \`robot run {"cmd":…}\`).
-Order: load → clear → goto + point (first point J) → arc / more points → play → check → program. Point types other than J and L are an error.
-Circles: use \`robot arc\`, not many short L moves (16 lines on R 100 = 1.9 mm error). The program turns arcs into each maker's arc command — Doosan \`movec(via, end, angle=)\`, Epson \`Arc\` (XY plane) / \`Arc3\` (3D) split into half arcs joined with CP, Denso \`Move C\`. Epson/Denso arc output must be checked against the manual before use.
-Safety: never move a real robot unless the user asks and someone is at the E-stop; first real test ≤ 100 mm/s with 10–30 % override; never send points beyond the reach above; do not invent robot commands that are not listed — say "not available"; report simulation results as simulation, not as real motion.
+## Analysis, robot and other modules in the same file
+${modText()}
 Every run starts again from an empty Product, so keep the modeling lines above the fem/robot lines. result.json gets \`fem: {maxMises, maxDisp, nodes}\` after fem solve.
 
 Only the commands in this table exist — do not invent others; if something is missing, say so to the user.
@@ -191,6 +182,7 @@ ${folder ? 'The full design rules built into the CAD are in **SWCAD_RULES.md** i
 }
 const MARK_A = '<!-- STAR-CAD-CRAFT GUIDE START (written by the CAD; edits inside are replaced) -->', MARK_B = '<!-- STAR-CAD-CRAFT GUIDE END -->';
 async function placeGuides() {
+  await modsReady;
   const g = guide('folder');
   await writeFile('SWCAD_GUIDE.md', g);                         // 명령 목록은 CAD 판에 맞춰 늘 새로
   let rules = ''; try { rules = window.SWAIRules ? await SWAIRules.text() : ''; } catch (e) {}
@@ -414,10 +406,10 @@ if (EMB) {
       S.last = res; chip(res.ok ? 'ok' : 'err');
       let png = null; try { const b = await shot(); if (b) png = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); } catch (x) {}
       post({ op: 'result', name: d.name, seq: d.seq, res, png }); }
-    if (d.op === 'guide') { let rules = ''; try { rules = window.SWAIRules ? await SWAIRules.text() : ''; } catch (x) {} post({ op: 'guide', guide: guide('folder'), rules }); }
+    if (d.op === 'guide') { await modsReady; let rules = ''; try { rules = window.SWAIRules ? await SWAIRules.text() : ''; } catch (x) {} post({ op: 'guide', guide: guide('folder'), rules }); }
   });
   (async () => { for (let k = 0; k < 1200 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100); await sleep(800); post({ op: 'ready', ver: (document.getElementById('ver') || {}).textContent || '' }); })();
 }
 
-window.SWCode = { connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
+window.SWCode = { modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
 })();
