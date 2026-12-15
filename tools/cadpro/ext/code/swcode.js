@@ -1,0 +1,326 @@
+/* 스타캐드 크래프트 — 코드 모델링 (VC 기획서, 대표님 12/15 "모델링은 코드, VS Code 에서 AI 에게 시키면 실시간으로 바뀌게")
+   - 폴더를 한 번 연결하면 그 폴더의 .swcad 파일을 감시한다. 저장될 때마다 모델을 비우고 처음부터 다시 실행해 그린다.
+   - .swcad = 글 명령(aicmd.js, help 목록) + let 변수 · {식} · for/repeat … end
+   - 실행 결과를 같은 폴더에 이름.result.json + 이름.png 로 쓴다 → VS Code 의 AI(Claude Code·Codex·Gemini CLI 아무거나)가 읽고 스스로 고친다.
+   - 폴더에 AI 안내 파일(SWCAD_GUIDE.md, CLAUDE.md·AGENTS.md·GEMINI.md)을 놓는다. 이미 있으면 덮어쓰지 않는다.
+   규칙(46번): eval·동적 import 없음(식 계산기는 아래에 직접), 알림은 say/notice. 폴더 고르기가 막힌 아티팩트 틀 안에서는 안내만. */
+(() => {
+'use strict';
+if (!window.SW || typeof SW.run !== 'function') return;
+const ko = () => !(window.SWLang && SWLang.lang === 'en') && !(window.SWLang && SWLang.ko === false);
+const T = (k, e) => (ko() ? k : e);
+const tell = t => { if (typeof say === 'function') say(t); else { const m = document.getElementById('msg'); if (m) m.textContent = t; } };
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+const EXT = /\.swcad$/i;
+
+/* ───────── 1. 식 계산기 (eval 없음) ───────── */
+const FN = { sin: x => Math.sin(x * Math.PI / 180), cos: x => Math.cos(x * Math.PI / 180), tan: x => Math.tan(x * Math.PI / 180),
+  asin: x => Math.asin(x) * 180 / Math.PI, acos: x => Math.acos(x) * 180 / Math.PI, atan: x => Math.atan(x) * 180 / Math.PI, atan2: (y, x) => Math.atan2(y, x) * 180 / Math.PI,
+  sqrt: Math.sqrt, abs: Math.abs, min: Math.min, max: Math.max, round: Math.round, floor: Math.floor, ceil: Math.ceil, pow: Math.pow, hypot: Math.hypot };
+const CONST = { pi: Math.PI, PI: Math.PI };
+function calc(src, vars) {
+  const s = String(src); let i = 0;
+  const err = m => { throw new Error(T(`식 "${s}": ${m}`, `expression "${s}": ${m}`)); };
+  const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  const peek = () => { ws(); return s[i]; };
+  const primary = () => {
+    ws(); const c = s[i];
+    if (c === '(') { i++; const v = add(); if (peek() !== ')') err(T(') 가 없습니다', 'missing )')); i++; return v; }
+    if (c === '-') { i++; return -power(); }
+    if (c === '+') { i++; return power(); }
+    const mn = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i)); if (mn) { i += mn[0].length; return +mn[0]; }
+    const mi = /^[A-Za-z_가-힣][A-Za-z0-9_가-힣]*/.exec(s.slice(i));
+    if (mi) { i += mi[0].length; const id = mi[0];
+      if (peek() === '(') { const f = FN[id.toLowerCase()]; if (!f) err(T(`모르는 함수 ${id}`, `unknown function ${id}`)); i++; const a = []; if (peek() !== ')') { a.push(add()); while (peek() === ',') { i++; a.push(add()); } } if (peek() !== ')') err(T(') 가 없습니다', 'missing )')); i++; return f(...a); }
+      if (Object.prototype.hasOwnProperty.call(vars, id)) return vars[id];
+      if (Object.prototype.hasOwnProperty.call(CONST, id)) return CONST[id];
+      err(T(`정하지 않은 변수 ${id} (let ${id} = … 먼저)`, `undefined variable ${id} (use let ${id} = … first)`)); }
+    err(T(`${c === undefined ? '끝' : c} 을(를) 읽을 수 없습니다`, `unexpected ${c === undefined ? 'end' : c}`));
+  };
+  const power = () => { const b = primary(); if (peek() === '^') { i++; return Math.pow(b, power()); } return b; };
+  const mul = () => { let v = power(); for (;;) { const c = peek(); if (c === '*' || c === '/' || c === '%') { i++; const r = power(); v = c === '*' ? v * r : c === '/' ? v / r : v % r; } else return v; } };
+  const add = () => { let v = mul(); for (;;) { const c = peek(); if (c === '+' || c === '-') { i++; const r = mul(); v = c === '+' ? v + r : v - r; } else return v; } };
+  const v = add(); ws(); if (i < s.length) err(T(`"${s.slice(i)}" 을(를) 읽을 수 없습니다`, `cannot read "${s.slice(i)}"`));
+  if (!isFinite(v)) err(T('값이 숫자가 아닙니다(0 으로 나눔?)', 'not a finite number (division by 0?)'));
+  return v;
+}
+const fmt = v => { const r = Math.round(v * 1e6) / 1e6; return String(Object.is(r, -0) ? 0 : r); };
+
+/* ───────── 2. 펼치기: let · {식} · for/repeat … end → 실행할 줄 목록 [{n, src, text}] ───────── */
+function expand(text) {
+  const raw = String(text).replace(/^﻿/, '').split(/\r?\n/);
+  const L = raw.map((s, k) => ({ n: k + 1, s: s.replace(/\s+(#|\/\/).*$/, '').trim() })).filter(o => o.s && !/^(#|\/\/)/.test(o.s));
+  const vars = {}, out = [];
+  const sub = (s, n) => s.replace(/\{([^{}"':]+)\}/g, (_, e) => { try { return fmt(calc(e, vars)); } catch (x) { x.line = n; throw x; } });
+  const blockEnd = (k) => { let d = 0; for (let j = k; j < L.length; j++) { if (/^(for|repeat)\b/i.test(L[j].s)) d++; else if (/^end\b/i.test(L[j].s)) { d--; if (d === 0) return j; } } const e = new Error(T(`${L[k].n}째 줄의 ${L[k].s.split(/\s/)[0]} 에 맞는 end 가 없습니다`, `line ${L[k].n}: no matching end`)); e.line = L[k].n; throw e; };
+  let guard = 0;
+  const walk = (a, b) => {
+    for (let k = a; k < b; k++) {
+      const { n, s } = L[k]; if (++guard > 20000) { const e = new Error(T('줄이 2만 개를 넘습니다(반복이 너무 큼)', 'more than 20000 lines (loop too big)')); e.line = n; throw e; }
+      let m;
+      if ((m = /^let\s+([A-Za-z_가-힣][A-Za-z0-9_가-힣]*)\s*=\s*(.+)$/i.exec(s))) { try { vars[m[1]] = calc(m[2], vars); } catch (x) { x.line = n; throw x; } continue; }
+      if ((m = /^for\s+([A-Za-z_가-힣][A-Za-z0-9_가-힣]*)\s*=\s*(.+?)\s+to\s+(.+?)(?:\s+step\s+(.+))?$/i.exec(s))) {
+        const e = blockEnd(k); let a0, b0, st; try { a0 = calc(m[2], vars); b0 = calc(m[3], vars); st = m[4] ? calc(m[4], vars) : (b0 >= a0 ? 1 : -1); } catch (x) { x.line = n; throw x; }
+        if (!st) { const x = new Error('step = 0'); x.line = n; throw x; }
+        for (let v = a0; st > 0 ? v <= b0 + 1e-9 : v >= b0 - 1e-9; v += st) { vars[m[1]] = v; walk(k + 1, e); }
+        k = e; continue; }
+      if ((m = /^repeat\s+(.+?)(?:\s+as\s+([A-Za-z_가-힣][A-Za-z0-9_가-힣]*))?$/i.exec(s))) {
+        const e = blockEnd(k); let N; try { N = Math.round(calc(m[1], vars)); } catch (x) { x.line = n; throw x; }
+        const nm = m[2] || 'i'; for (let v = 0; v < N; v++) { vars[nm] = v; walk(k + 1, e); } k = e; continue; }
+      if (/^end\b/i.test(s)) { const x = new Error(T('짝 없는 end', 'end without for/repeat')); x.line = n; throw x; }
+      out.push({ n, src: s, text: sub(s, n) });
+    }
+  };
+  walk(0, L.length);
+  return { lines: out, vars };
+}
+
+/* ───────── 3. 폴더·파일 ───────── */
+const S = { dir: null, file: null, stamp: {}, obs: null, poll: 0, busy: false, again: false, last: null, fitted: false, on: false, deb: 0 };
+const canFS = (() => { try { return typeof window.showDirectoryPicker === 'function' && window.self === window.top; } catch (e) { return false; } })();
+const idb = (mode, fn) => new Promise((ok, no) => { const r = indexedDB.open('swcode', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onerror = () => no(r.error);
+  r.onsuccess = () => { try { const tx = r.result.transaction('h', mode); const q = fn(tx.objectStore('h')); tx.oncomplete = () => ok(q && q.result); tx.onerror = () => no(tx.error); } catch (e) { no(e); } }; });
+const writeFile = async (name, data) => { const h = await S.dir.getFileHandle(name, { create: true }); const w = await h.createWritable(); await w.write(data); await w.close(); };
+const exists = async name => { try { await S.dir.getFileHandle(name); return true; } catch (e) { return false; } };
+const listSw = async () => { const o = []; for await (const [nm, h] of S.dir.entries()) if (h.kind === 'file' && EXT.test(nm)) { const f = await h.getFile(); o.push({ nm, t: f.lastModified, size: f.size, f }); } return o; };
+
+const EXAMPLE = `# 스타캐드 크래프트 코드 모델 (.swcad) — 저장하면 CAD 화면이 바로 다시 그려집니다
+# 문법: 글 명령 한 줄에 하나 + let 변수, {식}, for/repeat … end.  명령 목록은 SWCAD_GUIDE.md
+let W = 80      # 가로 mm
+let H = 40      # 세로 mm
+let T = 10      # 두께 mm
+let D = 8       # 구멍 지름
+
+sketch xy
+rect 0,0 {W},{H}
+pad length={T}
+hole d={D} depth={T} x={-(W/2-15)} y=0   # hole x,y = 윗면 가운데 기준
+hole d={D} depth={T} x={W/2-15} y=0
+fillet r=2
+view iso
+`;
+// AI 안내서 — 한 곳에서 만들고 모든 길에 같은 글을 준다 (12/15 대표님 "처음 AI 시스템에 접속할 때 AI 가 스스로 알게, 내가 주는 게 아니라")
+//  · VS Code 폴더: CLAUDE.md·AGENTS.md·GEMINI.md 자동(Claude Code·Codex·Gemini CLI 가 세션 시작 때 스스로 읽음) + SWCAD_GUIDE.md·SWCAD_RULES.md
+//  · 크롬 AI: CAD.help() 첫 호출 / 페이지 숨은 글 #ai-guide,  · WebMCP: 첫 도구 호출 답 앞,  · CAD 안 API 대화: 시스템 글
+function guide(kind) {
+  const cmds = (SW.commands ? SW.commands() : []).filter(c => !/^(ipc|cmd|macro|wait)$/.test(c.name));
+  const folder = kind !== 'browser';
+  return `# Star CAD Craft (스타 CAD 크래프트 / Starworks Craft CAD) — AI guide
+
+Star CAD Craft is a 3D CAD that runs in the browser (Rust/WebAssembly engine, CATIA-like workbenches: Part Design, Sketcher, GSD, Assembly, Drafting, Robot, FEM).
+Units are **mm and degrees**. Put the bottom face on the XY plane (Z=0) and main edges along X/Y. Reply to the user in Korean (polite 존댓말) when they write Korean.
+
+## How you can drive it
+1. **Code file (.swcad)** — the model *is* a text program. In a folder connected from the CAD (Tools > Code Modeling: Connect Folder), every save of a \`*.swcad\` file makes the CAD clear the model and re-run the whole file, then write back
+   - \`<name>.result.json\` — \`ok\`, \`error {line, msg, src}\`, every executed line with OK/ERR, created tree names, final tree, variables, elapsed ms, \`time\`
+   - \`<name>.png\` — picture of the 3D view after the run
+   Loop: edit + save → wait ~2 s → read result.json (its \`time\` must be newer than your save) → fix \`error.line\` → save again.
+2. **Command Terminal** (status bar input, "커맨드 터미널") — the same commands, typed one line at a time.
+3. **In the page with JavaScript** (Claude in Chrome etc.): \`await CAD.run("sketch xy; rect 0,0 100,50; pad length=20")\`, \`await CAD.state()\`, \`await CAD.look()\`, \`CAD.click / drag / type / key / menu\`. \`SW.run(text)\` is the raw form. \`SWCode.runText(swcadText)\` runs a whole .swcad program (variables and loops included).
+
+## .swcad syntax
+| line | meaning |
+|---|---|
+| \`# …\` or \`// …\` | comment (also at line end) |
+| \`let NAME = expr\` | variable (can be set again) |
+| \`{expr}\` | replaced by the computed number inside any command line |
+| \`for i = 0 to 3 [step 1]\` … \`end\` | loop |
+| \`repeat N [as k]\` … \`end\` | loop N times, counter \`i\` (or k) = 0,1,… |
+| anything else | one CAD command (table below); \`;\` also separates commands |
+
+Expressions: \`+ - * / % ^ ( )\`, \`sin cos tan asin acos atan atan2\` (degrees), \`sqrt abs min max round floor ceil pow hypot\`, \`pi\`.
+
+\`\`\`
+# bracket.swcad
+let W = 80
+let H = 40
+let T = 10
+sketch xy
+rect 0,0 {W},{H}
+pad length={T}
+for k = 0 to 2
+  hole d=6 depth={T} x={(k-1)*25} y=0   # hole x,y are measured from the CENTER of the body top face
+end
+fillet r=2
+view iso
+\`\`\`
+
+## Commands (from the running CAD, ${new Date().toISOString().slice(0, 10)})
+| command | args | meaning |
+|---|---|---|
+${cmds.map(c => `| \`${c.name}\` | ${String(c.args || '').replace(/\|/g, '\\|')} | ${String(c.desc || '').replace(/\|/g, '/')} |`).join('\n')}
+
+Notes: enter a sketch with \`sketch xy|yz|zx|Plane.N\`; points are \`x,y\` in that sketch plane (yz: H→Y V→Z, zx: H→Z V→X). \`pad\`/\`pocket\` close the sketch themselves and use the last closed sketch.
+\`hole\`, \`fillet\`, \`chamfer\`, \`shell\` act on the active body. **\`hole x= y=\` are offsets from the center of the body's top face**, not sketch coordinates (a 80×40 block made by \`rect 0,0 80,40\` has its holes at x=-25…25, y=-5…5). Tree names look like Sketch.1, Pad.1, Pocket.1. The CAD often starts in a Product (Product1 with Part1); in a Product, \`sketch xy\` edits the current part in place.
+Only the commands in this table exist — do not invent others; if something is missing, say so to the user.
+
+## Starworks design rules
+${folder ? 'The full design rules built into the CAD are in **SWCAD_RULES.md** in this folder — read it once and follow it for the whole session.' : 'The full design rules built into the CAD: `await CAD.rules()` (the first `CAD.help()` call already returns them).'}
+`;
+}
+const MARK_A = '<!-- STAR-CAD-CRAFT GUIDE START (written by the CAD; edits inside are replaced) -->', MARK_B = '<!-- STAR-CAD-CRAFT GUIDE END -->';
+async function placeGuides() {
+  const g = guide('folder');
+  await writeFile('SWCAD_GUIDE.md', g);                         // 명령 목록은 CAD 판에 맞춰 늘 새로
+  let rules = ''; try { rules = window.SWAIRules ? await SWAIRules.text() : ''; } catch (e) {}
+  if (rules) await writeFile('SWCAD_RULES.md', '# Starworks design rules (built into Star CAD Craft)\n\n' + rules);
+  // 각 AI 도구가 세션 시작 때 스스로 읽는 이름. 사람이 쓴 글이 있으면 그대로 두고 표시한 칸만 바꿈
+  for (const [f, imp] of [['CLAUDE.md', '@SWCAD_RULES.md'], ['AGENTS.md', 'Also read SWCAD_RULES.md in this folder once.'], ['GEMINI.md', '@SWCAD_RULES.md']]) {
+    let old = ''; try { old = await (await (await S.dir.getFileHandle(f)).getFile()).text(); } catch (e) {}
+    const block = MARK_A + '\n' + g + (rules ? '\n' + imp + '\n' : '') + MARK_B;
+    const i = old.indexOf(MARK_A), j = old.indexOf(MARK_B);
+    const out = i >= 0 && j > i ? old.slice(0, i) + block + old.slice(j + MARK_B.length) : (old ? old.replace(/\s*$/, '\n\n') : '') + block + '\n';
+    if (out !== old) await writeFile(f, out);
+  }
+}
+
+/* ───────── 4. 실행 ───────── */
+const shot = async () => {
+  try { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const v = document.getElementById('view') || document.body; const cv = [...v.querySelectorAll('canvas')].filter(c => c.width > 40 && c.height > 40).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    if (!cv) return null; const k = Math.min(1, 1280 / cv.width), c2 = document.createElement('canvas'); c2.width = Math.round(cv.width * k); c2.height = Math.round(cv.height * k);
+    const g = c2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c2.width, c2.height); g.drawImage(cv, 0, 0, c2.width, c2.height);
+    return await new Promise(r => c2.toBlob(r, 'image/png'));
+  } catch (e) { return null; }
+};
+const resetModel = async () => {
+  const st = () => SW.state() || {};
+  if ((st().docs || []).length) { SW.cmd('CloseAllDocuments'); for (let k = 0; k < 40 && (st().docs || []).length; k++) await sleep(50); }
+  if (st().wb === 'sk') SW.cmd('ExitSketcher');
+};
+async function runText(text, name) {
+  const t0 = performance.now(), res = { file: name || '(text)', time: new Date().toISOString(), ok: true, ms: 0, lines: [], error: null, tree: [], vars: {} };
+  let ex;
+  try { ex = expand(text); res.vars = Object.fromEntries(Object.entries(ex.vars).map(([k, v]) => [k, +fmt(v)])); }
+  catch (e) { res.ok = false; res.error = { line: e.line || 0, msg: String(e.message || e) }; res.ms = Math.round(performance.now() - t0); return res; }
+  await resetModel();
+  for (const L of ex.lines) {
+    const r = await SW.run(L.text); const ln = (r.lines || [])[0] || {};
+    const one = { line: L.n, src: L.src, run: L.text, ok: !!r.ok, msg: String(r.msg || ''), created: r.created || [] };
+    if (L.text !== L.src) one.run = L.text; else delete one.run;
+    res.lines.push(one);
+    if (!r.ok) { res.ok = false; res.error = { line: L.n, msg: one.msg, src: L.src }; break; }
+    if (!S.on && !S.manual) break;
+  }
+  if (!S.fitted && res.ok) { SW.cmd('FitAll'); S.fitted = true; await sleep(150); }
+  res.tree = SW.tree ? SW.tree().map(n => n.name) : [];
+  res.ms = Math.round(performance.now() - t0);
+  return res;
+}
+async function runFile(force) {
+  if (!S.dir) return;
+  if (S.busy) { S.again = true; return; }
+  S.busy = true;
+  try {
+    do {
+      S.again = false;
+      const files = await listSw();
+      if (!files.length) { chip('none'); break; }
+      // 고른 파일이 없거나 사라졌으면 가장 최근에 바뀐 .swcad
+      let f = files.find(x => x.nm === S.file);
+      const changed = files.filter(x => S.stamp[x.nm] !== x.t + ':' + x.size);
+      if (changed.length && !force) f = changed.sort((a, b) => b.t - a.t)[0];
+      if (!f) f = files.sort((a, b) => b.t - a.t)[0];
+      files.forEach(x => { S.stamp[x.nm] = x.t + ':' + x.size; });
+      if (!force && !changed.length) break;
+      S.file = f.nm; force = false;
+      chip('run');
+      const text = await f.f.text();
+      const res = await runText(text, f.nm);
+      S.last = res;
+      const base = f.nm.replace(EXT, '');
+      try { await writeFile(base + '.result.json', JSON.stringify(res, null, 2));
+        const png = await shot(); if (png) await writeFile(base + '.png', png); } catch (e) { console.warn('swcode 결과 파일', e); }
+      chip(res.ok ? 'ok' : 'err');
+      tell(res.ok ? T(`코드 ${f.nm}: ${res.lines.length} 명령 실행 (${(res.ms / 1000).toFixed(1)}초)`, `Code ${f.nm}: ran ${res.lines.length} commands (${(res.ms / 1000).toFixed(1)} s)`)
+                  : T(`코드 ${f.nm}: ${res.error.line}째 줄 오류 — ${res.error.msg}`, `Code ${f.nm}: error at line ${res.error.line} — ${res.error.msg}`));
+    } while (S.again);
+  } finally { S.busy = false; }
+}
+const kick = () => { clearTimeout(S.deb); S.deb = setTimeout(() => runFile(false), 300); };
+
+/* ───────── 5. 감시 ───────── */
+function watch() {
+  unwatch(); S.on = true;
+  if (typeof window.FileSystemObserver === 'function') {
+    try { S.obs = new FileSystemObserver(recs => { if (recs.some(r => EXT.test((r.relativePathComponents || []).join('/') || (r.changedHandle && r.changedHandle.name) || ''))) kick(); });
+      S.obs.observe(S.dir).catch(() => { S.obs = null; }); } catch (e) { S.obs = null; }
+  }
+  // 감시 API 가 없거나 놓치는 경우를 대비해 0.8초 간격 비교도 함께 (가벼움: 파일 이름·시각만)
+  S.poll = setInterval(() => { if (!S.busy) runFile(false); }, 800);
+}
+function unwatch() { S.on = false; if (S.obs) { try { S.obs.disconnect(); } catch (e) {} S.obs = null; } clearInterval(S.poll); S.poll = 0; }
+
+async function connect(h) {
+  if (!h) {
+    if (!canFS) { if (window.notice) notice(T('코드 모델링', 'Code modeling'), T('폴더 연결은 홈페이지판·설치판(크롬·엣지)에서 됩니다. 아티팩트 틀 안에서는 브라우저가 막습니다.', 'Folder connection works in the homepage / installed app (Chrome, Edge). It is blocked inside the artifact frame.')); return false; }
+    try { h = await window.showDirectoryPicker({ id: 'swcode', mode: 'readwrite' }); } catch (e) { return false; }
+  }
+  if (h.requestPermission && await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') { chip('perm'); S.pending = h; return false; }
+  S.dir = h; S.pending = null; S.stamp = {}; S.file = null; S.fitted = false;
+  try { await idb('readwrite', s => s.put(h, 'dir')); } catch (e) {}
+  const files = await listSw();
+  if (!files.length) await writeFile('model.swcad', EXAMPLE);
+  await placeGuides().catch(e => console.warn('swcode 안내 파일', e));
+  watch();
+  tell(T(`코드 모델링: 폴더 "${h.name}" 연결 — .swcad 를 저장하면 바로 다시 그립니다`, `Code modeling: folder "${h.name}" connected — saving a .swcad redraws at once`));
+  await runFile(true);
+  return true;
+}
+function stop() { unwatch(); S.dir = null; chip('off'); tell(T('코드 모델링 감시를 껐습니다', 'Code modeling watch stopped')); }
+async function appendMacro() {
+  if (!S.dir || !S.file) return tell(T('먼저 코드 폴더를 연결하세요', 'Connect a code folder first'));
+  const lines = SW.macro ? SW.macro.lines() : []; if (!lines.length) return tell(T('매크로 기록이 없습니다 — 명령 칸에 macro start 로 기록을 시작하세요', 'No macro lines — start with "macro start"'));
+  const h = await S.dir.getFileHandle(S.file); const old = await (await h.getFile()).text();
+  await writeFile(S.file, old.replace(/\s*$/, '\n') + `\n# ── 화면에서 기록한 조작 (${new Date().toLocaleString()}) ──\n` + lines.join('\n') + '\n');
+  tell(T(`${lines.length} 줄을 ${S.file} 끝에 붙였습니다`, `Appended ${lines.length} lines to ${S.file}`));
+}
+
+/* ───────── 6. 화면: 상태 칩 · Tools 메뉴 ───────── */
+const css = document.createElement('style');
+css.textContent = '#swcode-chip{position:fixed;left:8px;bottom:28px;z-index:59;font:12px var(--ui,sans-serif);background:var(--field,#fff);color:var(--ink,#0f172a);border:1px solid var(--line,#b9c4d6);border-radius:4px;padding:2px 8px;cursor:pointer;box-shadow:0 2px 6px rgba(15,23,42,.15);max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+  '#swcode-chip[hidden]{display:none}#swcode-chip .ok{color:var(--ok,#16a34a)}#swcode-chip .er{color:var(--cancel,#dc2626)}';
+document.head.append(css);
+const chipEl = document.createElement('div'); chipEl.id = 'swcode-chip'; chipEl.hidden = true; chipEl.setAttribute('role', 'status'); document.body.append(chipEl);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function chip(k) {
+  const f = esc(S.file || ''), r = S.last;
+  const m = { off: '', none: T('코드: 폴더에 .swcad 없음', 'Code: no .swcad in folder'), run: T(`코드 ${f} … 실행 중`, `Code ${f} … running`),
+    ok: r ? T(`코드 ${f} <b class="ok">✓</b> ${r.lines.length}줄 ${(r.ms / 1000).toFixed(1)}초`, `Code ${f} <b class="ok">✓</b> ${r.lines.length} lines ${(r.ms / 1000).toFixed(1)} s`) : '',
+    err: r && r.error ? T(`코드 ${f} <b class="er">✗ ${r.error.line}째 줄</b> ${esc(r.error.msg)}`, `Code ${f} <b class="er">✗ line ${r.error.line}</b> ${esc(r.error.msg)}`) : '',
+    perm: T('코드 폴더: <b>다시 연결</b> (눌러서 허락)', 'Code folder: <b>reconnect</b> (click to allow)') }[k] || '';
+  chipEl.innerHTML = m; chipEl.hidden = !m; chipEl.dataset.k = k; chipEl.title = r && r.error && r.error.src ? r.error.src : '';
+}
+chipEl.onclick = () => { if (chipEl.dataset.k === 'perm' && S.pending) return connect(S.pending); runFile(true); };
+
+const items = () => [{ sep: true },
+  { label: T('코드 모델링: 폴더 연결...', 'Code Modeling: Connect Folder...'), en: 'Code Modeling: Connect Folder...', fn: () => connect() },
+  { label: T('코드 모델링: 지금 다시 실행', 'Code Modeling: Run Now'), en: 'Code Modeling: Run Now', fn: () => runFile(true) },
+  { label: T('코드 모델링: 매크로 기록을 코드에 붙이기', 'Code Modeling: Append Macro to Code'), en: 'Code Modeling: Append Macro to Code', fn: appendMacro },
+  { label: T('코드 모델링: 감시 끄기', 'Code Modeling: Stop Watching'), en: 'Code Modeling: Stop Watching', fn: stop }];
+const mi0 = window.menuItems;
+if (typeof mi0 === 'function') window.menuItems = n => { const it = mi0(n); return n === 'Tools' && Array.isArray(it) ? it.concat(items()) : it; };
+
+// 다음에 켤 때: 기억한 폴더의 허락이 살아 있으면 바로 감시, 아니면 칩으로 "다시 연결"
+(async () => { if (!canFS || navigator.webdriver) return; try { const h = await idb('readonly', s => s.get('dir')); if (!h) return;
+  for (let k = 0; k < 900 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100);
+  if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') connect(h); else { S.pending = h; S.file = h.name; chip('perm'); } } catch (e) {} })();
+
+// VS Code 확장(Star CAD Craft)의 웹뷰 안 틀(iframe)로 열렸을 때: 확장이 파일 글을 보내면 실행하고 결과·그림을 돌려준다(파일 쓰기는 확장이 함)
+const EMB = (() => { try { return window.parent !== window && /[?&]source=vscode\b/.test(location.search); } catch (e) { return false; } })();
+if (EMB) {
+  const post = m => window.parent.postMessage(Object.assign({ sw: 'swcad' }, m), '*');
+  addEventListener('message', async e => {
+    if (e.source !== window.parent || !(/^vscode-webview:\/\//.test(String(e.origin)) || (navigator.webdriver && /[?&]swtest=1\b/.test(location.search))) || !e.data || e.data.sw !== 'swcad') return;
+    const d = e.data;
+    if (d.op === 'run') { S.file = d.name; chip('run'); S.manual = true; let res; try { res = await runText(String(d.text || ''), d.name); } finally { S.manual = false; }
+      S.last = res; chip(res.ok ? 'ok' : 'err');
+      let png = null; try { const b = await shot(); if (b) png = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); } catch (x) {}
+      post({ op: 'result', name: d.name, seq: d.seq, res, png }); }
+    if (d.op === 'guide') { let rules = ''; try { rules = window.SWAIRules ? await SWAIRules.text() : ''; } catch (x) {} post({ op: 'guide', guide: guide('folder'), rules }); }
+  });
+  (async () => { for (let k = 0; k < 1200 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100); await sleep(800); post({ op: 'ready', ver: (document.getElementById('ver') || {}).textContent || '' }); })();
+}
+
+window.SWCode = { connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name }) };
+})();

@@ -151,17 +151,20 @@
   def('subproduct', '하위조립', '', ['조립 안에 하위 Product', 'New sub-Product inside the Product'], () => { needProd('subproduct'); SW.cmd('NewProduct'); });
   def('airules', 'AI지침', '', ['CAD 에 들어 있는 스타웍스 설계 지침 묶음 보기', 'Show the Starworks design rules built into the CAD'], async () => { if (!window.SWAIRules) throw new Error('rules'); return { text: await SWAIRules.text() }; });
 
+  // 12/15 대표님 "어떤 AI 든 우리 환경을 한 번에 알게": AI 안내서 한 파일(ext/code/swcode.js 가 만듦) — 터미널 [AI 안내서 복사] 단추와 같은 글
+  const aiGuide = () => (window.SWCode && typeof SWCode.guide === 'function') ? SWCode.guide() : help();
+  def('aiguide', 'AI안내서', '', ['AI 안내서 전체(명령·.swcad 문법·창구·규칙) — AI 가 처음 연결될 때 자동으로 받는 글', 'Full AI guide (commands, .swcad syntax, APIs, rules) — sent to an AI automatically on first contact'], () => ({ text: aiGuide() }), { read: true });
   def('cmd', '명령', '<엔진명령> [JSON]', ['엔진 명령 직접(고급)', 'Raw engine command (advanced)'], o => { const raw = o.raw.replace(/^\S+\s+\S+\s*/, ''); SW.cmd(need(o.pos[0], 'name'), raw ? JSON.parse(raw) : null); }, { raw: true });
   def('ipc', 'ipc', '<JSON>', ['매크로가 기록한 한 줄(고급)', 'One recorded macro line (advanced)'], o => { const v = JSON.parse(o.raw.replace(/^\S+\s*/, '')); SW.send(v); }, { raw: true });
   def('wait', '기다림', 'ms', ['잠시 기다리기', 'Wait'], o => new Promise(ok => setTimeout(ok, Math.min(10000, num(o.pos[0] || 300, 'ms')))));
   def('macro', '매크로', 'start|stop|save|open|play|show', ['명령 기록·저장·재실행', 'Record / save / replay commands'], o => macroCmd(o), { read: true });
 
   const byName = {}; C.forEach(c => { byName[c.name] = c; byName[c.ko] = c; });
-  Object.assign(byName, { 패드: byName.pad, 포켓: byName.pocket, 사각: byName.rect, rectangle: byName.rect, ls: byName.tree, '?': byName.help, del: byName.delete, 지움: byName.delete });
+  Object.assign(byName, { 패드: byName.pad, 포켓: byName.pocket, 사각: byName.rect, rectangle: byName.rect, ls: byName.tree, '?': byName.help, ai: byName.aiguide, guide: byName.aiguide, 안내서: byName.aiguide, del: byName.delete, 지움: byName.delete });
 
   const help = w => {
     if (w && byName[w.toLowerCase()]) { const c = byName[w.toLowerCase()]; return `${c.name} (${c.ko}) ${c.args} — ${T(c.desc[0], c.desc[1])}`; }
-    return T('명령 (한 줄에 ; 로 여러 개):', 'Commands (separate with ;):') + '\n' + C.map(c => `  ${c.name} ${c.args}  — ${T(c.desc[0], c.desc[1])}`).join('\n') +
+    return T('커맨드 터미널 명령 (한 줄에 ; 로 여러 개, AI 에게 알려 줄 때는 aiguide):', 'Command Terminal commands (separate with ;  — for an AI, use aiguide):') + '\n' + C.map(c => `  ${c.name} ${c.args}  — ${T(c.desc[0], c.desc[1])}`).join('\n') +
       T('\n예) sketch xy; rect 0,0 100,50; pad length=20; fillet r=3', '\ne.g. sketch xy; rect 0,0 100,50; pad length=20; fillet r=3');
   };
   const treeText = () => { const o = []; const k = (n, d) => { if (!n || /^ch:/.test(String(n.id))) return; o.push('  '.repeat(d) + n.label + (n.hid ? T(' (숨김)', ' (hidden)') : '')); (n.c || []).forEach(c => k(c, d + 1)); }; k(st().tree, 0); return o.join('\n'); };
@@ -218,8 +221,8 @@
     '#swcmdlog .hd button{border:0;background:none;cursor:pointer;padding:0 4px}';
   document.head.append(css);
   const box = document.createElement('div'); box.id = 'swcmdlog'; box.hidden = true; box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'polite');
-  box.setAttribute('aria-label', 'Command output'); document.body.append(box);
-  const head = () => `<div class="hd"><span>${T('명령 결과 (help = 명령 목록)', 'Command output (help = list)')}</span><button title="${T('닫기', 'Close')}" data-x>×</button></div>`;
+  box.setAttribute('aria-label', 'Command Terminal'); document.body.append(box);
+  const head = () => `<div class="hd"><span>${T('커맨드 터미널 · help = 명령 목록', 'Command Terminal · help = list')}</span><span><button title="${T('닫기', 'Close')}" data-x>×</button></span></div>`;
   box.innerHTML = head();
   box.addEventListener('click', e => { if (e.target.closest('[data-x]')) box.hidden = true; });
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -236,9 +239,10 @@
   const inp = $('#power');
   const hist = []; let hi = 0;
   if (inp) {
-    inp.placeholder = T('명령 (help)', 'command (help)');
-    addEventListener('sw-lang', () => { inp.placeholder = T('명령 (help)', 'command (help)'); });
-    inp.title = 'Starworks Craft CAD command line — e.g. sketch xy; rect 0,0 100,50; pad length=20';
+    const ph = () => T('커맨드 터미널 (help)', 'Command Terminal (help)');
+    inp.placeholder = ph(); inp.setAttribute('aria-label', 'Command Terminal');
+    addEventListener('sw-lang', () => { inp.placeholder = ph(); });
+    inp.title = 'Star CAD Craft Command Terminal — e.g. sketch xy; rect 0,0 100,50; pad length=20  (aiguide = guide for any AI)';
     inp.onkeydown = e => {
       e.stopPropagation();
       if (e.key === 'Enter') { const v = inp.value.trim(); if (!v) return; e.preventDefault(); hist.push(v); hi = hist.length; inp.value = ''; runRec(v); }
@@ -246,7 +250,7 @@
       else if (e.key === 'ArrowDown') { inp.value = hi < hist.length - 1 ? hist[++hi] : (hi = hist.length, ''); e.preventDefault(); }
       else if (e.key === 'Escape') { box.hidden = true; inp.blur(); e.preventDefault(); }
     };
-    inp.addEventListener('focus', () => { if (box.children.length > 1) box.hidden = false; });
+    inp.addEventListener('focus', () => { box.hidden = false; });
   }
 
   // ---------------------------------------------------------------- 매크로: 명령 창 줄 + 화면에서 한 엔진 명령(ipc)을 기록
@@ -290,9 +294,11 @@
     if (mc && typeof mc.registerTool === 'function' && window.top === window) {
       mc.registerTool({
         name: 'starworks_cad_command',
-        description: 'Run Starworks Craft CAD text commands (separate with ;). Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt); solid with rounds:"auto" draws measured edge R, scandeform builds the deformation model; scansnap (angle snap H/V ±3°, 30/45/60 ±2°, 1° steps), scancrown (face bulge/sag), scanpattern, scanalign (bottom Z=0). Read the Starworks design rules once with airules (or SWAIRules.text()) before modeling or drawing.',
+        description: 'Run Star CAD Craft (Starworks Craft CAD) Command Terminal text commands (separate with ;). The first call also returns the full AI guide. Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan repair (Creality to Claude): c2c opens the window, scaninfo gives the summary JSON, scanops {"ops":[...]} runs repair ops (see the guide in #c2c-prompt); solid with rounds:"auto" draws measured edge R, scandeform builds the deformation model; scansnap (angle snap H/V ±3°, 30/45/60 ±2°, 1° steps), scancrown (face bulge/sag), scanpattern, scanalign (bottom Z=0). Read the Starworks design rules once with airules (or SWAIRules.text()) before modeling or drawing.',
         inputSchema: { type: 'object', properties: { commands: { type: 'string', description: 'One or more commands separated by ; or newlines' } }, required: ['commands'] },
-        execute: async a => { const r = await runRec(a && a.commands); return { content: [{ type: 'text', text: r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg }] }; },
+        execute: async a => { const r = await runRec(a && a.commands); const out = r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg;
+          // 12/15 대표님 "처음 접속할 때 AI 가 스스로 알게": 첫 호출 답 앞에 AI 안내서 전체를 붙임
+          const first = !SW._guideSent; SW._guideSent = true; return { content: [{ type: 'text', text: (first ? '=== STAR CAD CRAFT — AI GUIDE (sent once, on first contact) ===\n' + aiGuide() + '\n=== END OF GUIDE ===\n\n' : '') + out }] }; },
       });
       SW.webmcp = true;
     }
