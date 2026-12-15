@@ -957,6 +957,7 @@ function applyRes() {
     IM.du = null; if (ui[0] >= 0 || ui[1] >= 0) { const du = new Float32Array(nn * 3); let um = 0; for (let i = 0; i < nn; i++) { const r = byN.get(IM.ids[i]); if (!r) continue; for (let k = 0; k < 3; k++) { const x = ui[k] >= 0 ? r[ui[k]] : 0; du[i * 3 + k] = isFinite(x) ? x : 0; } um = Math.max(um, Math.hypot(du[i * 3], du[i * 3 + 1], du[i * 3 + 2])); } IM.du = du; IM.umax = um; } }
   if (!IM) MODEL.parts.filter(p => MESH.has(p.comp)).forEach(p => { const M = MESH.get(p.comp), nn = M.nodes.length / 3, cnt = (o2 ? M.nodes2.length : M.nodes.length) / 3, v = new Float32Array(nn).fill(NaN);
     for (let i = 0; i < nn; i++) { const r = byN.get(off + i + 1); if (!r) continue; const x = mag ? Math.hypot(...ui.map(k => (k >= 0 ? r[k] : 0))) : r[ci]; v[i] = x; if (isFinite(x)) { mn = Math.min(mn, x); mx = Math.max(mx, x); } }
+    M.du = null; if (ui[0] >= 0 || ui[1] >= 0) { const du = new Float32Array(nn * 3); let um = 0; for (let i = 0; i < nn; i++) { const r = byN.get(off + i + 1); if (!r) continue; for (let k = 0; k < 3; k++) { const x = ui[k] >= 0 ? r[ui[k]] : 0; du[i * 3 + k] = isFinite(x) ? x : 0; } um = Math.max(um, Math.hypot(du[i * 3], du[i * 3 + 1], du[i * 3 + 2])); } M.du = du; M.umax = um; }
     M.res = v; M.gl = null; off += cnt; });
   RES.min = mn; RES.max = mx; if (SHOW === 1 && !RES.shown) SHOW = 3; RES.shown = true; markBars(); redrawTree(); draw();
 }
@@ -976,8 +977,8 @@ function fwin(key, title, html) {
 function resDlg() {
   if (!RES) { const w = $id('femwin-res'); if (w) w.remove(); return; } const opts = [...RES.cols.filter(c => c !== 'node'), ...(RES.cols.includes('ux') ? ['|u|'] : [])];
   const IM = MESH.get(IKEY) || {};
-  const box = fwin('res', T('해석 결과 — ', 'Results — ') + RES.name, stgHtml() + `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p><label>${T('색 범위 최소 ', 'Colour min ')}<input data-k="lo" type="number" step="any" value="${RES.lo != null ? RES.lo : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"> ${T('최대 ', 'max ')}<input data-k="hi" type="number" step="any" value="${RES.hi != null ? RES.hi : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"></label><p class="nt" style="margin:2px 0"><button type="button" data-st="auto">${T('자동 (전체)', 'Auto (full)')}</button> <button type="button" data-st="p95" title="${T('값이 큰 쪽 5 % 를 빨강으로 묶어 나머지 차이를 잘 보이게', 'clip the top 5 % to red so the rest shows')}">${T('위 5 % 묶기', 'Clip top 5 %')}</button> <small>${T('빈칸 = 자동, 넘는 값은 빨강·파랑으로', 'blank = auto, values beyond are clamped')}</small></p>${IM.du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3(IM.umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`);
-  stgWire(box);
+  const box = fwin('res', T('해석 결과 — ', 'Results — ') + RES.name, stgHtml() + playHtml() + `<label>${T('색으로 볼 값 ', 'Value ')}<select data-k="col">${opts.map(c => `<option${c === RES.col ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><p class="nt">${T('범위', 'Range')} ${f3(RES.min)} ~ ${f3(RES.max)} · ${T('레인보우(파랑→빨강)', 'rainbow (blue→red)')}</p><label>${T('색 범위 최소 ', 'Colour min ')}<input data-k="lo" type="number" step="any" value="${RES.lo != null ? RES.lo : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"> ${T('최대 ', 'max ')}<input data-k="hi" type="number" step="any" value="${RES.hi != null ? RES.hi : ''}" placeholder="${T('자동', 'auto')}" style="width:80px"></label><p class="nt" style="margin:2px 0"><button type="button" data-st="auto">${T('자동 (전체)', 'Auto (full)')}</button> <button type="button" data-st="p95" title="${T('값이 큰 쪽 5 % 를 빨강으로 묶어 나머지 차이를 잘 보이게', 'clip the top 5 % to red so the rest shows')}">${T('위 5 % 묶기', 'Clip top 5 %')}</button> <small>${T('빈칸 = 자동, 넘는 값은 빨강·파랑으로', 'blank = auto, values beyond are clamped')}</small></p>${IM.du ? `<label>${T('변형 모양 배율 ×', 'Deformed shape ×')}<input data-k="def" type="number" min="0" step="1" value="${DEF}" style="width:70px"> <small>${T('0 = 원래 모양, 최대 변위', '0 = undeformed, max |u|')} ${f3(IM.umax || 0)} mm</small></label>` : ''}<label><input type="checkbox" data-k="off"> ${T('결과 색 끄기', 'Turn off result colours')}</label>`);
+  stgWire(box); playWire(box);
   const num = k => { const e = box.querySelector(`[data-k=${k}]`); if (!e) return null; const v = e.value.trim(); return v === '' || !isFinite(+v) ? null : +v; };
   const regl = () => { MESH.forEach(M => { M.gl = null; }); draw(); redrawTree(); };
   ['lo', 'hi'].forEach(k => { const e = box.querySelector(`[data-k=${k}]`); e.onchange = () => { RES.lo = num('lo'); RES.hi = num('hi'); regl(); }; });
@@ -993,6 +994,84 @@ function resDlg() {
    - pv.csv      : 하중–변위 표 → 그래프 창
    - .frd·SWRES  : 예전대로 */
 let DEF = 0, GROW = null;
+/* ───── 결과 재생(애니메이션)·영상 저장·VTU 내보내기 — 대표님 12/16 "애니메이션으로, 플레이 기능", "단면 같은 건 여기서 만들지 말고 결과 파일로 별도 프로그램에서" (124번 기획서)
+   재생: 변형 = 변형 배율 0 → 최대 → 0 왕복(배율 0 이면 모델 크기의 5 % 로 자동), 단계 = 결과 단계를 차례로. 속도·반복. 영상 = 한 바퀴를 .webm 으로.
+   VTU = ParaView·Rust/파이썬 스크립트로 단면·그래프 등 자세한 리뷰 */
+let PLAY = null;
+const playHtml = () => `<div class=row style="flex-wrap:wrap;gap:4px"><b>${T('재생', 'Play')}</b> <select data-k=pm><option value=def${!PLAY || PLAY.mode === 'def' ? ' selected' : ''}>${T('변형', 'Deform')}</option><option value=stg${PLAY && PLAY.mode === 'stg' ? ' selected' : ''}${STG && STG.list.length > 1 ? '' : ' disabled'}>${T('단계', 'Steps')}</option></select>
+  <button data-k=play>${PLAY ? T('■ 멈춤', '■ Stop') : T('▶ 재생', '▶ Play')}</button> <select data-k=ps>${[0.5, 1, 2, 4].map(v => `<option value=${v}${(PLAY ? PLAY.speed : 1) === v ? ' selected' : ''}>×${v}</option>`).join('')}</select>
+  <label><input type=checkbox data-k=loop${!PLAY || PLAY.loop ? ' checked' : ''}> ${T('반복', 'Loop')}</label> <button data-k=rec>${T('영상 저장', 'Save video')}</button> <button data-k=vtu>${T('VTU 내보내기', 'Export VTU')}</button></div>
+  <p class=nt>${T('단면·그래프 등 자세한 리뷰는 .vtu 를 ParaView(무료)·스크립트로 여십시오', 'For sections and plots, open the .vtu in ParaView (free) or a script')}</p>`;
+function playWire(box) {
+  const g = k => box.querySelector(`[data-k=${k}]`);
+  g('play').onclick = () => (PLAY ? playStop() : playStart({ mode: g('pm').value, speed: +g('ps').value, loop: g('loop').checked }));
+  g('ps').onchange = () => { if (PLAY) PLAY.speed = +g('ps').value; }; g('loop').onchange = () => { if (PLAY) PLAY.loop = g('loop').checked; };
+  g('rec').onclick = () => recVideo({ mode: g('pm').value, speed: +g('ps').value });
+  g('vtu').onclick = () => exportVtu();
+}
+function autoDef() {   // 최대 변위가 모델 크기의 5 % 로 보이는 배율
+  let um = 0, lo = [1e300, 1e300, 1e300], hi = [-1e300, -1e300, -1e300];
+  MESH.forEach(M => { if (M.umax) um = Math.max(um, M.umax); const N = M.nodes; for (let i = 0; i < N.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], N[i + k]); hi[k] = Math.max(hi[k], N[i + k]); } });
+  const size = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]); return um > 0 && isFinite(size) ? +(0.05 * size / um).toPrecision(2) : 1;
+}
+function playStart(o) {
+  playStop(true); if (!RES) return tell(T('결과가 없습니다', 'No results'));
+  if (o.mode === 'stg' && !(STG && STG.list.length > 1)) o.mode = 'def';
+  if (o.mode === 'def' && ![...MESH.values()].some(M => M.du)) return tell(T('변위(ux·uy) 가 없는 결과라 변형 재생을 못 합니다', 'No displacement in this result'));
+  PLAY = { ...o, def0: DEF, amp: DEF > 0 ? DEF : autoDef(), t0: performance.now(), last: 0, busy: false, cycles: 0 };
+  const P = PLAY, period = 2000, stepMs = 800;
+  const frame = async now => {
+    if (PLAY !== P) return; if (!RES) return playStop(); P.raf = requestAnimationFrame(frame);
+    if (now - P.last < 50 || P.busy) return; P.last = now; const el = (now - P.t0) * P.speed;
+    if (P.mode === 'def') { const c = Math.floor(el / period); if (c > P.cycles) { P.cycles = c; if (!P.loop) return playStop(); if (P.onCycle) P.onCycle(c); }
+      DEF = P.amp * (0.5 - 0.5 * Math.cos(2 * Math.PI * (el % period) / period)); MESH.forEach(M => { M.gl = null; }); draw(); }
+    else { const n = STG.list.length, k = Math.floor(el / stepMs); if (k >= n * (P.cycles + 1)) { P.cycles++; if (!P.loop) return playStop(); if (P.onCycle) P.onCycle(P.cycles); }
+      const at = k % n; if (at !== STG.at) { P.busy = true; try { await loadStage(at, true); } finally { P.busy = false; } } }
+  };
+  P.raf = requestAnimationFrame(frame); const b = document.querySelector('#femwin-res [data-k=play]'); if (b) b.textContent = T('■ 멈춤', '■ Stop');
+  tell(T(`재생: ${o.mode === 'def' ? '변형 (배율 ' + P.amp + ')' : '단계 ' + STG.list.length + '개'} · ×${o.speed}`, `Playing: ${o.mode === 'def' ? 'deform (×' + P.amp + ')' : STG.list.length + ' steps'} · ×${o.speed}`));
+}
+function playStop(quiet) {
+  const P = PLAY; if (!P) return; PLAY = null; cancelAnimationFrame(P.raf);
+  if (P.mode === 'def') { DEF = P.def0; MESH.forEach(M => { M.gl = null; }); draw(); }
+  const b = document.querySelector('#femwin-res [data-k=play]'); if (b) b.textContent = T('▶ 재생', '▶ Play');
+  if (P.done) P.done();
+}
+/* 영상 저장: 한 바퀴(변형 왕복 또는 모든 단계)를 3D 결과 화면 그대로 .webm 으로 */
+async function recVideo(o) {
+  if (!RES) return tell(T('결과가 없습니다', 'No results')); if (!(window.MediaRecorder && cv && cv.captureStream)) return tell(T('이 브라우저는 영상 저장을 못 합니다', 'Video capture not supported here'));
+  const mt = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)); if (!mt) return tell(T('영상 형식을 못 찾았습니다', 'No video format'));
+  const rec = new MediaRecorder(cv.captureStream(30), { mimeType: mt, videoBitsPerSecond: 6e6 }), parts = []; rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  const stopped = new Promise(r => { rec.onstop = r; }); rec.start(200);
+  await new Promise(res => { playStart({ ...o, loop: true }); if (!PLAY) return res(); PLAY.onCycle = () => playStop(); PLAY.done = res; });
+  rec.stop(); await stopped; const blob = new Blob(parts, { type: mt.split(';')[0] }); const name = (RES.name || 'result').replace(/[^\w.-]+/g, '_').slice(0, 60) + (mt.includes('mp4') ? '.mp4' : '.webm');
+  if (window.SW && SW.download) { try { await SW.download(name, new Uint8Array(await blob.arrayBuffer())); return tell(T('영상 저장: ', 'Video saved: ') + name); } catch (e) { } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); tell(T('영상 저장: ', 'Video saved: ') + name);
+}
+/* VTU(VTK XML 비구조 격자, ASCII): 절점 = 해석 입력 *NODE, 요소 = *ELEMENT(2차 요소 그대로), 절점 값 = 지금 보는 결과 단계의 모든 열 + 변위 벡터 U */
+const VTKT = { CPS3: 5, CPE3: 5, S3: 5, S3R: 5, M3D3: 5, CPS6: 22, CPE6: 22, S6: 22, M3D6: 22, CPS4: 9, CPS4R: 9, CPE4: 9, CPE4R: 9, S4: 9, S4R: 9, M3D4: 9, CPS8: 23, CPS8R: 23, CPE8: 23, CPE8R: 23, S8: 23, S8R: 23, C3D4: 10, C3D10: 24, C3D8: 12, C3D8R: 12, C3D8I: 12, C3D20: 25, C3D20R: 25, C3D6: 13, C3D15: 26 };
+const VTKN = { 5: 3, 22: 6, 9: 4, 23: 8, 10: 4, 24: 10, 12: 8, 25: 20, 13: 6, 26: 15 };
+function vtuText(inpText, R) {
+  const L = inpText.split(/\r?\n/), ids = [], xyz = [], idx = new Map(), cells = [], types = []; let mode = null, ty = 0, acc = [];
+  for (const raw of L) { const l = raw.trim(); if (!l || l.startsWith('**')) continue;
+    if (l[0] === '*') { const k = l.slice(1).split(',')[0].trim().toUpperCase(); mode = k === 'NODE' ? 'n' : k === 'ELEMENT' ? 'e' : null; if (mode === 'e') { const m = /TYPE\s*=\s*([\w]+)/i.exec(l); ty = m ? VTKT[m[1].toUpperCase()] || 0 : 0; acc = []; } continue; }
+    const f = l.split(',').map(x => x.trim()).filter(x => x !== '');
+    if (mode === 'n' && f.length >= 3) { const id = +f[0]; if (!idx.has(id)) { idx.set(id, ids.length); ids.push(id); xyz.push(+f[1] || 0, +f[2] || 0, +(f[3] || 0)); } }
+    else if (mode === 'e' && ty) { acc.push(...f.map(Number)); const nn = VTKN[ty]; if (acc.length >= nn + 1) { const c = acc.slice(1, nn + 1).map(n => idx.get(n)); if (c.every(x => x != null)) { cells.push(c); types.push(ty); } acc = []; } } }
+  if (!cells.length) throw new Error(T('요소가 없습니다', 'no elements'));
+  const byN = new Map(); R.rows.forEach(r => byN.set(r[0], r)); const cols = R.cols.filter(c => c !== 'node');
+  const arr = (name, nc, f) => { const o = []; for (let i = 0; i < ids.length; i++) { const r = byN.get(ids[i]); for (let k = 0; k < nc; k++) { const v = r ? f(r, k) : 0; o.push(isFinite(v) ? +(+v).toPrecision(7) : 0); } } return `<DataArray type="Float32" Name="${name}" NumberOfComponents="${nc}" format="ascii">${o.join(' ')}</DataArray>`; };
+  const ui = ['ux', 'uy', 'uz'].map(c => R.cols.indexOf(c));
+  const pd = [ui.some(i => i >= 0) ? arr('U', 3, (r, k) => (ui[k] >= 0 ? r[ui[k]] : 0)) : '', ...cols.map(c => { const i = R.cols.indexOf(c); return arr(c, 1, r => r[i]); })].join('\n');
+  let off = 0; const offs = cells.map(c => (off += c.length));
+  return `<?xml version="1.0"?>\n<!-- Starworks Star CAD Craft FEM result: ${R.name || ''} -->\n<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian">\n<UnstructuredGrid><Piece NumberOfPoints="${ids.length}" NumberOfCells="${cells.length}">\n<PointData Vectors="U">\n${pd}\n<DataArray type="Int32" Name="node_id" format="ascii">${ids.join(' ')}</DataArray>\n</PointData>\n<Points><DataArray type="Float64" NumberOfComponents="3" format="ascii">${xyz.join(' ')}</DataArray></Points>\n<Cells><DataArray type="Int32" Name="connectivity" format="ascii">${cells.map(c => c.join(' ')).join(' ')}</DataArray>\n<DataArray type="Int32" Name="offsets" format="ascii">${offs.join(' ')}</DataArray>\n<DataArray type="UInt8" Name="types" format="ascii">${types.join(' ')}</DataArray></Cells>\n</Piece></UnstructuredGrid></VTKFile>\n`;
+}
+async function exportVtu() {
+  if (!RES) return tell(T('결과가 없습니다', 'No results')); let inp; try { inp = solveInput(); } catch (e) { return tell(T('격자 정보를 못 만들었습니다: ', 'No mesh: ') + e.message); }
+  let txt; try { txt = vtuText(inp.text, RES); } catch (e) { return tell(T('VTU 실패: ', 'VTU failed: ') + e.message); }
+  const name = inp.name.replace(/\.inp$/i, '') + (STG && STG.list.length > 1 ? '_s' + (STG.at + 1) : '') + '.vtu'; await dl(name, txt);
+  tell(T(`VTU 저장: ${name} — ParaView(무료)에서 열면 단면(Slice)·선 그래프(Plot Over Line)·변형(Warp By Vector U) 등을 볼 수 있습니다`, `VTU saved: ${name} — open in ParaView for Slice, Plot Over Line, Warp By Vector (U)`));
+}
 function fitImp() {
   const M = MESH.get(IKEY); if (!M) return; try { SW.send({ t: 'robot', op: 'camfit', lo: M.lo, hi: M.hi, top: Math.abs(M.hi[2] - M.lo[2]) < 1e-9 * Math.max(1, M.hi[0] - M.lo[0]) }); SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
 }
@@ -1644,7 +1723,7 @@ const scpRow = c => item(c, GL.cp, `${esc(c.set)} → ${esc(c.rp)} · ${c.kind =
 function boot() { hook(); watchTree(); bindInput(); bindBack(); redrawTree(); topBar(); try { femShellState(st()); } catch (e) { } }
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', boot); else boot();
 setTimeout(boot, 1500);
-window.SWFem = { reset: () => { if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+window.SWFem = { play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: redrawTree,
