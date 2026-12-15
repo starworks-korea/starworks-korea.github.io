@@ -1284,4 +1284,229 @@ if (window.SWScan) SWScan.__nearTri = (slot, q, nz) => { const m = M[slot]; if (
   for (let t = 0; t < m.nt; t++) { const a = I[t * 3] * 3, b = I[t * 3 + 1] * 3, c = I[t * 3 + 2] * 3; const g = [(P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3];
     if (nz >= 0) { const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]], n = cross3(u, v), l = Math.hypot(n[0], n[1], n[2]) || 1, z = Math.abs(n[2] / l); if (nz === 1 ? z < 0.8 : z > 0.2) continue; }
     const d = Math.hypot(g[0] - q[0], g[1] - q[1], g[2] - q[2]); if (d < best[0]) best = [d, t, g]; } return best[1] < 0 ? null : { tri: best[1], p: best[2] }; };
+
+/* ───── 글 명령 scan … (12/16 대표님 "스캔 데이터로 메쉬 새로 만들기·얼라인·얼마나 틀렸는지 보기도 커맨드로") ─────
+   aicmd.js 가 SWScan.cmd(o) 를 부름. o = {verb, pos, kv, raw}. 새 단추·창 없음(대표님 카드 "글 명령으로만 되살리기").
+   계산은 모두 devcalc(Rust, Web Worker): 정렬(rough·fit·icp·pairs)·편차(dev·pdev)·메쉬 고치기(edit·holes·fill·dec)·재구성(planes·solid2).
+   좌표: 정렬·편차·probe 는 기준 부품 좌표, 메쉬 고치기(box·sphere·rect)는 스캔 파일 원래 좌표. */
+const CMDQ = { last: null };
+const r3 = v => (isFinite(v) ? Math.round(v * 1000) / 1000 : null);
+const r2 = v => (isFinite(v) ? Math.round(v * 100) / 100 : null);
+const vec = (s, n, what) => { const a = String(s == null ? '' : s).split(',').map(Number); if (a.length < n || a.slice(0, n).some(v => !isFinite(v))) throw new Error(T(`${what}: 숫자 ${n}개를 x,y,z 꼴로 쓰십시오`, `${what}: write ${n} numbers like x,y,z`)); return a.slice(0, n); };
+const kvn = (o, keys, d) => { for (const k of keys) if (o.kv[k] != null && o.kv[k] !== '') { const v = Number(String(o.kv[k]).replace(/mm$|%$|°$/i, '')); if (isFinite(v)) return v; } return d; };
+const has = (o, w) => o.pos.some(p => String(p).toLowerCase() === w) || (o.kv[w] != null && !/^(0|false|no|off)$/i.test(o.kv[w]));
+const cname = id => (compOf(id) ? compOf(id).name : null);
+function compByName(nm) {
+  onEngineState(false);
+  const s = String(nm || '').toLowerCase(); if (!s) return null;
+  return CMP.find(c => String(c.name).toLowerCase() === s) || CMP.find(c => baseName(c.src).toLowerCase() === s) || CMP.find(c => String(c.name).toLowerCase().startsWith(s)) || null;
+}
+/* 메쉬 명령은 스캔 하나만 있어도 됨: 스캔 역할이 없으면 이름 점수가 가장 스캔다운 부품 */
+async function ensureScan(nm) {
+  if (!inScan()) scanOn();
+  onEngineState(false);
+  if (nm) { const c = compByName(nm); if (!c) throw new Error(T(`"${nm}" 부품이 Product 에 없습니다 — scan roles 로 이름을 보십시오`, `No component "${nm}" — see scan roles`)); if (SCC !== c.id) await setRole('scan', c.id); }
+  if (SCC == null) {
+    const pool = CMP.filter(c => (c.nt || 0) > 0 && c.id !== RC);
+    if (!pool.length) throw new Error(T('Product 안에 스캔 부품이 없습니다 — File > Open 이나 scan insert 로 스캔(STL·PLY·OBJ)을 넣으십시오', 'No scan component in the Product — insert a scan (STL/PLY/OBJ) with File > Open or scan insert'));
+    const best = pool.slice().sort((a, b) => (scanScore(b) * 1e9 + (b.nt || 0)) - (scanScore(a) * 1e9 + (a.nt || 0)))[0];
+    await setRole('scan', best.id);
+  } else if (!M[1] || LOADED[1] !== SCC) await loadRoles();
+  for (let i = 0; i < 300 && !M[1]; i++) await new Promise(r => setTimeout(r, 100));
+  if (!M[1]) throw new Error(T('스캔 형상을 읽지 못했습니다', 'Could not load the scan mesh'));
+  if (!ensureScan.reset || ensureScan.reset !== M[1]) { await call('edit', { f: 'reset', slot: 1 }); ensureScan.reset = M[1]; }
+  return M[1];
+}
+async function ensureBoth() { if (!(await ensure2())) throw new Error(T('Product 안에 설계(기준)와 스캔 부품이 둘 다 있어야 합니다 — scan roles 로 확인', 'The Product needs both a design (reference) and a scan component — check with scan roles')); }
+/* 고친 메쉬를 겹 화면·계산에 반영 (편차는 다시 재야 함) */
+function meshNow(r) {
+  const m = M[1]; if (!m || !r || !r.pos) return;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < r.pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = r.pos[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  Object.assign(m, { nt: r.nt, nv: r.nv, pos: r.pos, nrm: r.nrm || m.nrm, idx: r.idx, lo, hi });
+  upload(1); DEV = null; DEVST = null; PROBES.length = 0; uploadDev(); CMDQ.dirty = true; buildBar(); refreshUI(); draw();
+}
+function plyOf(m) {
+  const pts = !m.nt;
+  const h = new TextEncoder().encode('ply\nformat binary_little_endian 1.0\ncomment Star CAD Craft scan\nelement vertex ' + m.nv + '\nproperty float x\nproperty float y\nproperty float z\n' + (pts ? 'property float nx\nproperty float ny\nproperty float nz\n' : '') + (pts ? '' : 'element face ' + m.nt + '\nproperty list uchar int vertex_indices\n') + 'end_header\n');
+  const vr = pts ? 24 : 12, out = new Uint8Array(h.length + m.nv * vr + (pts ? 0 : m.nt * 13)), dv = new DataView(out.buffer); out.set(h);
+  let o = h.length;
+  for (let i = 0; i < m.nv; i++) { for (let k = 0; k < 3; k++) dv.setFloat32(o + k * 4, m.pos[i * 3 + k], true); if (pts) for (let k = 0; k < 3; k++) dv.setFloat32(o + 12 + k * 4, m.nrm ? m.nrm[i * 3 + k] : 0, true); o += vr; }
+  if (!pts) for (let t = 0; t < m.nt; t++) { out[o] = 3; for (let k = 0; k < 3; k++) dv.setInt32(o + 1 + k * 4, m.idx[t * 3 + k], true); o += 13; }
+  return out;
+}
+function stlOf2(pos, idx, nt, x) {
+  const b = new ArrayBuffer(84 + 50 * nt), dv = new DataView(b); const hd = 'Star CAD Craft scan'; for (let i = 0; i < hd.length; i++) dv.setUint8(i, hd.charCodeAt(i)); dv.setUint32(80, nt, true);
+  for (let t = 0; t < nt; t++) { const o = 84 + t * 50; const P = [0, 1, 2].map(k => { const i = idx[t * 3 + k] * 3; const p = [pos[i], pos[i + 1], pos[i + 2]]; return x ? xp(x, p) : p; });
+    const nn = nrm3(cross3(sub3(P[1], P[0]), sub3(P[2], P[0]))); [nn, ...P].forEach((v, j) => { for (let k = 0; k < 3; k++) dv.setFloat32(o + j * 12 + k * 4, isFinite(v[k]) ? v[k] : 0, true); }); }
+  return new Uint8Array(b);
+}
+function b64u8(u8) { if (window.SW && SW.b64) return SW.b64(u8); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+/* 새 부품으로 넣고 스캔 부품과 같은 자리에 둠 (스캔 원래 좌표로 만든 메쉬이므로) */
+async function insertAsComp(name, u8) {
+  if (!(window.SW && SW.send)) throw new Error('engine');
+  onEngineState(false); const before = new Set(CMP.map(c => c.id)), sc = compOf(SCC);
+  SW.send({ t: 'file', op: 'component', name, b64: b64u8(u8) });
+  let nc = null; for (let i = 0; i < 100 && !nc; i++) { await new Promise(r => setTimeout(r, 100)); onEngineState(false); nc = CMP.find(c => !before.has(c.id)) || null; }
+  if (nc && sc) { try { SW.send({ t: 'scan', op: 'set', comp: nc.id, m: sc.m.slice() }); } catch (e) { } }
+  return nc ? nc.name : name;
+}
+const stemOf = () => { const c = compOf(SCC); return baseName((c && c.src) || (c && c.name) || (M[1] && M[1].name) || 'scan').replace(/\.(stl|ply|obj)$/i, '').replace(/[^\w.가-힣-]+/g, '_'); };
+function alignJson() { return XLAST ? { kind: XLAST.kind, rms_mm: r3(XLAST.rms), used_pct: XLAST.frac != null ? Math.round(XLAST.frac * 100) : undefined } : null; }
+function devText() { if (!DEVST) return null; return { mean: r3(DEVST.mean), abs_mean: r3(DEVST.absMean), rms: r3(DEVST.rms), sd: r3(DEVST.sd), max: r3(DEVST.max), min: r3(DEVST.min), p95_abs: r3(DEVST.p95), p99_abs: r3(DEVST.p99), points: DEVST.n, no_match: DEVST.nan }; }
+function moveText() { const e = eulerXYZ(X); return { t_mm: [X[3], X[7], X[11]].map(r3), r_deg: e.map(r3) }; }
+const HELP = () => T(
+`scan 글 명령 (스캔 = Product 안 스캔 부품, 기준 = 설계 부품)
+ 보기: scan state | scan roles | scan ref <부품> | scan use <부품> | scan swap | scan insert
+ 정렬: scan align [auto] | rough | feature [lock] | best [iters:50 samples:30000 keep:90 maxd:0] | move dx,dy,dz [rx,ry,rz] | pairs sx,sy,sz>rx,ry,rz … (3쌍 이상) | undo | reset
+ 편차: scan dev [min:-0.5 max:0.5 steps:0 maxd:0] | scan probe x,y,z | scan inspect [mean:3 band:3] | scan report | scan png | scan export
+ 메쉬: scan mesh info | holes | fill [번호] [max:15] [mode:auto|flat|curved|smooth] | clean [ratio:5] | box x0,y0,z0 x1,y1,z1 | sphere x,y,z r:5 | keep | rect id:N [w: h: depth:2] | flat | undo | apply | new [이름] | reduce faces:200000 | save stl|ply
+ 재구성: scan planes [frac:0.01] | scan solid {"planes":[[nx,ny,nz,d],…],"pockets":[],"base":[],"rounds":[],"fillet":0}`,
+`scan text commands (scan = scan component in the Product, reference = design component)
+ view: scan state | scan roles | scan ref <comp> | scan use <comp> | scan swap | scan insert
+ align: scan align [auto] | rough | feature [lock] | best [iters:50 samples:30000 keep:90 maxd:0] | move dx,dy,dz [rx,ry,rz] | pairs sx,sy,sz>rx,ry,rz … (≥3) | undo | reset
+ deviation: scan dev [min:-0.5 max:0.5 steps:0 maxd:0] | scan probe x,y,z | scan inspect [mean:3 band:3] | scan report | scan png | scan export
+ mesh: scan mesh info | holes | fill [id] [max:15] [mode:auto|flat|curved|smooth] | clean [ratio:5] | box x0,y0,z0 x1,y1,z1 | sphere x,y,z r:5 | keep | rect id:N [w: h: depth:2] | flat | undo | apply | new [name] | reduce faces:200000 | save stl|ply
+ rebuild: scan planes [frac:0.01] | scan solid {"planes":[[nx,ny,nz,d],…],"pockets":[],"base":[],"rounds":[],"fillet":0}`);
+async function meshCmd(o) {
+  const sub = String(o.pos[1] || 'info').toLowerCase();
+  const m = await ensureScan(o.kv.scan);
+  const unit = m.nt ? T('삼각형', 'triangles') : T('점', 'points');
+  const cnt = () => (M[1].nt || M[1].nv);
+  const sel = async (f, a, what) => { const r = await call('edit', Object.assign({ f, slot: 1 }, a || {})); if (!r || !r.ok) throw new Error(T('고르기 실패', 'selection failed') + (r && r.error ? ' (' + r.error + ')' : '')); return r; };
+  const del = async () => { const n0 = cnt(); const r = await call('edit', { f: 'del', slot: 1 }); if (!r || !r.ok) throw new Error(T('지우기 실패', 'remove failed')); meshNow(r); return { before: n0, after: cnt(), removed: n0 - cnt(), undo: r.undo }; };
+  if (sub === 'info') {
+    const h = m.nt ? await call('holes', { slot: 1 }) : null; const L = h && h.ok ? h.list.filter(q => !q.border) : [];
+    return { text: JSON.stringify({ scan: cname(SCC), triangles: m.nt, points: m.nv, size_mm: [0, 1, 2].map(k => r2(m.hi[k] - m.lo[k])), lo: m.lo.map(r2), hi: m.hi.map(r2), holes: L.length, outer_borders: h && h.ok ? h.list.length - L.length : null, edited: !!CMDQ.dirty }) };
+  }
+  if (sub === 'holes') { if (!m.nt) throw new Error(T('점구름에는 구멍이 없습니다', 'A point cloud has no holes'));
+    const h = await call('holes', { slot: 1 }); const L = (h && h.list || []).filter(q => !q.border);
+    return { text: JSON.stringify(L.slice(0, 80).map(q => ({ id: q.id, size: r2(q.diam), rect: q.rect.map(r2), c: q.c.map(r2), n: q.n.map(v => r3(v)), area: r2(q.area) }))) }; }
+  if (sub === 'fill') { if (!m.nt) throw new Error(T('점구름은 메울 수 없습니다', 'Cannot fill a point cloud'));
+    const id = o.pos.slice(2).find(p => /^\d+$/.test(p)); await call('holes', { slot: 1 });
+    busy(true, T('구멍 메우는 중…', 'Filling holes…')); await tick();
+    try { const mode = Math.max(0, ['auto', 'flat', 'curved', 'smooth'].indexOf(String(o.kv.mode || 'auto'))); const r = await call('fill', { slot: 1, which: id == null ? -1 : +id, mode, maxd: id == null ? kvn(o, ['max', 'maxd'], 15) : 0 });
+      if (!r || !r.ok) return { text: T('메울 구멍이 없습니다', 'No holes to fill') }; meshNow(r);
+      return { text: JSON.stringify({ filled: r.n, added_faces: r.added, modes: r.modes, triangles: M[1].nt, note: T('scan mesh apply 로 부품에 반영', 'scan mesh apply to update the component') }) }; } finally { busy(false); } }
+  if (sub === 'clean') {
+    const diag = Math.hypot(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]);
+    busy(true, T('튄 조각 찾는 중…', 'Finding stray pieces…')); await tick();
+    try { const q = await sel('small', { ratio: Math.max(0.0001, kvn(o, ['ratio'], 5) / 100), r: kvn(o, ['r'], 3 * diag / Math.sqrt(Math.max(1, m.nv))), k: kvn(o, ['k'], 3), mode: 0 });
+      if (!q.n) return { text: T('튄 조각이 없습니다', 'No stray pieces') }; const d = await del(); return { text: JSON.stringify(Object.assign({ pieces: q.pieces, picked_pieces: q.picked, unit }, d)) }; } finally { busy(false); } }
+  if (sub === 'box' || sub === 'sphere' || sub === 'keep') {
+    let q;
+    if (sub === 'sphere') { const c = vec(o.pos[2], 3, 'center'); q = await sel('sphere', { c, r: kvn(o, ['r', 'radius'], 5), mode: 0 }); }
+    else { const a = vec(o.pos[2] || o.kv.from, 3, 'from'), b = vec(o.pos[3] || o.kv.to, 3, 'to'); const c = [0, 1, 2].map(k => (a[k] + b[k]) / 2), hh = [0, 1, 2].map(k => Math.abs(b[k] - a[k]) / 2);
+      q = await call('obox', { slot: 1, c, ax: [1, 0, 0], ay: [0, 1, 0], h: hh, mode: 0 }); if (!q || !q.ok) throw new Error(T('고르기 실패', 'selection failed'));
+      if (sub === 'keep') q = await sel('invert'); }
+    if (!q.n) return { text: T('그 안에 고른 것이 없습니다 (좌표는 스캔 파일 원래 좌표 — scan mesh info 의 lo·hi 참고)', 'Nothing inside (coordinates are the scan file’s own — see lo/hi in scan mesh info)') };
+    if (has(o, 'select')) return { text: JSON.stringify({ selected: q.n, unit }) };
+    return { text: JSON.stringify(Object.assign({ unit }, await del())) };
+  }
+  if (sub === 'rect') {
+    const h = await call('holes', { slot: 1 }); const hl = h && h.list && h.list[kvn(o, ['id'], -1)]; if (!hl) throw new Error(T('id: 구멍 번호(scan mesh holes)를 쓰십시오', 'id: give a hole number (scan mesh holes)'));
+    const w = kvn(o, ['w'], hl.rect[0]), hh = kvn(o, ['h'], hl.rect[1]);
+    const f = await call('fill', { slot: 1, which: hl.id, mode: 1, maxd: 0 }); if (f && f.ok) meshNow(f);
+    const r = await call('rectcut', { slot: 1, c: hl.rc, n: hl.n, ax: hl.rax, w, h: hh, dep: kvn(o, ['depth'], 2) }); if (!r || !r.ok) throw new Error(T('자를 면이 없습니다', 'Nothing to cut'));
+    meshNow(r); return { text: JSON.stringify({ rect_mm: [r2(w), r2(hh)], removed: r.n }) };
+  }
+  if (sub === 'flat') { const p = await call('selplane', { slot: 1 }); const r = await call('flatten', { slot: 1 }); if (!r || !r.ok) throw new Error(T('먼저 scan mesh box … select 로 펼 곳을 고르십시오', 'Select the area first with scan mesh box … select'));
+    meshNow(r); return { text: JSON.stringify({ flattened_vertices: r.n, rms_before: p && p.ok ? r3(p.rms) : null }) }; }
+  if (sub === 'undo') { const r = await call('edit', { f: 'undo', slot: 1 }); if (!r || !r.ok) return { text: T('되돌릴 것이 없습니다', 'Nothing to undo') }; meshNow(r); return { text: JSON.stringify({ count: cnt(), unit, undo_left: r.undo }) }; }
+  if (sub === 'apply') { const c = compOf(SCC); if (!c) throw new Error('scan');
+    SW.send({ t: 'scan', op: 'replace', comp: SCC, name: stemOf() + '.ply', b64: b64u8(plyOf(M[1])) }); M[1].u8 = plyOf(M[1]); CMDQ.dirty = false;
+    return { text: T(`부품 ${c.name} 에 반영 (${cnt().toLocaleString()} ${unit}) — 원본 파일은 그대로, Save 하면 Product 에 저장`, `Applied to ${c.name} (${cnt().toLocaleString()} ${unit}) — the original file is untouched; Save keeps it in the Product`) }; }
+  if (sub === 'new') { const nm = String(o.pos[2] || o.kv.name || stemOf() + '_mesh').replace(/\.(stl|ply|obj)$/i, '') + '.ply';
+    const got = await insertAsComp(nm, plyOf(M[1])); return { text: T(`새 부품 ${got} (${cnt().toLocaleString()} ${unit}, 스캔에서 만든 메쉬)`, `New component ${got} (${cnt().toLocaleString()} ${unit}, mesh made from the scan)`) }; }
+  if (sub === 'reduce') { if (!m.nt) throw new Error(T('점구름은 줄일 수 없습니다 — 메쉬(STL·Fused.ply)를 쓰십시오', 'Cannot reduce a point cloud — use a mesh'));
+    const target = Math.max(100, Math.round(kvn(o, ['faces', 'target', 'n'], 200000)));
+    busy(true, T('메쉬 줄이는 중…', 'Reducing mesh…')); await tick();
+    try { const r = await call('dec', { slot: 1, target }); if (!r || !r.ok) throw new Error(T('줄이기 실패', 'reduce failed'));
+      const nm = String(o.kv.name || stemOf() + '_' + (target >= 1000 ? Math.round(target / 1000) + 'k' : target)) + '.ply';
+      const got = await insertAsComp(nm, pjPly2(r.pos, r.idx, r.nv, r.nt));
+      return { text: JSON.stringify({ new_component: got, triangles: r.nt, from: m.nt, cell_mm: r3(r.cell), note: T('스캔에서 만든 새 메쉬 (원본 부품은 그대로)', 'new mesh made from the scan (original kept)') }) }; } finally { busy(false); } }
+  if (sub === 'save') { const k = String(o.pos[2] || 'stl').toLowerCase(); const nm = stemOf() + '_edit';
+    if (k === 'ply' || !M[1].nt) { dl(nm + '.ply', 'application/octet-stream', plyOf(M[1])); return { text: T('내려받기: ', 'Download: ') + nm + '.ply' }; }
+    dl(nm + '.stl', 'model/stl', stlOf2(M[1].pos, M[1].idx, M[1].nt)); return { text: T('내려받기: ', 'Download: ') + nm + '.stl' }; }
+  throw new Error(T('scan mesh 다음에: info | holes | fill | clean | box | sphere | keep | rect | flat | undo | apply | new | reduce | save', 'after scan mesh: info | holes | fill | clean | box | sphere | keep | rect | flat | undo | apply | new | reduce | save'));
+}
+function pjPly2(pos, idx, nv, nt) { return plyOf({ pos, idx, nv, nt }); }
+async function cmd(o) {
+  o = o || {}; o.pos = o.pos || []; o.kv = o.kv || {};
+  const sub = String(o.pos[0] || 'help').toLowerCase();
+  if (sub === 'help' || sub === '?') return { text: HELP() };
+  if (sub === 'state') { onEngineState(false); const v = DEV ? verdict() : null;
+    return { text: JSON.stringify({ reference: cname(RC), scan: cname(SCC), ref_mesh: M[0] && { triangles: M[0].nt }, scan_mesh: M[1] && { triangles: M[1].nt, points: M[1].nv, edited: !!CMDQ.dirty }, align: alignJson(), scan_move: M[1] ? moveText() : null, deviation_mm: devText(), verdict: v && !v.none ? { pass: v.pass, abs_mean: r3(v.absMean), tol_mean: v.tolMean, band: v.tolBand, in_band_pct: r2(v.inBand) } : null, range: { min: G.min, max: G.max, steps: G.steps } }) }; }
+  if (sub === 'roles') { if (!inScan()) scanOn(); onEngineState(false);
+    return { text: CMP.map(c => `${c.id === RC ? '[기준/ref] ' : c.id === SCC ? '[스캔/scan] ' : ''}${c.name} — ${baseName(c.src) || '-'} · ${(c.nt || 0).toLocaleString()} tri${c.vis === false ? ' · hidden' : ''}`).join('\n') || T('Product 안에 부품이 없습니다', 'No components in the Product') }; }
+  if (sub === 'ref' || sub === 'use') { if (!inScan()) scanOn(); const c = compByName(o.pos.slice(1).join(' ')); if (!c) throw new Error(T('부품 이름을 쓰십시오 — scan roles', 'Give a component name — scan roles')); await setRole(sub === 'ref' ? 'ref' : 'scan', c.id); return { text: T('기준: ', 'reference: ') + (cname(RC) || '-') + ' · ' + T('스캔: ', 'scan: ') + (cname(SCC) || '-') }; }
+  if (sub === 'swap') { await swapRoles(); return { text: T('기준: ', 'reference: ') + (cname(RC) || '-') + ' · ' + T('스캔: ', 'scan: ') + (cname(SCC) || '-') }; }
+  if (sub === 'insert') { if (!inScan()) scanOn();
+    const f = window.SW && SW.pickFile ? await SW.pickFile(SCAN_ACCEPT) : null; if (!f) return { text: T('파일을 고르지 않았습니다', 'No file picked') };
+    const before = new Set(CMP.map(c => c.id)); SW.send({ t: 'file', op: 'component', name: f.name, b64: b64u8(f.u8) });
+    for (let i = 0; i < 100; i++) { await new Promise(r => setTimeout(r, 100)); onEngineState(false); if (CMP.some(c => !before.has(c.id))) break; }
+    return { text: T('부품 넣음: ', 'Inserted: ') + f.name }; }
+  if (sub === 'align') {
+    const how = String(o.pos[1] || 'auto').toLowerCase();
+    if (how === 'undo') { await undoX(); return { text: JSON.stringify({ undone: true, move: moveText() }) }; }
+    await ensureBoth();
+    if (how === 'reset') { await resetX(); return { text: JSON.stringify({ reset: true }) }; }
+    if (how === 'auto') { XLAST = null; const ok = await autoAlign(); if (!ok) throw new Error(T('자동 정렬 실패 — scan align pairs 로 점 쌍 3개 이상을 주십시오', 'Auto alignment failed — give 3+ point pairs with scan align pairs')); }
+    else if (how === 'rough') { await doRough(); }
+    else if (how === 'feature') { const r = await doFeature(has(o, 'lock')); if (!r) throw new Error(T('평면 특징 맞춤 실패 — 큰 평면이 둘 이상 보여야 합니다', 'Plane-feature alignment failed — needs two or more large planes')); }
+    else if (how === 'best') { if (o.kv.iters != null) G.icpIt = kvn(o, ['iters'], 50); if (o.kv.samples != null) G.icpN = kvn(o, ['samples'], 30000); if (o.kv.keep != null) G.icpKeep = kvn(o, ['keep'], 90); if (o.kv.maxd != null) G.icpMax = kvn(o, ['maxd'], 0); await doBest(); }
+    else if (how === 'move') { const t = vec(o.pos[2] || '0,0,0', 3, 'dx,dy,dz'), rr = o.pos[3] ? vec(o.pos[3], 3, 'rx,ry,rz') : [0, 0, 0]; await moveBy(t, rr); }
+    else if (how === 'pairs') { const L = o.pos.slice(2).map(s => { const m2 = /^s?:?(-?[\d.]+,-?[\d.]+,-?[\d.]+)>r?:?(-?[\d.]+,-?[\d.]+,-?[\d.]+)$/i.exec(s); if (!m2) throw new Error(T('pairs: 스캔점>기준점 꼴로 (예 10,0,5>12,1,5)', 'pairs: scanpoint>refpoint (e.g. 10,0,5>12,1,5)')); return { scan: m2[1].split(',').map(Number), ref: m2[2].split(',').map(Number) }; });
+      if (L.length < 3) throw new Error(T('점 쌍이 3개 이상 있어야 합니다', 'At least 3 point pairs are needed')); await window.SWScan.pairs(L); }
+    else throw new Error(T('scan align 다음에: auto | rough | feature | best | move | pairs | undo | reset', 'after scan align: auto | rough | feature | best | move | pairs | undo | reset'));
+    if (!aligned() && how !== 'move') throw new Error(String(($id('msg') || {}).textContent || T('정렬 실패', 'alignment failed')));
+    return { text: JSON.stringify({ reference: cname(RC), scan: cname(SCC), align: alignJson(), scan_move: moveText(), note: DEV ? T('편차를 다시 쟀습니다', 'deviation recomputed') : T('다음: scan dev', 'next: scan dev') }) };
+  }
+  if (sub === 'dev' || sub === 'deviation') {
+    await ensureBoth();
+    if (!aligned()) await autoAlign();
+    if (o.kv.maxd != null) { G.maxd = Math.max(0, kvn(o, ['maxd'], 0)); saveLS(); }
+    BARVIS = true; DEVVIS = 1; await computeDev(true);
+    if (!DEVST) throw new Error(T('편차 계산 실패', 'Deviation failed'));
+    if (o.kv.min != null || o.kv.max != null || o.kv.steps != null) await window.SWScan.range(kvn(o, ['min'], G.min), kvn(o, ['max'], G.max), { steps: o.kv.steps != null ? kvn(o, ['steps'], 0) : undefined });
+    return { text: JSON.stringify({ reference: cname(RC), scan: cname(SCC), align: alignJson(), deviation_mm: devText(), color_range: { min: G.min, max: G.max, steps: G.steps }, note: T('+ = 스캔이 설계보다 바깥(살 붙음), − = 안쪽(살 빠짐)', '+ = scan outside the design (extra material), − = inside (missing)') }) };
+  }
+  if (sub === 'probe') { await ensureBoth(); const p = vec(o.pos[1], 3, 'x,y,z'); const r = await call('pdev', { p }); return { text: JSON.stringify({ at: p, deviation_mm: r3(r.d), nearest_on_reference: (r.q || []).map(r3) }) }; }
+  if (sub === 'inspect' || sub === 'verdict') { if (o.kv.mean != null || o.kv.band != null) window.SWScan.tol(o.kv.mean != null ? kvn(o, ['mean'], G.tolMean) : null, o.kv.band != null ? kvn(o, ['band'], G.tolBand) : null);
+    if (!DEV) { await ensureBoth(); if (!aligned()) await autoAlign(); await computeDev(true); }
+    const v = verdict(); if (v.none) throw new Error(T('편차가 없습니다 — scan dev', 'No deviation — scan dev'));
+    return { text: JSON.stringify({ pass: v.pass, rule: T(`|편차| 평균 ≤ ${v.tolMean} mm`, `mean |dev| ≤ ${v.tolMean} mm`), abs_mean: r3(v.absMean), in_band_pct: r2(v.inBand), band_mm: v.tolBand, mean: r3(v.mean), rms: r3(v.rms), max: r3(v.max), min: r3(v.min), p95_abs: r3(v.p95), p99_abs: r3(v.p99), points: v.n }) }; }
+  if (sub === 'report') { if (!DEV) throw new Error(T('먼저 scan dev', 'Run scan dev first')); saveReport(); return { text: T('보고서 CSV 내려받기', 'Report CSV downloaded') }; }
+  if (sub === 'png') { if (!DEV) throw new Error(T('먼저 scan dev', 'Run scan dev first')); savePng(); return { text: T('검사 그림 PNG 내려받기', 'Inspection PNG downloaded') }; }
+  if (sub === 'export') { if (!M[1]) throw new Error(T('스캔이 없습니다', 'No scan')); exportScan(); return { text: T('정렬된 스캔(기준 좌표) 내려받기', 'Aligned scan (reference coordinates) downloaded') }; }
+  if (sub === 'mesh') return meshCmd(o);
+  if (sub === 'planes') { await ensureScan(o.kv.scan); busy(true, T('평면 찾는 중…', 'Finding planes…')); await tick();
+    try { const r = await call('planes', { slot: 1, frac: kvn(o, ['frac'], 0), want: kvn(o, ['want'], 600000) }); const L = (r && r.list) || []; CMDQ.planes = L;
+      return { text: JSON.stringify(L.map(p => ({ id: p.id, plane: p.plane.map((v, k) => +v.toFixed(k < 3 ? 4 : 2)), share_pct: +(p.frac * 100).toFixed(1), rms_mm: r2(p.rms), lo: p.lo.map(Math.round), hi: p.hi.map(Math.round) }))) }; } finally { busy(false); } }
+  if (sub === 'solid') { await ensureScan(o.kv.scan);
+    const raw = String(o.raw || '').replace(/^\s*\S+\s+\S+\s*/, ''); let q; try { q = JSON.parse(raw || '{}'); } catch (e) { throw new Error(T('scan solid 뒤에 JSON {"planes":[…]} 을 쓰십시오', 'Write JSON {"planes":[…]} after scan solid')); }
+    if (!q.planes && CMDQ.planes) q.planes = CMDQ.planes.map(p => p.plane);
+    const pv = x => (Array.isArray(x) ? x.map(Number) : String(x).split(',').map(Number));
+    const planes = (q.planes || []).map(pv).filter(a => a.length >= 4); if (planes.length < 4) throw new Error(T('평면이 4개 이상 있어야 합니다 (scan planes 로 찾기)', 'Needs 4+ planes (find them with scan planes)'));
+    const pockets = (q.pockets || []).map(k => ({ face: +k.face, hint: pv(k.hint), rect: pv(k.rect), depth: +k.depth, taper: +k.taper || 0, rim: +k.rim || 0, floor: +k.floor || 0, rc_top: +k.rc_top || 0, rc_bot: +k.rc_bot || 0 }));
+    const base = (q.base || []).map(pv), rounds = (Array.isArray(q.rounds) ? q.rounds : []).map(pv).map(r => [r[0], r[1], r[2], r[3], r[4] || 0]);
+    busy(true, T('새 입체 그리는 중…', 'Building solid…')); await tick();
+    let r; try { r = await call('solid2', { planes, pockets, base, rounds, fillet: +q.fillet || 0 }); } finally { busy(false); }
+    if (!r || !r.ok) throw new Error(T('입체를 만들지 못했습니다 — 평면 목록을 확인하십시오', 'Could not build the solid — check the plane list'));
+    const nm = String(q.name || stemOf() + '_solid').replace(/\.(stl|ply|obj)$/i, '') + '.ply';
+    const got = await insertAsComp(nm, plyOf({ pos: r.pos, idx: r.idx, nv: r.nv, nt: r.nt }));
+    return { text: JSON.stringify({ new_component: got, made_from: T('스캔 평면에서 만든 입체 (설계 파일 아님)', 'solid built from scan planes (not the design file)'), triangles: r.nt, closed: !r.open, open_edges: r.open, volume_L: r3(r.liters), check: { multi_edges: r.multi, folded: r.fold, self_cut: r.cut } }) }; }
+  throw new Error(T('scan 다음에: help | state | roles | ref | use | swap | insert | align | dev | probe | inspect | report | png | export | mesh | planes | solid', 'after scan: help | state | roles | ref | use | swap | insert | align | dev | probe | inspect | report | png | export | mesh | planes | solid'));
+}
+if (window.SWScan) SWScan.cmd = cmd;
+/* 12/16 대표님 "스캔 수정은 MESH 통합 제어(격자 쪽)에서, 어셈블리는 메쉬 사이 이동·얼라인만" — 글 명령 입구 mesh … (aicmd.js def('mesh') 는 FEM 스레드 몫)가
+   아래 이름이면 SWScan.meshCmd(o) 로 넘김. o.pos[0] = 하위 명령. scan mesh … 는 옛 이름(별칭)으로 그대로 둠. */
+const MESH_SUBS = { scan: 'info', check: 'info', holes: 'holes', fill: 'fill', clean: 'clean', cut: 'box', cutball: 'sphere', keep: 'keep', rect: 'rect', flat: 'flat', revert: 'undo', apply: 'apply', copy: 'new', reduce: 'reduce', export: 'save', planes: 'planes', rebuild: 'solid' };
+async function meshEntry(o) {
+  o = o || {}; const pos = (o.pos || []).slice(), sub = String(pos[0] || 'scan').toLowerCase(), k = MESH_SUBS[sub];
+  if (!k) throw new Error(T('mesh 스캔 수정: ', 'mesh scan repair: ') + Object.keys(MESH_SUBS).join(' | '));
+  if (k === 'planes' || k === 'solid') return cmd({ pos: [k].concat(pos.slice(1)), kv: o.kv || {}, raw: o.raw });
+  return meshCmd({ pos: ['mesh', k].concat(pos.slice(1)), kv: o.kv || {}, raw: o.raw });
+}
+if (window.SWScan) { SWScan.meshCmd = meshEntry; SWScan.meshSubs = Object.keys(MESH_SUBS); }
 })();
