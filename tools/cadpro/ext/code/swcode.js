@@ -172,7 +172,12 @@ fem result              # max Mises (MPa), max displacement (mm)
 fem play deform speed=1 # animate the deformation (fem play steps = time steps; fem stop)
 fem vtu                 # save results as .vtu (ParaView); fem video records the animation
 \`\`\`
-Robot: \`robot list\`, \`robot load doosan_a0509\`, \`robot joints 0 -30 90 0 60 0\`, \`robot goto x y z [rx ry rz] [L]\`, \`robot point [J|L]\`, \`robot play\`, \`robot clear\`, \`robot run {JSON}\` (raw robot API).
+### Robot (Starworks robot-control guide v3, short form)
+Robots (id): Doosan A0509 \`doosan_a0509\` (DRL, reach 900 mm), A0912 \`doosan_a0912\`, Epson T6-B602S SCARA \`epson_t6b602s\` (SPEL+, reach 600 mm), LS6 \`epson_ls6b602s\`, Denso VS060 \`denso_vs060\` (PacScript, reach 605 mm), router \`router_mr_lm6090\`, MCT \`mct_3axis\`.
+Commands: \`robot list\` · \`robot load <id>\` · \`robot joints q1 … q6\` · \`robot goto x y z [rx ry rz] [L] [vel=]\` · \`robot point J|L [vel=mm/s or °/s]\` · \`robot arc vx vy vz ex ey ez [angle=deg] [vel=]\` (arc from the last point through the via point to the end; \`angle=360\` = full circle) · \`robot points\` · \`robot del N\` · \`robot set N [vel=] [type=J|L] [here]\` · \`robot play\` · \`robot clear\` · \`robot check\` (path + pose) · \`robot program\` (DRL / SPEL+ / PacScript text for the loaded robot) · \`robot api\` (list for \`robot run {"cmd":…}\`).
+Order: load → clear → goto + point (first point J) → arc / more points → play → check → program. Point types other than J and L are an error.
+Circles: use \`robot arc\`, not many short L moves (16 lines on R 100 = 1.9 mm error). The program turns arcs into each maker's arc command — Doosan \`movec(via, end, angle=)\`, Epson \`Arc\` (XY plane) / \`Arc3\` (3D) split into half arcs joined with CP, Denso \`Move C\`. Epson/Denso arc output must be checked against the manual before use.
+Safety: never move a real robot unless the user asks and someone is at the E-stop; first real test ≤ 100 mm/s with 10–30 % override; never send points beyond the reach above; do not invent robot commands that are not listed — say "not available"; report simulation results as simulation, not as real motion.
 Every run starts again from an empty Product, so keep the modeling lines above the fem/robot lines. result.json gets \`fem: {maxMises, maxDisp, nodes}\` after fem solve.
 
 Only the commands in this table exist — do not invent others; if something is missing, say so to the user.
