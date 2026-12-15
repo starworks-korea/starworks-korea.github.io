@@ -184,6 +184,10 @@
   window.SWFemSummary = femSum;
   const MATS = { steel: [210000, 0.3, 'Steel'], al: [70000, 0.33, 'Aluminium'], aluminium: [70000, 0.33, 'Aluminium'], ss: [193000, 0.29, 'SUS304'], abs: [2200, 0.35, 'ABS'], pla: [3500, 0.36, 'PLA'], cfrp: [70000, 0.3, 'CFRP (quasi-iso)'] };
   def('fem', '해석', 'add|size|material|mesh|fix|disp|force|pressure|solve|result|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
+    // 12/16 대표님: 코드·터미널로 하는 해석은 알림 창(풀었습니다 등)을 띄우지 않고 상태줄·결과 글에만(화면 단추로 하면 그대로 창)
+    const nt0 = window.notice; let said = '';
+    window.notice = (t, x) => { if (!t) return; said = String(x != null ? x : t).replace(/\s+/g, ' ').slice(0, 300); try { const m = document.getElementById('msg'); if (m) m.textContent = said; } catch (e) { } };
+    try { return await (async () => {
     const sub = String(o.pos[0] || '').toLowerCase();
     if (sub === 'result' || sub === '결과') { const s = femSum(); if (!s) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); return { text: T(`최대 Mises ${s.maxMises} MPa (절점 ${s.maxMisesNode}) · 최대 변위 ${s.maxDisp} mm · 절점 ${s.nodes}`, `max Mises ${s.maxMises} MPa (node ${s.maxMisesNode}) · max displacement ${s.maxDisp} mm · ${s.nodes} nodes`) }; }
     const F = await femOn(), MD = F.model();
@@ -203,9 +207,10 @@
     if (sub === 'pressure' || sub === '압력') return femBc('pressure', o);
     if (sub === 'solve' || sub === '풀기') { if (!F.state().meshed) { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); }
       try { localStorage.setItem('swcad.fem.run', 'web'); } catch (e) { }
-      const r0 = F.res(); await ACT.fem_solve(); const s = femSum(); if (!s || F.res() === r0) throw new Error(T('풀지 못했습니다 — 구속(fem fix)·하중(fem force)을 확인하세요', 'not solved — check fem fix / fem force'));
-      return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) }; }
+      const r0 = F.res(); said = ''; await ACT.fem_solve(); const s = femSum(); if (!s || F.res() === r0) throw new Error(T('풀지 못했습니다 — 구속(fem fix)·하중(fem force)을 확인하세요', 'not solved — check fem fix / fem force') + (said ? ' · ' + said : ''));
+      return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) + (said ? ' · ' + said : '') }; }
     throw new Error(T('fem 다음: add | size h | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | result | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | result | clear'));
+    })(); } finally { window.notice = nt0; }
   });
   const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
   const nums = a => a.map(x => num(x, 'value'));
