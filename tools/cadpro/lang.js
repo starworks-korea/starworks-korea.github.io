@@ -727,6 +727,21 @@
       });
     },
 
+    /** 아이콘 줄 수 단추 글: 아이콘 + '아이콘 줄 수 자동(3)' / 'Icon Columns Auto (3)'. 휴대폰 폭에서는 아이콘 + 'A1'·'2' 만 */
+    tbcPaint() {
+      const tc = document.getElementById('tbcsw'); if (!tc || !window.SWTbCols) return;
+      const p = SWTbCols.get(), n = SWTbCols.cols(), narrow = innerWidth < 700, auto = p === 'auto';
+      const val = auto ? (L.ko ? `자동(${n})` : `Auto (${n})`) : String(n);
+      tc.textContent = '';
+      const im = document.createElement('img'); im.src = 'icons/view_icon_cols.svg'; im.alt = ''; im.style.cssText = 'width:24px;height:24px;display:block';
+      const sp = (t, css) => { const x = document.createElement('span'); x.textContent = t; if (css) x.style.cssText = css; return x; };
+      const box = 'background:#2563eb;color:#fff;border-radius:4px;padding:1px 7px;min-width:12px;text-align:center';
+      tc.append(im, ...(narrow ? [] : [sp(L.ko ? '아이콘 줄 수' : 'Icon Columns')]), sp(narrow ? (auto ? (L.ko ? '자동' : 'A') + n : val) : val, box));
+      tc.title = L.ko ? `도구 막대 아이콘 줄 수: ${val} — 누를 때마다 자동 → 1 → 2 → 3 (보기 메뉴 아래쪽에서도 고를 수 있음)`
+                      : `Toolbar icon columns: ${val} — click to cycle Auto → 1 → 2 → 3 (also at the bottom of the View menu)`;
+      tc.setAttribute('aria-label', tc.title);
+    },
+
     /** 영어 화면일 때 상태줄의 정해진 한글 안내를 영어로 (연속 탄젠시 선택 안내, 공통 디자인 V66) */
     msgEn(text) {
       if (L.ko || typeof text !== 'string') return text;
@@ -736,6 +751,9 @@
       if (m) return `Tangent chain selected: ${m[1]} Chain.${m[2]} (${m[3]} edge segments). Alt+click in 3D to pick a single segment`;
       m = /^토막 하나 선택: (.+?) — 이어진 선 전체\(연속 탄젠시\)는 Alt 없이 클릭$/.exec(text);
       if (m) return `Single segment selected: ${m[1]}. Click without Alt to pick the whole tangent chain`;
+      if (/^도구 막대 아이콘 줄 수: 자동/.test(text)) return 'Toolbar icon columns: Auto (phone 1, touch screen 2, PC 3)';   // V233.53
+      m = /^도구 막대 아이콘 줄 수: (\d)줄로 고정$/.exec(text);
+      if (m) return `Toolbar icon columns: fixed at ${m[1]}`;
       return text;
     },
 
@@ -854,6 +872,18 @@
     sw.setAttribute('aria-label', sw.title);
     if (narrow) { if (mb.firstElementChild !== sw) mb.prepend(sw); }
     else if (last && sw.previousElementSibling !== last) last.after(sw);   // Help 바로 옆 (PC 와 같은 자리)
+    // V233.53 대표님 12/16 "한글-영어 옆에도 아이콘 줄 수 바꾸는 아이콘": 누를 때마다 자동 → 1 → 2 → 3 → 자동. 지금 값을 글로 보임
+    let tc = document.getElementById('tbcsw');
+    if (!tc) {
+      tc = document.createElement('button'); tc.id = 'tbcsw'; tc.className = 'mbtn tool';
+      tc.onclick = e => { e.stopPropagation(); if (window.SWTbCols) { SWTbCols.cycle(); L.tbcPaint(); } };
+      window.addEventListener('swtbcols', () => L.tbcPaint());
+      window.addEventListener('resize', () => L.tbcPaint());
+    }
+    tc.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:600;padding:3px 9px 3px 5px;margin-left:6px;border:2px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1e3a8a;line-height:1.2;flex:none';
+    if (narrow) tc.style.marginLeft = '0', tc.style.marginRight = '6px';
+    if (sw.nextElementSibling !== tc) sw.after(tc);
+    L.tbcPaint();
     // 도구 묶음 손잡이: 풍선말 '이름 — 끌어서 옮기기…' 와 떼어 놓았을 때의 제목. 영어 원문은 data-en 에 둔다(index.html 이 달아 주면 그것을 쓴다)
     document.querySelectorAll('.tg > .tgx').forEach(x => { if (!x.dataset.en) x.dataset.en = x.title; x.title = L.ko ? L.d(x.dataset.en) : x.dataset.en; });   // 도구 묶음 닫기 × 풍선말
     document.querySelectorAll('.tg > .grip').forEach(gp => {
