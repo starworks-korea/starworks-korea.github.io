@@ -120,13 +120,13 @@
   def('hole', '구멍', 'd=지름 depth=mm [x=..] [y=..] [four]', ['바디 윗면에 구멍', 'Hole on the active body'], o => {
     SW.cmd('ApplyHoleToActive', { diameter: need(firstNum(o, ['d', 'diameter', '지름'], 'd'), 'd'), depth: need(firstNum({ kv: o.kv, pos: [] }, ['depth', '깊이'], 'depth'), 'depth'), x: o.kv.x !== undefined ? num(o.kv.x, 'x') : 0, y: o.kv.y !== undefined ? num(o.kv.y, 'y') : 0, four_corners: flag(o, 'four') });
   });
-  def('fillet', '필렛', 'r=mm', ['바디 모서리 둥글리기', 'Fillet the active body edges'], o => SW.cmd('ApplyFilletToActive', { radius: need(firstNum(o, ['r', 'radius', '반지름'], 'r'), 'r') }));
-  def('chamfer', '챔퍼', 'size=mm', ['바디 모서리 모따기', 'Chamfer the active body edges'], o => SW.cmd('ApplyChamferToActive', { size: need(firstNum(o, ['size', 's', '크기'], 'size'), 'size') }));
+  def('fillet', '필렛', 'r=mm | (스케치 안) x,y x,y r:mm', ['바디 모서리 둥글리기, 스케치 안에서는 두 선 꼭짓점 Corner', 'Fillet the active body edges; inside a sketch, Corner of two lines'], o => inSketch() && window.SWModelCmd ? SWModelCmd.skCorner(o) : SW.cmd('ApplyFilletToActive', { radius: need(firstNum(o, ['r', 'radius', '반지름'], 'r'), 'r') }));
+  def('chamfer', '챔퍼', 'size=mm | (스케치 안) x,y [x,y] size:mm', ['바디 모서리 모따기, 스케치 안에서는 꼭짓점(또는 두 선) 모따기', 'Chamfer the active body edges; inside a sketch, chamfer a vertex (or two lines)'], o => inSketch() && window.SWModelCmd ? SWModelCmd.skChamfer(o) : SW.cmd('ApplyChamferToActive', { size: need(firstNum(o, ['size', 's', '크기'], 'size'), 'size') }));
   def('shell', '쉘', 't=mm', ['바디 속 비우기', 'Shell the active body'], o => SW.cmd('ApplyShellToActive', { thickness: need(firstNum(o, ['t', 'thickness', '두께'], 't'), 't') }));
 
   const gsd = (c, a) => { SW.send({ t: 'gsd', c, a }); SW.cmd(c, a); };
   const xyz = (v, what) => { const m = /^(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)$/.exec(String(v || '')); if (!m) throw new Error(T(`${what}: x,y,z 꼴로 쓰세요 (예 10,20,30)`, `${what}: write x,y,z (e.g. 10,20,30)`)); return [+m[1], +m[2], +m[3]]; };
-  def('point', '점', 'x,y,z', ['3D 점(GSD)', '3D point (GSD)'], o => { const p = xyz(o.pos[0], 'point'); gsd('GsdPoint', { type: 0, x: p[0], y: p[1], z: p[2] }); });
+  def('point', '점', 'x,y,z | (스케치 안) x,y [fix]', ['3D 점(GSD), 스케치 안에서는 스케치 점', '3D point (GSD); inside a sketch, a sketch point'], o => { if (inSketch() && window.SWModelCmd && /^-?[\d.]+,-?[\d.]+$/.test(o.pos[0] || '')) return SWModelCmd.skPoint(pt(o.pos[0], 'point'), flag(o, 'fix')); const p = xyz(o.pos[0], 'point'); gsd('GsdPoint', { type: 0, x: p[0], y: p[1], z: p[2] }); });
   def('line3d', '선3d', 'Point.A Point.B', ['두 점을 잇는 3D 선(GSD)', '3D line through two points (GSD)'], o => gsd('GsdLine', { type: 0, i1: featId(need(o.pos[0], T('첫 점', 'point 1'))), i2: featId(need(o.pos[1], T('둘째 점', 'point 2'))), start: 0, end: 0 }));
   def('plane', '평면', 'xy|yz|zx|Plane.N offset=mm', ['띄운 평면(GSD)', 'Offset plane (GSD)'], o => { const r = need(o.pos[0], T('기준 평면', 'reference plane')); const off = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['offset', '거리'], 'offset'), 'offset');
     gsd('GsdPlane', { type: 0, ref: /^(xy|yz|zx)$/i.test(r) ? r.toLowerCase() : featId(r), offset: Math.abs(off), reverse: off < 0 }); });

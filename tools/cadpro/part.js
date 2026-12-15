@@ -3032,7 +3032,21 @@
     e.stopPropagation(); e.preventDefault();
     openAxis(ax);
   }, true);
-  window.PartDesign = { axisSystem: id => openAxis(id == null ? null : axOf(id)), properties: openProps, graphic: a => graphicSend('graphic', a), graphicReset: target => graphicSend('graphicReset', { target: target == null ? null : target }), state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null,
+  // 글 명령(ext/model/modelcmd.js)용 (12/16): 창을 열지 않고 창의 기본값에 준 값만 덮어 바로 넣는다. 돌려줌: 오류 글 또는 [엔진 명령, 값]
+  const runHeadless = (id, vals) => {
+    const def = DEF[id]; if (!def) return `${id}: 없는 창입니다`;
+    if (def.solid && noBody()) return needSolid(id);
+    const m = def.init((P && P.spec) || {}, null); Object.assign(m, vals || {});
+    let r; try { r = def.ok(m); } catch (e) { return String((e && e.message) || e); }
+    if (typeof r === 'string') return r; if (!Array.isArray(r)) return `${id}: 값을 만들지 못했습니다`;
+    if (r[0] === 'PartDraftEx') SW.send(Object.assign({ t: 'part', op: 'draft', mode: 'apply' }, r[1]));
+    else if (r[0] === 'PartUnionTrimFrom') SW.send(Object.assign({ t: 'part', op: 'unionTrimFrom' }, r[1]));
+    else if (r[0] === 'PartUnionTrim') SW.send(Object.assign({ t: 'part' }, r[1], { op: 'unionTrim' }));
+    else cmd(r[0], r[1]);
+    return r;
+  };
+  const modelOf = id => { const def = DEF[id]; if (!def) return null; try { return def.init((P && P.spec) || {}, null); } catch (e) { return { error: String((e && e.message) || e) }; } };
+  window.PartDesign = { axisSystem: id => openAxis(id == null ? null : axOf(id)), properties: openProps, graphic: a => graphicSend('graphic', a), graphicReset: target => graphicSend('graphicReset', { target: target == null ? null : target }), state: take, markSegs: MK.segs, markArrows: MK.arrows, dialogs: Object.keys(DEF), todo: TODO, boolean: openBoolean, removeFace, combine: openCombine, removedMultiSections: openRemovedMs, extCmd: null, run: runHeadless, model: modelOf,
     copy: () => copyBody(), paste: pasteBody, pasteSpecial, isolateLink: feature => sendPart(feature == null ? { op: 'isolateLink' } : { op: 'isolateLink', feature }), clip: () => clip, moveBody: (dir, end) => (lastBody && lastBody.mine ? sendPart({ op: 'moveBody', body: lastBody.id, dir, end: !!end }) : say('트리에서 바디 줄을 먼저 누르세요')) };
   const from = s => take(s && ((s.ext && s.ext.part) || s.part));
   if (window.SW && window.SW.onState) {

@@ -740,6 +740,7 @@
 
   // ---- 엔진 → 화면
   let wasOn = false, hint = '';
+  window.SWSketchNow = () => SK;                // 글 명령(ext/model/modelcmd.js)이 지금 스케치(선·점·구속)를 읽는 창구 (12/16)
   window.nativeSketch = (s, fromHost) => {
     if (HOST() && !fromHost) return;
     if (s) wrapGraphic();               // 호스트가 빌려 쓰는 동안 엔진의 본래 스케치 상태(대개 null)는 받지 않는다
