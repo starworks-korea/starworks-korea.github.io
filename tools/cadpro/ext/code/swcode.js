@@ -116,7 +116,8 @@ async function loadMods() {
   return MODS.text;
 }
 const modsReady = loadMods();
-const modText = () => MODS.text || '(module guides are loading — ask again in a moment, or read ext/ai/modules/*.md)';
+// 따로 떼어 낼 수 있는 확장(예: ext/usage)은 자기 안내 조각을 window.SWGuideParts 에 넣는다 → 그 파일을 빼면 안내서에서도 함께 빠짐
+const modText = () => [MODS.text, ...(window.SWGuideParts || [])].filter(Boolean).join('\n\n') || '(module guides are loading — ask again in a moment, or read ext/ai/modules/*.md)';
 function guide(kind) {
   const cmds = (SW.commands ? SW.commands() : []).filter(c => !/^(ipc|cmd|macro|wait)$/.test(c.name));
   const folder = kind !== 'browser';
@@ -325,7 +326,7 @@ const FEMVIEW = /^(view|show|hide|sel|select|state|tree|pick|play|stop|legend|sc
 const VIEWCMD = /^(Fit|View|Zoom|Pan|Rotate|Select|Clear|Highlight|Camera|Persp|Ortho|Power|Undo|Redo)/;
 const recOn = () => !!S.file && !S.running && (S.emb || (S.on && S.dir));
 function onRec(o) {
-  if (!recOn()) return;
+  if (o.kind === 'error' || o.kind === 'read' || !recOn()) return;
   let line = '';
   if (o.kind === 'line') line = o.text;
   else if (o.kind === 'ipc') {
@@ -411,5 +412,5 @@ if (EMB) {
   (async () => { for (let k = 0; k < 1200 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100); await sleep(800); post({ op: 'ready', ver: (document.getElementById('ver') || {}).textContent || '' }); })();
 }
 
-window.SWCode = { modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
+window.SWCode = { busy: () => !!(S.busy || S.running), modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
 })();

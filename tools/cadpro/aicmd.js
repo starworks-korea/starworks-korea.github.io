@@ -373,7 +373,7 @@
   const ipcWrap = s => { if (!fromRun) { try { const v = JSON.parse(s); const keep = KEEP.test(v.t) && !(v.t === 'cmd' && v.c === 'PowerCommand');
     if (M.on && keep) M.lines.push('ipc ' + s); if (RL.size) emit({ kind: 'ipc', t: v.t, keep, v, s }); } catch (e) {} } return ipcIn.call(window.ipc, s); };
   if (ipc0) { try { Object.defineProperty(window.ipc, 'postMessage', { configurable: true, enumerable: true, get: () => ipcWrap, set: f => { ipcIn = f; } }); } catch (e) { window.ipc.postMessage = ipcWrap; } }
-  const rec = (l, r) => { if (r.ok && !r.read && !/^macro\b/i.test(l)) { if (M.on) M.lines.push(l); if (RL.size) emit({ kind: 'line', text: l }); } };
+  const rec = (l, r) => { if (r.ok && !r.read && !/^macro\b/i.test(l)) { if (M.on) M.lines.push(l); if (RL.size) emit({ kind: 'line', text: l }); } else if (!r.ok && RL.size) emit({ kind: 'error', text: l }); else if (r.ok && r.read && RL.size) emit({ kind: 'read', text: l }); };
   // 명령 창으로 실행한 것은 글 줄로만 남기고, 그 사이 나간 ipc 는 겹쳐 적지 않는다
   const run0 = run;
   const runRec = text => { fromRun++; return run0(text).finally(() => { fromRun--; }); };
@@ -397,7 +397,7 @@
   // ---------------------------------------------------------------- JS 창구 (홈페이지판·AI 확장용)
   const commands = () => C.map(c => ({ name: c.name, ko: c.ko, args: c.args, desc: T(c.desc[0], c.desc[1]), read: !!c.read }));
   Object.assign(window.SW, {
-    run: runRec, commands, onRecord: f => { RL.add(f); return () => RL.delete(f); },
+    run: runRec, commands, defCommand: (...a) => { def(...a); const c = C[C.length - 1]; byName[c.name] = c; if (c.ko) byName[c.ko] = c; }, onRecord: f => { RL.add(f); return () => RL.delete(f); },
     tree: () => flat().map(n => ({ id: n.id, name: n.label, kind: n.k, hidden: !!n.hid })),
     macro: { start: () => runRec('macro start'), stop: () => runRec('macro stop'), lines: () => M.lines.slice(), play: t => runRec(String(t || '')) },
   });
