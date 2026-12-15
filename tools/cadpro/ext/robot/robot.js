@@ -18,16 +18,16 @@ let THREE = null;
 
 /* ───── 작업대·아이콘 등록 ───── */
 const ICONS = {
-  rb_library: ['로봇 고르기 (기본 모델)', 'Robot Library'], rb_open: ['로봇 파일 열기 (.Robot_SW)', 'Open Robot File'], rb_save: ['로봇 파일 저장 (.Robot_SW)', 'Save Robot File'],
-  rb_import_env: ['환경·치구 불러오기 (STP)', 'Import Cell / Fixture (STEP)'], rb_import_tool: ['툴 불러와 끝단에 장착 (STP)', 'Import Tool onto Flange (STEP)'], rb_from_cad: ['지금 CAD 모델 가져오기', 'Bring Current CAD Model'], rb_cell: ['셀 구성', 'Cell Objects'],
-  rb_joint: ['관절 조작', 'Joint Jog'], rb_goto: ['좌표로 이동', 'Move to Pose'], rb_mount: ['설치와 툴 (TCP)', 'Mount and Tool (TCP)'], rb_clear: ['간섭과 여유', 'Clearance'], rb_map: ['작업 영역 지도', 'Workspace Map'], rb_teach: ['티칭 포인트', 'Teaching Points'], rb_pattern: ['표면 패턴 (줄 깔기·윤곽)', 'Surface Pattern'], rb_cellprog: ['통합 제어 (여러 로봇 동시)', 'Cell Program'],
-  rb_link: ['실시간 연동', 'Live Link'], rb_comm: ['통신 프로그램', 'Communication Program'],
+  rb_library: ['로봇·기계 추가 (라이브러리)', 'Add Robot or Machine'], rb_open: ['로봇 파일 열기 (.Robot_SW)', 'Open Robot File'], rb_save: ['로봇 파일 저장 (.Robot_SW)', 'Save Robot File'],
+  rb_import_env: ['환경·치구 불러오기 (STP)', 'Import Cell / Fixture (STEP)'], rb_import_tool: ['툴 불러와 끝단에 장착 (STP)', 'Import Tool onto Flange (STEP)'], rb_from_cad: ['지금 CAD 모델 가져오기', 'Bring Current CAD Model'], rb_cell: ['셀 구성 (툴·치구 불러오기·목록)', 'Cell Objects (Tools and Fixtures)'],
+  rb_joint: ['로봇 조작 (관절·좌표 이동)', 'Robot Jog (Joints and Pose)'], rb_goto: ['좌표로 이동', 'Move to Pose'], rb_mount: ['설치와 툴 (TCP)', 'Mount and Tool (TCP)'], rb_clear: ['간섭과 여유', 'Clearance'], rb_map: ['작업 영역 지도', 'Workspace Map'], rb_teach: ['티칭 포인트', 'Teaching Points'], rb_pattern: ['표면 패턴 (줄 깔기·윤곽)', 'Surface Pattern'], rb_cellprog: ['통합 제어 (여러 로봇 동시)', 'Cell Program'],
+  rb_link: ['실제 로봇 연결 (연동·통신 프로그램)', 'Real Robot (Live Link and Program)'], rb_comm: ['통신 프로그램', 'Communication Program'],
 };
 WB.rb = { name: 'Robot', icon: 'wb_robot', ins: 'Robot', mode: 'robot', doc: 'RobotCell1.Robot_SW',
-  tb: 'rb_library rb_open rb_save | rb_import_env rb_import_tool rb_from_cad rb_cell | rb_joint rb_goto rb_mount rb_clear rb_map rb_teach rb_pattern rb_cellprog | rb_link rb_comm' };
-if (typeof TBNAME !== 'undefined') TBNAME.rb = ['Robot', 'Cell', 'Operate', 'Communication'];
+  tb: 'rb_library rb_cell | rb_joint rb_clear rb_teach rb_pattern rb_cellprog | rb_link' };   // 26차: 17개 → 8개 (열기·저장은 File 메뉴·Product 저장, 설치·TCP 는 트리 줄, 빈 작업 영역 지도 뺌)
+if (typeof TBNAME !== 'undefined') TBNAME.rb = ['Robot', 'Operate', 'Real Robot'];
 Object.keys(ICONS).forEach(k => { LABEL[k] = ICONS[k][1]; });
-const WIN_OF = { rb_library: 'lib', rb_cell: 'cell', rb_joint: 'joint', rb_goto: 'goto', rb_mount: 'mount', rb_clear: 'clear', rb_map: 'map', rb_teach: 'teach', rb_pattern: 'pattern', rb_cellprog: 'cellprog', rb_link: 'link', rb_comm: 'comm' };
+const WIN_OF = { rb_library: 'lib', rb_cell: 'cell', rb_joint: 'joint', rb_goto: 'goto', rb_mount: 'mount', rb_clear: 'clear', rb_teach: 'teach', rb_pattern: 'pattern', rb_cellprog: 'cellprog', rb_link: 'link', rb_comm: 'comm' };
 Object.keys(WIN_OF).forEach(k => { ACT[k] = () => toggleWin(WIN_OF[k]); });
 ACT.rb_open = () => openRobotFile(); ACT.rb_save = () => saveRobotFile();
 ACT.rb_import_env = () => importFile('world'); ACT.rb_import_tool = () => importFile('flange'); ACT.rb_from_cad = () => (OV ? syncCad(false) : fromCad());
@@ -956,6 +956,12 @@ defWin('comm', ['통신 프로그램', 'Communication Program'], body => {
   body.append(nm, bs, ta, row('note', esc(c.note || '')));
   if (c.type === 'doosan-drl-line-v2') body.append(row('note', T('PC 쪽은 sw_robot_link.exe(Rust)가 브라우저와 로봇 사이에서 줄 명령을 그대로 전달합니다. 주소 127.0.0.1:8770.', 'On the PC, sw_robot_link.exe (Rust) relays the line commands between the browser and the robot at 127.0.0.1:8770.'))); show();
 }, true);
+/* 26차(12/15 대표님 "중복되는 기능은 줄여서 간단히"): 창 두 개를 한 창으로 합친다.
+   관절 조작 + 좌표로 이동 = 로봇 조작, 실시간 연동 + 통신 프로그램 = 실제 로봇 연결. 옛 창 이름(goto·comm)은 명령·트리용으로 남김 */
+function mergeWin(id, sub, title, head) { const a = WINS[id].build, b = WINS[sub].build; WINS[id].title = title; WINS[id].wide = WINS[id].wide || WINS[sub].wide;
+  WINS[id].build = (body, d) => { const c1 = a(body, d); const h = row('note', '<b>' + esc(T(head[0], head[1])) + '</b>'); h.style.cssText = 'margin-top:10px;padding-top:6px;border-top:1px solid var(--line,#ccd)'; body.append(h); const c2 = b(body, d); return () => { if (c1) c1(); if (c2) c2(); }; }; }
+mergeWin('joint', 'goto', ['로봇 조작 (관절·좌표)', 'Robot Jog (Joints and Pose)'], ['좌표로 이동 (역기구학)', 'Move to Pose (Inverse Kinematics)']);
+mergeWin('link', 'comm', ['실제 로봇 연결 (연동·통신 프로그램)', 'Real Robot (Live Link and Program)'], ['통신 프로그램 (로봇 쪽에 넣는 프로그램)', 'Communication Program (runs on the robot)']);
 defWin('cell', ['셀 구성 (환경·치구·툴)', 'Cell Objects (Environment, Fixtures, Tool)'], body => {
   const list = row(''), m = msgEl();
   const draw = () => { list.innerHTML = ''; if (!objs.length) list.append(row('note', T('불러온 것이 없습니다. STP(조립체 포함)·STL 파일을 불러오거나 지금 CAD 모델을 가져오십시오.', 'Nothing imported yet. Import a STEP (assemblies too) or STL file, or bring the current CAD model.')));
@@ -963,7 +969,7 @@ defWin('cell', ['셀 구성 (환경·치구·툴)', 'Cell Objects (Environment, 
       s.onchange = () => { attach(o, s.value); apply(); refreshTree(); }; const vis = btn(o.group.visible ? T('숨김', 'Hide') : T('보임', 'Show'), () => { o.group.visible = !o.group.visible; vis.textContent = o.group.visible ? T('숨김', 'Hide') : T('보임', 'Show'); draw3(); }, 'mini'), del = btn('×', () => { o.group.parent && o.group.parent.remove(o.group); objs.splice(objs.indexOf(o), 1); draw(); refreshTree(); draw3(); }, 'mini');
       hd.append(nm, s, vis, del); d.append(hd, fields(['X', 'Y', 'Z', 'RX', 'RY', 'RZ'], o.pose, 6, v => { o.pose = v; apply(); })); const un = document.createElement('select'); [['1', 'mm'], ['10', 'cm'], ['25.4', 'inch'], ['1000', 'm']].forEach(u => { const op = document.createElement('option'); op.value = u[0]; op.textContent = T('파일 단위 ', 'File unit ') + u[1]; un.append(op); }); un.value = String(o.scale || 1); un.onchange = () => { o.scale = +un.value; apply(); cellRedraw && cellRedraw(); };
       const nt = row('note', T('크기 ', 'Size ') + o.size.map(v => (v * (o.scale || 1)).toFixed(0)).join(' × ') + ' mm · ' + o.tris.toLocaleString() + T(' 삼각형', ' triangles') + ' · ' + (o.attach === 'flange' ? T('위치는 플랜지 기준', 'pose is relative to the flange') : T('위치는 셀 좌표 기준', 'pose is in cell coordinates')) + ' '); nt.append(un); d.append(nt); list.append(d); }); };
-  const bs = row('bs'); bs.append(btn(T('환경·치구 불러오기', 'Import cell / fixture'), () => importFile('world')), btn(T('툴 불러와 끝단에 장착', 'Import tool onto flange'), () => importFile('flange')), btn(T('지금 CAD 모델 가져오기', 'Bring current CAD model'), () => fromCad()));
+  const bs = row('bs'); bs.append(btn(T('환경·치구 불러오기', 'Import cell / fixture'), () => importFile('world')), btn(T('툴 불러와 끝단에 장착', 'Import tool onto flange'), () => importFile('flange')), (OV ? row('note', T('Product 안 부품은 따로 가져오지 않아도 충돌 검사 대상입니다.', 'Parts in the Product are checked for collision automatically.')) : btn(T('지금 CAD 모델 가져오기', 'Bring current CAD model'), () => fromCad())));
   body.append(bs, list, m, row('note', T('툴을 끝단에 달면 로봇과 함께 움직입니다. 툴 끝점은 설치와 툴(TCP) 창에서 적습니다.', 'A tool on the flange moves with the robot. Enter the tool tip in the Mount and Tool (TCP) window.'))); draw(); cellRedraw = draw; return () => { cellRedraw = null; };
 }, true);
 let LIBSEL = '';
@@ -1044,7 +1050,7 @@ function reverseTraj(id) { const t = trajOf(id); if (!t || t.kind !== 'manual') 
 function afterEdit() { drawPath(); hiliteSel(); refreshTree(); rebuildWins(); save(); }
 function deleteSel() { if (!SEL) return; const s = SEL; if (s.k === 'obj') { const o = objOf(s.id); if (o) removeObj(o); draw3(); }
   else if (s.k === 'traj') { delTraj(s.id); SEL = null; afterEdit(); } else if (s.k === 'pt') { pts.splice(s.id, 1); pruneTrajs(); SEL = null; afterEdit(); } }
-function propsOf(k, id) { selectNode(k, id, true); const w = { robot: 'lib', joints: 'joint', mount: 'mount', comm: 'comm' }[k]; if (w) return openWin(w);
+function propsOf(k, id) { selectNode(k, id, true); const w = { robot: 'lib', joints: 'joint', mount: 'mount', comm: 'link' }[k]; if (w) return openWin(w);
   if (k === 'traj' && trajOf(id) && trajOf(id).kind === 'pattern') { const tr = trajOf(id); curTraj = id; WINS.pattern.prm = patPrm(tr.prm); WINS.pattern.editId = id; if (WINS.pattern.el) closeWin('pattern', true); return openWin('pattern'); }
   if (WINS.props.el) closeWin('props', true); openWin('props'); }
 function renameRow(rowEl, get, set) { const inp = document.createElement('input'); inp.value = get(); inp.style.cssText = 'font:inherit;width:150px;height:20px;padding:0 4px;color:#0f172a'; rowEl.textContent = ''; rowEl.append(inp); inp.focus(); inp.select();
