@@ -1,5 +1,5 @@
 ### FEM — structural analysis (module: fem, owner: FEM thread)
-After modeling, the same .swcad can go on to a structural analysis (linear static, solved in the browser by the built-in Rust solver) and robot motion. Faces are chosen by **xmin xmax ymin ymax zmin zmax** (the flat face at that end of the model) or **at=x,y,z** (the face nearest that point).
+After modeling, the same .swcad can go on to a structural analysis (solved by the Fortran solver on the user's PC (VS Code) or own cloud — never in the browser) and robot motion. Faces are chosen by **xmin xmax ymin ymax zmin zmax** (the flat face at that end of the model) or **at=x,y,z** (the face nearest that point).
 ```
 # … modeling lines above …
 fem add                 # all components of the Product → FEM parts (FEM workbench opens)
@@ -9,7 +9,7 @@ fem mesh                # also prints mesh quality per part (size, aspect ratio,
 fem mesh quality        # quality numbers again; verdict ok | warn | bad | inverted
 fem fix xmin            # clamp the face at the smallest x
 fem force xmax fz=-500  # total force in N, spread over the face (also: fem pressure zmax p=1, fem disp xmax ux=0.1)
-fem solve               # colors show von Mises; the summary goes to result.json "fem"
+fem solve               # pc: downloads the .inp for the Fortran solver; cloud: results come back, colors = von Mises, summary → result.json "fem"
 fem result              # max Mises (MPa), max displacement (mm)
 fem play deform speed=1 # animate the deformation (fem play steps = time steps; fem stop)
 fem vtu                 # save results as .vtu (ParaView: Slice, Plot Over Line, Warp By Vector)

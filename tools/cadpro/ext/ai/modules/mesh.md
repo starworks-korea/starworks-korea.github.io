@@ -1,5 +1,5 @@
 ### MESH Integrated Control + Material + Analysis Conditions (modules: mesh · material · analysis, owner: FEM thread)
-The analysis tools are three groups (same in the toolbar, the tree and the commands). `fem …` and `flow …` still work as before.
+Two workbenches at the top (12/16): **Mesh** (mesh + domain only; `mesh on`) and **Analysis** (type, conditions, options/solver, solve, results; `analysis on`). `fem …` and `flow …` still work.
 - **MESH Integrated Control** (`mesh …`): everything that changes a mesh — analysis meshes and scan meshes (STL/PLY).
 - **Material** (`material …`): define a material once (stiffness, density, yield, friction, damping, fluid viscosity) and apply it to parts/meshes.
 - **Analysis Conditions** (`analysis …`): the same condition commands for every analysis type, then solve and results.
@@ -14,14 +14,18 @@ material library         # built-in list (Steel, SUS304, Al6061-T6, Ti-6Al-4V, A
 material define Al lib:Al6061 [E= nu= rho= sy= mu= alpha= beta=]   # solid; fluid: kind:fluid rho= visc= sigma= theta=
 material apply Al all     # or part names; material list / material delete <name>
 analysis status          # JSON: type, parts, mesh + quality, restraints, loads, result, and "next" step
-analysis type static     # static | modal  (flow: use flow …)
+analysis type thermal    # static | nonlinear | modal | thermal | flow | em_static (no arg = list); flow → other analysis … go to flow
+analysis option nlgeom=1 plastic=1 hard=500 inc=0.1 nmax=100 modes=10   # options per type (keys: letters only)
+analysis solver pc inp=ccx      # pc | cloud ; inp=ccx (CalculiX, 3D/nonlinear/thermal) | swx (own Fortran, 2D)
 analysis model plane_stress t=2   # idealization: auto | 3d | plane_stress | plane_strain | axisym (x = radius) | shell | beam (beam → library MOD-005); 2D needs a flat part in the XY plane
 analysis material al
 analysis fix xmin
 analysis force xmax fz=-1000
+# thermal: analysis fix xmin temp=100 · analysis force xmax q=5 (W) · analysis pressure zmax qf=200 (W/m²); material … cond= (W/m·K)
 analysis solve
 analysis result
 ```
+**Solving = Fortran solver only (no in-browser solver).** pc: `analysis solve` downloads the .inp → run it in VS Code (StarCAD Craft extension) → open the result folder (`fem result`). cloud: the user's own cloud URL + key (kept only in this browser) returns the results. Phones/tablets solve on the cloud (default there; with no cloud set, the solver window opens).
 Scan mesh repair (no buttons, text only; owned by the scan thread): `mesh scan` summary, `mesh holes`, `mesh fill`, `mesh clean`, `mesh cut`, `mesh cutball`, `mesh keep`, `mesh reduce faces=…`, `mesh revert`, `mesh apply` (write back to the part), `mesh copy`, `mesh export stl`, `mesh planes`, `mesh rebuild`.
 
 **What is not in the menu is done by the AI** (대표님 12/16): new algorithms, material models, re-meshing during a run.
