@@ -35,7 +35,7 @@ a{color:inherit;text-decoration:none}
 .tcat:hover{border-color:#0070C0;color:#0070C0}
 .tcat[aria-selected="true"]{background:#1E3252;border-color:#1E3252;color:#FFFFFF}
 .tcat[aria-selected="true"] small{color:#C9D3E0}
-.tsub{background:#EEF2F7;border-top:1px solid #DCE1E8}
+.tsub{display:none!important}
 .tsub-in{max-width:1880px;margin:0 auto;padding:8px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .tprog{display:inline-flex;flex-direction:column;justify-content:center;min-height:44px;padding:5px 12px;border:1px solid #C9D3E0;border-radius:8px;background:#FFFFFF;color:#1E3252;cursor:pointer;box-sizing:border-box}
 .tprog .tpn{font-size:15px;font-weight:700;white-space:nowrap}
@@ -183,8 +183,6 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 <a href="#cam" id="tp-cam" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">스타캐드 크래프트 CAM (조각기)</span><span class="tpd">RichAuto 시편 가공 · NC · 시뮬레이션</span></a>
 <a href="#a0509" id="tp-a0509" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">두산 A0509 협동 로봇 시뮬레이터</span><span class="tpd">Doosan A0509 · 협동 로봇 6축 · 가반 5 kg · 도달 900 mm</span></a>
 <a href="#t6b602s" id="tp-t6b602s" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">엡손 T6-B602S 스카라 로봇 시뮬레이터</span><span class="tpd">EPSON T6-B602S · 스카라 로봇 4축 · 가반 6 kg · 팔 길이 600 mm</span></a>
-<span class="tprog soon" aria-disabled="true"><span class="tpn">스타캐드 크래프트 CAE<span class="tbadge">예정</span></span><span class="tpd">구조 해석 · FEM</span></span>
-<span class="tprog soon" aria-disabled="true"><span class="tpn">스타캐드 크래프트 컴포지트<span class="tbadge">예정</span></span><span class="tpd">복합재 설계</span></span>
 </div></div>
 <div class="tsub" id="ts-office" hidden><div class="tsub-in" role="tablist" aria-label="OFFICE">
 <a href="#office" id="tp-office" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">스타캐드 크래프트 오피스 (한글·MS)</span><span class="tpd">한글 · 워드 · 엑셀 · PPT · PDF</span></a>
@@ -202,8 +200,6 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 <a class="tcard" href="#cam"><img src="../tools/icons/cam-192.png" width="56" height="56" alt=""><b>스타캐드 크래프트 CAM (조각기)</b><span class="tc-d">RichAuto 시편 가공 · NC · 시뮬레이션</span></a>
 <a class="tcard" href="#a0509"><img src="../tools/icons/robot-cobot-192.png" width="56" height="56" alt=""><b>두산 A0509 협동 로봇 시뮬레이터</b><span class="tc-d">Doosan A0509 · 협동 로봇 6축 · 가반 5 kg · 도달 900 mm</span></a>
 <a class="tcard" href="#t6b602s"><img src="../tools/icons/robot-scara-192.png" width="56" height="56" alt=""><b>엡손 T6-B602S 스카라 로봇 시뮬레이터</b><span class="tc-d">EPSON T6-B602S · 스카라 로봇 4축 · 가반 6 kg · 팔 길이 600 mm</span></a>
-<div class="tcard soon" aria-disabled="true"><img src="../tools/icons/cae-192.png" width="56" height="56" alt=""><b>스타캐드 크래프트 CAE</b><span class="tc-d">구조 해석 · FEM</span><span class="tbadge">예정</span></div>
-<div class="tcard soon" aria-disabled="true"><img src="../tools/icons/composite-192.png" width="56" height="56" alt=""><b>스타캐드 크래프트 컴포지트</b><span class="tc-d">복합재 설계</span><span class="tbadge">예정</span></div>
 </div></div></section>
 <section class="tchoose" id="tc-office" aria-label="OFFICE"><div class="tc-in"><h1>OFFICE</h1><p>쓸 프로그램을 고르세요.</p><div class="tcards">
 <a class="tcard" href="#office"><img src="../tools/office/web/icons/doc-192.png" width="56" height="56" alt=""><b>스타캐드 크래프트 오피스 (한글·MS)</b><span class="tc-d">한글 · 워드 · 엑셀 · PPT · PDF</span></a>
