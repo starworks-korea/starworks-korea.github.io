@@ -101,7 +101,7 @@
     'Modify': '수정', 'Fly Through': '비행 통과', 'Walk Through': '보행 통과', 'Accelerate': '가속', 'Decelerate': '감속',
     'Previous View': '이전 뷰', 'Next View': '다음 뷰', 'Look At': '바라보기', 'Turn Head': '고개 돌리기',
     'Zoom In': '확대', 'Zoom Out': '축소', 'Normal View': '수직 뷰', 'Named Views': '이름 있는 뷰',
-    'Render Style': '렌더 스타일', 'Shading': '음영', 'Shading with Edges': '모서리 있는 음영',
+    'Render Style': '렌더 스타일', 'Shading': '음영', 'Shading with Edges': '모서리 있는 음영', 'Mesh Faces + Edges': '메쉬 면+선', 'Mesh Faces Only (Contour)': '메쉬 면만 (컨투어)', 'Mesh Quality Colour': '메쉬 품질 색', 'Mesh Edges Only': '메쉬 선만', 'Mesh Hidden': '메쉬 숨김',
     'Shading with Edges without Smooth Edges': '부드러운 모서리 없는 음영',
     'Shading with Edges and Hidden Edges': '모서리와 숨은 모서리 있는 음영', 'Shading with Material': '소재 있는 음영',
     'Wireframe (NHR)': '와이어프레임 (NHR)', 'Customize View': '뷰 사용자 정의',

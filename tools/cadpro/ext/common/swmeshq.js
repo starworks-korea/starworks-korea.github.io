@@ -47,13 +47,21 @@
 })();
 /* 아래 막대 [보기] 공용 창구 window.SWMeshBar — 구조·유동·스캔 메쉬 모두 3D 아래 같은 자리 한 단추 (대표님 12/16 "메쉬 보기 쉽게, 아래에")
    SWMeshBar.set({ owner:'fem'|'flow'|'scan', label:'면+선', title, onNext, grade:'ok'|'warn'|'bad'|'inverted'|'', info, infoTitle })
-   SWMeshBar.clear(owner) — 그 주인이 쓰고 있을 때만 지움 */
+   SWMeshBar.clear(owner) — 그 주인이 쓰고 있을 때만 지움
+   set 에 cur:'both'|'faces'|'quality'|'edges'|'hidden' 와 onSet(key) 를 주면 「뷰 모드」 아이콘으로 바로 고름 (onSet 이 없으면 onNext 를 cur 가 맞을 때까지) */
 (function () {
   'use strict';
   if (window.SWMeshBar) return;
   const GC = { ok: '#22C55E', warn: '#FACC15', bad: '#EF4444', inverted: '#EF4444' };
   const ko = () => document.documentElement.lang !== 'en';
-  let OWNER = '';
+  let OWNER = '', CUR = null;
+  /* 아래 표준 막대 「뷰 모드」 묶음의 메쉬 보기 아이콘 5개(mesh_v_both·faces·quality·edges·hidden) — 메쉬 주인이 있을 때만 보이고 지금 보기가 켜짐 (대표님 12/16) */
+  const KEYS = ['both', 'faces', 'quality', 'edges', 'hidden'];
+  function paint() { watch(); document.body.classList.toggle('swmesh', !!OWNER); document.querySelectorAll('.ib[data-n^="mesh_v_"]').forEach(b => b.classList.toggle('on', !!(CUR && CUR.cur && b.dataset.n === 'mesh_v_' + CUR.cur))); }
+  if (!document.getElementById('swmeshcss')) { const st = document.createElement('style'); st.id = 'swmeshcss'; st.textContent = 'body:not(.swmesh) .ib[data-n^="mesh_v_"]{display:none!important}'; document.head.append(st); }
+  let MO = null; const watch = () => { const t = document.getElementById('btb'); if (!t || MO) return; MO = new MutationObserver(() => { if (OWNER) requestAnimationFrame(paint); }); MO.observe(t, { childList: true, subtree: true }); };   // 막대를 다시 그려도 켜짐 유지
+  function view(k) { if (!CUR || KEYS.indexOf(k) < 0) return false; if (CUR.onSet) { try { CUR.onSet(k); } catch (e) { } return true; }
+    for (let i = 0; i < 6 && CUR && CUR.cur !== k && CUR.onNext; i++) { try { CUR.onNext(); } catch (e) { break; } } return true; }
   function set(o) {
     const host = document.getElementById('view'); if (!host) return;
     let b = document.getElementById('swmeshbar');
@@ -61,12 +69,12 @@
       b.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:#F3F6FB;border-top:1px solid #B9C4D6;padding:4px 10px;z-index:7;font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;pointer-events:auto';
       b.innerHTML = '<button type="button" data-a="view" style="min-width:120px;height:26px;border:1px solid #475569;background:#fff;cursor:pointer;font:inherit"></button><span data-k="q"></span>';
       host.append(b); }
-    OWNER = o.owner || '';
+    OWNER = o.owner || ''; CUR = o;
     const btn = b.querySelector('button'); btn.textContent = (ko() ? '보기: ' : 'View: ') + (o.label || ''); btn.title = o.title || ''; btn.onclick = () => { try { o.onNext && o.onNext(); } catch (e) { } };
     const q = b.querySelector('[data-k=q]'), c = GC[o.grade];
     q.innerHTML = (c ? `<span style="display:inline-block;width:10px;height:10px;background:${c};border:1px solid #475569;vertical-align:-1px"></span> ` : '') + String(o.info || '').replace(/[&<>]/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[s]));
-    q.title = o.infoTitle || '';
+    q.title = o.infoTitle || ''; paint();
   }
-  function clear(owner) { if (owner && owner !== OWNER) return; const b = document.getElementById('swmeshbar'); if (b) b.remove(); OWNER = ''; }
-  window.SWMeshBar = { set, clear, owner: () => OWNER };
+  function clear(owner) { if (owner && owner !== OWNER) return; const b = document.getElementById('swmeshbar'); if (b) b.remove(); OWNER = ''; CUR = null; paint(); }
+  window.SWMeshBar = { set, clear, view, keys: KEYS, cur: () => (CUR && CUR.cur) || '', owner: () => OWNER };
 })();

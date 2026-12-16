@@ -60,7 +60,7 @@ const ANA_TB = {
   nonlinear: 'fem_def fem_mat | fem_fixed fem_disp fem_force fem_pressure fem_nbc fem_amp fem_coupling | fem_result fem_solver fem_solve fem_export',
   modal: 'fem_def fem_mat | fem_fixed fem_nbc fem_coupling | fem_result fem_solver fem_solve fem_export',
   thermal: 'fem_def fem_mat | fem_fixed fem_force fem_pressure | fem_result fem_solver fem_solve fem_export',
-  em_static: 'fem_def fem_mat | fem_solver fem_solve',
+  em_static: 'fem_def fem_mat | fem_fixed | fem_result fem_solver fem_solve fem_export',
   flow: 'fem_def fem_mat | fem_fixed fem_disp fem_force fem_pressure fem_amp | fem_result fem_solver fem_solve fem_export',   // 유동(유동 스레드 SWFlow.enter({shell:false}) 가 있을 때) — 같은 단추가 유동 창을 엶
 };
 /* 해석 유형(물리) — 하나의 해석 작업대, 유형만 바뀜 (135·137·138번). 브라우저 = 브라우저 안 솔버로 풀리는지 */
@@ -69,13 +69,16 @@ const PHYS = () => [['static', T('구조 — 선형 정적', 'Structural — lin
 const PHYSKEY = { static: 'static', linear: 'static', '구조': 'static', '정적': 'static', nonlinear: 'nonlinear', nl: 'nonlinear', '비선형': 'nonlinear', modal: 'modal', vibration: 'modal', '진동': 'modal', frf: 'modal',
   thermal: 'thermal', heat: 'thermal', '열': 'thermal', '열전달': 'thermal', flow: 'flow', fluid: 'flow', cfd: 'flow', '유동': 'flow', '유체': 'flow', em: 'em_static', em_static: 'em_static', '전자기': 'em_static', '전자기장': 'em_static' };
 const phys = () => { const t = MODEL.type || 'static'; return t === 'frf' ? 'modal' : t; };
+const PHYSBADGE = { static: ['구조', 'STR'], nonlinear: ['비선형', 'NL'], modal: ['진동', 'MOD'], thermal: ['열', 'HEAT'], flow: ['유동', 'FLOW'], em_static: ['전기', 'EM'] };   // [해석 종류] 단추 위 글자 — 지금 종류가 바로 보이게 (대표님 12/16)
 const physName = k => (PHYS().find(x => x[0] === (k || phys())) || [0, k])[1];
 function femTb() { const ex = window.FEM_TB_EXTRA || '', cr = / ?comp_result\b/.test(ex);
   if (FEM_MODE === 'mesh') return MESH_TB + ex.replace(/ ?comp_result\b/, '');
   const p = phys(); return (ANA_TB[p] || ANA_TB.static) + (cr && (p === 'static' || p === 'nonlinear') ? ' comp_result' : ''); }
 // 열전달은 같은 단추를 열 조건으로 (고정 = 온도, 힘 = 열량, 압력 = 열유속)
 const THERM_IC = { fem_fixed: ['온도 고정 (면 찍기, °C)', 'Fixed Temperature (pick faces, °C)'], fem_force: ['열량 (면 찍기, 합계 W)', 'Heat (pick faces, total W)'], fem_pressure: ['열유속 (면 찍기, W/m²)', 'Heat Flux (pick faces, W/m²)'] };
-const icName = n => (phys() === 'thermal' && THERM_IC[n]) || ICONS[n];
+// 전자기장(MOD-007)은 조건이 전위 고정 하나 (*POTENTIAL) — 같은 [고정] 단추를 씀
+const EM_IC = { fem_fixed: ['전위 고정 (면 찍기, V)', 'Fixed Potential (pick faces, V)'] };
+const icName = n => (phys() === 'thermal' && THERM_IC[n]) || (phys() === 'em_static' && EM_IC[n]) || ICONS[n];
 // 묶음 이름은 index.html GNAME(첫 아이콘 기준) — fem_save 'FEM File' 등
 /* 아이콘 줄 수 기본값으로 한 번 되돌림: PC 3개씩, 휴대폰 1개씩 (대표님 12/15) */
 try { if (localStorage.getItem('swcad.tbc23312') !== '1') { localStorage.setItem('swcad.tbc23312', '1'); localStorage.removeItem('swcad.tbcols'); if (typeof tbColsApply === 'function') tbColsApply(); } } catch (e) { }
@@ -311,13 +314,14 @@ const SHOWNM = () => ({ 1: T("면+선", "faces+edges"), 3: T("면만", "faces on
 const SHOWKEY = { both: 1, faces: 3, face: 3, quality: 4, q: 4, edges: 2, edge: 2, lines: 2, hidden: 0, hide: 0, off: 0, "면+선": 1, "면만": 3, "품질": 4, "선만": 2, "숨김": 0 };
 function femBar() { if (!window.SWMeshBar) return; if (!FEM_ON) return SWMeshBar.clear("fem");
   const L = MESH.size ? qualList() : [], rank = { ok: 0, warn: 1, bad: 2, inverted: 3 }, w = L.reduce((g, q) => (rank[q.verdict] > rank[g] ? q.verdict : g), "ok");
-  SWMeshBar.set({ owner: "fem", label: SHOWNM()[SHOW], title: T("누를 때마다 면+선 → 면만 → 품질 색 → 선만 → 숨김 (글 명령: mesh view)", "Cycles faces+edges → faces only → quality colour → edges only → hidden (command: mesh view)"), onNext: () => ACT.fem_show(),
+  SWMeshBar.set({ owner: "fem", label: SHOWNM()[SHOW], title: T("누를 때마다 면+선 → 면만 → 품질 색 → 선만 → 숨김 (글 명령: mesh view)", "Cycles faces+edges → faces only → quality colour → edges only → hidden (command: mesh view)"), onNext: () => ACT.fem_show(), cur: ({ 1: 'both', 3: 'faces', 4: 'quality', 2: 'edges', 0: 'hidden' })[SHOW], onSet: k => showSet(k),
     grade: L.length ? w : "", info: L.length ? L.map(q => q.name + " " + SWMeshQ.short(q)).join(" · ") : (MESH.size ? "" : T("격자 생성 전", "not meshed")), infoTitle: L.map(q => q.name + ": " + SWMeshQ.text(q)).join("\n") }); }
 function showSet(m) { const k = typeof m === "number" ? m : SHOWKEY[String(m || "").toLowerCase()]; if (k == null || !(k in SHOWNX)) { SHOW = SHOWNX[SHOW]; } else SHOW = k; markBars(); draw(); return SHOWNM()[SHOW]; }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
     b.classList.toggle('on', (n === 'fem_show' && SHOW > 0) || TOOL === n || (n === 'fem_result' && !!RES));
-    const ic = icName(n); b.setAttribute('aria-label', T(ic[0], ic[1])); b.title = T(ic[0], ic[1]); });
+    const ic = icName(n); b.setAttribute('aria-label', T(ic[0], ic[1])); b.title = T(ic[0], ic[1]) + (n === 'fem_def' ? ' — ' + physName() : '');
+    if (n === 'fem_def') b.dataset.badge = FEM_ON && FEM_MODE === 'ana' ? T(...(PHYSBADGE[phys()] || PHYSBADGE.static)) : ''; });
   femBar();
 }
 function enterFem() {
@@ -466,7 +470,7 @@ function item(o, glyph, extra, edit) {
   r.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); pick({ k: 'item', id: o.id }); menu([{ label: T('정의...', 'Definition...'), fn: edit }, { label: T('지우기', 'Delete'), shortcut: 'Del', fn: () => delItem(o.id) }], e.clientX, e.clientY); };
   return li;
 }
-const bcText = b => b.type === 'fixed' ? T('면 고정', 'faces fixed') : b.type === 'disp' ? `u = (${['ux', 'uy', 'uz'].map(k => b[k] === '' || b[k] == null ? '–' : b[k]).join(', ')})`
+const bcText = b => phys() === 'em_static' && b.type === 'fixed' ? `V = ${b.volt || 0} V` : phys() === 'thermal' ? (b.type === 'fixed' ? `T = ${b.temp == null ? 20 : b.temp} °C` : b.type === 'force' ? `Q = ${b.q || 0} W` : b.type === 'pressure' ? `q = ${b.qf || 0} W/m²` : '—') : b.type === 'fixed' ? T('면 고정', 'faces fixed') : b.type === 'disp' ? `u = (${['ux', 'uy', 'uz'].map(k => b[k] === '' || b[k] == null ? '–' : b[k]).join(', ')})`
   : b.type === 'force' ? `F = (${b.fx || 0}, ${b.fy || 0}, ${b.fz || 0}) N` : `p = ${b.p || 0} MPa`;
 const cpLoadText = c => { const u = ['ux', 'uy', 'uz', 'rx', 'ry', 'rz'].filter(k => c[k] !== '' && c[k] != null), f = ['fx', 'fy', 'fz'].filter(k => +c[k]); return (u.length ? ` · u(${u.map(k => k + '=' + c[k]).join(',')})` : '') + (f.length ? ` · F(${f.map(k => k + '=' + c[k]).join(',')})` : ''); };
 const defMissing = () => ['target', 'solver', 'eq', 'bc', 'geom', 'mesh', 'size', 'conv'].filter(k => !String(MODEL.def[k] || '').trim() && !autoDef(k)).length;
@@ -553,7 +557,7 @@ const MATLIB = [
   { name: 'Water 20°C', kind: 'fluid', rho: 0.998e-9, visc: 1.0e-3, vmodel: 'newton', sigma: 0.0728, theta: 70, cond: 0.6 },
   { name: 'Coating resin', kind: 'fluid', rho: 1.1e-9, visc: 1.0, vmodel: 'newton', sigma: 0.035, theta: 30, cond: 0.2 },
 ];
-const MATK = ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', 'sigma', 'theta', 'cond'];   // cond = 열전도율 W/(m·K) (138번 열전달)
+const MATK = ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', 'sigma', 'theta', 'cond', 'epsr', 'econd', 'mur', 'br'];   // 전자기: 비유전율 εr, 전기 전도율 σe (S/m), 비투자율 μr, 잔류 자속 Br (T)   // cond = 열전도율 W/(m·K) (138번 열전달)
 const matOf = p => (MODEL.mats || []).find(m => m.name === (p && p.matRef));
 const matNew = base => { let n = base, i = 2; while ((MODEL.mats || []).some(m => m.name === n)) n = base + ' ' + i++; return n; };
 function matCopy(p, m) { p.matRef = m.name; p.mat = m.name; if (m.kind !== 'fluid') { p.E = +m.E || p.E; p.nu = m.nu != null && m.nu !== '' ? +m.nu : p.nu; } if (+m.rho > 0) p.rho = +m.rho; else delete p.rho; }
@@ -583,7 +587,7 @@ function matApply(name, parts) {   // parts: 파트 이름 목록 또는 비면 
 }
 function matDelete(name) { matSync(); if (MODEL.parts.some(p => p.matRef === name)) throw new Error(T('쓰고 있는 소재는 지울 수 없습니다 — 먼저 다른 소재를 적용하십시오', 'material in use — apply another first')); MODEL.mats = MODEL.mats.filter(m => m.name !== name); saveLS(); redrawTree(); }
 const matText = m => m.kind === 'fluid' ? `${T('유체', 'fluid')} · ρ ${m.rho || '–'} · μ ${m.visc != null ? m.visc + ' Pa·s' : '–'}${m.sigma != null ? ' · σ ' + m.sigma : ''}${m.theta != null ? ' · θ ' + m.theta + '°' : ''}`
-  : `E ${m.E} · ν ${m.nu}${m.rho ? ' · ρ ' + m.rho : ''}${m.sy ? ' · σy ' + m.sy : ''}${m.mu != null ? ' · μ ' + m.mu : ''}${m.alpha || m.beta ? ' · α ' + (m.alpha || 0) + ' β ' + (m.beta || 0) : ''}${m.cond ? ' · k ' + m.cond + ' W/m·K' : ''}`;
+  : `E ${m.E} · ν ${m.nu}${m.rho ? ' · ρ ' + m.rho : ''}${m.sy ? ' · σy ' + m.sy : ''}${m.mu != null ? ' · μ ' + m.mu : ''}${m.alpha || m.beta ? ' · α ' + (m.alpha || 0) + ' β ' + (m.beta || 0) : ''}${m.cond ? ' · k ' + m.cond + ' W/m·K' : ''}${m.epsr ? ' · εr ' + m.epsr : ''}${m.econd ? ' · σe ' + m.econd + ' S/m' : ''}${m.mur ? ' · μr ' + m.mur : ''}${m.br ? ' · Br ' + m.br + ' T' : ''}`;
 function matDlg(m) {
   matSync(); if (!m) { const p = MODEL.parts.find(x => x.comp === selComp()); m = (p && matOf(p)) || MODEL.mats[0] || null; }
   const fresh = !m; if (fresh) m = { name: matNew('Material'), kind: 'solid', E: 210000, nu: 0.3 };
@@ -595,6 +599,7 @@ function matDlg(m) {
     + `<b>${T('강성', 'Stiffness')}</b> ` + inp('E', 'E ', v('E'), 'MPa') + inp('nu', 'ν ', v('nu'), '', 60) + inp('rho', T('밀도 ρ ', 'Density ρ '), v('rho'), 't/mm³', 90) + inp('sy', T('항복 σy ', 'Yield σy '), v('sy'), 'MPa', 60) + `<br>`
     + `<b>${T('마찰·감쇠', 'Friction · damping')}</b> ` + inp('mu', T('마찰 계수 μ ', 'Friction μ '), v('mu'), '', 50) + inp('alpha', T('감쇠 α ', 'Damping α '), v('alpha'), '1/s', 60) + inp('beta', 'β ', v('beta'), 's', 60) + `<br>`
     + `<b>${T('열', 'Thermal')}</b> ` + inp('cond', T('열전도율 k ', 'Conductivity k '), v('cond'), 'W/(m·K)', 60) + `<br>`
+    + `<b>${T('전자기', 'EM')}</b> ` + inp('epsr', T('비유전율 εr ', 'Rel. permittivity εr '), v('epsr'), '', 50) + inp('econd', T('전기 전도율 σe ', 'El. conductivity σe '), v('econd'), 'S/m', 80) + inp('mur', T('비투자율 μr ', 'Rel. permeability μr '), v('mur'), '', 50) + inp('br', T('잔류 자속 Br ', 'Remanence Br '), v('br'), 'T', 45) + `<br>`
     + `<b>${T('유체', 'Fluid')}</b> ` + `<label>${T('점도 모델 ', 'Viscosity ')}<select data-k="vmodel">${[['newton', T('뉴턴', 'Newtonian')], ['power', T('멱법칙', 'Power law')], ['carreau', 'Carreau']].map(([k, l]) => `<option value="${k}"${(m.vmodel || 'newton') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`
     + inp('visc', T('점도 μ₀ ', 'Viscosity μ₀ '), v('visc'), 'Pa·s', 70) + inp('n', 'n ', v('n'), '', 45) + inp('sigma', T('표면장력 σ ', 'Surface tension σ '), v('sigma'), 'N/m', 60) + inp('theta', T('접촉각 θ ', 'Contact angle θ '), v('theta'), '°', 45)
     + `<hr><b>${T('적용할 파트 (격자)', 'Apply to parts (meshes)')}</b><br>` + (MODEL.parts.length ? MODEL.parts.map((p, i) => `<label><input type="checkbox" data-p="${i}"${p.matRef === old && !fresh ? ' checked' : ''}> ${esc(p.name)} <span class="u">(${esc(p.matRef || '–')})</span></label><br>`).join('') : `<span class="u">${T('FEM 파트가 아직 없습니다', 'no FEM parts yet')}</span>`)
@@ -646,17 +651,17 @@ ACT.fem_local = () => { if (!MESH.size) return tell(T('먼저 격자를 한 번 
 let EDIT = null;
 function bcDlg(b, fresh) {
   EDIT = b; PREV = { comp: b.comp, faces: facesOf(b) || new Set() };
-  const ty = b.type, TH = phys() === 'thermal', f = TH && ty === 'fixed' ? inp('temp', T('온도 ', 'Temperature '), b.temp == null ? 20 : b.temp, '°C') : TH && ty === 'force' ? `<p class="nt">${T('열량 합계(W): 고른 면 절점에 나눠 걸림 (+ = 들어감)', 'Total heat (W) split over the face nodes (+ = in)')}</p>` + inp('q', T('열량 ', 'Heat '), b.q || 0, 'W') : TH && ty === 'pressure' ? inp('qf', T('열유속 ', 'Heat flux '), b.qf || 0, T('W/m² (+ = 들어감)', 'W/m² (+ = in)'))
+  const ty = b.type, TH = phys() === 'thermal', EM = phys() === 'em_static', f = EM && ty === 'fixed' ? `<p class="nt">${T('전극·접지·먼 경계·홀수 대칭 잘린 면에 전위(정자기는 벡터 퍼텐셜 φ)를 고정. 찍지 않은 겉면 = 절연·짝수 대칭', 'Fixed potential on electrodes, ground, far boundary or odd-symmetry cut planes. Unpicked faces = insulated / even symmetry')}</p>` + inp('volt', T('전위 ', 'Potential '), b.volt == null ? 0 : b.volt, 'V') : TH && ty === 'fixed' ? inp('temp', T('온도 ', 'Temperature '), b.temp == null ? 20 : b.temp, '°C') : TH && ty === 'force' ? `<p class="nt">${T('열량 합계(W): 고른 면 절점에 나눠 걸림 (+ = 들어감)', 'Total heat (W) split over the face nodes (+ = in)')}</p>` + inp('q', T('열량 ', 'Heat '), b.q || 0, 'W') : TH && ty === 'pressure' ? inp('qf', T('열유속 ', 'Heat flux '), b.qf || 0, T('W/m² (+ = 들어감)', 'W/m² (+ = in)'))
     : ty === 'fixed' ? `<p class="nt">${T('고른 면의 모든 절점 변위 0 (ux=uy=uz=0)', 'All nodes on the faces: ux=uy=uz=0')}</p>`
     : ty === 'disp' ? `<p class="nt">${T('빈칸 = 자유. 값은 mm', 'Blank = free. mm')}</p>` + inp('ux', 'ux ', b.ux, '') + inp('uy', 'uy ', b.uy, '') + inp('uz', 'uz ', b.uz, '')
     : ty === 'force' ? `<p class="nt">${T('합력(N): 고른 면 절점에 나눠 걸림', 'Total force (N) split over the face nodes')}</p>` + inp('fx', 'Fx ', b.fx || 0, 'N') + inp('fy', 'Fy ', b.fy || 0, 'N') + inp('fz', 'Fz ', b.fz || 0, 'N')
     : inp('p', T('압력 ', 'Pressure '), b.p || 0, T('MPa (면을 누르는 쪽 +)', 'MPa (+ = into the face)'));
-  const bx0 = dlg((TH && THERM_IC['fem_' + ty] ? T(THERM_IC['fem_' + ty][0], THERM_IC['fem_' + ty][1]).replace(/ \(.*/, '') : T(BCT[ty][0], BCT[ty][1])) + ' — ' + b.name, `<p class="nt">${T('3D 에서 격자 면을 찍으십시오 (같은 평면까지 자동으로 넓힘, Shift+찍기 = 더하기). 쉘은 테두리선을 고를 수 있습니다', 'Click mesh faces (grows to the flat face; Shift+click adds). Shells: pick boundary edges')}</p>`
+  const bx0 = dlg((icName('fem_' + ty) !== ICONS['fem_' + ty] ? T(icName('fem_' + ty)[0], icName('fem_' + ty)[1]).replace(/ \(.*/, '') : T(BCT[ty][0], BCT[ty][1])) + ' — ' + b.name, `<p class="nt">${T('3D 에서 격자 면을 찍으십시오 (같은 평면까지 자동으로 넓힘, Shift+찍기 = 더하기). 쉘은 테두리선을 고를 수 있습니다', 'Click mesh faces (grows to the flat face; Shift+click adds). Shells: pick boundary edges')}</p>`
     + pickRow(b, true) + `<p class="cnt"></p>` + f, bx => {
     if (b.mode === 'nset') { const r = bcFromSet(b, bx, ty, fresh); if (r === false) return false; if (r) return; }
     else if (!b.seeds || !b.seeds.length) { tell(T('면을 찍지 않았습니다', 'No face picked')); return false; }
     ['ux', 'uy', 'uz'].forEach(k => { if (ty === 'disp') b[k] = val(bx, k) === '' ? '' : num(val(bx, k), 0); });
-    if (TH) { if (ty === 'fixed') b.temp = num(val(bx, 'temp'), 20); if (ty === 'force') b.q = num(val(bx, 'q'), 0); if (ty === 'pressure') b.qf = num(val(bx, 'qf'), 0); } else { ['fx', 'fy', 'fz'].forEach(k => { if (ty === 'force') b[k] = num(val(bx, k), 0); }); if (ty === 'pressure') b.p = num(val(bx, 'p'), 0); }
+    if (EM) { if (ty === 'fixed') b.volt = num(val(bx, 'volt'), 0); } else if (TH) { if (ty === 'fixed') b.temp = num(val(bx, 'temp'), 20); if (ty === 'force') b.q = num(val(bx, 'q'), 0); if (ty === 'pressure') b.qf = num(val(bx, 'qf'), 0); } else { ['fx', 'fy', 'fz'].forEach(k => { if (ty === 'force') b[k] = num(val(bx, k), 0); }); if (ty === 'pressure') b.p = num(val(bx, 'p'), 0); }
     if (fresh && !MODEL.bcs.includes(b)) MODEL.bcs.push(b); PREV = null; saveLS(); redrawTree(); draw(); });
   modeSel(bx0, b);
   setTool('fem_' + ty); cntText();
@@ -773,7 +778,7 @@ function idealCheck(P) {
     if (id === 'axisym' && xmin < -1e-6) throw new Error(T('축대칭은 x ≥ 0 (x = 반지름) 이어야 합니다 — ', 'axisymmetric needs x ≥ 0 (x = radius) — ') + p.name); });
 }
 function buildInp() {
-  const L = [], o2 = MODEL.order === 2, D = MODEL.def, solver = MODEL.solver || 'ccx';
+  const L = [], o2 = MODEL.order === 2 && phys() !== 'em_static', D = MODEL.def, solver = MODEL.solver || 'ccx';
   const P = MODEL.parts.filter(p => MESH.has(p.comp));
   if (!P.length) throw new Error(T('격자가 없습니다', 'No mesh'));
   const sname = s => String(s).replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'X';
@@ -781,7 +786,8 @@ function buildInp() {
   const ID2 = { plane_stress: 'CPS', plane_strain: 'CPE', axisym: 'CAX' }[MODEL.ideal], is2 = !!ID2;   // 해석 유형 (대표님 12/16 "평면 변형·평면 응력·1D 빔·2.5D 쉘 구분")
   idealCheck(P);
   const PH = phys(), TH = PH === 'thermal', NL = PH === 'nonlinear', O = optGet(), eTy = t => (TH ? 'D' + t.replace(/^CP[SE]/, 'C2D') : t);   // 해석 종류 (138번): 열전달 = DC 요소·온도 자유도 11
-  if (PH === 'em_static') throw new Error(T('전자기장은 .inp 로 내지 않습니다 — AI 가 라이브러리 MOD-007 swx_em 으로 풉니다', 'EM is not exported as .inp — the AI solves it with library MOD-007 swx_em'));
+  const EM = PH === 'em_static';   // 전자기장 = 라이브러리 MOD-007 swx_em 입력 (*EM, *EM MATERIAL, *POTENTIAL)
+  if (EM && (anyShell || is2)) throw new Error(T('전자기장(MOD-007)은 3D 고체(사면체) 격자만 됩니다', 'EM (MOD-007) needs a 3D solid (tetra) mesh'));
   if (PH === 'flow') throw new Error(T('유동은 유동 화면에서 풉니다', 'flow is solved in the flow screen'));
   if (TH && anyShell && !is2) throw new Error(T('열전달은 고체(3D) 격자나 2D 면 격자만 됩니다 — 쉘 열전달은 AI 에게', 'heat transfer needs a solid or 2D mesh — shell heat transfer: ask the AI'));
   // CalculiX(ccx 2.21) 문법 — 자체 포트란 솔버 swx_fem 도 같은 글을 읽음(같은 키워드 부분 집합)
@@ -793,6 +799,7 @@ function buildInp() {
   L.push('** ---- 해석 8항목 / 8 analysis items ----');
   [['target', '1 목표 해'], ['solver', '2 해석 소프트웨어'], ['eq', '3 지배방정식'], ['bc', '4 구속조건'], ['geom', '5 형상 검증'], ['mesh', '6 격자 검증'], ['size', '7 격자 크기 검증'], ['conv', '8 수렴 방법']]
     .forEach(([k, l]) => L.push(`** ${l}: ${String((k === 'solver' ? SOLVERS[solver][0] + (D[k] ? ' / ' + D[k] : '') : D[k]) || autoDef(k) || '(비어 있음)').replace(/\n/g, ' / ')}`));
+  if (EM) L.push('** 전자기장 / EM: 포트란 솔버 MOD-007 swx_em (starworks-cae-library). 풀기: swx_em <이 파일> <결과 폴더> → result.vtk·summary.csv', `*EM, TYPE=${({ electrostatic: 'ELECTROSTATIC', current: 'CURRENT', magnetostatic: 'MAGNETOSTATIC' })[O.emtype] || 'ELECTROSTATIC'}`);
   let nOff = 0, eOff = 0; const base = new Map();
   P.forEach(p => { const M = MESH.get(p.comp), nn = (o2 ? M.nodes2 : M.nodes).length / 3, ne = M.E1.length / M.per1; base.set(p.comp, { n: nOff, e: eOff }); nOff += nn; eOff += ne; });
   L.push('*NODE, NSET=NALL');
@@ -806,7 +813,11 @@ function buildInp() {
       if (ord) { const a0 = A[e * per], a1 = A[e * per + 1], a2 = A[e * per + 2]; const ar = (X0[a1 * 3] - X0[a0 * 3]) * (X0[a2 * 3 + 1] - X0[a0 * 3 + 1]) - (X0[a2 * 3] - X0[a0 * 3]) * (X0[a1 * 3 + 1] - X0[a0 * 3 + 1]); if (ar < 0) idx = ord; }
       idx.forEach(k => r.push(bb.n + A[e * per + k] + 1)); L.push(r.join(', ')); } });
   P.forEach(p => { const M = MESH.get(p.comp), es = 'E_' + sname(p.name), mt = 'M_' + sname(p.name);
-    const mm = matOf(p); L.push(`*MATERIAL, NAME=${mt}`, `** ${p.mat || ''}${mm ? ' · ' + matText(mm) : ''}`, '*ELASTIC', `${p.E}, ${p.nu}`);
+    const mm = matOf(p);
+    if (EM) { const g = (k, d) => (mm && mm[k] != null && mm[k] !== '' ? +mm[k] : d), ty = O.emtype;
+      if (ty === 'current' && !(g('econd', 0) > 0)) throw new Error(T('통전: 소재에 전기 전도율 σe(S/m)가 없습니다 — [소재]에서 넣으십시오: ', 'DC current: material has no conductivity σe (S/m): ') + p.name);
+      L.push(`*EM MATERIAL, ELSET=${es}, ` + (ty === 'current' ? `SIGMA=${g('econd', 0)}` : ty === 'magnetostatic' ? `MUR=${g('mur', 1)}` + (g('br', 0) ? `, BR=${g('br', 0)}, MZ=1` : '') : `EPSR=${g('epsr', 1)}`) + `   ** ${p.mat || ''}`); return; }
+    L.push(`*MATERIAL, NAME=${mt}`, `** ${p.mat || ''}${mm ? ' · ' + matText(mm) : ''}`, '*ELASTIC', `${p.E}, ${p.nu}`);
     if (TH) { const k = +((mm && mm.cond) || p.cond); if (!(k > 0)) throw new Error(T('열전달: 소재에 열전도율 k(W/m·K)가 없습니다 — [소재]에서 넣으십시오: ', 'heat transfer: material has no conductivity k (W/m·K): ') + p.name); L.push('*CONDUCTIVITY', `${k}`, `** k ${k} W/(m·K) = mW/(mm·K) (mm·N·s 단위에서 같은 숫자)`); }
     if (NL && O.plastic) { const sy = +(mm && mm.sy); if (sy > 0) L.push('*PLASTIC', `${sy}, 0.0`, ...(+O.hard > 0 ? [`${sy + O.hard * 0.5}, 0.5`] : [])); else L.push(`** ${p.name}: σy 가 없어 탄성으로만 (소성 끔)`); }
     if (is2) L.push(`*SOLID SECTION, ELSET=${es}, MATERIAL=${mt}`, ...(ID2 === 'CAX' ? [] : [`${+MODEL.thick || p.t || 1}`])); else if (M.shell) L.push(`*SHELL SECTION, ELSET=${es}, MATERIAL=${mt}`, `${p.t || 1}`); else L.push(`*SOLID SECTION, ELSET=${es}, MATERIAL=${mt}`); });
@@ -821,6 +832,9 @@ function buildInp() {
   const wrap = a => { const o = []; for (let i = 0; i < a.length; i += 16) o.push(a.slice(i, i + 16).join(', ')); return o; };
   const sets = new Map(), shellOf = it => { const M = MESH.get(it.comp); return !!(M && M.shell); };
   [...MODEL.bcs, ...MODEL.cps].forEach(it => { if (!base.has(it.comp)) return; const ns = nsetOf(it); sets.set(it.id, ns); if (ns.length) L.push(`*NSET, NSET=N_${sname(it.name)}`, ...wrap(ns)); });
+  if (EM) { const pl = []; MODEL.bcs.forEach(b => { if (!sets.has(b.id) || !sets.get(b.id).length) return; if (b.type === 'fixed') pl.push(`*POTENTIAL, NSET=N_${sname(b.name)}, VALUE=${+b.volt || 0}`); else pl.push(`** ${b.name}: ${T('전자기장에서 쓰지 않는 조건', 'not used in EM')}`); });
+    if (!pl.some(x => x[0] === '*')) throw new Error(T('전자기장: [전위 고정]이 하나도 없습니다 — 전극·접지 면을 찍으십시오', 'EM: no Fixed Potential — pick electrode / ground faces'));
+    L.push(...pl); return { text: L.join('\n') + '\n', miss: defMissing(), nodes: nOff, elems: eOff, solver: 'swx_em' }; }
   // 커플링: 파일럿 노드(RP)
   let rp = nOff; const rpId = new Map(), warn = [];
   if (TH && MODEL.cps.length) L.push('** 열전달: 결합(커플링)은 쓰지 않음');
@@ -1469,12 +1483,38 @@ function drawNow() {
   if (SHOW === 4 && window.SWMeshQ && labels) { const Q = qualList(); labels.insertAdjacentHTML('beforeend', SWMeshQ.legendHtml(Q.length === 1 ? Q[0] : null)); }
 }
 function proj(mt, p) { const M = mt.PV, x = M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], y = M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], w = M[3] * p[0] + M[7] * p[1] + M[11] * p[2] + M[15]; if (w <= 0) return null; return [(x / w * 0.5 + 0.5) * mt.w, (1 - (y / w * 0.5 + 0.5)) * mt.h]; }
+/* 조건 기호 (대표님 12/16 "아이콘에 방향이나 표시가 화면에 나오게"): 힘 = 면으로 들어가는 큰 화살표, 압력·열유속 = 면에 수직 화살표 여러 개,
+   고정 = 삼각형 받침, 변위 = 면에서 나가는 이중 화살표, 온도 고정·전위 = 동그라미 점. 값은 이름표에 (bcText) */
+const GLYC = new WeakMap();
+function bcGeom(b) { const M = MESH.get(b.comp); if (!M) return null; const key = JSON.stringify([b.seeds, b.mode, b.ids, M.nodes.length]); const c0 = GLYC.get(b); if (c0 && c0.key === key) return c0.g;
+  const fs = facesOf(b); if (!fs || !fs.size) { GLYC.set(b, { key, g: null }); return null; } const N = M.nodes, B = M.btri, F = [...fs], cs = [], n = [0, 0, 0], c = [0, 0, 0];
+  F.forEach(f => { const a = B[f * 3] * 3, p = B[f * 3 + 1] * 3, q = B[f * 3 + 2] * 3, u = [N[p] - N[a], N[p + 1] - N[a + 1], N[p + 2] - N[a + 2]], v = [N[q] - N[a], N[q + 1] - N[a + 1], N[q + 2] - N[a + 2]];
+    n[0] += u[1] * v[2] - u[2] * v[1]; n[1] += u[2] * v[0] - u[0] * v[2]; n[2] += u[0] * v[1] - u[1] * v[0]; const m = [0, 1, 2].map(k => (N[a + k] + N[p + k] + N[q + k]) / 3); cs.push(m); for (let k = 0; k < 3; k++) c[k] += m[k] / F.length; });
+  const L = Math.hypot(...n) || 1; n[0] /= L; n[1] /= L; n[2] /= L;
+  const st = Math.max(1, Math.floor(cs.length / 6)), sm = cs.filter((_, i) => i % st === 0).slice(0, 7), sz = Math.hypot(M.hi[0] - M.lo[0], M.hi[1] - M.lo[1], M.hi[2] - M.lo[2]) * 0.09;
+  const g = { c, n, sm, sz }; GLYC.set(b, { key, g }); return g; }
+function bcGlyphs(mt) {
+  if (!MODEL.bcs.length || SHOW === 5) return ''; const P = phys(), out = [], add = (a, k, v) => [a[0] + k * v[0], a[1] + k * v[1], a[2] + k * v[2]];
+  const arrow = (p0, p1, col, w) => { const a = proj(mt, p0), b = proj(mt, p1); if (!a || !b) return; const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 4) return; const ux = dx / L, uy = dy / L, h = Math.min(10, L * 0.45);
+    out.push(`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${(b[0] - ux * h * 0.8).toFixed(1)}" y2="${(b[1] - uy * h * 0.8).toFixed(1)}" stroke="${col}" stroke-width="${w || 2}"/><polygon points="${b[0].toFixed(1)},${b[1].toFixed(1)} ${(b[0] - ux * h - uy * h * 0.45).toFixed(1)},${(b[1] - uy * h + ux * h * 0.45).toFixed(1)} ${(b[0] - ux * h + uy * h * 0.45).toFixed(1)},${(b[1] - uy * h - ux * h * 0.45).toFixed(1)}" fill="${col}"/>`); };
+  const tri = (p, n, sz, col) => { const a = proj(mt, p), b = proj(mt, add(p, sz * 0.35, n)); if (!a || !b) return; let dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 3) { dx = 0; dy = 9; L = 9; } const ux = dx / L, uy = dy / L, h = 9, w = 6, bx = a[0] + ux * h, by = a[1] + uy * h;
+    out.push(`<polygon points="${a[0].toFixed(1)},${a[1].toFixed(1)} ${(bx - uy * w).toFixed(1)},${(by + ux * w).toFixed(1)} ${(bx + uy * w).toFixed(1)},${(by - ux * w).toFixed(1)}" fill="${col}" fill-opacity=".85" stroke="#fff" stroke-width=".8"/><line x1="${(bx - uy * w * 1.4 + ux * 3).toFixed(1)}" y1="${(by + ux * w * 1.4 + uy * 3).toFixed(1)}" x2="${(bx + uy * w * 1.4 + ux * 3).toFixed(1)}" y2="${(by - ux * w * 1.4 + uy * 3).toFixed(1)}" stroke="${col}" stroke-width="2"/>`); };
+  const dot = (p, col, t) => { const a = proj(mt, p); if (a) out.push(`<circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="6" fill="${col}" stroke="#fff" stroke-width="1.2"/>${t ? `<text x="${a[0].toFixed(1)}" y="${(a[1] + 3.5).toFixed(1)}" font-size="9" font-weight="700" fill="#fff" text-anchor="middle">${t}</text>` : ''}`); };
+  MODEL.bcs.forEach(b => { const g = bcGeom(b); if (!g) return; const { c, n, sm, sz } = g, ty = b.type;
+    if (P === 'em_static') { if (ty === 'fixed') sm.forEach(p => dot(p, '#7c3aed', 'V')); return; }
+    if (P === 'thermal') { if (ty === 'fixed') sm.forEach(p => dot(p, '#dc2626', 'T')); else { const into = (ty === 'force' ? +b.q : +b.qf) >= 0; sm.forEach(p => into ? arrow(add(p, sz * 0.7, n), p, '#ea580c', 1.6) : arrow(p, add(p, sz * 0.7, n), '#0284c7', 1.6)); } return; }
+    if (ty === 'fixed') sm.forEach(p => tri(p, n, sz, '#1d4ed8'));
+    else if (ty === 'pressure') { const pin = (+b.p || 0) >= 0; sm.forEach(p => pin ? arrow(add(p, sz * 0.7, n), p, '#ea580c', 1.6) : arrow(p, add(p, sz * 0.7, n), '#ea580c', 1.6)); }
+    else if (ty === 'force') { const f = [+b.fx || 0, +b.fy || 0, +b.fz || 0], L = Math.hypot(...f); if (L) { const d = f.map(v => v / L); arrow(add(c, -sz * 1.6, d), c, '#b91c1c', 3); } }
+    else if (ty === 'disp') { const u = ['ux', 'uy', 'uz'].map(k => (b[k] === '' || b[k] == null ? 0 : +b[k])), L = Math.hypot(...u); if (L) { const d = u.map(v => v / L); arrow(c, add(c, sz * 1.4, d), '#0e7490', 2.4); arrow(add(c, sz * 0.25, d), add(c, sz * 1.0, d), '#0e7490', 2.4); } else sm.forEach(p => tri(p, n, sz, '#0e7490')); } });
+  return out.length ? `<svg class="femglyph" style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none">${out.join('')}</svg>` : ''; }
 function placeLabels(mt) {
   const H = []; const lab = (p, t, cls) => { const s = proj(mt, p); if (s) H.push(`<div class="fl ${cls || ''}" style="left:${s[0].toFixed(1)}px;top:${s[1].toFixed(1)}px">${t}</div>`); };
   MODEL.cps.forEach(c => { if (c.c && MESH.has(c.comp)) lab(c.c, `${esc(c.rp)} <small>Ø${f3(c.r * 2)}</small>`, 'rp'); });
   MODEL.dims.forEach(d => { if (d.a && d.b) lab([(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2], `${esc(d.name)} = ${f3(d.val)}`, 'dm'); });
   MODEL.locals.forEach(l => lab(l.c, `${esc(l.name)} h${l.h}`, 'lc'));
-  MODEL.bcs.forEach(b => { const M = MESH.get(b.comp); if (!M || !b.seeds || !b.seeds[0]) return; lab(b.seeds[0].p, `${esc(b.name)}`, 'bc ' + b.type); });
+  MODEL.bcs.forEach(b => { const M = MESH.get(b.comp); if (!M || !b.seeds || !b.seeds[0]) return; lab(b.seeds[0].p, `${esc(b.name)} <small>${esc(bcText(b))}</small>`, 'bc ' + b.type); });
+  const G = bcGlyphs(mt); if (G) H.unshift(G);
   if (RES) H.push(`<div class="fbar"><b>${esc(RES.col)}</b><span>${RES.hi != null && RES.hi < RES.max ? '≥ ' : ''}${f3(rHi())}</span><i></i><span>${RES.lo != null && RES.lo > RES.min ? '≤ ' : ''}${f3(rLo())}</span></div>`);
   labels.innerHTML = H.join('');
 }
@@ -1552,6 +1592,7 @@ css.textContent = `
 #femview>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #femlab .femwarn{background:#7c2d12;color:#fff;padding:8px 12px;border-radius:6px;font-size:13px;white-space:normal;max-width:60%}
 #tree .row.femstale .nm{color:#fca5a5}
+#tb .ib[data-n=fem_def],.ib[data-n=fem_def]{position:relative}.ib[data-n=fem_def][data-badge]:not([data-badge=""])::after{content:attr(data-badge);position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);font:700 9px/1.25 system-ui,sans-serif;color:#fff;background:#1e40af;border-radius:3px;padding:0 3px;white-space:nowrap;pointer-events:none}
 #femlab .fl{position:absolute;transform:translate(-50%,-130%);font:600 11.5px/1.3 system-ui,sans-serif;color:#fff;background:rgba(15,23,42,.78);padding:1px 6px;border-radius:3px;white-space:nowrap}
 #femlab .fl.rp{background:#6d28d9}#femlab .fl.dm{background:#a16207}#femlab .fl.lc{background:#be185d}#femlab .fl.bc.fixed{background:#1d4ed8}#femlab .fl.bc.disp{background:#0e7490}#femlab .fl.bc.force{background:#b91c1c}#femlab .fl.bc.pressure{background:#c2410c}
 #femlab .fbar{position:absolute;right:14px;top:40px;display:flex;flex-direction:column;align-items:center;gap:2px;font:11px system-ui;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none}
@@ -1670,8 +1711,10 @@ function femShellState(s) {
 const RUNKEY = LSKEY + 'run', CLOUDKEY = LSKEY + 'cloud';
 /* 휴대폰·태블릿(손가락 화면) = VS Code 없음 → 서버(내 클라우드)에서 풂 (대표님 12/16) */
 const isMobile = () => { try { return matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches; } catch (e) { return false; } };
-const runWhere = () => { const v = localStorage.getItem(RUNKEY); const m = isMobile(); if (!v || v === 'web') return m ? 'cloud' : 'pc'; return m && v === 'pc' ? 'cloud' : v; };
-const RUNS = { pc: ['내 PC (VS Code)', 'My PC (VS Code)'], cloud: ['내 클라우드', 'My cloud'], ai: ['내 AI 계정', 'My AI account'] };
+/* 솔버 = Rust femsolve 하나 (대표님 12/16 12:50 KST "Rust 로 가자 — 리눅스든 ARM 이든"): web = 브라우저 안 · pc = 같은 Rust 를 내 PC(VS Code) · cloud = 같은 Rust 를 서버.
+   PC·노트북 기본 web, 휴대폰·태블릿 기본 cloud(대표님 12:20 "태블릿·휴대폰은 서버에서"), 휴대폰에서 pc 를 고르면 cloud */
+const runWhere = () => { const v = localStorage.getItem(RUNKEY); const m = isMobile(); if (!v) return m ? 'cloud' : 'web'; return m && v === 'pc' ? 'cloud' : (RUNS[v] ? v : 'web'); };
+const RUNS = { web: ['브라우저 안 (Rust)', 'In the browser (Rust)'], pc: ['내 PC (VS Code)', 'My PC (VS Code)'], cloud: ['내 클라우드', 'My cloud'], ai: ['내 AI 계정', 'My AI account'] };
 const sayBox = (t, x) => (window.notice ? notice(t, x) : tell(String(x).replace(/\n+/g, ' ')));
 async function solveWeb(run, opt) {
   run = run || runWhere(); let inp, why = ''; const modal = opt && opt.modal; if (!modal && MODEL.type === 'modal') MODEL.type = 'static';
@@ -1682,19 +1725,20 @@ async function solveWeb(run, opt) {
   if (why) return sayBox(T('풀기', 'Solve'), why);
   const qw = qualWarn(); if (qw) tell('⚠ ' + qw);
   if (run === 'cloud' && !(() => { try { return JSON.parse(localStorage.getItem(CLOUDKEY) || '{}').url; } catch (e) { return ''; } })()) { runDlg(); return sayBox(T('풀기 — 내 클라우드', 'Solve — My cloud'), T('휴대폰·태블릿은 서버(내 클라우드)에서 풉니다. 열린 창에서 「내 클라우드」 주소와 키를 넣고 [풀기]를 다시 누르십시오. 키는 이 기기 브라우저에만 저장됩니다.', 'Phones and tablets solve on a server (My cloud). Enter the cloud address and key in the window, then press Solve again. The key stays in this browser.')); }
-  const PC = run === 'pc' && window.SWCode && SWCode.canPc && SWCode.canPc();   // VS Code 확장 0.1.6+ 안: 내 PC 포트란 솔버(없으면 한 번 설치) — VS Code 스레드 12/16
-  if (PC) { const t0 = performance.now(); busy(true, T('내 PC 포트란 솔버 …', 'PC Fortran solver …'));
+  const PC = run === 'pc' && window.SWCode && SWCode.canPc && SWCode.canPc();   // VS Code 확장 0.1.6+ 안: 같은 Rust 솔버(femsolve)를 내 PC 에서 (12/16 대표님 Rust 방침)
+  if (PC) { const t0 = performance.now(); busy(true, T('내 PC Rust 솔버 …', 'PC Rust solver …'));
     let o; try { o = await SWCode.pcSolve(inp, t => tell(t)); } catch (e) { o = { err: String(e.message || e) }; } finally { busy(false); }
     if (o.err) { await dl(inp.name, inp.text); return sayBox(T('풀기 실패 — 내 PC', 'Solve failed — My PC'), o.err + T(`\n\n해석 입력을 내려받았습니다: ${inp.name}`, `\n\nThe input was downloaded: ${inp.name}`)); }
     let J = {}; try { J = JSON.parse(o.json || '{}'); } catch (e) { }
     const base = inp.name.replace(/\.inp$/i, ''); await loadFolder([{ name: base + '.frd', path: 'My_PC/' + base + '.frd', text: o.frd }], true);
     tell(T(`내 PC 에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved on my PC in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)}`, ` · ${fmtN(J.eq)} DOF`) : '') + (J.solver ? ' · ' + J.solver : '') + (qw ? ' · ⚠ ' + qw : ''));
     if (qw) J.meshWarn = qw; return J; }
-  if (run === 'pc') { await dl(inp.name, inp.text); return sayBox(T('풀기 — 포트란 솔버', 'Solve — Fortran solver'), T(`해석은 포트란 솔버로 풉니다. 해석 입력을 내려받았습니다: ${inp.name}\n· 내 PC: VS Code(스타캐드 크래프트 확장)에서 이 파일을 열고 [풀기] → 결과 폴더를 [결과 폴더 열기]\n· 휴대폰·태블릿: 서버(「내 클라우드」, 내 계정에 올린 포트란 솔버)에서 자동으로 풂\n· 솔버: ${SOLVERS[MODEL.solver || 'ccx'][0]}`, `Solved by the Fortran solver. Input downloaded: ${inp.name}. Run it in VS Code (extension) on your PC, or set My Cloud in Options & Solver.`)); }
+  if (run === 'pc') { await dl(inp.name, inp.text); return sayBox(T('풀기 — 내 PC', 'Solve — My PC'), T(`해석 입력을 내려받았습니다: ${inp.name}\n· VS Code(스타캐드 크래프트 확장) 안에서 열면 같은 Rust 솔버가 내 PC 에서 바로 풉니다\n· 지금 여기서 풀려면 [해석 옵션·솔버 설정] → 「브라우저 안 (Rust)」`, `Downloaded the input: ${inp.name}\n· Inside VS Code (StarCAD Craft extension) the same Rust solver runs on your PC\n· To solve here: Options & Solver → In the browser (Rust)`)); }
+  if (0) { return sayBox(T('풀기 — 포트란 솔버', 'Solve — Fortran solver'), T(`해석은 포트란 솔버로 풉니다. 해석 입력을 내려받았습니다: ${inp.name}\n· 내 PC: VS Code(스타캐드 크래프트 확장)에서 이 파일을 열고 [풀기] → 결과 폴더를 [결과 폴더 열기]\n· 휴대폰·태블릿: 서버(「내 클라우드」, 내 계정에 올린 포트란 솔버)에서 자동으로 풂\n· 솔버: ${SOLVERS[MODEL.solver || 'ccx'][0]}`, `Solved by the Fortran solver. Input downloaded: ${inp.name}. Run it in VS Code (extension) on your PC, or set My Cloud in Options & Solver.`)); }
   if (run === 'ai') return sayBox(T('풀기 — 내 AI 계정', 'Solve — My AI account'), T('AI 계정(Claude·GPT)으로 풀기는 아직 시험 중입니다. 지금은 「내 PC (VS Code)」나 「내 클라우드」를 쓰십시오.', 'Solving with an AI account is being tested. Use My PC (VS Code) or My cloud for now.'));
   const base = inp.name.replace(/\.inp$/i, ''); const t0 = performance.now();
   const tick = setInterval(() => busy(true, T(`${RUNS[run][0]}에서 푸는 중 … ${((performance.now() - t0) / 1000).toFixed(0)} 초`, `Solving ${RUNS[run][1].toLowerCase()} … ${((performance.now() - t0) / 1000).toFixed(0)} s`)), 500);
-  let out; try { out = await solveCloud(inp); } catch (e) { out = { err: String(e.message || e) }; } finally { clearInterval(tick); busy(false); }
+  let out; try { out = run === 'cloud' ? await solveCloud(inp) : await solveBrowser(inp); } catch (e) { out = { err: String(e.message || e) }; } finally { clearInterval(tick); busy(false); }
   if (out.err) return sayBox(T('풀기 실패', 'Solve failed'), out.err);
   let J = {}; try { J = JSON.parse(out.json || '{}'); } catch (e) { }
   await loadFolder([{ name: base + '.frd', path: RUNS[run][1].replace(/\W+/g, '_') + '/' + base + '.frd', text: out.frd }], true);
@@ -1702,6 +1746,12 @@ async function solveWeb(run, opt) {
   tell(T(`${RUNS[run][0]}에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved ${RUNS[run][1].toLowerCase()} in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)} · 반복 ${J.iter}회`, ` · ${fmtN(J.eq)} DOF · ${J.iter} iterations`) : '') + (out.mem ? ` · ${(out.mem / 1048576).toFixed(0)} MB` : '') + (qw ? ' · ⚠ ' + qw : '') + (rf ? ' · ' + rf : '') + ((J.warn || []).length ? ' · ' + T('주의: ', 'note: ') + J.warn.join(' / ') : '') + (J.freq ? ' · ' + T('고유 진동수 ', 'natural frequencies ') + J.freq.map(f => (+f).toPrecision(5)).join(', ') + ' Hz' + (J.sturm === 0 ? T(' (스텀 검사 불일치 — 모드 수를 늘리십시오)', ' (Sturm check mismatch — ask for more modes)') : '') : ''));
   if (qw) J.meshWarn = qw;
   return J;
+}
+/* 브라우저 안 Rust 솔버 (femsolve.wasm, Web Worker — 끝나면 닫음) */
+function solveBrowser(inp) {
+  return new Promise(res => { let w; try { w = new Worker(new URL(BASE + 'femsolve_worker.js' + VERQ, location.href).href); } catch (e) { return res({ err: T('이 브라우저는 일꾼(Worker)을 못 씁니다: ', 'Web Worker unavailable: ') + e.message }); }
+    w.onmessage = e => { w.terminate(); res(e.data); }; w.onerror = e => { w.terminate(); res({ err: T('브라우저 메모리가 모자라거나 일꾼이 멈췄습니다 — 격자를 줄이거나 VS Code·내 클라우드로 푸십시오', 'Browser ran out of memory or the worker stopped — use a coarser mesh, or solve on PC / your cloud') + (e.message ? ' (' + e.message + ')' : '') }); };
+    w.postMessage({ wasm: new URL(BASE + 'femsolve.wasm' + VERQ, location.href).href, text: inp.text }); });
 }
 /* 내 클라우드: POST <주소>/solve, 본문 = .inp 글, 머리 Authorization: Bearer <키>, X-Solver: ccx|swx → 답 = .frd 글 (안내서 cad-shell/fem/cloud/README.md) */
 async function solveCloud(inp) {
@@ -1718,14 +1768,14 @@ function runDlg() {
   const top = `<p class=nt><b>${T('해석 옵션', 'Analysis options')}</b> — ${esc(physName(P))}</p>` + (P === 'nonlinear' ? ck('nlgeom', T('큰 변형 (NLGEOM)', 'Large deformation (NLGEOM)')) + ck('plastic', T('소성 (소재 σy 사용)', 'Plasticity (uses σy)')) + '<br>' + inp('hard', T('경화 기울기 H ', 'Hardening H '), O.hard, 'MPa', 60) + '<br>' + inp('inc', T('첫 증분 ', 'First increment '), O.inc, '', 55) + inp('incmin', T('최소 ', 'min '), O.incmin, '', 60) + inp('incmax', T('최대 ', 'max '), O.incmax, '', 55) + inp('nmax', T('증분 수 한도 ', 'Max increments '), O.nmax, '', 50)
     : P === 'modal' ? inp('modes', T('모드 수 ', 'Number of modes '), O.modes, '', 50)
     : P === 'thermal' ? `<p class=nt>${T('정상 상태 열전달 (온도 고정·열량·열유속). 소재에 열전도율 k(W/m·K) 필요. 과도(시간) 해석은 AI 에게', 'Steady-state heat transfer. Materials need conductivity k (W/m·K). Transient: ask the AI')}</p>`
-    : P === 'em_static' ? `<p class=nt>${T('전자기장(정전기·통전·정자기)은 AI 가 라이브러리 MOD-007 swx_em 으로 풉니다 — 글 명령 창에 「전자기장 해석」', 'Electromagnetics: the AI solves it with library MOD-007 swx_em')}</p>`
+    : P === 'em_static' ? `<label>${T('전자기 종류 ', 'EM type ')}<select data-k=emtype>${Object.keys(EMTYPES).map(k => `<option value=${k}${O.emtype === k ? ' selected' : ''}>${T(...EMTYPES[k])}</option>`).join('')}</select></label><p class=nt>${T('포트란 솔버 라이브러리 MOD-007 swx_em (3D 사면체). 조건 = [전위 고정], 소재 = εr·σe·μr·Br. 자석은 공기 상자(부품 크기 ~10배)를 함께 격자로', 'Fortran solver library MOD-007 swx_em (3D tetra). Condition = Fixed Potential; material = εr·σe·μr·Br. Magnets need an air box ~10x')}</p>`
     : `<p class=nt>${T('선형 정적 — 따로 고를 옵션 없음 (요소 차수는 [격자 크기])', 'Linear static — no options (element order: Mesh Size)')}</p>`);
-  const b = dlg(T('해석 옵션·솔버 설정', 'Analysis Options & Solver'), top + `<hr><p class=nt><b>${T('실행 위치', 'Where to solve')}</b></p>${opt('pc')}<p class=nt>${T('VS Code(스타캐드 크래프트 확장)·PC 설치판 · CalculiX·포트란 · 비선형·균열 진전', 'VS Code extension / PC app · CalculiX & Fortran · nonlinear, crack growth')}</p>${opt('cloud')}<p class=nt>${T('내 클라우드 계정에 올린 솔버', 'Solver you deployed on your own cloud')}</p>
+  const b = dlg(T('해석 옵션·솔버 설정', 'Analysis Options & Solver'), top + `<hr><p class=nt><b>${T('실행 위치', 'Where to solve')}</b> — ${T('모두 같은 Rust 솔버', 'the same Rust solver everywhere')}</p>${opt('web')}<p class=nt>${T('설치 없음 · 선형 정적·진동·축대칭 · 큰 격자는 PC·서버', 'No install · linear static, modal, axisymmetric · big meshes: PC or server')}</p>${opt('pc')}<p class=nt>${T('VS Code(스타캐드 크래프트 확장) 안 — 브라우저 메모리 한계 없음', 'Inside VS Code (StarCAD Craft extension) — no browser memory limit')}</p>${opt('cloud')}<p class=nt>${T('내 클라우드 계정에 올린 솔버', 'Solver you deployed on your own cloud')}</p>
     <div class=row><span>${T('주소', 'URL')}</span><input data-k=url value="${(c.url || '').replace(/"/g, '&quot;')}" placeholder="https://…run.app" style="width:15em"></div><div class=row><span>${T('키', 'Key')}</span><input data-k=key type=password value="${(c.key || '').replace(/"/g, '&quot;')}" style="width:15em"></div>
     ${opt('ai')}<p class=nt>${T('Claude·GPT 키 (시험 중)', 'Claude/GPT key (testing)')}</p>
     <div class=row><span>${T('.inp 솔버', '.inp solver')}</span><select data-k=sv><option value=swx${MODEL.solver === 'swx' ? ' selected' : ''}>${T('SWX-FE 자체 포트란 (수식 관리 · 2D)', 'SWX-FE own Fortran (2D)')}</option><option value=ccx${(MODEL.solver || 'ccx') === 'ccx' ? ' selected' : ''}>${T('CalculiX (포트란·C 오픈 소스 · 3D·비선형·열)', 'CalculiX (Fortran/C open source · 3D, nonlinear, heat)')}</option></select></div>
     <p class=nt>${T('키·주소는 이 브라우저에만 저장됩니다.', 'Key and URL stay in this browser only.')}</p>`, b => {
-    const o = {}; ['nlgeom', 'plastic'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e) o[k] = e.checked; }); ['hard', 'inc', 'incmin', 'incmax', 'nmax', 'modes'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e && e.value !== '') o[k] = e.value; }); try { optSet(o); } catch (e) { tell(e.message); return false; }
+    const o = {}; ['nlgeom', 'plastic'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e) o[k] = e.checked; }); ['hard', 'inc', 'incmin', 'incmax', 'nmax', 'modes', 'emtype'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e && e.value !== '') o[k] = e.value; }); try { optSet(o); } catch (e) { tell(e.message); return false; }
     const v = (b.querySelector('input[name=femrun]:checked') || {}).value || 'pc'; localStorage.setItem(RUNKEY, v);
     localStorage.setItem(CLOUDKEY, JSON.stringify({ url: b.querySelector('[data-k=url]').value.trim(), key: b.querySelector('[data-k=key]').value.trim() }));
     const sv = b.querySelector('[data-k=sv]').value; if (sv !== MODEL.solver) { MODEL.solver = sv; saveLS(); if (SH) SW.send({ t: 'fem', op: 'solver', name: sv }); }
@@ -1735,23 +1785,30 @@ function runDlg() {
 }
 ACT.fem_solver = () => (phys() === 'flow' && window.SWFlow ? (() => { try { return SWFlow.open('option'); } catch (e) { return SWFlow.open('step'); } })() : runDlg());
 /* 해석 옵션 (MODEL.opt) — 창·글 명령(analysis option …) 공통 */
-const OPT0 = { nlgeom: true, plastic: true, hard: 0, inc: 0.1, incmin: 1e-5, incmax: 0.25, nmax: 100, modes: 10 };
+const OPT0 = { nlgeom: true, plastic: true, hard: 0, inc: 0.1, incmin: 1e-5, incmax: 0.25, nmax: 100, modes: 10, emtype: 'electrostatic' };
+const EMTYPES = { electrostatic: ['정전기 (εr)', 'Electrostatic (εr)'], current: ['통전 — 직류 전류 (σe)', 'DC current (σe)'], magnetostatic: ['정자기 — 영구 자석 (μr, Br)', 'Magnetostatic (μr, Br)'] };
 function optGet() { const o = Object.assign({}, OPT0, MODEL.opt || {}); if (MODEL.modal && +MODEL.modal.n) o.modes = +MODEL.modal.n; return o; }
 function optSet(o) { const c = Object.assign({}, OPT0, MODEL.opt || {}), B = v => v === true || /^(1|on|yes|true|켬|예)$/i.test(String(v));
   Object.keys(o || {}).forEach(k0 => { const v = o[k0], k = k0 === 'inc0' || k0 === 'first' ? 'inc' : k0; if (k === 'nlgeom' || k === 'plastic') c[k] = B(v);
+    else if (k === 'emtype') { const e = String(v).toLowerCase(), m = { es: 'electrostatic', electro: 'electrostatic', '정전기': 'electrostatic', dc: 'current', '통전': 'current', mag: 'magnetostatic', magnet: 'magnetostatic', '정자기': 'magnetostatic' }[e] || e; if (!EMTYPES[m]) throw new Error('emtype = electrostatic | current | magnetostatic'); c.emtype = m; }
     else if (k in OPT0) { const n = +v; if (!isFinite(n) || n < 0) throw new Error(k + ' = ' + v); c[k] = k === 'nmax' || k === 'modes' ? Math.max(1, Math.round(n)) : n; }
-    else throw new Error(T('모르는 옵션: ', 'unknown option: ') + k + ' (nlgeom plastic hard inc incmin incmax nmax modes)'); });
+    else throw new Error(T('모르는 옵션: ', 'unknown option: ') + k + ' (nlgeom plastic hard inc incmin incmax nmax modes emtype)'); });
   if (!(c.inc > 0 && c.incmax > 0 && c.inc <= 1 && c.incmax <= 1)) throw new Error(T('증분은 0 보다 크고 1 이하', 'increments must be in (0, 1]'));
   MODEL.opt = c; MODEL.modal = Object.assign({}, MODEL.modal || {}, { n: c.modes }); saveLS(); redrawTree(); return c; }
-const optText = () => { const o = optGet(), P = phys(); return P === 'nonlinear' ? `NLGEOM ${o.nlgeom ? 'on' : 'off'} · ${T('소성', 'plastic')} ${o.plastic ? 'on' : 'off'}${o.hard ? ' H ' + o.hard : ''} · inc ${o.inc}/${o.incmin}/${o.incmax} ×${o.nmax}` : P === 'modal' ? T('모드 ', 'modes ') + o.modes : ''; };   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
+const optText = () => { const o = optGet(), P = phys(); return P === 'nonlinear' ? `NLGEOM ${o.nlgeom ? 'on' : 'off'} · ${T('소성', 'plastic')} ${o.plastic ? 'on' : 'off'}${o.hard ? ' H ' + o.hard : ''} · inc ${o.inc}/${o.incmin}/${o.incmax} ×${o.nmax}` : P === 'modal' ? T('모드 ', 'modes ') + o.modes : P === 'em_static' ? T(...EMTYPES[o.emtype] || EMTYPES.electrostatic).replace(/ \(.*/, '') : ''; };   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
 function solveInput() {   // → {name, text} (읽은 .inp 그대로 또는 고친 것, 아니면 CAD 정의로 만든 것)
   if (IMP && IMP.text && !MODEL.parts.some(p => MESH.has(p.comp))) return { name: IMP.name.split('/').pop(), text: impChanged() ? impExportText() : (IMP.lines ? IMP.lines.join('\n') : IMP.text) };
   return { name: (PROD || 'Product1').replace(/\.[^.]*$/, '') + '_' + MODEL.name.replace(/\W+/g, '') + '.inp', text: buildInp().text };
 }
+/* 전자기장 풀기: MOD-007 swx_em 입력을 내려받고 PC(VS Code)·AI 가 포트란으로 풂 (결과 result.vtk) */
+async function emSolve() { let inp; try { if (await checkStale()) return; inp = solveInput(); } catch (e) { return sayBox(T('풀기 — 전자기장', 'Solve — EM'), String(e.message || e)); }
+  const name = inp.name.replace(/\.inp$/i, '') + '_em.inp'; await dl(name, inp.text);
+  return sayBox(T('풀기 — 전자기장 (포트란 MOD-007)', 'Solve — EM (Fortran MOD-007)'), T(`전자기장 입력을 내려받았습니다: ${name}\n· 내 PC: VS Code 에서 swx_em ${name} out → out/result.vtk (전위·전기장 E·자속 B), summary.csv (정전 용량·저항·최대 B)\n· AI 에게: 「이 입력을 MOD-007 swx_em 으로 풀고 결과를 보여 줘」\n· 결과 vtk 는 ParaView 로도 열림`, `Downloaded the EM input: ${name}\n· My PC: in VS Code run swx_em ${name} out → out/result.vtk, summary.csv\n· Or ask the AI to solve it with MOD-007 swx_em`)); }
 ACT.fem_solve = () => {
   const run = runWhere(), P = phys();
   if (P === 'modal') return modalRun(optGet().modes);
-  if (P === 'em_static') return sayBox(T('풀기 — 전자기장', 'Solve — EM'), T('전자기장(정전기·통전·정자기)은 AI 가 라이브러리 MOD-007 swx_em 으로 풉니다.\n왼쪽 글 명령 창에 「전자기장 해석 — 무엇을(코일·자석·전극), 재질, 전류·전압」을 적어 주십시오.', 'EM is solved by the AI with library MOD-007 swx_em. Describe the problem in the command window.'));
+  if (P === 'em_static') return emSolve();
+  if (0) return sayBox(T('풀기 — 전자기장', 'Solve — EM'), T('전자기장(정전기·통전·정자기)은 AI 가 라이브러리 MOD-007 swx_em 으로 풉니다.\n왼쪽 글 명령 창에 「전자기장 해석 — 무엇을(코일·자석·전극), 재질, 전류·전압」을 적어 주십시오.', 'EM is solved by the AI with library MOD-007 swx_em. Describe the problem in the command window.'));
   if (P === 'flow' && window.SWFlow) return SWFlow.open('solve');
   if (!SH || run !== 'pc') return solveWeb(run);
   let r; try { r = solveInput(); } catch (e) { return tell(T('풀 입력이 없습니다: ', 'Nothing to solve: ') + e.message); }
@@ -2015,14 +2072,14 @@ function toModalInp(text, n) {
     o.push(l); i++; }
   return o.join('\n');
 }
-async function modalRun(n) { n = Math.max(1, Math.min(50, Math.round(+n || +(MODEL.modal && MODEL.modal.n) || 10))); MODEL.type = 'modal'; MODEL.modal = { ...(MODEL.modal || {}), n };  /* 135번: 해석 타입 = 파일 속성 */ const run = runWhere() === 'cloud' ? 'cloud' : 'pc'; return solveWeb(run, { modal: n }); }
+async function modalRun(n) { n = Math.max(1, Math.min(50, Math.round(+n || +(MODEL.modal && MODEL.modal.n) || 10))); MODEL.type = 'modal'; MODEL.modal = { ...(MODEL.modal || {}), n };  /* 135번: 해석 타입 = 파일 속성 */ return solveWeb(runWhere(), { modal: n }); }
 /* 유동일 때 같은 단추가 유동 창을 엶 (유동 스레드 대응표 138번 v1: SWFlow.open 키) — 유동이 막대를 안 바꾸는 새 판(hosted)에서만 */
 const FLOWR = { fem_add_part: ['parts'], fem_nset: ['dom'], fem_size: ['setup'], fem_mesh: ['mesh'], fem_fixed: ['bc', { keys: ['#', 'S'] }], fem_disp: ['bc', { keys: ['M'] }], fem_force: ['bc', { keys: ['I'] }], fem_pressure: ['bc', { keys: ['R', 'O', 'A'] }], fem_amp: ['step'], fem_result: ['result'], fem_export: ['export'] };
 Object.keys(FLOWR).forEach(k => { const o = ACT[k]; if (!o || o.femFlowR) return; const h = (...a) => (phys() === 'flow' && flowHost() && flowOn() && SWFlow.hosted() ? SWFlow.open(...FLOWR[k]) : o(...a)); h.femFlowR = true; ACT[k] = h; });
 window.SWFem = { bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; saveLS(); redrawTree(); } return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
-  state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: redrawTree,
+  state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: () => { redrawTree(); draw(); },
   parseIds, impExport: () => impExportText(), impMarks: () => { const a = []; impLines((p, q) => a.push(p.slice(), q.slice())); return a; }, importInp, loadResults, setDef: k => { DEF = k; MESH.forEach(M => { M.gl = null; }); draw(); }, grow: () => GROW, imp: () => IMP, res: () => RES, nodesOf, fitHole: it => { const M = MESH.get(it.comp); const c = M && (M.shell ? circleFit(M, nodesOf(it)) : null); if (c) Object.assign(it, c); return c; }, checkStale };
 /* 해석 저장 공통 약속(127번, ext/common/swanalysis.js): Product 저장 때 <Product>.<FEM 이름>.Analysis_SW 로 함께, 열 때 되살림.
    type = MODEL.type(기본 static, 진동 modal/frf), 복합재 = extra.composite(SWComp.state), 읽은 .inp 는 이름만, 결과는 폴더·이름만 */

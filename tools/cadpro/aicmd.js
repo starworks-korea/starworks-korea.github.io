@@ -182,6 +182,7 @@
     const pre = { fixed: 'Fixed', disp: 'Displacement', force: 'Force', pressure: 'Pressure' }[ty]; let n = 1; while (MD.bcs.some(b => b.name === pre + '.' + n)) n++;
     const b = { id: 800000 + Math.floor(Math.random() * 99999), name: pre + '.' + n, type: ty, comp: w.comp, seeds: [{ p: w.p }], mode: w.edge ? 'eline' : 'flat', code: true };
     const g = k => (o.kv[k] !== undefined ? num(o.kv[k], k) : 0), TH = window.SWFem && SWFem.phys && SWFem.phys() === 'thermal';
+    if (window.SWFem && SWFem.phys && SWFem.phys() === 'em_static') { if (ty !== 'fixed') throw new Error(T('전자기장 조건은 전위 고정 하나입니다 — fix volt= (V)', 'EM has one condition: fix volt= (V)')); b.volt = o.kv.volt !== undefined ? num(o.kv.volt, 'volt') : 0; MD.bcs.push(b); F.tree(); return { text: `${b.name} ${T('넣음', 'added')} (${o.pos[1] || 'at=' + o.kv.at}) V = ${b.volt} V` }; }   // MOD-007 *POTENTIAL
     if (TH) { if (ty === 'disp') throw new Error(T('열전달에는 변위가 없습니다 — fix temp= · force q= · pressure qf=', 'heat transfer has no displacement — fix temp= · force q= · pressure qf='));   // 138번: 열전달 = 같은 단추를 열 조건으로
       if (ty === 'fixed') b.temp = o.kv.temp !== undefined ? num(o.kv.temp, 'temp') : 20; if (ty === 'force') { b.q = g('q'); if (!b.q) throw new Error(T('열량: q= (W)', 'heat: q= (W)')); } if (ty === 'pressure') { b.qf = g('qf'); if (!b.qf) throw new Error(T('열유속: qf= (W/m²)', 'heat flux: qf= (W/m²)')); }
       MD.bcs.push(b); F.tree(); return { text: `${b.name} ${T('넣음', 'added')} (${o.pos[1] || 'at=' + o.kv.at}) ${ty === 'fixed' ? b.temp + ' °C' : ty === 'force' ? b.q + ' W' : b.qf + ' W/m²'}` }; }
@@ -225,7 +226,7 @@
     if (sub === 'force' || sub === '힘') return femBc('force', o);
     if (sub === 'pressure' || sub === '압력') return femBc('pressure', o);
     if (sub === 'solve' || sub === '풀기') { if (!F.state().meshed) { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); }
-      if (/^(pc|cloud)$/.test(o.on || '')) try { localStorage.setItem('swcad.fem.run', o.on); } catch (e) { }   // fem solve on:pc|cloud (VS Code 확장 0.1.6+ 면 기본이 내 PC 포트란)
+      if (/^(web|pc|cloud)$/.test(o.on || '')) try { localStorage.setItem('swcad.fem.run', o.on); } catch (e) { }   // fem solve on:web|pc|cloud — 모두 같은 Rust 솔버
       const r0 = F.res(); said = ''; await ACT.fem_solve(); const s = femSum(); if (!s || F.res() === r0) { if (/포트란|Fortran/.test(said)) return { text: said };   // 12/16 「빼기」: 브라우저 안 솔버 없음 → 입력을 내려받고 포트란(내 PC·내 클라우드)으로
         throw new Error(T('풀지 못했습니다 — 구속(fem fix)·하중(fem force)을 확인하세요', 'not solved — check fem fix / fem force') + (said ? ' · ' + said : '')); }
       const qb = femQ().L.filter(q => q.verdict === 'bad' || q.verdict === 'inverted'); return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) + (said ? ' · ' + said : '') + (qb.length ? T(` · ⚠ 격자 품질 나쁨(${qb.map(q => q.name + ' ' + q.bad + '개').join(', ')}) — 답을 믿기 전에 fem mesh quality 로 보고 격자를 고치십시오`, ` · ⚠ poor mesh (${qb.map(q => q.name + ' ' + q.bad).join(', ')}) — check fem mesh quality and remesh before trusting the result`) : '') }; }
@@ -266,13 +267,13 @@
     if (sub === 'list' || sub === '목록') { const L = SWFem.mats(), use = n => F.model().parts.filter(p => p.matRef === n).map(p => p.name); return { text: L.length ? L.map(m => show(m) + ' → ' + (use(m.name).join(', ') || '-')).join('\n') : T('소재 없음 — material define …', 'no materials — material define …'), mats: L }; }
     if (sub === 'library' || sub === 'lib' || sub === '라이브러리') return { text: SWFem.matLib.map(show).join('\n') };
     if (sub === 'define' || sub === '정의' || sub === 'new') { const kv = o.kv || {}, q = { name, lib: kv.lib, kind: kv.kind, vmodel: kv.vmodel, note: kv.note };
-      ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', 'sigma', 'theta', 'cond'].forEach(k => { const v = kv[k] != null ? kv[k] : kv[k.toLowerCase()]; if (v != null) q[k] = v; });
+      ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', 'sigma', 'theta', 'cond', 'epsr', 'econd', 'mur', 'br'].forEach(k => { const v = kv[k] != null ? kv[k] : kv[k.toLowerCase()]; if (v != null) q[k] = v; });
       if (!q.name && !q.lib) throw new Error(T('material define <이름> [lib:목록 이름] E= nu= …', 'material define <name> [lib:…] E= nu= …')); const m = SWFem.matDefine(q); return { text: T('소재 ', 'material ') + show(m) }; }
     if (sub === 'apply' || sub === '적용') { if (!name) throw new Error('material apply <이름> [파트…|all]'); const L = SWFem.matApply(name, o.pos.slice(2).map(String)); return { text: name + ' → ' + L.join(', ') }; }
     if (sub === 'delete' || sub === '지움' || sub === 'del') { SWFem.matDelete(name); return { text: T('지움 ', 'deleted ') + name }; }
     throw new Error(T('material 다음: list · library · define · apply · delete', 'material: list · library · define · apply · delete'));
   });
-  def('analysis', '해석', 'status|on|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
+  def('analysis', '해석', 'status|on|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase(), F = FE();
     if (!sub || sub === 'status' || sub === '상태') {
       const M = F.model(), Q = (F.quality && F.quality()) || [], R = F.res && F.res(), sm = femSum();
@@ -292,9 +293,9 @@
     if (sub === 'type' || sub === '타입' || sub === '종류' || sub === 'physics') { if (o.pos[1] == null) return { text: SWFem.physList().map(p => (p.key === SWFem.phys() ? '● ' : '  ') + p.key + ' — ' + p.name + (p.browser ? '' : T(' (PC·AI 로 풂)', ' (PC / AI)'))).join('\n') };
       const k = SWFem.phys(String(o.pos[1])); return { text: T('해석 종류 = ', 'physics = ') + k + (k === 'flow' ? T(' — 이어서 flow … 명령 (예: flow example knife)', ' — continue with flow … commands') : k === 'em_static' ? T(' — 전자기장은 AI 가 라이브러리 MOD-007 swx_em 으로 풉니다', ' — EM: AI with library MOD-007') : k === 'thermal' ? T(' — fix = 온도(temp=), force = 열량(q= W), pressure = 열유속(qf= W/m²), 소재 cond=', ' — fix temp=, force q= (W), pressure qf= (W/m²), material cond=') : '') }; }
     if (sub === 'option' || sub === 'options' || sub === '옵션') { const kv = o.kv || {}; if (Object.keys(kv).length) SWFem.opt(kv); return { text: T('해석 옵션 (', 'options (') + SWFem.phys() + '): ' + (SWFem.optText() || JSON.stringify(SWFem.opt())), options: SWFem.opt() }; }
-    if (sub === 'solver' || sub === '솔버' || sub === 'run') { const w = String(o.pos[1] || '').toLowerCase(), W = { cloud: 'cloud', '클라우드': 'cloud', pc: 'pc', vscode: 'pc', ai: 'ai' };
-      if (w && !W[w]) throw new Error(T('analysis solver pc | cloud [inp=swx|ccx] — 브라우저 안 솔버는 뺐습니다(포트란으로만)', 'analysis solver pc | cloud [inp=swx|ccx]')); if (W[w]) localStorage.setItem('swcad.fem.run', W[w]); if (o.kv && o.kv.inp) { const v = String(o.kv.inp).toLowerCase(); if (v !== 'ccx' && v !== 'swx') throw new Error('inp=ccx|swx'); F.model().solver = v; }
-      return { text: T('실행 위치 ', 'solve on ') + ((v => (v && v !== 'web' ? v : 'pc'))(localStorage.getItem('swcad.fem.run'))) + ' · .inp ' + (F.model().solver || 'ccx') }; }
+    if (sub === 'solver' || sub === '솔버' || sub === 'run') { const w = String(o.pos[1] || '').toLowerCase(), W = { web: 'web', browser: 'web', '브라우저': 'web', cloud: 'cloud', '클라우드': 'cloud', pc: 'pc', vscode: 'pc', ai: 'ai' };
+      if (w && !W[w]) throw new Error(T('analysis solver web | pc | cloud [inp=swx|ccx] — 모두 같은 Rust 솔버', 'analysis solver web | pc | cloud [inp=swx|ccx] — same Rust solver')); if (W[w]) localStorage.setItem('swcad.fem.run', W[w]); if (o.kv && o.kv.inp) { const v = String(o.kv.inp).toLowerCase(); if (v !== 'ccx' && v !== 'swx') throw new Error('inp=ccx|swx'); F.model().solver = v; }
+      return { text: T('실행 위치 ', 'solve on ') + (localStorage.getItem('swcad.fem.run') || 'web') + ' · .inp ' + (F.model().solver || 'ccx') }; }
     if (SWFem.phys && SWFem.phys() === 'flow' && window.SWFlow && SWFlow.cmd && !['fix', 'disp', 'force', 'pressure', 'material'].includes(sub)) return SWFlow.cmd(String(o.raw || o.pos.join(' ')).replace(/^analysis\s*/i, ''));   // 유동이면 유동 명령으로 넘김 (유동 스레드 창구)
     return femRun(o);
   });
