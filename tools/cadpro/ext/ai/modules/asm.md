@@ -6,7 +6,7 @@ Commands:
 asm list                      parts: origin, rotation (deg X→Y→Z), size, [fixed], (hidden)
 asm faces Part2 [plane|cyl]   face numbers, centre, normal / axis + radius, area (assembly mm)
 newpart enter                 new part inside the product, then sketch/pad it, then: back
-asm insert file | url:https://… | <open Part name>   insert an existing STEP/STL/Part_SW …
+asm insert file | url:https://… | <open Part name>   insert an existing STEP/STL/3MF/Part_SW …
 asm move Part2 x:30 z:100     relative move (also: asm move Part2 30,0,100)
 asm move Part2 to x:0 y:0 z:0 [rx:0 ry:0 rz:90]   absolute placement
 asm rotate Part2 axis:z angle:90 [about:origin]   turn about the part centre

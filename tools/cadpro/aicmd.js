@@ -66,6 +66,19 @@
   def('measure', '측정', '', ['고른 바디의 체적·면적·무게중심', 'Volume/area/CoG of selection'], async () => { SW.cmd('MeasureSelected'); await settle(120, 1500); const m = (st().ext || {}).measure; const r3 = v => Array.isArray(v) ? v.map(x => +(+x).toFixed(3)) : v; return { text: m ? T(`체적 ${(+m.vol).toFixed(3)} mm³, 면적 ${(+m.area).toFixed(3)} mm², 무게중심 ${r3(m.cog)}, 크기 ${r3(m.size)}`, `volume ${(+m.vol).toFixed(3)} mm³, area ${(+m.area).toFixed(3)} mm², CoG ${r3(m.cog)}, size ${r3(m.size)}`) + (m.items ? ' [' + m.items.map(i => i.name).join(', ') + ']' : '') : T('측정값이 없습니다 — 먼저 select 로 바디를 고르세요', 'No measurement — select a body first') }; }, { read: true });
   def('state', '상태', '', ['작업대·문서·메시지(JSON)', 'Workbench/docs/message (JSON)'], () => { const s = st(); return { text: JSON.stringify({ wb: s.wb, docs: s.docs, active: s.active, sel: s.sel, msg: s.msg, dlg: s.dlg ? s.dlg.kind : null }) }; }, { read: true });
 
+  /* 12/16 대표님 "3MF 파일 지원": 지금 문서를 파일로 — 3mf(3D 프린팅·슬라이서: 색·mm·조립 부품별 물체와 자리) | stl | stp | native(.Part_SW/.Product_SW).
+     조립에서 부품 이름을 주면 그것만(하위 조립이면 그 안 모두), own 이면 고른 것 자리를 원점으로. 창 없이 바로 내려받음 */
+  def('export', '내보내기', '3mf|stl|stp|native [부품 …] [own]', ['지금 문서를 3MF·STL·STEP·자체 파일로 저장(조립은 부품 이름으로 골라서)', 'Save the document as 3MF / STL / STEP / native (in a Product, name components to save only those)'], async o => {
+    const f = String(o.pos[0] || '').toLowerCase().replace(/^\./, '').replace(/^step$/, 'stp');
+    if (!/^(3mf|stl|stp|native)$/.test(f)) throw new Error(T('export 3mf|stl|stp|native — 예: export 3mf, (조립) export 3mf Part2.1 own', 'export 3mf|stl|stp|native — e.g. export 3mf, (Product) export 3mf Part2.1 own'));
+    if (f === 'native') { SW.saveNative(); } else if (isProd()) {
+      const names = o.pos.slice(1).filter(p => !/^own$/i.test(p)); const ids = names.map(compId);
+      SW.send(Object.assign({ t: 'asm', op: 'exportSel', ext: f }, ids.length ? { ids, own: flag(o, 'own') } : {}));
+    } else SW.send({ t: 'save', ext: f });
+    await settle(150, 4000); const m = String(st().msg || '');
+    if (/실패|failed/i.test(m)) throw new Error(m);
+    return { text: m || T('저장 요청을 보냈습니다 (내려받기 폴더 확인)', 'save requested (check the downloads folder)') };
+  });
   def('new', '새', 'part | product', ['새 문서', 'New document'], o => { const k = (o.pos[0] || 'part').toLowerCase(); SW.cmd(/product|프로덕트|어셈블리/.test(k) ? 'NewProduct' : 'NewDocument'); });
   def('undo', '되돌리기', '', ['한 단계 되돌리기', 'Undo'], () => SW.cmd('Undo'));
   def('redo', '다시', '', ['다시 하기', 'Redo'], () => SW.cmd('Redo'));
@@ -389,6 +402,7 @@
     ['로봇', 'Robot', 'robot list; robot load <id>'],
     ['모델링', 'Modeling', 'sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3'],
     ['도면', 'Drawing', 'draft front; draft proj top; draft proj right; draft dim overall; draft export dxf'],
+    ['3D 프린팅 파일', '3D print file', 'export 3mf'],
     ['조립', 'Assembly', 'asm list; asm fix Part1; asm move Part2 z:50; asm contact Part1:top Part2:bottom; asm cons'],
     ['더 보기', 'More', 'help <명령> · aiguide (AI 안내 전체)'],
   ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n' +

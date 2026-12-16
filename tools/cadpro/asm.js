@@ -229,7 +229,7 @@
         more: [compMenu(), ...tailMenu(), ...(part ? matItem('inst:' + id) : []), ...(window.SWScan && SWScan.rowItems ? SWScan.rowItems(id, n) : []), { sep: true },
           ...(n.k === 'inst' && !n.fixed ? [{ label: 'Fix', icon: 'asm_fix', key: 'F', fn: () => cmd('AsmStartCommand', 'Fix') }] : []),
           ...(n.k !== 'part' ? [{ label: '묶음으로 옮기기', children: moveMenu(id) }] : []),
-          ...(n.k !== 'part' ? [{ label: '이것만 따로 저장', children: [['STEP (.stp)', 'stp'], ['STL (.stl)', 'stl']].map(([l, e]) => ({ label: l, fn: () => exportSel(e, [id]) })) }] : []), ...(n.broken ? [{ sep: true }, { label: 'Relink File...', fn: () => relinkOne(n.src) }, { label: 'Desk...', fn: () => openDesk() }] : []), ...mv] });
+          ...(n.k !== 'part' ? [{ label: '이것만 따로 저장', children: [['STEP (.stp)', 'stp'], ['STL (.stl)', 'stl'], ['3MF (.3mf)', '3mf']].map(([l, e]) => ({ label: l, fn: () => exportSel(e, [id]) })) }] : []), ...(n.broken ? [{ sep: true }, { label: 'Relink File...', fn: () => relinkOne(n.src) }, { label: 'Desk...', fn: () => openDesk() }] : []), ...mv] });
     }
     if (typeof n.id === 'number') {                // 지금 고치는 부품의 피처 (공용 트리와 같은 뼈대)
       cmd('SelectFeature', n.id);
@@ -1519,7 +1519,7 @@
   const selComps = () => { pull(); const ok = i => (A.comps || []).some(c => +c[0] === +i);
     const ids = (A.selIds || []).filter(ok); if (ids.length) return ids; return A.sel && ok(A.sel.id) ? [A.sel.id] : []; };
   function exportSel(ext, ids) {
-    pull(); if (!isProd() || inCtx()) return false; ext = String(ext || 'stp').replace(/^\./, '').toLowerCase(); if (!/^(stp|step|stl)$/.test(ext)) return false;
+    pull(); if (!isProd() || inCtx()) return false; ext = String(ext || 'stp').replace(/^\./, '').toLowerCase(); if (!/^(stp|step|stl|3mf)$/.test(ext)) return false;
     ids = ids || selComps(); const label = id => { const c = (A.comps || []).find(c => +c[0] === +id); return c ? c[1] : String(id); };
     if (!ids.length) { asm('exportSel', { ext }); return true; }
     closeDlg();

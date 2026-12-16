@@ -49,7 +49,7 @@
     // V161 그래픽 속성 막대·도구 막대 보이기 (공통 12/05)
     'Text Height': '글 높이', 'Visualization': '표시', 'Show All Toolbars': '모든 도구 막대 보이기', 'Restore Positions': '기본 자리로', 'Other Size': '다른 크기', 'Nothing selected': '고른 것 없음',
     'Hide this toolbar': '이 도구 막대 숨기기', 'Color': '색', 'Title Block': '표제란', 'Standard': '표준', 'View Mode': '뷰 모드', 'Measure': '측정',
-    'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
+    'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', '3MF (.3mf) — for 3D printing (colour, mm, parts)': '3MF (.3mf) — 3D 프린팅용 (색·mm·부품별)', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
     'Star CAD Craft (.Part_SW / .Product_SW)': '스타 CAD 크래프트 (.Part_SW / .Product_SW)',
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
     'Sheet Title': '시트 제목', 'Numbering': '번호 매기기', 'Columns': '열', 'Notes': '주기', 'Rows': '행',
@@ -901,6 +901,7 @@
   // 다른 파일이 한글 섞어 적은 고정 메뉴 글 → 영어 원문 (영어 화면에서도 영어로 나오게). 한국어 짝은 KO 에 있다
   const SRC_EN = {
     'STEP (.stp) — CATIA 등 다른 CAD용': 'STEP (.stp) — for CATIA and other CAD',
+    '3MF (.3mf) — 3D 프린팅용 (색·mm·부품별)': '3MF (.3mf) — for 3D printing (colour, mm, parts)',
     'CATIA 매크로 (.catvbs) — 시험': 'CATIA Macro (.catvbs) — Test',
   };
   const srcEn = l => (Object.prototype.hasOwnProperty.call(SRC_EN, l) ? SRC_EN[l] : l);
