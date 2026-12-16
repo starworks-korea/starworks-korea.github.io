@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8">
 <title>스타 CAD 크래프트 · 외부 AI 연결 (MCP) — Star CAD Craft MCP</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor·VS Code 가 스타 CAD 크래프트를 글 명령으로 직접 다루게 하는 MCP 연결 프로그램(starcad-mcp).">
+<meta name="description" content="Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 가 스타 CAD 크래프트를 글 명령으로 직접 다루게 하는 MCP 연결 프로그램(starcad-mcp).">
 <link rel="icon" href="../icons/cadpro-192.png">
 <style>
 body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;color:#0f172a;background:#f8fafc}
@@ -15,7 +15,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 .note{background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px 12px;font-size:14px}
 </style></head><body><main>
 <h1>외부 AI 연결 (MCP) · starcad-mcp</h1>
-<p class="sub">Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor·VS Code 같은 AI 앱이 <b>스타 CAD 크래프트</b>를 글 명령으로 직접 만들고, 재고, 화면을 찍어 확인합니다. 계산은 브라우저 안 CAD 에서 하고, 연결은 내 PC 안(127.0.0.1)에서만 오갑니다.</p>
+<p class="sub">Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 같은 AI 앱이 <b>스타 CAD 크래프트</b>를 글 명령으로 직접 만들고, 재고, 화면을 찍어 확인합니다. 계산은 브라우저 안 CAD 에서 하고, 연결은 내 PC 안(127.0.0.1)에서만 오갑니다.</p>
+<p class="note"><b>CAD 는 지금처럼 크롬에서만 씁니다(CAD 설치 없음).</b> 이 작은 프로그램은 <b>크롬 밖</b> AI 앱이 크롬의 CAD 에 말을 걸 수 있게 이어 주는 통로입니다. 크롬의 Claude(확장)로 쓰실 때는 아무것도 받지 않아도 됩니다. VS Code 에서는 star-cad-craft 확장(.swcad)을 쓰세요.</p>
 <a class="dl" href="starcad-mcp.exe" download>Windows 용 받기 (starcad-mcp.exe, 약 0.6 MB)</a>
 <a class="dl alt" href="starcad-mcp-linux-x64" download>Linux x64</a>
 <a class="dl alt" href="../cadpro/index.html?mcp=1">CAD 열기 (연결 켜짐)</a>
@@ -23,7 +24,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 <h2>처음 한 번만</h2>
 <ol>
 <li><b>starcad-mcp.exe</b> 를 받습니다.</li>
-<li>받은 파일을 <b>두 번 눌러</b> 실행합니다. 검은 창이 뜨고, 이 PC 에서 찾은 AI 앱(Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor·VS Code)에 저절로 등록한 뒤 결과를 보여 줍니다. 프로그램은 <code>%LOCALAPPDATA%\StarCAD\bin\starcad-mcp.exe</code> 에 들어갑니다.<br>
+<li>받은 파일을 <b>두 번 눌러</b> 실행합니다. 검은 창이 뜨고, 이 PC 에서 찾은 AI 앱(Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor)에 저절로 등록한 뒤 결과를 보여 줍니다. 프로그램은 <code>%LOCALAPPDATA%\StarCAD\bin\starcad-mcp.exe</code> 에 들어갑니다.<br>
 <small>"Windows 의 PC 보호" 파란 창이 뜨면 [추가 정보] → [실행] 을 누르세요(서명 전 프로그램이라 뜨는 안내입니다).</small></li>
 <li>AI 앱을 <b>다시 켜고</b> 할 일을 말씀하세요. 예) "스타 CAD 로 100×50×20 블록에 지름 20 구멍 뚫어 줘".</li>
 <li>처음에 크롬에 CAD 탭이 저절로 열리고 <b>"이 기기의 다른 앱 및 서비스에 액세스"</b> 를 물으면 <b>[허용]</b> 을 누르세요. 다음부터는 AI 앱만 켜면 됩니다.</li>
@@ -38,7 +39,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 <tr><td>Gemini CLI</td><td><code>~/.gemini/settings.json</code> 의 <code>mcpServers.starcad</code> (위와 같은 모양)</td></tr>
 <tr><td>Codex</td><td><code>~/.codex/config.toml</code><pre>[mcp_servers.starcad]
 command = 'C:\Users\이름\AppData\Local\StarCAD\bin\starcad-mcp.exe'</pre></td></tr>
-<tr><td>Cursor / VS Code</td><td><code>~/.cursor/mcp.json</code> · VS Code 사용자 <code>mcp.json</code> 의 <code>servers.starcad</code></td></tr>
+<tr><td>Cursor</td><td><code>~/.cursor/mcp.json</code> 의 <code>mcpServers.starcad</code></td></tr>
+<tr><td>VS Code</td><td>MCP 대신 <a href="https://marketplace.visualstudio.com/items?itemName=starworks-korea.star-cad-craft">star-cad-craft 확장</a>(.swcad 코드 파일)</td></tr>
 </table>
 
 <h2>AI 가 쓰는 도구</h2>
@@ -59,5 +61,5 @@ command = 'C:\Users\이름\AppData\Local\StarCAD\bin\starcad-mcp.exe'</pre></td>
 <li>모델 자료는 브라우저 CAD 안에 있고, starcad-mcp 가 밖으로 보내는 것은 없습니다. AI 앱에 가는 글·그림은 그 AI 앱의 규칙을 따릅니다.</li>
 <li>지우기: <code>%LOCALAPPDATA%\StarCAD\bin</code> 폴더를 지우고, AI 앱 설정에서 <code>starcad</code> 항목을 빼면 됩니다(바꾼 설정 파일은 <code>.starcad-bak</code> 사본이 남아 있음).</li>
 </ul>
-<p style="color:#64748b;font-size:13px;margin-top:30px">starcad-mcp 0.1.0 · Rust · Star CAD Craft (스타 CAD 크래프트) · ㈜스타웍스</p>
+<p style="color:#64748b;font-size:13px;margin-top:30px">starcad-mcp 0.1.1 · Rust · Star CAD Craft (스타 CAD 크래프트) · ㈜스타웍스</p>
 </main></body></html>
