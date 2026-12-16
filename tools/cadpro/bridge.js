@@ -697,7 +697,7 @@
   // 문서가 없을 때 작업대 도구를 누르면 그 작업대의 새 문서부터 만든다
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.ib'); const n = b && b.dataset.n || ''; if (N && !N.docs.length && /^(pd|gsd)_/.test(n)) cmd('NewDocument'); }, true);
   // 끌 때 브라우저가 아이콘·글자를 '선택'해 회색으로 칠하는 것을 막는다(입력 칸은 그대로)
-  document.addEventListener('selectstart', e => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!(t && t.closest('input,textarea,select,[contenteditable]'))) e.preventDefault(); });
+  document.addEventListener('selectstart', e => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!(t && t.closest('input,textarea,select,[contenteditable],#swcmdlog,.sw-selectable'))) e.preventDefault(); });
   document.addEventListener('dragstart', e => { if (e.target.tagName === 'IMG') e.preventDefault(); });
   window.nativeState = s => {
     N0 = N; trailState(s); N = s;

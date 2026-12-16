@@ -315,7 +315,7 @@
   const rbLoad = async id => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); if (!SWRobotWB.shown()) SWRobotWB.enter(); for (let k = 0; k < 150 && !SWRobotWB.ready(); k++) await sleep(100); await SWRobotWB.ready(); return RB({ cmd: 'robot.load', id }); };
   // 12/16 대표님 지침서 v3 9장: 원호 점(arc), 모르는 점 종류는 ERR, 점 속도 vel=, 점 지우기·고치기, 점 목록·경로 검사·회사별 프로그램 글을 터미널로
   const RBUSE = 'robot: list | load <id> | joints … | goto x y z [rx ry rz] [L] [vel=] | point J|L [vel=] | arc vx vy vz ex ey ez [angle=] [vel=] | points | del N | set N [vel=] [type=J|L] [here] | play | clear | check | program | tcp x y z [rx ry rz] | origin here|clear|x y z … | mount floor|wall|ceiling | place x y z [nx ny nz] | add <id> [x y z] | use <uid> | remove <uid> | cell | import tool|env | collide on|off [stop] | save cell|all|program | export [tsv] | api | run {JSON}';
-  def('flow', '유동', 'new|parts|add|plane|sides|side|quality|example knife|new slot|knife|set|inlet|moving|rotate|wall|step add|solve|export|result|show|line|chart|time|play|stop|video|view|info|exit …', ['유동 해석을 글로 — 범용: flow new → flow add <파트>(그 모양이 유체 영역, wall 을 붙이면 막는 벽) → flow sides → flow side 2 inlet · flow side 4 outlet → flow inlet q:20 → flow step add run t:0.004 → flow quality(격자 크기·가로세로 비·품질 색) → flow solve · 예제: flow example knife(바로 보여 줌) · 나이프: flow new knife → flow moving u:5 → flow step add 가속 t:0.004 u:10 ramp → flow solve(크롬 안에서 풀기) → flow show stream:12 → flow line 3,0 3,0.3 → flow video mp4', 'Flow analysis by text — general: flow new → flow add <part> (its shape = fluid region; add wall for an obstacle) → flow sides → flow side 2 inlet · flow side 4 outlet → flow inlet q:20 → flow step add run t:0.004 → flow quality (mesh size, aspect ratio, quality colours) → flow solve · demo: flow example knife · knife case: flow new knife → moving u:5 → step add … → solve (in the browser) → show stream:12 → line … → video mp4'], async o => { if (!window.SWFlow) throw new Error(T('유동 작업대(flow.js)를 읽지 못했습니다', 'flow.js not loaded')); return window.SWFlow.cmd(o); });
+  def('flow', '유동', 'new|parts|add|plane|sides|side|quality|example knife|new slot|knife|set|inlet|moving|rotate|wall|step add|solve|export|result|show|line|chart|time|play|stop|video|view|info|exit …', ['유동 해석을 글로 — 범용: flow new → flow add <파트>(그 모양이 유체 영역, wall 을 붙이면 막는 벽) → flow sides → flow side 2 inlet · flow side 4 outlet → flow inlet q:20 → flow step add run t:0.004 → flow quality(격자 크기·가로세로 비·품질 색) → flow solve · 예제: flow example knife(바로 보여 줌) · 나이프: flow new knife → flow moving u:5 → flow step add 가속 t:0.004 u:10 ramp → flow solve(크롬 안에서 풀기) → flow show stream:12 → flow line 3,0 3,0.3 → flow video mp4', 'Flow analysis by text — general: flow new → flow add <part> (its shape = fluid region; add wall for an obstacle) → flow sides → flow side 2 inlet · flow side 4 outlet → flow inlet q:20 → flow step add run t:0.004 → flow quality (mesh size, aspect ratio, quality colours) → flow solve · demo: flow example knife · knife case: flow new knife → moving u:5 → step add … → solve (in the browser) → show stream:12 → line … → video mp4'], async o => { if (!window.SWFlow) throw new Error(T('유동 작업대(flow.js)를 읽지 못했습니다', 'flow.js not loaded')); if (!isProd()) { SW.cmd('AsmBack'); await settle(150, 2500); } return window.SWFlow.cmd(o); });   // 12/16 부품 편집 중이면 조립으로 돌아와 이어 감(FEM 과 같게)
   // 12/16 대표님: 스캔 정렬·편차·메쉬 고치기·재구성도 글로 (계산은 devcalc Rust, 단추·창 없음) — ext/scan/scan.js SWScan.cmd
   def('scan', '스캔', 'help|state|roles|ref|use|swap|insert|align|dev|probe|inspect|report|png|export|mesh …|planes|solid {JSON}', ['3D 스캔을 글로: scan align(자동 정렬) → scan dev(편차 색·수치) → scan inspect(합격 판정) · 메쉬: scan mesh fill|clean|box|reduce|new · 재구성: scan planes → scan solid', '3D scan by text: scan align (auto) → scan dev (colour map + numbers) → scan inspect (pass/fail) · mesh: scan mesh fill|clean|box|reduce|new · rebuild: scan planes → scan solid'], async o => { if (!window.SWScan || !SWScan.cmd) throw new Error(T('3D 스캔 모듈(scan.js)을 읽지 못했습니다', 'scan.js not loaded')); return SWScan.cmd(o); });
   def('robot', '로봇', 'list|load <id>|joints q1 q2 …|goto x y z [rx ry rz] [L]|point J|L [vel=]|arc vx vy vz ex ey ez [angle=]|points|del N|set N [vel=] [here]|play|clear|check|program|tcp|origin|mount|place|add|use|remove|cell|import tool|env|urdf import [folder]|urdf export [cell]|urdf list|urdf remove <id>|collide|save|export|api|run {JSON}', ['로봇 작업대를 글로 (자세·이동·점·원호·재생·프로그램·툴·원점·배치·여러 대·저장)', 'Robot workbench by text (pose, move, points, arcs, play, program, tool, origin, placement, multi-robot, save)'], async o => {
@@ -406,7 +406,7 @@
     ['조립', 'Assembly', 'asm list; asm fix Part1; asm move Part2 z:50; asm contact Part1:top Part2:bottom; asm cons'],
     ['더 보기', 'More', 'help <명령> · aiguide (AI 안내 전체)'],
   ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n' +
-    T('  → 예제·기본값으로 먼저 돌려 결과를 보여 주고, 실제 조건(치수·속도·소재)은 그 뒤에 물어 바꾸세요.\n', '  → Run the example / defaults first and show the result; ask for the real conditions afterwards.\n');
+    T('  → 모델·격자·구속·하중을 명령으로 만들어 3D 에 보이게 한 뒤, 풀기(solve) 전에 "조건을 보고 풀까요, 바로 풀까요?" 물어보세요.\n', '  → Build model, mesh, fixes and loads so they show in 3D, then ask "check the conditions first, or solve now?" before solve.\n');
   const help = w => {
     if (w && byName[w.toLowerCase()] === byName.draft && window.SWDraft) return SWDraft.help();
     if (w && byName[w.toLowerCase()]) { const c = byName[w.toLowerCase()]; return `${c.name} (${c.ko}) ${c.args} — ${T(c.desc[0], c.desc[1])}`; }
@@ -471,9 +471,24 @@
   document.head.append(css);
   const box = document.createElement('div'); box.id = 'swcmdlog'; box.hidden = true; box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'polite');
   box.setAttribute('aria-label', 'Command Terminal'); document.body.append(box);
-  const head = () => `<div class="hd"><span>${T('커맨드 터미널 · help = 명령 목록', 'Command Terminal · help = list')}</span><span><button title="${T('닫기', 'Close')}" data-x>×</button></span></div>`;
+  const head = () => `<div class="hd"><span>${T('커맨드 터미널 · help = 명령 목록', 'Command Terminal · help = list')}</span><span><button title="${T('고른 글(없으면 전체)을 복사', 'Copy selection (or all)')}" data-c>${T('복사', 'Copy')}</button><button title="${T('비우기', 'Clear')}" data-k>${T('비우기', 'Clear')}</button><button title="${T('닫기', 'Close')}" data-x>×</button></span></div>`;
   box.innerHTML = head();
-  box.addEventListener('click', e => { if (e.target.closest('[data-x]')) box.hidden = true; });
+  // 12/16 대표님 "커맨드 글 복사가 안 된다": 3D 화면의 마우스·글쇠 처리에 먹히지 않게 막고, 복사 단추·Ctrl+C 를 직접 처리(VS Code 창 안에서도)
+  box.tabIndex = 0;
+  const copyText = async t => { let ok = false;
+    try { if (window.parent !== window) window.parent.postMessage({ sw: 'swcad', op: 'copy', text: t }, '*'); } catch (e) {}   // VS Code 창: 확장이 클립보드에 씀
+    try { await Promise.race([navigator.clipboard.writeText(t), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 1500))]); ok = true; } catch (e) {}
+    if (!ok) { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.append(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); }
+    return ok; };
+  const selIn = () => { const s = getSelection(); return s && s.rangeCount && box.contains(s.anchorNode) ? String(s) : ''; };
+  const bodyText = () => [...box.children].slice(1).map(d => d.innerText).join('\n');
+  ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick', 'contextmenu', 'wheel'].forEach(k => box.addEventListener(k, e => e.stopPropagation()));
+  window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && /^[cC]$/.test(e.key) && !e.shiftKey && !e.altKey) { const t = selIn(); if (t) { e.preventDefault(); e.stopImmediatePropagation(); copyText(t); } } }, true);   // CAD 의 Ctrl+C(부품 복사)보다 먼저: 터미널 글을 고른 때만
+  box.addEventListener('keydown', e => { e.stopPropagation(); if ((e.ctrlKey || e.metaKey) && /^[cC]$/.test(e.key)) { const t = selIn(); if (t) { e.preventDefault(); copyText(t); } }
+    else if ((e.ctrlKey || e.metaKey) && /^[aA]$/.test(e.key)) { e.preventDefault(); const r = document.createRange(); r.selectNodeContents(box); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } });
+  box.addEventListener('click', async e => { if (e.target.closest('[data-x]')) box.hidden = true;
+    else if (e.target.closest('[data-k]')) { while (box.children.length > 1) box.lastChild.remove(); }
+    else if (e.target.closest('[data-c]')) { const b = e.target.closest('[data-c]'), t = selIn() || bodyText(); const ok = await copyText(t); b.textContent = ok ? T('복사됨', 'Copied') : T('복사 실패', 'Failed'); setTimeout(() => { b.textContent = T('복사', 'Copy'); }, 1200); } });
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
   const log = r => {
     box.hidden = false;

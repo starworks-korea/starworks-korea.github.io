@@ -1511,7 +1511,7 @@
   function pasteTo(into) { if (!clipOk()) return false; asm('pasteComps', { ids: CLIP, into: +into || 0 }); return true; }
   addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return; const k = String(e.key).toLowerCase(); if (k !== 'c' && k !== 'v') return;
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable)) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable) || (e.target && e.target.closest && e.target.closest('#swcmdlog,.sw-selectable'))) return;   // 커맨드 터미널 글 복사는 aicmd 가
     pull(); if (!isProd() || inCtx() || DLG || A.cmd) return;
     if (k === 'c') { if (!selComps().length) return; e.preventDefault(); e.stopImmediatePropagation(); copyComps(); }
     else { if (!clipOk()) return; e.preventDefault(); e.stopImmediatePropagation(); pasteTo(A.sel ? A.sel.id : 0); }

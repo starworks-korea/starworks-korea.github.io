@@ -9,6 +9,7 @@ fem mesh                # also prints mesh quality per part (size, aspect ratio,
 fem mesh quality        # quality numbers again; verdict ok | warn | bad | inverted
 fem fix xmin            # clamp the face at the smallest x
 fem force xmax fz=-500  # total force in N, spread over the face (also: fem pressure zmax p=1, fem disp xmax ux=0.1)
+# before solve: leave the fixes/loads visible in 3D and ask the user "check first or solve now?" (unless told to solve automatically)
 fem solve               # pc in VS Code 0.1.6+: solved on this PC and results open (elsewhere: downloads the .inp); cloud: results come back, colors = von Mises, summary → result.json "fem"
 fem result              # max Mises (MPa), max displacement (mm)
 fem play deform speed=1 # animate the deformation (fem play steps = time steps; fem stop)

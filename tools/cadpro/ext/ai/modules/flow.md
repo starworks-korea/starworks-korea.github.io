@@ -1,5 +1,5 @@
 ### Flow — 2D flow analysis (module: flow, owner: Flow UI thread)
-2D section flow, resin + air, solved **inside the browser** (wasm Worker, nothing to install). General model = fluid region from assembly parts; knife/slot coating are ready-made examples.
+2D section flow, resin + air, solved **inside the browser** (wasm, no install). General model = fluid region from assembly parts; knife/slot coating = ready examples.
 ```
 flow new                      # GENERAL (default): fluid region from parts, cut by a plane
 flow parts                    # list components.  flow add Channel = its shape is FLUID (outline = walls); flow add Block wall = obstacle; flow add all; flow remove <part>
@@ -7,7 +7,7 @@ flow plane xy off=0           # cutting plane xy|yz|zx, offset mm
 flow set h=0.15 fill=full     # cell size mm (0 = auto), fill=full|empty; resin=vinylester T=25
 flow sides                    # (= flow dom) numbered sides, all start as wall
 flow side 2 inlet             # (= flow dom 2 inlet) wall|moving|inlet|pinlet|outlet|opening|symmetry
-flow example knife            # instant demo with a pre-solved result
+flow example knife            # instant demo, pre-solved result
 flow new knife                # example case knife|slot;  flow set G=0.2 mesh=0.7|1|1.5 (knife: G Lk Lpool Ldown Ytop; slot: G hs Ls Lup Ldn Aup Fdn Hair)
 flow inlet q=20               # flow rate mm²/s per unit width, or h=50 (resin head mm)
 flow moving u=5               # wall speed m/min;  flow rotate rpm=30 d=100 (roll surface)
@@ -15,6 +15,7 @@ flow wall theta=45            # contact angle °
 flow step add start t=0.004 u=5      # steps: end time s + values (u= q= h= temp=), "ramp" = change gradually; flow step clear
 flow quality                  # (= flow mesh) cell size, aspect ratio, neighbour ratio, cells across the narrowest passage; quality colours. flow show quality=on|off
 flow option co=0.2 dtmax=1e-5 outdt=0.001 g=on|off hydro=auto|on|off   # solver settings (Courant number, max time step s, frame interval s, gravity, hydrostatic outlet); =default resets; no args = show. flow def = analysis definition text
+# ask first: "check conditions in 3D, or solve now?"
 flow solve                    # solve and wait; flow solve bg | status | stop
 flow info                     # mesh quality, cells, boundaries.  flow result = frames, flow through each Line
 flow show color=u stream=14   # color=u|alpha|p|mu, stream=N|off, vector=on|off, mesh=on|off, bnd=on|off; "flow show next" = the bottom [보기] button

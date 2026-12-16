@@ -2769,7 +2769,7 @@
     const b = bodyRow(row); if (!b || !b.mine) return;
     e.stopPropagation(); e.preventDefault();          // 일은 위의 pointerdown 이 이미 했다 — 트리의 EditFeature 로 넘어가지 않게만
   }, true);
-  const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable);
+  const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable) || !!(e.target && e.target.closest && e.target.closest('#swcmdlog,.sw-selectable'));
   const dlgOpen = () => [...document.querySelectorAll('.dlg, .pop')].some(x => x.offsetParent);
   const copyBody = b => {
     b = b || lastBody;
