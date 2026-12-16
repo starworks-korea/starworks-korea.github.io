@@ -39,7 +39,6 @@ const ICONS = {
 };
 /* 대표님 12/16 "해석 모듈은 하나", "메쉬 쪽은 격자 생성·도메인, 해석 쪽은 조건 값만" → 유동도 구조 해석과 같은 단추·같은 묶음(137번 대응표).
    같은 단추가 유동일 때는 유동 창을 엶. 옛 flow_* 6개 단추는 막대에서 빠짐(ACT.flow_*·SWFlow.open·글 명령은 그대로) */
-const FLOW_TB = 'fem_result fem_exit | fem_add_part fem_nset fem_size fem_mesh fem_show | fem_def fem_fixed fem_disp fem_force fem_pressure fem_amp fem_solver fem_solve fem_export';
 const FMAP = {
   fem_result: ['결과 (색·유선·선 통과 유량·시간 재생·MP4/GIF)', 'Results (colour, streamlines, flux line, playback, MP4/GIF)', () => ACT.flow_result()],
   fem_exit: ['유동 해석 나가기', 'Exit flow analysis', () => exit()],
@@ -258,19 +257,11 @@ async function buildFlw() {
 }
 
 /* ───── 막대 바꾸기·들어가기·나가기 (FEM 과 같은 방식, fem.js 는 안 고침) ───── */
-let ASM0 = null;
-function swapBars(on) {
-  if (on && !ASM0) { ASM0 = WB.asm; WB.asm = { name: 'Flow Analysis', icon: 'wb_assembly', ins: 'Flow', mode: '3d', doc: ASM0.doc, get tb() { return FLOW_TB; }, set tb(v) { } }; }
-  else if (!on && ASM0) { WB.asm = ASM0; ASM0 = null; }
-  if (on) try { if (typeof TB !== 'undefined') { let ch = false; Object.keys(TB).forEach(k => { if (/^asm:flow_/.test(k)) { delete TB[k]; ch = true; } }); if (ch && typeof tbSave === 'function') tbSave(); } } catch (e) { }
-  if (typeof bars === 'function') try { bars(); } catch (e) { }
-  markBars();
-}
 /* 단추 그림이 서버에서 안 오거나 늦으면(대표님 12/16 "아이콘이 하나도 없네") 이 파일 안의 그림으로 바꿈 */
 const ICON_SVG = {"flow_setup":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M8 13h32v22H8z\" fill=\"#fff\" stroke=\"#8a94a6\" stroke-width=\"1.1\"/><path d=\"M8 20h14v8h18\" fill=\"none\" stroke=\"#223047\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M8 28h32v7H8z\" fill=\"#BAE6FD\" stroke=\"none\"/><path d=\"M8 35h32\" stroke=\"#223047\" stroke-width=\"1.6\"/><circle cx=\"33\" cy=\"17\" r=\"6.2\" fill=\"#F8FAFC\" stroke=\"#1E3A8A\" stroke-width=\"1.4\"/><path d=\"M33 13.4v7.2M29.4 17h7.2M30.5 14.5l5 5M35.5 14.5l-5 5\" stroke=\"#1E3A8A\" stroke-width=\"1.3\" stroke-linecap=\"round\"/><circle cx=\"33\" cy=\"17\" r=\"1.7\" fill=\"#F8FAFC\" stroke=\"#1E3A8A\" stroke-width=\"1.1\"/></svg>","flow_bc":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><rect x=\"15\" y=\"13\" width=\"18\" height=\"22\" fill=\"#F8FAFC\" stroke=\"none\"/><path d=\"M15 13h18\" stroke=\"#475569\" stroke-width=\"2.2\"/><path d=\"M17 13l-2-3M22 13l-2-3M27 13l-2-3M32 13l-2-3\" stroke=\"#475569\" stroke-width=\"1\"/><path d=\"M15 35h18\" stroke=\"#7C3AED\" stroke-width=\"2.4\"/><path d=\"M19 39h9m-3-2.4l3 2.4-3 2.4\" fill=\"none\" stroke=\"#7C3AED\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15 13v22\" stroke=\"#16A34A\" stroke-width=\"2.4\"/><path d=\"M6 19h7m-2.6-2.4L13 19l-2.6 2.4M6 29h7m-2.6-2.4L13 29l-2.6 2.4\" fill=\"none\" stroke=\"#16A34A\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M33 13v22\" stroke=\"#DC2626\" stroke-width=\"2.4\"/><path d=\"M35 19h7m-2.6-2.4L42 19l-2.6 2.4M35 29h7m-2.6-2.4L42 29l-2.6 2.4\" fill=\"none\" stroke=\"#DC2626\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>","flow_step":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M9 36h31M9 36V11\" fill=\"none\" stroke=\"#475569\" stroke-width=\"1.3\" stroke-linecap=\"round\"/><path d=\"M9 31h8l4-9h8v-7h10\" fill=\"none\" stroke=\"#1E3A8A\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M19 13v23M29 13v23\" stroke=\"#EA580C\" stroke-width=\"1.1\" stroke-dasharray=\"2.4 2\"/><g font-family=\"Arial\" font-size=\"7\" font-weight=\"700\" fill=\"#EA580C\" text-anchor=\"middle\"><text x=\"14\" y=\"42\">1</text><text x=\"24\" y=\"42\">2</text><text x=\"34.5\" y=\"42\">3</text></g></svg>","flow_solve":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M8 14h20v20H8z\" fill=\"#fff\" stroke=\"#8a94a6\" stroke-width=\"1\"/><path d=\"M8 19c6-3 10 3 20 0M8 25c6-3 10 3 20 0M8 31c6-3 10 3 20 0\" fill=\"none\" stroke=\"#0891B2\" stroke-width=\"1.3\"/><path d=\"M27 12l14 12-14 12z\" fill=\"#00a06b\" stroke=\"#007a52\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/></svg>","flow_result":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><defs><linearGradient id=\"g\" x1=\"0\" x2=\"1\"><stop offset=\"0\" stop-color=\"#2563EB\"/><stop offset=\".35\" stop-color=\"#22D3EE\"/><stop offset=\".6\" stop-color=\"#A3E635\"/><stop offset=\".8\" stop-color=\"#FACC15\"/><stop offset=\"1\" stop-color=\"#EF4444\"/></linearGradient></defs><rect x=\"8\" y=\"12\" width=\"32\" height=\"19\" fill=\"url(#g)\" stroke=\"#223047\" stroke-width=\"1.1\"/><path d=\"M8 17c8 0 10 4 16 4s9-5 16-5M8 22c8 0 10 3 16 3s9-4 16-4M8 27c8 0 11 1 16 1s10-2 16-2\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.2\" stroke-opacity=\".9\"/><path d=\"M9 40h4l4-3 5 2 5-5 5 1 6-4\" fill=\"none\" stroke=\"#1E3A8A\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>","flow_exit":"<?xml version=\"1.0\" encoding=\"UTF-8\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"48\" height=\"48\"><rect x=\"4\" y=\"4\" width=\"40\" height=\"40\" rx=\"10\" fill=\"#EEF2FF\" stroke=\"#C7D2FE\" stroke-width=\"1.4\"/><path d=\"M22 11H11v26h11\" fill=\"none\" stroke=\"#223047\" stroke-width=\"1.8\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M18 24h20m-6.5-6.5L38 24l-6.5 6.5\" fill=\"none\" stroke=\"#DC2626\" stroke-width=\"2.4\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>"};
 const DIAG = { icons: 0, wasm: 'no', err: '', prev: '', safe: '' };
 /* 발자국(대표님 12/16 "flow info 치면 화면이 멈춤"): 들어가는 단계마다 이름을 저장해 두고, 끝까지 못 가고 꺼졌으면 다음에는 그 단계를 건너뜀 */
-const FV = '233.60', TKEY = 'swcad.flow.trace', SKEY = 'swcad.flow.safe';
+const FV = '233.64', TKEY = 'swcad.flow.trace', SKEY = 'swcad.flow.safe';
 const STAGE = { bars: ['도구 막대', 'toolbar'], view: ['3D 겹 화면', 'overlay'], tree: ['트리', 'tree'], wasm: ['계산 파일 받기', 'loading coatflow'], cf1: ['단면 계산', 'section build'], cf2: ['입력 글 만들기', 'input text'], edges: ['경계 찾기', 'boundary scan'], sync: ['경계 목록', 'boundary list'], tree2: ['트리 다시 그리기', 'tree redraw'], fit: ['화면 맞춤(카메라)', 'camera fit'], draw: ['단면 그리기', 'drawing'] };
 const trace = s => { try { localStorage.setItem(TKEY, s + '|' + Date.now() + '|' + FV); } catch (e) { } };
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -281,18 +272,25 @@ let DRAWN = 0;
 function iconFix(i) { const m = /icons\/(flow_[a-z]+)\.svg/.exec((i && i.getAttribute && i.getAttribute('src')) || ''); if (!m || !ICON_SVG[m[1]]) return; i.dataset.flowic = m[1]; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ICON_SVG[m[1]]); DIAG.icons++; }
 document.addEventListener('error', e => { if (e.target && e.target.tagName === 'IMG') iconFix(e.target); }, true);
 function iconCheck() { document.querySelectorAll('.ib img').forEach(i => { if (!i.complete || !i.naturalWidth) iconFix(i); }); }
-function markBars() { clearTimeout(markBars.t); markBars.t = setTimeout(iconCheck, 1200); document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (ON && !HOST && FMAP[n]) { b.classList.toggle('on', (n === 'fem_result' && !!RES) || (n === 'fem_show' && !!SHOW.q)); b.setAttribute('aria-label', T(FMAP[n][0], FMAP[n][1])); b.title = T(FMAP[n][0], FMAP[n][1]); if (!b.dataset.flowtip) { b.dataset.flowtip = '1'; b.addEventListener('pointerenter', () => { const tp = document.getElementById('tip'); if (ON && !HOST && tp && FMAP[b.dataset.n]) tp.textContent = T(FMAP[b.dataset.n][0], FMAP[b.dataset.n][1]); }); } return; } if (!ICONS[n]) return; b.classList.toggle('on', (n === 'flow_result' && !!RES) || (n === 'flow_bc' && TOOL === 'bc')); b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1])); b.title = T(ICONS[n][0], ICONS[n][1]); }); paintTop(); }
+function markBars() { clearTimeout(markBars.t); markBars.t = setTimeout(iconCheck, 1200); document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ON && b.dataset.flowt0 != null) { b.title = b.dataset.flowt0; b.setAttribute('aria-label', b.dataset.flowt0); delete b.dataset.flowt0; } if (ON && FMAP[n]) { if (b.dataset.flowt0 == null) b.dataset.flowt0 = b.getAttribute('aria-label') || b.title || ''; b.classList.toggle('on', (n === 'fem_result' && !!RES) || (n === 'fem_show' && !!SHOW.q)); b.setAttribute('aria-label', T(FMAP[n][0], FMAP[n][1])); b.title = T(FMAP[n][0], FMAP[n][1]); if (!b.dataset.flowtip) { b.dataset.flowtip = '1'; b.addEventListener('pointerenter', () => { const tp = document.getElementById('tip'); if (ON && tp && FMAP[b.dataset.n]) tp.textContent = T(FMAP[b.dataset.n][0], FMAP[b.dataset.n][1]); }); } return; } if (!ICONS[n]) return; b.classList.toggle('on', (n === 'flow_result' && !!RES) || (n === 'flow_bc' && TOOL === 'bc')); b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1])); b.title = T(ICONS[n][0], ICONS[n][1]); }); paintTop(); }
 /* HOST: 구조 해석 쪽 「메쉬」·「해석」 작업대가 껍데기(위 단추·도구 막대)를 맡고 유동은 3D 겹 화면·트리·창만 켬 (대표님 12/16 "해석 모듈은 하나", SWFlow.enter({shell:false})) */
-let HOST = false, HOSTPREF = false;
+let HOST = false, ENTERED = false;
 async function enter(opt) {
-  const femOn = () => { try { return !!(window.SWFem && SWFem.on()); } catch (e) { return false; } };
-  if (opt && opt.shell === false) HOSTPREF = true; else if (opt && opt.shell === true) HOSTPREF = false;
-  const host = opt && opt.shell != null ? opt.shell === false : (HOSTPREF && femOn());
-  if (ON && host !== HOST) { HOST = host; swapBars(!host); markBars(); return; }
-  HOST = host;
+  /* V233.60 부터 위 단추(메쉬·해석)와 도구 막대는 fem.js 것 하나뿐. 유동이 스스로 들어갈 때(flow 글 명령·트리 Flow.1 두 번 누르기)는 해석 유형을 유동으로 바꿔 달라고 그쪽에 부탁하고, 그쪽이 enter({shell:false}) 로 다시 부름 */
+  if (!(opt && opt.shell === false) && !ON) {
+    if (!isProd()) return tell(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow works in a Product (assembly) document'));
+    const F = window.SWFem; if (!F || !F.phys || !F.bench) return tell(T('해석 작업대(fem.js)를 읽지 못해 유동 화면을 열 수 없습니다', 'Cannot open Flow: the analysis workbench (fem.js) is not loaded'));
+    try { if (F.phys() !== 'flow') F.phys('flow'); if (!ON) F.bench(F.bench() === 'mesh' ? 'mesh' : 'ana'); } catch (e) { return tell(String(e && e.message || e)); }
+    for (let i = 0; i < 60 && !(ON && ENTERED); i++) await new Promise(r => setTimeout(r, 100));
+    return; }
+  if (ON && !(opt && opt.again)) { if (opt && opt.shell === false) return; }
+  HOST = true; ENTERED = false;
+  try { await enterBody(); } finally { ENTERED = true; }
+}
+async function enterBody() {
   if (!isProd()) return tell(T('Flow 는 Product(조립) 문서에서 씁니다', 'Flow works in a Product (assembly) document'));
-  try { if (!HOST && window.SWFem && SWFem.on()) SWFem.exit(true); if (window.SWRobotWB && SWRobotWB.shown && SWRobotWB.shown()) SWRobotWB.show(false); } catch (e) { }
-  trace('bars'); hook(); STLC.clear(); ON = true; if (!HOST) swapBars(true); else markBars(); trace('view'); ensureView(); view.hidden = false; trace('tree'); redrawTree();
+  try { if (window.SWRobotWB && SWRobotWB.shown && SWRobotWB.shown()) SWRobotWB.show(false); } catch (e) { }
+  trace('bars'); hook(); STLC.clear(); ON = true; markBars(); trace('view'); ensureView(); view.hidden = false; trace('tree'); redrawTree();
   banner(null); DRAWN = 0; const safe = DIAG.safe; await tick();
   if (safe && /^(cf1|cf2|edges|sync|tree2)$/.test(safe)) { MODEL = blank(); DOM = null; saveLS(); }
   if (!DOM) { tell(T('Flow: 단면 만드는 중…', 'Flow: building the section…')); try { await rebuild(); } catch (e) { trace('done'); DIAG.err = String(e && e.message || e); banner(T('단면을 만들지 못했습니다: ', 'Cannot build the section: ') + DIAG.err); tell(T('단면을 만들지 못했습니다: ', 'Cannot build the section: ') + DIAG.err); return; } }
@@ -304,7 +302,7 @@ async function enter(opt) {
   if (safe) banner(T('지난번에 「' + stageWord(safe) + '」 단계에서 화면이 멈춘 기록이 있어 이번에는 그 단계를 건너뛰었습니다. 커맨드에 flow diag 를 쳐서 나오는 글을 알려 주시면 원인을 고치겠습니다.', 'Last time the page froze at "' + stageWord(safe) + '", so that step was skipped. Run: flow diag'), true);
   tell(isParts() && !DOM ? T('Flow: [설정]에서 유체 영역이 될 파트를 고르십시오 (트리의 부품을 Flow.1 로 끌어 놓아도 됩니다)', 'Flow: pick the parts in Setup (or drag a component onto Flow.1)') : T('Flow: [설정]에서 단면·수지 → [경계] 값 → [단계] → [풀기] → [결과]. 트리 줄을 두 번 누르면 고침', 'Flow: Setup → Boundary → Steps → Solve → Results. Double-click a tree row to edit'));
 }
-function exit(quiet) { if (!ON) return; playStop(); ON = false; TOOL = null; if (HOST) { HOST = false; markBars(); quiet = true; } else swapBars(false); if (view) view.hidden = true; timeBar(false); SEL = null; redrawTree(); if (!quiet) tell(T('어셈블리로 돌아왔습니다 (위 Flow 단추를 누르면 다시 유동 해석)', 'Back to Assembly')); }
+function exit(quiet) { if (!ON) return; playStop(); ON = false; TOOL = null; HOST = false; ENTERED = false; markBars(); quiet = true; if (view) view.hidden = true; timeBar(false); SEL = null; redrawTree(); if (!quiet) tell(T('어셈블리로 돌아왔습니다 (위 Flow 단추를 누르면 다시 유동 해석)', 'Back to Assembly')); }
 function banner(msg, info) {   // 3D 가운데 알림(상태줄은 엔진 글이 덮어써서 안 보일 수 있음)
   let b = $id('flowwarn'); if (!msg) { if (b) b.remove(); return; } if (!view) return;
   if (!b) { b = document.createElement('div'); b.id = 'flowwarn'; b.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);max-width:min(520px,86%);background:#fff;border:1px solid #1E3A8A;padding:12px 14px;font-size:13px;color:#0F172A;pointer-events:auto;text-align:center;z-index:2'; view.append(b); }
@@ -330,16 +328,6 @@ function hook() {
 const setWB0 = window.setWB;
 if (typeof setWB0 === 'function') window.setWB = (k, m) => { if (ON && k !== 'asm') exit(true); setWB0(k, m); setTimeout(paintTop, 0); };
 /* 위 작업대 묶음(어셈블리·로봇·FEM 옆)에 Flow 단추 */
-function topBar() {
-  if ($id('flowTop')) return; const g = $id('femWbs'); if (!g) return void setTimeout(topBar, 600);
-  const b = document.createElement('button'); b.id = 'flowTop'; b.className = 'femwb'; b.innerHTML = '<img src="icons/wb_flow.svg" alt="">';
-  b.onclick = e => { e.stopPropagation(); if (ON) return exit(); const go = () => enter().then(() => { if (ON && isParts() && !(MODEL.parts || []).length && !document.querySelector('.dlg')) ACT.flow_setup(); }); if (typeof S !== 'undefined' && S.wb !== 'asm') { setWB('asm'); setTimeout(go, 150); } else go(); };
-  g.append(b); paintTop();
-  // Flow 중에 어셈블리·로봇·FEM 단추를 누르면 먼저 Flow 를 끔 (막대 원래대로 돌린 뒤 넘김)
-  document.addEventListener('click', e => { if (ON && e.target.closest && e.target.closest('#asmTop,#rbTop,#femTop')) exit(true); }, true);
-  const back = e => { if (!ON || !e.target.closest) return; if (e.target.closest('#tree .row.k-prod')) { e.stopImmediatePropagation(); e.preventDefault(); exit(); } };
-  document.addEventListener('dblclick', back, true);
-}
 function paintTop() { const b = $id('flowTop'); if (!b) return; b.classList.toggle('on', ON); const t = T('유동 해석(Flow) 켜기·끄기 — 켜면 트리 맨 아래에 Flow.1 이 생깁니다', 'Flow analysis on/off — adds Flow.1 at the bottom of the tree'); b.title = t; b.setAttribute('aria-label', t); if (ON) ['asmTop', 'femTop', 'rbTop'].forEach(id => { const o = $id(id); if (o) o.classList.remove('on'); }); }
 
 /* ───── 트리: Product 아래 Flow.1 → Domain · Boundaries · Steps · Results ───── */
@@ -1010,8 +998,7 @@ function anaReg() { if (ANAREG || !window.SWAnalysis || !SWAnalysis.add) return;
   SWAnalysis.add({ id: 'flow', types: ['flow'],
     items: () => { if (!(DOM || MODEL.bcs.length || (MODEL.parts || []).length || MODEL.mons.length || ON)) return []; return [{ name: MODEL.name || 'Flow.1', type: 'flow', model: JSON.parse(JSON.stringify(MODEL)), results: RES ? { name: RES.name || '', frames: RES.frames.length } : undefined }]; },
     load: async d => { if (!d || !d.model) return false; const o = Object.assign({}, d.model); if (!o.geo) o.geo = 'preset'; playStop(); RES = null; STREAM = null; timeBar(false); MODEL = Object.assign(blank(), o); DOM = null; GEO = null; SIDES = []; BND = []; saveLS(); if (ON) { try { await rebuild(); } catch (e) { tell(e.message); } } redrawTree(); return true; } }); }
-function actHook() { Object.keys(FMAP).forEach(k => { const o = ACT[k]; if (o && o.flowHook) return; const h = (...a) => (ON && !HOST ? FMAP[k][2](...a) : o ? o(...a) : undefined); h.flowHook = true; ACT[k] = h; }); }
-function boot() { actHook(); css(); hook(); watchTree(); bindInput(); topBar(); PROD = prodName(); loadLS(); setTimeout(() => { if (!isParts()) coat().catch(() => { }); }, 5000); anaReg(); window.addEventListener('load', anaReg); }   // 계산 파일은 한가할 때 미리 받아 둠
+function boot() { css(); hook(); watchTree(); bindInput(); PROD = prodName(); loadLS(); setTimeout(() => { if (!isParts()) coat().catch(() => { }); }, 5000); anaReg(); window.addEventListener('load', anaReg); }   // 계산 파일은 한가할 때 미리 받아 둠
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(boot, 0)); else setTimeout(boot, 0);
 let bootN = 0; const bt = setInterval(() => { if (hook.done || ++bootN > 60) return clearInterval(bt); hook(); }, 500);
 })();
