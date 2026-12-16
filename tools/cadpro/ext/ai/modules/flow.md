@@ -18,7 +18,7 @@ flow option co=0.2 dtmax=1e-5 outdt=0.001 g=on|off hydro=auto|on|off   # solver 
 # ask first: "check conditions in 3D, or solve now?"
 flow solve                    # solve and wait; flow solve bg | status | stop
 flow info                     # mesh quality, cells, boundaries.  flow result = frames, flow through each Line
-flow show color=u stream=14   # color=u|alpha|p|mu, stream=N|off, vector=on|off, mesh=on|off, bnd=on|off; "flow show next" = next view (mesh view icons sit in the View Mode group)
+flow show color=u stream=14   # color=u|alpha|p|mu, stream=N|off, vector=on|off, mesh=on|off, bnd=on|off; "flow show next" = next view
 flow line 0.5,0 0.5,1.2       # line (mm) → flow rate, mean speed, wet thickness.  flow chart = against time
 flow time 0.008               # nearest frame.  flow play speed=2 · flow stop
 flow view save side           # viewpoint; flow video mp4 view=side zoom=1.5 (or gif, fps=10)
@@ -27,6 +27,6 @@ flow export                   # optional .flw/.fdom for the PC solver.  flow dia
 - General order: add a part (its shape is where the fluid is) → flow new → flow add → flow sides → flow side n <kind> → flow inlet/moving → flow step add → flow quality → flow solve → show/line/chart/video.
 - Mesh quality (orthogonal grid): aspect ratio ≤5 good, ≤20 caution (cells stretched along the flow in a constant-height passage or thin film: ≤50, ≤100); neighbour size ratio ≤1.3, ≤2; cells across a narrow passage ≥4, ≥2; grade poor = over 5 % poor cells. A line starting with ⚠ in the `flow solve` answer is a mesh warning: tell the user and offer a smaller `flow set h=` before trusting numbers. The Solve button asks first when the grade is poor.
 - Limits: 2D planar only; sloped/curved sides become stair-steps; one moving-wall direction; no rotating zone or axisymmetry; ≤60,000 cells; in the knife/slot examples the boundary kinds are fixed (values can change).
-- Screen: same buttons as structural analysis. Mesh side = parts, domain sets (flow dom), mesh size, generate, display. Analysis side = definition, wall/symmetry, moving wall, inlet, outlet/opening, steps, solver options (flow option), solve, export. Every window has a command above; a window can be opened with `SWFlow.open('setup|dom|mesh|def|bc|step|option|solve|result')`.
+- Screen: same buttons as structural analysis. Mesh side = parts, domain sets (flow dom), mesh size, generate, display. Analysis side = definition, wall/symmetry, moving wall, inlet, outlet/opening, steps, solver options (flow option), solve, export. Each window = a command above, or `SWFlow.open('setup|dom|mesh|def|bc|step|option|solve|result')`.
 - Saving: the setup is saved with the Product as <Product>.<name>.Analysis_SW (type flow); result frames are not stored in it.
 - Safety: nothing is sent outside; export and video download files to the user's PC.
