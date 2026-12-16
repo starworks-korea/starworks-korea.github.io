@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.64</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.65</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -219,9 +219,9 @@ const say=t=>{$('#msg').textContent=window.SWLang&&SWLang.msgEn?SWLang.msgEn(t):
 /* ───── 작업대·도구 막대 정의 ───── */
 const WB={
  pd:{name:'Part Design',icon:'wb_part_design',ins:'Part Design',mode:'3d',doc:'Part1.CATPart',
-   tb:'pd_sketch | pd_pad pd_pocket pd_shaft pd_groove pd_hole pd_rib pd_stiffener pd_slot pd_multi_sections_solid | pd_edge_fillet pd_chamfer pd_draft_angle pd_shell pd_thickness pd_remove_face | pd_split pd_thick_surface pd_close_surface | pd_mirror pd_rect_pattern | gsd_point gsd_line gsd_plane | gsd_spline | pd_bool_assemble pd_bool_add pd_union_trim pd_remove_lump'},
+   tb:'pd_sketch | pd_pad pd_pocket pd_shaft pd_groove pd_hole pd_rib pd_stiffener pd_slot pd_multi_sections_solid | pd_edge_fillet pd_chamfer pd_draft_angle pd_shell pd_thickness pd_remove_face | pd_split pd_thick_surface pd_close_surface | pd_mirror pd_rect_pattern | gsd_point gsd_line gsd_plane gsd_spline | pd_bool_assemble pd_bool_add pd_union_trim pd_remove_lump'},
  sk:{name:'Sketcher',icon:'wb_sketcher',ins:'Sketcher',mode:'2d',doc:'Part1.CATPart',
-   tb:'sk_exit | sk_select | sk_profile sk_rectangle sk_slot sk_circle sk_ellipse sk_spline sk_tan_arc sk_line sk_axis sk_point sk_text | sk_corner sk_chamfer sk_quick_trim sk_symmetry sk_offset | sk_constraint sk_con_dialog sk_auto_con | sk_construction sk_grid_snap sk_project3d'},
+   tb:'sk_exit sk_select | sk_profile sk_rectangle sk_slot sk_circle sk_ellipse sk_spline sk_tan_arc sk_line sk_axis sk_point sk_text | sk_corner sk_chamfer sk_quick_trim sk_symmetry sk_offset | sk_constraint sk_con_dialog sk_auto_con | sk_construction sk_grid_snap sk_project3d'},
  gsd:{name:'Generative Shape Design',icon:'wb_gsd',ins:'GSD',mode:'3d',doc:'Part1.CATPart',
    tb:'pd_sketch | gsd_point gsd_line gsd_plane gsd_spline gsd_circle_3d gsd_helix gsd_spiral gsd_corner gsd_connect gsd_projection gsd_intersection | gsd_extrude gsd_revolve gsd_sphere gsd_cylinder gsd_offset gsd_sweep gsd_fill gsd_multi_sections gsd_blend | gsd_join gsd_split gsd_boundary gsd_extrapolate'},
  asm:{name:'Assembly Design',icon:'wb_assembly',ins:'Assembly',mode:'3d',doc:'Product1.CATProduct',
@@ -342,14 +342,14 @@ function bars(){
 }
 function ibtn(n,fn,on,tt){
   const b=el('button','ib'+(on?' on':''),`<img src="icons/${n}.svg" alt="">`);b.setAttribute('aria-label',tt||label(n));b.dataset.n=n;
-  const t=(tt||label(n))+(SHORT[n]?'  ('+SHORT[n]+')':'');
+  const t=(tt||label(n))+(SHORT[n]&&!tt?'  ('+SHORT[n]+')':'');
   b.onclick=fn;b.onpointerenter=e=>{if(e.pointerType!=='mouse')return;const r=b.getBoundingClientRect(),tp=$('#tip');tp.textContent=t+(b.dataset.soon?' — 준비 중':'');tp.hidden=false;
     const w=tp.offsetWidth;tp.style.left=Math.max(4,Math.min(innerWidth-w-4,r.left-w-6))+'px';tp.style.top=(r.top>innerHeight-80?r.top-26:r.top+6)+'px'};
   b.onpointerleave=()=>$('#tip').hidden=true;return b;
 }
 function mkBtn(n){
     const on=(n==='view_shade'&&S.style==='shade')||(n==='view_shade_edges'&&S.style==='edges')||(n==='view_wireframe'&&S.style==='wire')||(S.wb==='bg'&&n==='drw_sheet_background');
-    const cur=FLY[n]&&REP[n]||n,b=ibtn(cur,()=>runIcon(cur),on);
+    const cur=FLY[n]&&REP[n]||n,pos=cur==='pd_sketch'&&S.wb!=='sk'&&S.wb!=='drw',b=ibtn(cur,()=>pos&&posSketchOk()?posSketch():runIcon(cur),on,pos?'Positioned Sketch':undefined);
     if(FLY[n]){b.classList.add('hasfly');const t=el('i','flyt');t.title='하위 명령 보기';
       t.onpointerdown=e=>e.stopPropagation();t.onclick=e=>{e.stopPropagation();flyOpen(n,b)};b.append(t);
       b.oncontextmenu=e=>{e.preventDefault();flyOpen(n,b)};
@@ -401,8 +401,8 @@ window.SWTbCols={get:()=>tbColsPref(),cols:()=>+document.documentElement.dataset
 function tbCols(v){v=String(v).toLowerCase();if(v==='자동')v='auto';if(!/^(auto|[123])$/.test(v))return;try{if(v==='auto')localStorage.removeItem('swcad.tbcols');else localStorage.setItem('swcad.tbcols',v)}catch(e){}tbColsApply();try{window.dispatchEvent(new CustomEvent('swtbcols',{detail:{pref:v,cols:+document.documentElement.dataset.tbc}}))}catch(e){}say(v==='auto'?'도구 막대 아이콘 줄 수: 자동 (휴대폰 1줄, 터치 화면 2줄, PC 3줄)':'도구 막대 아이콘 줄 수: '+v+'줄로 고정')}
 tbColsApply();addEventListener('resize',()=>{if(tbColsPref()==='auto')tbColsApply()});
 function tbReset(){TB={};tbSave();bars();say('도구 막대를 기본 자리로 되돌렸습니다')}
-const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Surface-Based Features','Transformation Features','Reference Elements','Wireframe','Boolean Operations'],
- sk:['Workbench','Select','Profile','Operation','Constraint','Sketch tools'],gsd:['Sketcher','Wireframe','Surfaces','Operations'],
+const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Surface-Based Features','Transformation Features','Reference Elements','Boolean Operations'],   /* V233.65 대표님 12/16: 참조 요소·와이어프레임 한 묶음 */
+ sk:['Workbench','Profile','Operation','Constraint','Sketch tools'],   /* V233.65 대표님 12/16: 작업대(나가기)·선택 한 묶음 */gsd:['Sketcher','Wireframe','Surfaces','Operations'],
  asm:['Product Structure Tools','Move','Constraints'],drw:['Views','Geometry Creation','Geometry Modification','Dimensioning','Annotations','Dress-up','Visualization','Drawing','Constraint','Align'],bg:['Drawing'],
  std:['Standard','Undo/Redo','View','View Mode','Analysis and Measure','Graphic Properties']};
 /* 12/15 대표님: 묶음 이름·자리 기억은 묶음 첫 아이콘으로 붙인다(순서가 바뀌거나 FEM·스캔 묶음이 끼어도 이름이 섞이지 않게). 없으면 옛 순서 이름 */
@@ -452,7 +452,7 @@ function tbDrag(box,grip,g){
    글자가 아이콘 이름(xx_yy)이면 그 아이콘, 아니면 아직 아이콘이 없는 명령(이름만 보임). 'Label@dialog' 는 그 창을 엶 */
 const FLY={
  sk_project3d:['sk_project3d','sk_intersect3d','sk_silhouette'],
- pd_sketch:['pd_sketch','Positioned Sketch@pd_positioned_sketch'],
+ pd_sketch:['Positioned Sketch@pd_positioned_sketch','pd_sketch'],   // V233.65 대표님 12/16: 위치 지정 스케치가 기본(대표 단추를 누르면 이 창). 그냥 Sketch 는 펼침 안
  pd_pad:['pd_pad','Drafted Filleted Pad@pd_drafted_filleted_pad','Multi-Pad@pd_multi_pad'],
  pd_pocket:['pd_pocket','Drafted Filleted Pocket','Multi-Pocket'],
  pd_rib:['pd_rib','Stiffener@pd_stiffener','Solid Combine'],
@@ -493,6 +493,10 @@ const FLY={
  drw_detail_view:['drw_detail_view','Detail View Profile','Quick Detail View','Quick Detail View Profile'],
  view_iso:['view_iso','view_front','Back View','Left View','view_right','view_top','Bottom View']
 };
+/* V233.65 대표님 12/16 "위치 지정 스케치가 기본": Part Design·GSD 의 Sketch 대표 단추를 누르면 Positioned Sketch 창. 창을 못 열면 예전 그냥 Sketch.
+   단축키 Ctrl+Shift+S·메뉴·글 명령은 그대로 그냥 Sketch(바로 들어가기) */
+function posSketchOk(){return S.wb!=='sk'&&S.wb!=='drw'&&!!(CAT.dialogs&&CAT.dialogs.pd_positioned_sketch)&&(!window.swDialogReady||window.swDialogReady('pd_positioned_sketch','Positioned Sketch'))}
+function posSketch(){return openDlg('pd_positioned_sketch')}
 const REP={};                                   // 대표 자리에 지금 올라와 있는 아이콘 (마지막에 쓴 것)
 const isIcon=t=>/^[a-z]+_[a-z0-9_]+$/.test(t);
 function flyOpen(parent,btn){
