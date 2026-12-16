@@ -68,6 +68,15 @@ a.tcard:hover{border-color:#0EA5E9}
 .tcard b{font-size:17px;line-height:1.3}
 .tcard span.tc-d{font-size:13px;line-height:1.5;color:#5A6478}
 .tcard .tbadge{margin:4px 0 0}
+#tc-cad .tc-in{max-width:1500px}
+#tc-cad .tcards{grid-template-columns:2.3fr repeat(4,1fr)}
+.tcard.tc-main{border-color:#0EA5E9;background:linear-gradient(180deg,#FFFFFF 0%,#EAF3FB 100%)}
+.tcard.tc-main img{width:72px;height:72px}
+.tcard.tc-main b{font-size:24px}
+.tcard.tc-main .tc-tag{font-size:14px;font-weight:700;color:#0070C0}
+.tcard.tc-main ul{margin:6px 0 0;padding:0 0 0 18px;font-size:15px;line-height:1.75;color:#1E3252}
+.tcard.tc-main li b{font-size:15px}
+@media (max-width:1100px){#tc-cad .tcards{grid-template-columns:repeat(2,1fr)}#tc-cad .tc-main{grid-column:1/-1}}
 .tcard.soon{background:#1B2537;color:#CBD5E1;border:2px dashed #475569}
 .tcard.soon span.tc-d{color:#94A3B8}
 .tcard.soon img,.tcard.soon .tc-ph{opacity:.6}
@@ -195,8 +204,8 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 <main class="stage" id="stage" aria-live="polite">
 <div class="tload">Loading the program…</div>
 <section class="tchoose" id="tc-cad" aria-label="CAD"><div class="tc-in"><h1>CAD</h1><p>Choose a program.</p><div class="tcards">
+<a class="tcard tc-main" href="#cadpro"><img src="tools/icons/cadpro-192.png" width="72" height="72" alt=""><b>Star CAD Craft CAD</b><span class="tc-tag">AI-connected all-in-one CAD</span><ul><li><b>Modeling</b> · part · assembly · drawings · sketch · surfaces</li><li><b>Robots</b> · robot simulation · robot control · CAM</li><li><b>Analysis</b> · structural · flow · electromagnetic · composites</li><li><b>AI</b> · text commands · Claude · Gemini · Codex (MCP)</li></ul></a>
 <a class="tcard" href="#viewer"><img src="tools/icons/viewer-192.png" width="56" height="56" alt=""><b>Star CAD Craft Viewer (2D·3D)</b><span class="tc-d">DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</span></a>
-<a class="tcard" href="#cadpro"><img src="tools/icons/cadpro-192.png" width="56" height="56" alt=""><b>Star CAD Craft CAD</b><span class="tc-d">3D modeling · assembly · drawings</span></a>
 <a class="tcard" href="#cam"><img src="tools/icons/cam-192.png" width="56" height="56" alt=""><b>Star CAD Craft CAM (Router)</b><span class="tc-d">RichAuto · NC · simulation</span></a>
 <a class="tcard" href="#a0509"><img src="tools/icons/robot-cobot-192.png" width="56" height="56" alt=""><b>Doosan A0509 Cobot Simulator</b><span class="tc-d">Doosan A0509 · 6-axis collaborative robot · 5 kg · 900 mm reach</span></a>
 <a class="tcard" href="#t6b602s"><img src="tools/icons/robot-scara-192.png" width="56" height="56" alt=""><b>EPSON T6-B602S SCARA Simulator</b><span class="tc-d">EPSON T6-B602S · 4-axis SCARA robot · 6 kg · 600 mm arm</span></a>
