@@ -1610,7 +1610,7 @@ const flowOn = () => { try { return !!(window.SWFlow && SWFlow.state && SWFlow.s
 const flowHost = () => !!(window.SWFlow && SWFlow.hosted);   // 유동 스레드 새 판: 막대·위 단추는 이쪽 것 그대로, 유동 3D·트리만 켬
 function flowOff() { if (!flowOn()) return; try { if (flowHost() && SWFlow.hosted()) return SWFlow.exit(); const b = $id('flowTop'); if (b) b.click(); else SWFlow.open('exit'); } catch (e) { } }
 function flowGo() {
-  if (flowHost()) { const m = FEM_MODE; if (!FEM_ON || !(flowOn() && SWFlow.hosted())) { femMode(m, true); setTimeout(() => { try { if (!(flowOn() && SWFlow.hosted())) SWFlow.enter({ shell: false }); } catch (e) { tell(String(e.message || e)); } setTimeout(paintTop, 0); }, 260); } return m; }
+  if (flowHost()) { const m = FEM_MODE; if (!FEM_ON || !(flowOn() && SWFlow.hosted())) { femMode(m, true); setTimeout(() => { try { if (!(flowOn() && SWFlow.hosted())) SWFlow.enter({ shell: false }); } catch (e) { tell(String(e.message || e)); } setTimeout(paintTop, 0); }, 260); } else { swapBars(true); redrawTree(); setTimeout(paintTop, 0); } return m; }
   if (FEM_ON) exitFem(true); if (flowOn()) return; const b = $id('flowTop'); if (b) b.click(); else tell(T('유동 화면(flow.js)을 읽지 못했습니다', 'Flow screen (flow.js) not loaded')); setTimeout(paintTop, 400); }
 function femMode(m, stay) { m = m === 'ana' ? 'ana' : 'mesh';
   if (phys() === 'flow' && flowHost() && !stay) { FEM_MODE = m; return flowGo(); }
