@@ -1682,6 +1682,14 @@ async function solveWeb(run, opt) {
   if (why) return sayBox(T('풀기', 'Solve'), why);
   const qw = qualWarn(); if (qw) tell('⚠ ' + qw);
   if (run === 'cloud' && !(() => { try { return JSON.parse(localStorage.getItem(CLOUDKEY) || '{}').url; } catch (e) { return ''; } })()) { runDlg(); return sayBox(T('풀기 — 내 클라우드', 'Solve — My cloud'), T('휴대폰·태블릿은 서버(내 클라우드)에서 풉니다. 열린 창에서 「내 클라우드」 주소와 키를 넣고 [풀기]를 다시 누르십시오. 키는 이 기기 브라우저에만 저장됩니다.', 'Phones and tablets solve on a server (My cloud). Enter the cloud address and key in the window, then press Solve again. The key stays in this browser.')); }
+  const PC = run === 'pc' && window.SWCode && SWCode.canPc && SWCode.canPc();   // VS Code 확장 0.1.6+ 안: 내 PC 포트란 솔버(없으면 한 번 설치) — VS Code 스레드 12/16
+  if (PC) { const t0 = performance.now(); busy(true, T('내 PC 포트란 솔버 …', 'PC Fortran solver …'));
+    let o; try { o = await SWCode.pcSolve(inp, t => tell(t)); } catch (e) { o = { err: String(e.message || e) }; } finally { busy(false); }
+    if (o.err) { await dl(inp.name, inp.text); return sayBox(T('풀기 실패 — 내 PC', 'Solve failed — My PC'), o.err + T(`\n\n해석 입력을 내려받았습니다: ${inp.name}`, `\n\nThe input was downloaded: ${inp.name}`)); }
+    let J = {}; try { J = JSON.parse(o.json || '{}'); } catch (e) { }
+    const base = inp.name.replace(/\.inp$/i, ''); await loadFolder([{ name: base + '.frd', path: 'My_PC/' + base + '.frd', text: o.frd }], true);
+    tell(T(`내 PC 에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved on my PC in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)}`, ` · ${fmtN(J.eq)} DOF`) : '') + (J.solver ? ' · ' + J.solver : '') + (qw ? ' · ⚠ ' + qw : ''));
+    if (qw) J.meshWarn = qw; return J; }
   if (run === 'pc') { await dl(inp.name, inp.text); return sayBox(T('풀기 — 포트란 솔버', 'Solve — Fortran solver'), T(`해석은 포트란 솔버로 풉니다. 해석 입력을 내려받았습니다: ${inp.name}\n· 내 PC: VS Code(스타캐드 크래프트 확장)에서 이 파일을 열고 [풀기] → 결과 폴더를 [결과 폴더 열기]\n· 휴대폰·태블릿: 서버(「내 클라우드」, 내 계정에 올린 포트란 솔버)에서 자동으로 풂\n· 솔버: ${SOLVERS[MODEL.solver || 'ccx'][0]}`, `Solved by the Fortran solver. Input downloaded: ${inp.name}. Run it in VS Code (extension) on your PC, or set My Cloud in Options & Solver.`)); }
   if (run === 'ai') return sayBox(T('풀기 — 내 AI 계정', 'Solve — My AI account'), T('AI 계정(Claude·GPT)으로 풀기는 아직 시험 중입니다. 지금은 「내 PC (VS Code)」나 「내 클라우드」를 쓰십시오.', 'Solving with an AI account is being tested. Use My PC (VS Code) or My cloud for now.'));
   const base = inp.name.replace(/\.inp$/i, ''); const t0 = performance.now();

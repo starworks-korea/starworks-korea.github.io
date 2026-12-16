@@ -398,6 +398,10 @@ if (typeof mi0 === 'function') window.menuItems = n => { const it = mi0(n); retu
   if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') connect(h); else { S.pending = h; S.file = h.name; chip('perm'); } } catch (e) {} })();
 
 // VS Code 확장(Star CAD Craft)의 웹뷰 안 틀(iframe)로 열렸을 때: 확장이 파일 글을 보내면 실행하고 결과·그림을 돌려준다(파일 쓰기는 확장이 함)
+const PCJOB = new Map(); let pcSeq = 0;
+// 내 PC 로 풀기(VS Code 확장): .inp 를 확장에 넘기면 확장이 포트란 솔버(없으면 한 번 설치)로 풀고 .frd 를 돌려줌 — 대표님 12/16
+function pcSolve(inp, onStatus) { if (!S.emb || !postEmb) return Promise.resolve({ err: 'VS Code 확장 안에서만 내 PC 로 풀 수 있습니다' });
+  return new Promise(ok => { const id = 'pc' + (++pcSeq); PCJOB.set(id, { ok, onStatus }); postEmb({ op: 'pcsolve', id, name: inp.name, text: inp.text, module: inp.module }); }); }
 const EMB = (() => { try { return window.parent !== window && /[?&]source=vscode\b/.test(location.search); } catch (e) { return false; } })();
 if (EMB) {
   const post = m => window.parent.postMessage(Object.assign({ sw: 'swcad' }, m), '*');
@@ -409,10 +413,13 @@ if (EMB) {
       S.last = res; chip(res.ok ? 'ok' : 'err');
       let png = null; try { const b = await shot(); if (b) png = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); } catch (x) {}
       post({ op: 'result', name: d.name, seq: d.seq, res, png }); }
+    if (d.op === 'caps') S.pcCap = !!d.pcsolve;   // 확장 0.1.6+ 만 내 PC 풀기를 앎 (옛 확장이면 브라우저로)
+    if (d.op === 'pcsolve-status' && PCJOB.has(d.id)) { const j = PCJOB.get(d.id); if (j.onStatus) j.onStatus(d.text); }
+    if (d.op === 'pcsolve-result' && PCJOB.has(d.id)) { const j = PCJOB.get(d.id); PCJOB.delete(d.id); j.ok(d.err ? { err: d.err } : { frd: d.frd, json: d.json, ms: d.ms }); }
     if (d.op === 'guide') { await modsReady; let rules = ''; try { rules = window.SWAIRules ? await SWAIRules.text() : ''; } catch (x) {} post({ op: 'guide', guide: guide('folder'), rules }); }
   });
   (async () => { for (let k = 0; k < 1200 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100); await sleep(800); post({ op: 'ready', ver: (document.getElementById('ver') || {}).textContent || '' }); })();
 }
 
-window.SWCode = { busy: () => !!(S.busy || S.running), modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
+window.SWCode = { pcSolve, canPc: () => !!(S.emb && S.pcCap), busy: () => !!(S.busy || S.running), modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
 })();

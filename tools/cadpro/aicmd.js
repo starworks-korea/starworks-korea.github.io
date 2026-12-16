@@ -225,6 +225,7 @@
     if (sub === 'force' || sub === '힘') return femBc('force', o);
     if (sub === 'pressure' || sub === '압력') return femBc('pressure', o);
     if (sub === 'solve' || sub === '풀기') { if (!F.state().meshed) { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); }
+      if (/^(pc|cloud)$/.test(o.on || '')) try { localStorage.setItem('swcad.fem.run', o.on); } catch (e) { }   // fem solve on:pc|cloud (VS Code 확장 0.1.6+ 면 기본이 내 PC 포트란)
       const r0 = F.res(); said = ''; await ACT.fem_solve(); const s = femSum(); if (!s || F.res() === r0) { if (/포트란|Fortran/.test(said)) return { text: said };   // 12/16 「빼기」: 브라우저 안 솔버 없음 → 입력을 내려받고 포트란(내 PC·내 클라우드)으로
         throw new Error(T('풀지 못했습니다 — 구속(fem fix)·하중(fem force)을 확인하세요', 'not solved — check fem fix / fem force') + (said ? ' · ' + said : '')); }
       const qb = femQ().L.filter(q => q.verdict === 'bad' || q.verdict === 'inverted'); return { text: T(`풀었습니다 — 최대 Mises ${s.maxMises} MPa · 최대 변위 ${s.maxDisp} mm`, `solved — max Mises ${s.maxMises} MPa · max displacement ${s.maxDisp} mm`) + (said ? ' · ' + said : '') + (qb.length ? T(` · ⚠ 격자 품질 나쁨(${qb.map(q => q.name + ' ' + q.bad + '개').join(', ')}) — 답을 믿기 전에 fem mesh quality 로 보고 격자를 고치십시오`, ` · ⚠ poor mesh (${qb.map(q => q.name + ' ' + q.bad).join(', ')}) — check fem mesh quality and remesh before trusting the result`) : '') }; }
