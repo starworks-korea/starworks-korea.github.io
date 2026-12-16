@@ -5,11 +5,11 @@
 <script>/* first visit opens the Korean page; a chosen language is remembered (sw.lang) */(function(){try{var p=new URLSearchParams(location.search),q=p.get('lang'),s=localStorage;if(q==='en'||q==='ko')s.setItem('sw.lang',q);if(/bot|crawl|spider|slurp|yeti|preview|facebookexternalhit|scrap/i.test(navigator.userAgent))return;if((q==='en'||q==='ko'?q:s.getItem('sw.lang'))!=='en'){p.delete('lang');var f=location.pathname.split('/').pop()||'index.html',r=p.toString();location.replace('ko/'+f+(r?'?'+r:'')+location.hash)}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Star CAD Craft — STAR Works</title>
-<meta name="description" content="Star CAD Craft — CAD: 2D/3D viewer (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), router CAM / OFFICE: HWP · Word · Excel · PPT · PDF viewer, Word → HWP converter / Specimens: design, quote &amp; order — right in your browser, no install">
+<meta name="description" content="Star CAD Craft — AI-connected CAE: analyze the physics of robots and products, drive the robot from the results, see the product deform and move / CAD: 2D/3D viewer (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), router CAM / OFFICE: HWP · Word · Excel · PPT · PDF viewer, Word → HWP converter / Specimens: design, quote &amp; order — right in your browser, no install">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="STAR Works STARWORKS">
 <meta property="og:title" content="Star CAD Craft — STAR Works">
-<meta property="og:description" content="Star CAD Craft — CAD: 2D/3D viewer (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), router CAM / OFFICE: HWP · Word · Excel · PPT · PDF viewer, Word → HWP converter / Specimens: design, quote &amp; order — right in your browser, no install">
+<meta property="og:description" content="Star CAD Craft — AI-connected CAE: analyze the physics of robots and products, drive the robot from the results, see the product deform and move / CAD: 2D/3D viewer (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), router CAM / OFFICE: HWP · Word · Excel · PPT · PDF viewer, Word → HWP converter / Specimens: design, quote &amp; order — right in your browser, no install">
 <meta property="og:url" content="https://starworks-korea.github.io/tools.html">
 <meta property="og:image" content="https://starworks-korea.github.io/og-image.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -180,7 +180,7 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 <div class="tbar" id="tbar">
 <div class="tbar-in">
 <div class="tcats" role="tablist" aria-label="Choose a category">
-<a href="#g-cad" id="tg-cad" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>CAD</b><small>Drawings · 3D · CAM · CAE</small></a>
+<a href="#g-cad" id="tg-cad" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>CAE · CAD</b><small>Analysis · robots · scan · drawings</small></a>
 <a href="#g-office" id="tg-office" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>OFFICE</b><small>Documents</small></a>
 <a href="#g-order" id="tg-order" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>Specimens</b><small>Design · quote · order</small></a>
 </div>
@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 </div>
 <div class="tsub" id="ts-cad" hidden><div class="tsub-in" role="tablist" aria-label="CAD">
 <a href="#viewer" id="tp-viewer" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">Star CAD Craft Viewer (2D·3D)</span><span class="tpd">DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</span></a>
-<a href="#cadpro" id="tp-cadpro" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">Star CAD Craft CAD</span><span class="tpd">3D modeling · assembly · drawings</span></a>
+<a href="#cadpro" id="tp-cadpro" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">Star CAD Craft CAD</span><span class="tpd">Physics analysis · robot control · see it deform</span></a>
 <a href="#cam" id="tp-cam" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">Star CAD Craft CAM (Router)</span><span class="tpd">RichAuto · NC · simulation</span></a>
 <a href="#a0509" id="tp-a0509" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">Doosan A0509 Cobot Simulator</span><span class="tpd">Doosan A0509 · 6-axis collaborative robot · 5 kg · 900 mm reach</span></a>
 <a href="#t6b602s" id="tp-t6b602s" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">EPSON T6-B602S SCARA Simulator</span><span class="tpd">EPSON T6-B602S · 4-axis SCARA robot · 6 kg · 600 mm arm</span></a>
@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 </div>
 <main class="stage" id="stage" aria-live="polite">
 <div class="tload">Loading the program…</div>
-<section class="tchoose" id="tc-cad" aria-label="CAD"><div class="tc-in"><h1>CAD</h1><p>Choose a program.</p><div class="tcards">
+<section class="tchoose" id="tc-cad" aria-label="CAD"><div class="tc-in"><h1>CAE · CAD</h1><p>Analyze the physics of robots and products, and see how they deform and move. Choose a program.</p><div class="tcards">
 <a class="tcard tc-main" href="#cadpro"><img src="tools/icons/cadpro-192.png" width="72" height="72" alt=""><b>Star CAD Craft CAD</b><span class="tc-tag">Physics analysis · Robot control · See it deform — AI-connected CAE</span><ul><li><b>Analyze &amp; predict</b> · structural · flow · electromagnetic · composites · vibration</li><li><b>Robots &amp; process</b> · drive the robot from results · simulation · CAM</li><li><b>Scan &amp; inspect</b> · 3D scan · deviation from design · measure &amp; judge</li><li><b>Modeling &amp; AI</b> · part · assembly · drawings · text commands · MCP</li></ul></a>
 <a class="tcard" href="#viewer"><img src="tools/icons/viewer-192.png" width="56" height="56" alt=""><b>Star CAD Craft Viewer (2D·3D)</b><span class="tc-d">DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</span></a>
 <a class="tcard" href="#cam"><img src="tools/icons/cam-192.png" width="56" height="56" alt=""><b>Star CAD Craft CAM (Router)</b><span class="tc-d">RichAuto · NC · simulation</span></a>

@@ -5,11 +5,11 @@
 <script>(function(){try{var q=new URLSearchParams(location.search).get('lang');if(q==='en'||q==='ko')localStorage.setItem('sw.lang',q)}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>스타캐드 크래프트</title>
-<meta name="description" content="스타캐드 크래프트 — CAD: 2D·3D 통합 뷰어(DWG · DXF · SVG · AI · PDF · STEP · IGES · STL) · 조각기 CAM / OFFICE: 한글·워드·엑셀·PPT·PDF 문서 뷰어·워드→한글 변환 / 시편 주문: 설계·견적 — 설치 없이 브라우저에서 바로">
+<meta name="description" content="스타캐드 크래프트 — 로봇과 제품의 물리를 해석하고 로봇을 직접 제어하며 변형과 움직임을 확인하는 AI 연동 CAE / CAD: 2D·3D 통합 뷰어(DWG · DXF · SVG · AI · PDF · STEP · IGES · STL) · 조각기 CAM / OFFICE: 한글·워드·엑셀·PPT·PDF 문서 뷰어·워드→한글 변환 / 시편 주문: 설계·견적 — 설치 없이 브라우저에서 바로">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="스타웍스 STARWORKS">
 <meta property="og:title" content="스타캐드 크래프트">
-<meta property="og:description" content="스타캐드 크래프트 — CAD: 2D·3D 통합 뷰어(DWG · DXF · SVG · AI · PDF · STEP · IGES · STL) · 조각기 CAM / OFFICE: 한글·워드·엑셀·PPT·PDF 문서 뷰어·워드→한글 변환 / 시편 주문: 설계·견적 — 설치 없이 브라우저에서 바로">
+<meta property="og:description" content="스타캐드 크래프트 — 로봇과 제품의 물리를 해석하고 로봇을 직접 제어하며 변형과 움직임을 확인하는 AI 연동 CAE / CAD: 2D·3D 통합 뷰어(DWG · DXF · SVG · AI · PDF · STEP · IGES · STL) · 조각기 CAM / OFFICE: 한글·워드·엑셀·PPT·PDF 문서 뷰어·워드→한글 변환 / 시편 주문: 설계·견적 — 설치 없이 브라우저에서 바로">
 <meta property="og:url" content="https://starworks-korea.github.io/ko/tools.html">
 <meta property="og:image" content="https://starworks-korea.github.io/og-image.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -180,7 +180,7 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 <div class="tbar" id="tbar">
 <div class="tbar-in">
 <div class="tcats" role="tablist" aria-label="분류 선택">
-<a href="#g-cad" id="tg-cad" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>CAD</b><small>도면 · 3D · 가공 · 해석</small></a>
+<a href="#g-cad" id="tg-cad" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>CAE · CAD</b><small>해석 · 로봇 · 스캔 · 도면</small></a>
 <a href="#g-office" id="tg-office" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>OFFICE</b><small>문서 보기 · 변환</small></a>
 <a href="#g-order" id="tg-order" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>시편 주문</b><small>설계 · 견적 · 주문</small></a>
 </div>
@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 </div>
 <div class="tsub" id="ts-cad" hidden><div class="tsub-in" role="tablist" aria-label="CAD">
 <a href="#viewer" id="tp-viewer" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">스타캐드 크래프트 뷰어 (2D·3D)</span><span class="tpd">DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</span></a>
-<a href="#cadpro" id="tp-cadpro" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">스타캐드 크래프트 CAD</span><span class="tpd">3D 모델링 · 조립 · 도면</span></a>
+<a href="#cadpro" id="tp-cadpro" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">스타캐드 크래프트 CAD</span><span class="tpd">물리 해석 · 로봇 제어 · 변형 확인</span></a>
 <a href="#cam" id="tp-cam" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">스타캐드 크래프트 CAM (조각기)</span><span class="tpd">RichAuto 시편 가공 · NC · 시뮬레이션</span></a>
 <a href="#a0509" id="tp-a0509" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">두산 A0509 협동 로봇 시뮬레이터</span><span class="tpd">Doosan A0509 · 협동 로봇 6축 · 가반 5 kg · 도달 900 mm</span></a>
 <a href="#t6b602s" id="tp-t6b602s" class="tprog" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><span class="tpn">엡손 T6-B602S 스카라 로봇 시뮬레이터</span><span class="tpd">EPSON T6-B602S · 스카라 로봇 4축 · 가반 6 kg · 팔 길이 600 mm</span></a>
@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 </div>
 <main class="stage" id="stage" aria-live="polite">
 <div class="tload">프로그램을 불러오는 중…</div>
-<section class="tchoose" id="tc-cad" aria-label="CAD"><div class="tc-in"><h1>CAD</h1><p>쓸 프로그램을 고르세요.</p><div class="tcards">
+<section class="tchoose" id="tc-cad" aria-label="CAD"><div class="tc-in"><h1>CAE · CAD</h1><p>로봇과 제품의 물리를 해석하고, 변형과 움직임을 눈으로 확인합니다. 쓸 프로그램을 고르세요.</p><div class="tcards">
 <a class="tcard tc-main" href="#cadpro"><img src="../tools/icons/cadpro-192.png" width="72" height="72" alt=""><b>스타캐드 크래프트 CAD</b><span class="tc-tag">물리 해석 · 로봇 제어 · 변형 확인 — AI 연동 CAE</span><ul><li><b>해석·예측</b> · 구조 · 유동 · 전자기장 · 복합소재 · 진동</li><li><b>로봇·공정</b> · 해석 결과로 로봇 직접 제어 · 시뮬레이션 · CAM</li><li><b>스캔·검사</b> · 3D 스캔 · 설계 대비 편차 · 측정·판정</li><li><b>모델링·AI</b> · 파트 · 조립 · 도면 · 글 명령 · MCP</li></ul></a>
 <a class="tcard" href="#viewer"><img src="../tools/icons/viewer-192.png" width="56" height="56" alt=""><b>스타캐드 크래프트 뷰어 (2D·3D)</b><span class="tc-d">DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</span></a>
 <a class="tcard" href="#cam"><img src="../tools/icons/cam-192.png" width="56" height="56" alt=""><b>스타캐드 크래프트 CAM (조각기)</b><span class="tc-d">RichAuto 시편 가공 · NC · 시뮬레이션</span></a>
