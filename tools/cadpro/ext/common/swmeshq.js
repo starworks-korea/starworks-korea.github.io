@@ -67,7 +67,7 @@
     let b = document.getElementById('swmeshbar');
     if (!b) { b = document.createElement('div'); b.id = 'swmeshbar';
       b.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:#F3F6FB;border-top:1px solid #B9C4D6;padding:4px 10px;z-index:7;font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;pointer-events:auto';
-      b.innerHTML = '<button type="button" data-a="view" style="min-width:120px;height:26px;border:1px solid #475569;background:#fff;cursor:pointer;font:inherit"></button><span data-k="q"></span>';
+      b.innerHTML = '<button type="button" data-a="view" hidden style="display:none"></button><span data-k="q"></span>';
       host.append(b); }
     OWNER = o.owner || ''; CUR = o;
     const btn = b.querySelector('button'); btn.textContent = (ko() ? '보기: ' : 'View: ') + (o.label || ''); btn.title = o.title || ''; btn.onclick = () => { try { o.onNext && o.onNext(); } catch (e) { } };

@@ -18,7 +18,7 @@ flow option co=0.2 dtmax=1e-5 outdt=0.001 g=on|off hydro=auto|on|off   # solver 
 # ask first: "check conditions in 3D, or solve now?"
 flow solve                    # solve and wait; flow solve bg | status | stop
 flow info                     # mesh quality, cells, boundaries.  flow result = frames, flow through each Line
-flow show color=u stream=14   # color=u|alpha|p|mu, stream=N|off, vector=on|off, mesh=on|off, bnd=on|off; "flow show next" = the bottom [보기] button
+flow show color=u stream=14   # color=u|alpha|p|mu, stream=N|off, vector=on|off, mesh=on|off, bnd=on|off; "flow show next" = next view (mesh view icons sit in the View Mode group)
 flow line 0.5,0 0.5,1.2       # line (mm) → flow rate, mean speed, wet thickness.  flow chart = against time
 flow time 0.008               # nearest frame.  flow play speed=2 · flow stop
 flow view save side           # viewpoint; flow video mp4 view=side zoom=1.5 (or gif, fps=10)
