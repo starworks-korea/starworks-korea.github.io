@@ -179,8 +179,8 @@
   const is2D = n => /\.(dxf|dwg|svg|ai|pdf|drawing_sw)$/i.test(String(n || ''));
   // V233.3: 열기 창에 보일 형식(3D 스캔 비교·로봇 셀 같은 곁들이 파일도) — 어셈블리를 맨 앞에
   const XEXT = /\.(robotcell_sw|robot_sw|robotprog_sw|machine_sw)$/i;
-  const OPENACC = [...new Set(('.Product_SW,.Part_SW,.Drawing_SW,.RobotCell_SW,.Analysis_SW,' + CAD3D + ',.robotcell_sw,.analysis_sw,' + CAD2D).split(','))].join(',');
-  const KNOWN = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + '|robotcell_sw|robot_sw|robotprog_sw|machine_sw)$', 'i');
+  const OPENACC = [...new Set(('.Product_SW,.Part_SW,.Drawing_SW,.RobotCell_SW,.Analysis_SW,' + CAD3D + ',.robotcell_sw,.analysis_sw,' + CAD2D + ',.urdf,.URDF').split(','))].join(',');   // 12/16 URDF(로봇 설명) — 로봇 작업대가 읽음
+  const KNOWN = new RegExp('\\.(' + (CAD3D + ',' + CAD2D).split(',').map(x => x.slice(1)).join('|') + '|robotcell_sw|robot_sw|robotprog_sw|machine_sw|urdf)$', 'i');
   const known = n => KNOWN.test(String(n || ''));
   /* V233.3 파일 머리로 형식 알아보기(대표님 12/13: 휴대폰 앱이 STEP 을 .bin 으로 받음). 확장자를 모르는 파일만 앞부분을 보고 알맞은 확장자를 붙임.
      STEP(ISO-10303-21;)·IGES(73번째 칸 S)·STL(글/이진 크기)·PLY·OFF·OBJ·GLB·3MF·Part_SW/Product_SW(zip 의 tree.json)·Drawing_SW(JSON)·DXF·DWG·SVG·PDF·CATIA */
@@ -213,6 +213,7 @@
     if (/^\s*solid\b/.test(h) && /facet\s+normal/.test(h)) return '.stl';
     const l0 = h.split(/\r?\n/)[0] || ''; if (l0.length >= 73 && l0.charAt(72) === 'S' && /^.{72}S\s*0*1\s*$/.test(l0.slice(0, 80))) return '.igs';
     if (/^\s*0\s*\r?\n\s*SECTION\b/.test(h) || /^\s*999\s*\r?\n/.test(h)) return '.dxf';
+    if (/<robot[\s>]/.test(h) && /<(link|joint)[\s>]/.test(h)) return '.urdf';
     if (/<svg[\s>]/i.test(h)) return '.svg';
     if (/^\s*v\s+[-+\d.eE]+\s+[-+\d.eE]+\s+[-+\d.eE]+/m.test(h) && (/^\s*f\s+\d/m.test(head) || u8.length > 8192)) return '.obj';
     return '';
@@ -223,6 +224,7 @@
     say(L2('파일 머리로 형식을 알아봤습니다: ', 'Detected the file type from its contents: ') + name + ' → ' + nm); return nm; };
   // V233.3: 열 파일 여러 개를 한 길로(끌어 놓기·File > Open·설치판 더블 클릭). Product·3D 스캔 비교 파일이 있으면 어셈블리 열기 길(asm.js openPicked)로
   const openList = async items => {
+    if (items.some(f => /\.urdf$/i.test(f.name)) && window.SWRobotWB && SWRobotWB.importURDF) return SWRobotWB.importURDF(items.map(f => ({ name: f.name, u8: f.u8 })));   // 12/16 URDF(+메쉬) → 로봇 작업대
     const fs = items.filter(f => known(f.name)), bad = items.filter(f => !known(f.name));
     if (bad.length) { const m = L2('열 수 없는 파일입니다(형식을 알아보지 못함): ', 'Cannot open (unknown file type): ') + bad.map(f => f.name).join(', '); say(m); if (!fs.length && window.notice) notice(L2('파일 열기', 'Open'), m + L2('. 지원: Part_SW·Product_SW·Drawing_SW·STEP·IGES·STL·OBJ·PLY·OFF·3MF·GLB·CATIA·DXF·DWG·SVG·AI·PDF', '. Supported: Part_SW, Product_SW, Drawing_SW, STEP, IGES, STL, OBJ, PLY, OFF, 3MF, GLB, CATIA, DXF, DWG, SVG, AI, PDF')); }
     if (!fs.length) return;
