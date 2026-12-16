@@ -8,7 +8,7 @@ NAV = [
     ("index.html", "회사소개", "About"),
     ("projects.html", "프로젝트", "Projects"),
     ("playlist.html", "플레이리스트", "Playlist"),
-    ("tools.html", "툴", "Tools"),
+    ("tools.html", "스타캐드 크래프트", "Star CAD Craft"),
     ("contact.html", "연락처", "Contact"),
 ]
 CTA = {"ko": "제작 문의", "en": "Request a Quote"}
