@@ -1327,6 +1327,9 @@
   SW.icons({ std_save: () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), std_open: () => openMany() });
   SW.menus({ 'Save': () => (isProd() || inCtx()) ? saveAsm() : stdSave0 && stdSave0(), 'Open...': () => openMany(), 'Save Management...': saveMgmt, 'Desk...': () => openDesk() });
   window.swAsmFiles = { saveMgmt, desk: openDesk, save: saveAsm, saveAll: saveAllLinked, linked: () => !!(A.links && A.links.linked), open: openMany, openPicked: list => openMany(list || []), pickDir, relinkFrom, relinkOne,
+    dir: () => !!DIR, product: () => (A.links && A.links.product) || '',
+    /* 연결한 저장 폴더 안 상대 경로에 쓰기 (해석 프로젝트 폴더 · 12/18). 연결 전이면 폴더를 먼저 고르게 함 */
+    writePath: async (path, u8) => { if (!DIR && !(await pickDir())) throw new Error('저장 폴더를 연결하지 않았습니다'); await writeToDir(path, u8); },
     _savedDir: h => { SAVEDDIR = h; DIR = null; },   /* 시험용: 기억해 둔 저장 폴더를 바꿔 끼움 */
     register: p => { if (p && p.id) { EXTRA = EXTRA.filter(x => x.id !== p.id); EXTRA.push(p); } }, extrasDirty: () => extraRows((A.links && A.links.product) || '').some(x => x.dirty) };
 
