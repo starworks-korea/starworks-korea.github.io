@@ -208,7 +208,7 @@
     return { nodes: R.rows.length, maxMises: +sm.toPrecision(5), maxMisesNode: nm, maxDisp: +um.toPrecision(5) }; };
   window.SWFemSummary = femSum;
   const MATS = { steel: [210000, 0.3, 'Steel'], al: [70000, 0.33, 'Aluminium'], aluminium: [70000, 0.33, 'Aluminium'], ss: [193000, 0.29, 'SUS304'], abs: [2200, 0.35, 'ABS'], pla: [3500, 0.36, 'PLA'], cfrp: [70000, 0.3, 'CFRP (quasi-iso)'] };
-  def('fem', '해석', 'add|size|material|mesh [quality]|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
+  def('fem', '해석', 'add|size|thick|material|mesh [quality]|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
     // 12/16 대표님: 코드·터미널로 하는 해석은 알림 창(풀었습니다 등)을 띄우지 않고 상태줄·결과 글에만(화면 단추로 하면 그대로 창)
     const nt0 = window.notice; let said = '';
     window.notice = (t, x) => { if (!t) return; said = String(x != null ? x : t).replace(/\s+/g, ' ').slice(0, 300); try { const m = document.getElementById('msg'); if (m) m.textContent = said; } catch (e) { } };
@@ -223,17 +223,22 @@
     const F = await femOn(), MD = F.model();
     if (sub === 'on' || sub === '') return { text: T('FEM 작업대', 'FEM workbench') };
     if (sub === 'off') { F.exit(); return { text: T('FEM 끝', 'FEM off') }; }
-    if (sub === 'add' || sub === '추가') { const nm = o.pos[1]; const cs = femComps().filter(c => !MD.parts.some(p => p.comp === c.id) && (!nm || String(c.name).toLowerCase() === nm.toLowerCase()));
+    if (sub === 'add' || sub === '추가') { const nm = o.pos[1]; const nmL = String(nm || '').toLowerCase(), hit = c => { const n = String(c.name).toLowerCase(); return n === nmL || n.split(' (')[0] === nmL || n.includes('(' + nmL + ')'); };   // 12/18: 'Part2' 처럼 짧은 이름·인스턴스 이름으로도
+      const cs = femComps().filter(c => !MD.parts.some(p => p.comp === c.id) && (!nm || hit(c)));
       if (!cs.length) { if (MD.parts.length) return { text: T('이미 들어 있습니다: ', 'already in: ') + MD.parts.map(p => p.name).join(', ') }; throw new Error(T('넣을 부품이 없습니다 — 먼저 모델을 만드세요', 'no component to add — model something first')); }
       cs.forEach(c => F.addPart(c.id)); return { text: T('FEM 파트: ', 'FEM parts: ') + MD.parts.map(p => p.name).join(', ') }; }
     if (sub === 'clear' || sub === '지움') { MD.bcs.length = 0; F.tree(); return { text: T('구속·하중 지움', 'restraints and loads cleared') }; }
     if (sub === 'size' || sub === '크기') { const h = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['h', 'size'], 'h'), 'h'); MD.parts.forEach(p => { p.h = h; p.hmin = +(h / 10).toPrecision(2); }); return { text: T(`격자 크기 ${h} mm`, `mesh size ${h} mm`) }; }
+    // 12/18 성형해석: 쉘 두께 — 판재(두께 없는 면)를 한 장 쉘로 풀 때. fem thick 2 [부품], shell 을 붙이면 닫힌 형상도 겉면 쉘로
+    if (sub === 'thick' || sub === 'thickness' || sub === '두께') { const t = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['t', 'thick'], 't'), 't'); const nm = o.pos.slice(1).find(x => !/^[\d.]+$/.test(x) && !/^shell$/i.test(x)); const sh = o.pos.some(x => /^shell$/i.test(x));
+      const L = MD.parts.filter(p => !nm || String(p.name).toLowerCase().split(' (')[0] === String(nm).toLowerCase() || String(p.name).toLowerCase() === String(nm).toLowerCase()); if (!L.length) throw new Error(T('두께를 줄 FEM 파트가 없습니다 — fem add 먼저', 'no FEM part — fem add first'));
+      L.forEach(p => { p.t = t; if (sh) p.forceShell = true; const M = window.SWFem && SWFem.mesh && SWFem.mesh(p.comp); if (M) M.stale = true; }); F.tree(); return { text: T(`쉘 두께 ${t} mm`, `shell thickness ${t} mm`) + (sh ? T(' · 닫힌 형상도 겉면 쉘', ' · closed bodies as surface shell') : '') + ' → ' + L.map(p => p.name).join(', ') }; }
     if (sub === 'material' || sub === '재질') { const k = String(o.pos[1] || '').toLowerCase(), m = MATS[k]; const E = m ? m[0] : num(o.kv.e, 'E'), nu = m ? m[1] : num(o.kv.nu || 0.3, 'nu');
       MD.parts.forEach(p => { p.E = E; p.nu = nu; p.mat = m ? m[2] : 'E' + E; p.matRef = null; }); F.tree(); return { text: `E ${E} MPa, ν ${nu}` }; }
     // 12/16 대표님 "격자 크기·모양·품질(가로세로 비)이 깨지면 해석이 맞지 않는다" (136번): fem mesh quality = 품질 숫자, fem mesh 뒤에도 요약
     const femQ = () => { const L = (F.quality && F.quality()) || []; return { L, text: L.map(q => q.name + ': ' + SWMeshQ.text(q) + ' → ' + ({ ok: T('좋음', 'OK'), warn: T('주의', 'warn'), bad: T('나쁨 — 격자를 고치십시오', 'BAD — remesh'), inverted: T('뒤집힌 요소 — 격자를 고치십시오', 'INVERTED — remesh') })[q.verdict]).join('\n') }; };
     if ((sub === 'mesh' || sub === '격자') && /^(quality|품질|q)$/i.test(o.pos[1] || '')) { if (!F.state().meshed && !(F.quality && F.quality().length)) throw new Error(T('먼저 fem mesh 로 격자를 만드세요', 'run fem mesh first')); const Q = femQ(); return { text: Q.text || T('품질을 아직 계산하지 못했습니다', 'quality not computed yet'), data: Q.L }; }
-    if (sub === 'mesh' || sub === '격자') { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); const s = F.state(); if (!s.meshed) throw new Error(T('격자를 못 만들었습니다', 'meshing failed')); const Q = femQ(); return { text: T(`격자 ${s.meshed}개 파트 완료`, `meshed ${s.meshed} part(s)`) + (Q.L.length ? '\n' + Q.text : ''), data: Q.L }; }
+    if (sub === 'mesh' || sub === '격자') { if (!MD.parts.length) femComps().forEach(c => F.addPart(c.id)); await F.meshAll(); const s = F.state(); if (!s.meshed) { const mm = (document.getElementById('msg') || {}).textContent || ''; throw new Error(/실패|fail/i.test(mm) ? mm : T('격자를 못 만들었습니다', 'meshing failed')); } const Q = femQ(); return { text: T(`격자 ${s.meshed}개 파트 완료`, `meshed ${s.meshed} part(s)`) + (Q.L.length ? '\n' + Q.text : ''), data: Q.L }; }
     if (sub === 'fix' || sub === '고정') return femBc('fixed', o);
     if (sub === 'disp' || sub === '변위') return femBc('disp', o);
     if (sub === 'force' || sub === '힘') return femBc('force', o);
@@ -253,18 +258,29 @@
       return { text: r ? T('영상 저장: ', 'video saved: ') + r.name : T('영상을 못 만들었습니다', 'video failed') }; }
     if (sub === 'view' || sub === '시점') { const a = String(o.pos[1] || 'list').toLowerCase(); if (a === 'save' || a === '저장') { const nm = F.viewSave(o.pos[2] || o.kv.name); return { text: T('시점 저장: ', 'view saved: ') + nm + T(' — fem video view=', ' — fem video view=') + nm }; }
       return { text: T('저장한 시점: ', 'saved views: ') + (Object.keys(F.views()).join(', ') || T('없음', 'none')) + ' · iso|front|back|top|bottom|left|right' }; }
-    throw new Error(T('fem 다음: add | size h | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | modal [모드 수] | result | play [deform|steps] speed= | stop | vtu | video [deform|steps] [mp4|gif] view= zoom= fps= | view save <이름> | view list | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | modal [n] | result | clear'));
+    throw new Error(T('fem 다음: add | size h | thick t [shell] | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | modal [모드 수] | result | play [deform|steps] speed= | stop | vtu | video [deform|steps] [mp4|gif] view= zoom= fps= | view save <이름> | view list | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | modal [n] | result | clear'));
     })(); } finally { window.notice = nt0; }
   });
   const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
   const nums = a => a.map(x => num(x, 'value'));
   // 12/16 대표님 137번: 「MESH 통합 제어」 = mesh …, 「해석 조건」 = analysis …  (옛 fem … 은 그대로 쓰임)
   const femRun = o => C.find(c => c.name === 'fem').run(o);
-  def('mesh', 'MESH 통합 제어', 'add|size|make|quality|view — 스캔 메쉬: scan|check|holes|fill|clean|cut|cutball|keep|reduce|revert|apply|copy|export|planes|rebuild', ['격자·메쉬를 다루는 곳 하나(MESH 통합 제어): 해석 격자 mesh add → mesh size 4 → mesh make → mesh quality, 스캔 메쉬 고치기 mesh holes / mesh fill / mesh clean …', 'MESH Integrated Control: analysis mesh (mesh add, size, make, quality) and scan mesh repair (mesh holes, fill, clean …)'], async o => {
+  def('mesh', 'MESH 통합 제어', 'add|size|make|quality|view|mid — 스캔 메쉬: scan|check|holes|fill|clean|cut|cutball|keep|reduce|revert|apply|copy|export|planes|rebuild', ['격자·메쉬를 다루는 곳 하나(MESH 통합 제어): 해석 격자 mesh add → mesh size 4 → mesh make → mesh quality, 스캔 메쉬 고치기 mesh holes / mesh fill / mesh clean …', 'MESH Integrated Control: analysis mesh (mesh add, size, make, quality) and scan mesh repair (mesh holes, fill, clean …)'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase();
     if (window.SWScan && SWScan.meshSubs && SWScan.meshSubs.includes(sub)) return SWScan.meshCmd(o);   // 스캔 메쉬 고치기 (스캔 글 명령 스레드)
     // 아래 막대 [보기] 와 같은 일 (대표님 12/16 "메쉬 보기 쉽게, 아래에"): mesh view [both|faces|quality|edges|hidden] — 빈칸이면 다음 보기
     if (sub === 'on' || sub === '켜기' || sub === 'bench') { if (!window.SWFem || !SWFem.bench) throw new Error('FEM'); SWFem.bench('mesh'); return { text: T('메쉬 작업대 (MESH 통합 제어 — 격자·도메인만)', 'Mesh workbench (meshing and domains only)') }; }   // 138번: 위 [메쉬] 단추와 같음
+    // 12/18 성형해석(154번): mesh mid [부품] [t=2] — 두께 있는 판재에서 중립면 한 장을 뽑아 새 부품 <이름>_mid 로 넣음 (Rust midsurf)
+    if (sub === 'mid' || sub === 'midsurface' || sub === '중립면') { if (!window.SWFem || !SWFem.midSurface) throw new Error('FEM');
+      const nm = o.pos.slice(1).find(x => !/^[\d.]+$/.test(x)); const L = femComps().filter(c => !nm || String(c.name).toLowerCase() === String(nm).toLowerCase() || String(c.name).toLowerCase().split(' (')[0] === String(nm).toLowerCase());
+      if (!L.length) throw new Error(T('부품이 없습니다 — asm list 로 이름 확인', 'no component — check asm list'));
+      const tt = +(o.kv.t || o.pos.slice(1).find(x => /^[\d.]+$/.test(x)) || 0); const out = [];
+      for (const c of L) { let R; try { R = await SWFem.midSurface(c.id, tt); } catch (e) { out.push(c.name + ': ' + (e.message || e)); continue; }
+        if (!R.stl) { out.push(R.name + ': ' + R.msg); continue; }
+        const base = String(R.name).split(' (')[0] + '_mid.stl'; let s = ''; for (let i = 0; i < R.stl.length; i += 0x8000) s += String.fromCharCode.apply(null, R.stl.subarray(i, i + 0x8000));
+        SW.send({ t: 'file', op: 'component', name: base, b64: btoa(s) });
+        out.push(T(`${R.name}: 중립면 → ${base} (삼각형 ${R.tris}, 넓이 ${R.area.toFixed(0)} mm², 잰 두께 평균 ${R.t.avg.toFixed(3)} · ${R.t.min.toFixed(3)}~${R.t.max.toFixed(3)} mm${R.miss ? ', 못 잰 점 ' + R.miss : ''})`, `${R.name}: mid-surface → ${base} (${R.tris} tris, ${R.area.toFixed(0)} mm², thickness avg ${R.t.avg.toFixed(3)}, ${R.t.min.toFixed(3)}–${R.t.max.toFixed(3)} mm)`)); }
+      return { text: out.join('\n') }; }
     if (sub === 'view' || sub === '보기') { const m = o.pos[1], own = window.SWMeshBar && SWMeshBar.owner();
       if (own === 'flow' && window.SWFlow && SWFlow.view) return { text: T('보기: ', 'View: ') + SWFlow.view(m) };
       if (own === 'scan' && window.SWScan && SWScan.view) return { text: T('보기: ', 'View: ') + SWScan.view(m) };

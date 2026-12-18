@@ -2,10 +2,12 @@
 After modeling, the same .swcad can go on to a structural analysis (solved by the same Rust solver femsolve in the browser, on the user's PC (VS Code) or own cloud) and robot motion. Faces are chosen by **xmin xmax ymin ymax zmin zmax** (the flat face at that end of the model) or **at=x,y,z** (the face nearest that point).
 ```
 # … modeling lines above …
-fem add                 # all components of the Product → FEM parts (FEM workbench opens)
+fem add [name]          # all components (or one) → FEM parts
+fem thick 2 [name]      # shell thickness mm for sheet parts (shell = closed bodies as surface shell)
+mesh mid <name> t=2     # 2-skin sheet → mid-surface part <name>_mid (1-skin data: use as shell)
 fem material al         # steel | al | ss | abs | pla | cfrp  (or: fem material E=70000 nu=0.33)
 fem size 4              # mesh size mm (optional; default = bounding diagonal / 20)
-fem mesh                # also prints mesh quality per part (size, aspect ratio, quality q, angles, bad count)
+fem mesh                # skips empty parts; also prints mesh quality per part (size, aspect ratio, quality q, angles, bad count)
 fem mesh quality        # quality numbers again; verdict ok | warn | bad | inverted
 fem fix xmin            # clamp the face at the smallest x
 fem force xmax fz=-500  # total force in N, spread over the face (also: fem pressure zmax p=1, fem disp xmax ux=0.1)

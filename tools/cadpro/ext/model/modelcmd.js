@@ -245,8 +245,11 @@
       else if (f.t === 'sel') { const it = item(s); if (f.accept && it.id != null && !f.accept(it)) throw ERR(`${k}: ${s} 은(는) 이 칸에 맞지 않습니다`, `${k}: ${s} does not fit here`); v0[k] = it; }
     };
     const kv = Object.assign({}, o.kv); if (kv.type !== undefined) { set('type', kv.type); delete kv.type; }
-    for (const [k, s] of Object.entries(kv)) set((alias && alias[k]) || k, s);
+    for (const [k, s] of Object.entries(kv)) if (k !== 'other') set((alias && alias[k]) || k, s);
     if (spec.init) try { spec.init(v0, null, {}); } catch (e) { /* 창 전용 */ }
+    // 12/18 성형해석: 글 명령 끝의 낱말 플래그(예: split … other / both)를 창의 켜기·끄기 값으로 — 'other' 처럼 창 칸이 아닌 단추 값도
+    o.pos.forEach(t => { const k = String(t).toLowerCase(); if (k === 'other') v0.other = true; else { const f = F.find(x => x.k === k && x.t === 'chk'); if (f) v0[k] = true; } });
+    if (o.kv.other !== undefined) { v0.other = !/^(0|false|no|off)$/i.test(o.kv.other); }
     // 창이 고를 때마다 하던 손질(예: Sweep 가이드가 Helix 면 Position profile 켜고 당김 방향 = 축)도 그대로
     if (spec.fix) try { spec.fix(v0, { spring: o.kv.position !== undefined || o.kv.ctrl !== undefined ? (v0.guide || {}).id : null, setv: (k, x) => { v0[k] = x; }, put: (k, it) => { v0[k] = it; }, focusSel: () => {} }); } catch (e) { /* 창 전용 */ }
     const shown = f => (!f.on || f.on.includes(v0.type || 0)) && (!f.when || f.when(v0));
