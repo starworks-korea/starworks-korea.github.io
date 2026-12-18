@@ -302,9 +302,14 @@
     if (sub === 'delete' || sub === '지움' || sub === 'del') { SWFem.matDelete(name); return { text: T('지움 ', 'deleted ') + name }; }
     throw new Error(T('material 다음: list · library · define · apply · delete', 'material: list · library · define · apply · delete'));
   });
-  def('analysis', '해석', 'status|on|k open|k open <케이스>|k check|k parts|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
+  def('analysis', '해석', 'status|on|project|project init|k open|k open <케이스>|k check|k parts|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase(), F = FE();
     // 12/18 성형해석(156번): analysis k open|folder|case <이름>|check|parts — LS-DYNA .k 읽기·점검 (Rust kdeck). 원본은 Analysis_SW, .k 는 보기·점검용
+    // 12/18 기본 자료 구성: analysis project [init] — 해석마다 <Product>.<해석>.Analysis_SW 원본 + 같은 이름 폴더(solver·results·report)
+    if (sub === 'project' || sub === '프로젝트') { if (!window.SWAnalysis || !SWAnalysis.project) throw new Error('SWAnalysis');
+      const prod = (window.swAsmFiles && swAsmFiles.product && swAsmFiles.product()) || 'Product1', init = /^(init|make|만들기)$/i.test(String(o.pos[1] || ''));
+      const L = await SWAnalysis.project(prod, init); if (!L.length) return { text: T('해석이 없습니다 — analysis type … 로 먼저 만드십시오', 'no analysis yet') };
+      return { text: (init ? T('만들었음 (저장 폴더 안):\n', 'created in the save folder:\n') : '') + L.map(x => `${x.name} (${x.type})\n  ${x.root}.Analysis_SW ← ${T('원본', 'master')}\n  ${x.solver}/  ${x.input}\n  ${x.results}/<${T('케이스', 'case')}>_<${T('솔버', 'solver')}>/  ${x.output}\n  ${x.report}/`).join('\n') }; }
     if (sub === 'k' || sub === 'lsdyna' || sub === 'dyna') { if (!window.SWFem || !SWFem.importK) throw new Error('FEM');
       const a = String(o.pos[1] || 'check').toLowerCase();
       if (a === 'open' && o.pos[2]) { const r = await SWFem.openKCase(o.pos[2]); return { text: T(`열었음: 파트 ${r.parts} · 접촉 ${r.contacts} · 운동·하중 ${r.motions} · 오류 ${r.errors} · 주의 ${r.warnings}`, `opened: ${r.parts} parts, ${r.contacts} contacts, ${r.errors} errors, ${r.warnings} warnings`) }; }

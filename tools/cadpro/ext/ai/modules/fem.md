@@ -5,6 +5,8 @@ After modeling, the same .swcad can go on to a structural analysis (solved by th
 fem add [name]          # all components (or one) → FEM parts
 fem thick 2 [name]      # shell thickness mm for sheet parts (shell = closed bodies as surface shell)
 mesh mid <name> t=2     # 2-skin sheet → mid-surface part <name>_mid (1-skin data: use as shell)
+analysis project        # default layout per analysis: <Product>.<name>.Analysis_SW = master; <Product>.<name>/solver/<solver>/ (generated .k/.inp), results/<case>_<solver>/ (forming: LS-DYNA d3plot·glstat·matsum·rcforc·d3hsp), report/
+analysis project init   # create that folder set in the connected save folder (Product save also writes it when a folder is connected)
 analysis k open         # LS-DYNA .k folder (case + *INCLUDE mesh.k) → tree: PART = domain, CONTACT = interaction, rigid motion/load, checks; click a row = it lights up in 3D
 analysis k check        # missing ids, contact pairs, curve ranges, thickness, element shape, Δt and mass-scaling %   (analysis k parts, analysis k open C433)
 fem material al         # steel | al | ss | abs | pla | cfrp  (or: fem material E=70000 nu=0.33)
