@@ -29,7 +29,7 @@ extrude Sketch.1 l1:30         # revolve Sketch.1 a1:360 ax:z · fill Sketch.3
 helix pt:Point.1 axis:Line.1 pitch:5 height:30
 sweep profile:Sketch.2 guide:Helix.1          # spring = circle + helix
 loft secs:Sketch.3,Sketch.4    # join els:Fill.1,Extrude.1 · offset surf:Extrude.1 offset:3
-split elem:Extrude.1 cut:Plane.1             # trim s1:… s2:… · projection · intersection
+split elem:Extrude.1 cut:Plane.1 [other|both] # other = keep the opposite side; trim s1:… s2:… · projection · intersection
 sphere c:0,0,0 radius:10       # cylinder c:0,0,0 radius:8 height:20 · boundary · blend
 gsd fields sweep               # every GSD dialog: gsd list · gsd <name> key:value …
 ```
