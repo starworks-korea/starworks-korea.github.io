@@ -118,7 +118,7 @@
           if (S.fileHandles && S.fileHandles.set) S.fileHandles.set(f.name.toLowerCase(), h);   // Ctrl+S 하면 같은 파일에 덮어씀
           const drw = /\.(drawing_sw|dxf|dwg)$/i.test(f.name);   // 2D(도면·DXF·DWG)는 드래프팅 새 Drawing 탭, 나머지는 3D 열기
           if (S.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) await S.open2D(f.name, u8);   // bridge.js V218: AI·PDF 는 선만 꺼내 SVG 로
-          else S.send(drw ? { t: 'draft', c: 'open', name: f.name, into: false, b64: S.b64(u8) } : { t: 'file', op: 'open', name: f.name, b64: S.b64(u8) });
+          else S.send(drw ? { t: 'draft', c: 'open', name: f.name, into: false, b64: S.b64(u8) } : { t: 'file', op: 'open', name: f.name, b64: S.b64(S.catiaFix ? S.catiaFix(f.name, u8) : u8) });
           if (SWApp.toast) toast(T('📂 여는 중: ', '📂 Opening: ') + f.name.replace(/[<>&]/g, ''), null, 4000);
           await new Promise(r => setTimeout(r, 400));
         } catch (e) { console.warn('[swapp] 파일 열기 실패', e); }

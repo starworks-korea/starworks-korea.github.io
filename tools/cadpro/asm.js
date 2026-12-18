@@ -1077,13 +1077,13 @@
       for (const f of picked.filter(f => XEXT.test(f.name))) { const ok = window.SWRobotWB && SWRobotWB.openFile ? await SWRobotWB.openFile({ name: f.name, u8: new Uint8Array(await f.file.arrayBuffer()) }) : false;
         if (!ok) say('곁들이 파일은 짝 Product 와 함께 고르세요: ' + f.name); }
       picked.splice(0, picked.length, ...picked.filter(f => !XEXT.test(f.name))); }
-    if (!prod) { for (const f of picked) { if (XEXT.test(f.name)) { say('곁들이 파일은 짝 Product 와 함께 고르세요: ' + f.name); continue; } const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) { await SW.open2D(f.name, u8); await new Promise(r => setTimeout(r, 60)); continue; } SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
+    if (!prod) { for (const f of picked) { if (XEXT.test(f.name)) { say('곁들이 파일은 짝 Product 와 함께 고르세요: ' + f.name); continue; } const u8 = new Uint8Array(await f.file.arrayBuffer()); say('읽는 중: ' + f.name); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) { await SW.open2D(f.name, u8); await new Promise(r => setTimeout(r, 60)); continue; } SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(SW.catiaFix ? SW.catiaFix(f.name, u8) : u8) }); await new Promise(r => setTimeout(r, 60)); } return; }
     say('읽는 중: ' + prod.name);
     const files = await readAll(picked.filter(f => /\.(part_sw|product_sw)$/i.test(f.name) || XEXT.test(f.name)));
     deskAfterOpen = performance.now();
     const cf = picked.find(f => /\.robotcell_sw$/i.test(f.name)); cellPicked = cf ? { name: cf.name, u8: new Uint8Array(await cf.file.arrayBuffer()), t: performance.now(), all: files.filter(f => XEXT.test(f.name)).map(f => ({ file: f.name, u8: u8of(f.b64) })) } : null;
     asm('openSet', { files }); if (cellPicked) [900, 2000, 4000].forEach(t => setTimeout(takeExtras, t));
-    for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name) && !XEXT.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) await SW.open2D(f.name, u8); else SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(u8) }); }
+    for (const f of picked.filter(f => !/\.(part_sw|product_sw)$/i.test(f.name) && !XEXT.test(f.name))) { const u8 = new Uint8Array(await f.file.arrayBuffer()); if (SW.open2D && /\.(dxf|dwg|svg|ai|pdf)$/i.test(f.name)) await SW.open2D(f.name, u8); else SW.send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64of(u8) } : { t: 'file', op: 'open', name: f.name, b64: b64of(SW.catiaFix ? SW.catiaFix(f.name, u8) : u8) }); }
   };
   let deskAfterOpen = 0;
   const relinkOne = async source => {

@@ -241,14 +241,15 @@
   const DRW_OPEN = '.Drawing_SW,.drawing_sw,.dxf,.dwg,.svg,.ai,.pdf';
   function openAny() {
     const S = window.SW || {}, cad3d = S.CAD3D || '';
-    const i = el('input'); i.type = 'file'; i.accept = DRW_OPEN + (cad3d ? ',' + cad3d : '');
+    const i = el('input'); i.type = 'file'; { const ac = DRW_OPEN + (cad3d ? ',' + cad3d : ''), a2 = S.acceptFor ? S.acceptFor(ac) : ac; if (a2) i.accept = a2; }   // V233.75: 휴대폰은 형식 제한 없이(.bin 도 고를 수 있게)
     i.onchange = async () => {
-      const f = i.files[0]; if (!f) return;
+      let f = i.files[0]; if (!f) return;
+      if (S.sniff) { const u = new Uint8Array(await f.arrayBuffer()), nm = await S.sniff(f.name, u); if (nm !== f.name) f = new File([u], nm); }   // V233.75: 휴대폰 .bin·잘못 붙은 확장자는 파일 머리로
       if (/\.(dxf|dwg|svg|drawing_sw|ai|pdf)$/i.test(f.name)) return openFile(f, false);
       if (!S.send) return tell(f.name + ' : 3D 파일은 공통 열기로 엽니다');
       tell('읽는 중: ' + f.name);
       const u8 = new Uint8Array(await f.arrayBuffer());
-      S.send({ t: 'file', op: 'open', name: f.name, b64: b64(u8) });
+      S.send({ t: 'file', op: 'open', name: f.name, b64: b64(S.catiaFix ? S.catiaFix(f.name, u8) : u8) });
     };
     i.click();
   }

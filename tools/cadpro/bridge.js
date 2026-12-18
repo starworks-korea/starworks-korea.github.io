@@ -194,6 +194,28 @@
         try { while (text.length < 8192) { const r = await rd.read(); if (r.done) break; text += dec.decode(r.value, { stream: true }); } } catch (e) {} try { rd.cancel(); } catch (e) {} } } catch (e) {}
     return { name, text };
   };
+  /* V233.75 (대표님 12/18: 휴대폰에서 .bin 으로 받은 CATPart 가 도면(DXF)으로 열림) — CATIA 종류는 엔진(catia_peek)과 같은 표식으로 가림.
+     예전에는 앞 1 MB 에 "CATDrawing"·"DrawingFeature" 글만 있어도 도면으로 봤는데, 도면 링크가 든 파트도 그 글을 품고 있어 잘못 갈렸음.
+     V5: 첫 7바이트 V5_CFV2, 파일 안 컨테이너 이름 CATPrtCont=파트(도면 컨테이너 CATDrwCont 를 함께 품은 파트도 있음 → 파트 우선)·CATDrwCont 만=도면·ASMPRODUCT 만=조립.
+     V4: 80번째 바이트 "CATIA   " → .model */
+  const catiaExt = u8 => {
+    if (u8.length < 16) return '';
+    const h7 = String.fromCharCode.apply(null, u8.subarray(0, 7));
+    if (h7 === 'V5_CFV2') { const all = new TextDecoder('latin1').decode(u8);
+      return all.includes('CATPrtCont') ? '.CATPart' : all.includes('CATDrwCont') ? '.CATDrawing' : all.includes('ASMPRODUCT') ? '.CATProduct' : '.CATPart'; }
+    if (u8.length > 4096 && String.fromCharCode.apply(null, u8.subarray(80, 88)) === 'CATIA   ' && !new TextDecoder('latin1').decode(u8.subarray(0, 4096)).includes('V5_CFV2')) return '.model';
+    return '';
+  };
+  /* V233.75: 파트 안에 도면 컨테이너(CATDrwCont)가 같이 든 CATPart 는 엔진(link.rs)이 "도면"으로 보고 DXF 로 열어 버림.
+     엔진을 다시 빌드하기 전까지, .CATPart·.CATProduct 로 여는 파일은 그 표식 글자만 가려(같은 길이) 3D 길로 가게 함. 형상 자료는 건드리지 않음 */
+  const catiaFix = (name, u8) => {
+    if (!/\.(catpart|catproduct)$/i.test(String(name || '')) || u8.length < 16 || String.fromCharCode.apply(null, u8.subarray(0, 7)) !== 'V5_CFV2') return u8;
+    const pat = [67, 65, 84, 68, 114, 119, 67, 111, 110, 116]; let out = null;   // "CATDrwCont"
+    for (let i = u8.indexOf(67); i >= 0 && i <= u8.length - 10; i = u8.indexOf(67, i + 1)) {
+      let k = 1; while (k < 10 && u8[i + k] === pat[k]) k++;
+      if (k === 10) { if (!out) out = u8.slice(); out[i + 3] = 120; }   // CATDrwCont → CATxrwCont
+    }
+    return out || u8; };
   const sniffExt = async u8 => {
     const head = new TextDecoder('latin1').decode(u8.subarray(0, 8192)), h = head.replace(/^\uFEFF/, '');
     if (/^\s*ISO-10303-21\s*;/.test(h)) return '.stp';
@@ -208,7 +230,7 @@
     if (/^\s*[CN]?OFF\b/.test(h)) return '.off';
     if (/^%PDF-/.test(h)) return '.pdf';
     if (/^AC10\d\d/.test(h)) return '.dwg';
-    if (/V5_CFV2|CATIA V5/.test(h)) { const big = new TextDecoder('latin1').decode(u8.subarray(0, Math.min(u8.length, 1 << 20))); return /CATDrawing|DrawingFeature/.test(big) ? '.CATDrawing' : /CATProduct|ProductFeature/.test(big) && !/CATPart/.test(big) ? '.CATProduct' : '.CATPart'; }
+    { const c = catiaExt(u8); if (c) return c; }
     if (u8.length >= 84) { const cnt = new DataView(u8.buffer, u8.byteOffset + 80, 4).getUint32(0, true); if (84 + cnt * 50 === u8.length) return '.stl'; }
     if (/^\s*solid\b/.test(h) && /facet\s+normal/.test(h)) return '.stl';
     const l0 = h.split(/\r?\n/)[0] || ''; if (l0.length >= 73 && l0.charAt(72) === 'S' && /^.{72}S\s*0*1\s*$/.test(l0.slice(0, 80))) return '.igs';
@@ -218,9 +240,12 @@
     if (/^\s*v\s+[-+\d.eE]+\s+[-+\d.eE]+\s+[-+\d.eE]+/m.test(h) && (/^\s*f\s+\d/m.test(head) || u8.length > 8192)) return '.obj';
     return '';
   };
-  const sniff = async (name, u8) => { name = String(name || 'file'); if (known(name)) return name;
-    let x = ''; try { x = await sniffExt(u8); } catch (e) { x = ''; } if (!x) return name;
-    const stem = name.replace(/\.[A-Za-z0-9]{1,6}$/, '') || 'file', nm = stem + x;
+  const sniff = async (name, u8) => { name = String(name || 'file');
+    let x = '';
+    if (known(name)) { let c = ''; try { c = catiaExt(u8); } catch (e) { c = ''; }   // V233.75: 확장자가 있어도 속이 CATIA 면 속을 따름(.CATDrawing 이라 붙었지만 파트인 것 등)
+      if (!c || name.toLowerCase().endsWith(c.toLowerCase())) return name; x = c; }
+    else { try { x = await sniffExt(u8); } catch (e) { x = ''; } if (!x) return name; }
+    const stem = name.replace(/\.[A-Za-z0-9]{1,10}$/, '') || 'file', nm = stem + x;
     say(L2('파일 머리로 형식을 알아봤습니다: ', 'Detected the file type from its contents: ') + name + ' → ' + nm); return nm; };
   // V233.3: 열 파일 여러 개를 한 길로(끌어 놓기·File > Open·설치판 더블 클릭). Product·3D 스캔 비교 파일이 있으면 어셈블리 열기 길(asm.js openPicked)로
   const openList = async items => {
@@ -236,7 +261,7 @@
       if (XEXT.test(f.name)) { say(L2('곁들이 파일은 짝 Product 와 함께 엽니다: ', 'Open this with its Product: ') + f.name); continue; }
       say('읽는 중: ' + f.name);
       if (is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) { await open2D(f.name, f.u8); await new Promise(z => setTimeout(z, 60)); continue; }
-      send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: 'open', name: f.name, b64: b64(f.u8) }); await new Promise(z => setTimeout(z, 60)); }
+      send(/\.drawing_sw$/i.test(f.name) ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: 'open', name: f.name, b64: b64(catiaFix(f.name, f.u8)) }); await new Promise(z => setTimeout(z, 60)); }
   };
   const open2D = async (name, u8) => {
     if (/\.(ai|pdf)$/i.test(name)) {
@@ -256,7 +281,7 @@
   const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', e => { if (!hasFiles(e)) return; if (e.defaultPrevented) return; e.preventDefault(); openDropped([...e.dataTransfer.files]); });   // 도면 작업대는 draft.js 가 먼저 받음
-  const openFile = op => pickFile((op || 'open') === 'open' ? OPENACC : CAD3D).then(async f => { if (f) { f.name = await sniff(f.name, f.u8); if ((op || 'open') === 'open') return openList([f]); say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(f.u8) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
+  const openFile = op => pickFile((op || 'open') === 'open' ? OPENACC : CAD3D).then(async f => { if (f) { f.name = await sniff(f.name, f.u8); if ((op || 'open') === 'open') return openList([f]); say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(catiaFix(f.name, f.u8)) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
   const saveFile = ext => { if (/^(stp|step|stl|3mf)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V233: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
@@ -427,7 +452,7 @@
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
     trailHas: n => trailHas(n), trail: () => TRAIL.slice(),   // V233.11 두 개 고르는 동안 찍은 것(마지막 둘) — 다른 모듈 트리도 불 켤 때
-    pickFile, download, b64, openFile, CAD3D, CAD2D, open2D, OPENACC, sniff, known, openList, acceptFor, saveAsk, saveFile, saveNative, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V233: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+    pickFile, download, b64, openFile, CAD3D, CAD2D, open2D, OPENACC, sniff, catiaFix, known, openList, acceptFor, saveAsk, saveFile, saveNative, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V233: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')
