@@ -1330,6 +1330,9 @@
     dir: () => !!DIR, product: () => (A.links && A.links.product) || '',
     /* 연결한 저장 폴더 안 상대 경로에 쓰기 (해석 프로젝트 폴더 · 12/18). 연결 전이면 폴더를 먼저 고르게 함 */
     writePath: async (path, u8) => { if (!DIR && !(await pickDir())) throw new Error('저장 폴더를 연결하지 않았습니다'); await writeToDir(path, u8); },
+    /* 연결한 저장 폴더 안 파일 목록(내용은 읽지 않음, 해석 결과 GIF 용 · 12/18). [{path,name,size,mtime,get()→File}] */
+    files: async (depth) => { if (!DIR) return []; const out = []; const walk = async (d, pre, lv) => { for await (const [n, h] of d.entries()) { const p = pre ? pre + '/' + n : n;
+      if (h.kind === 'directory') { if (lv < (depth || 6) && !/^(\.|node_modules$)/.test(n)) await walk(h, p, lv + 1); } else out.push({ path: p, name: n, get: () => h.getFile() }); } }; await walk(DIR, '', 1); return out; },
     _savedDir: h => { SAVEDDIR = h; DIR = null; },   /* 시험용: 기억해 둔 저장 폴더를 바꿔 끼움 */
     register: p => { if (p && p.id) { EXTRA = EXTRA.filter(x => x.id !== p.id); EXTRA.push(p); } }, extrasDirty: () => extraRows((A.links && A.links.product) || '').some(x => x.dirty) };
 

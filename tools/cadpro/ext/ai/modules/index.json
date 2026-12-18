@@ -5,6 +5,7 @@
     "mesh",
     "asm",
     "fem",
+    "forming",
     "comp",
     "modal",
     "robot",
