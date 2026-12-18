@@ -302,10 +302,15 @@
     if (sub === 'delete' || sub === '지움' || sub === 'del') { SWFem.matDelete(name); return { text: T('지움 ', 'deleted ') + name }; }
     throw new Error(T('material 다음: list · library · define · apply · delete', 'material: list · library · define · apply · delete'));
   });
-  def('analysis', '해석', 'status|on|project|project init|k open|k open <케이스>|k check|k parts|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
+  def('analysis', '해석', 'status|on|progress [케이스] [dt:] [t0:] [t1:] [mode:]|project|project init|k open|k open <케이스>|k check|k parts|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase(), F = FE();
     // 12/18 성형해석(156번): analysis k open|folder|case <이름>|check|parts — LS-DYNA .k 읽기·점검 (Rust kdeck). 원본은 Analysis_SW, .k 는 보기·점검용
     // 12/18 기본 자료 구성: analysis project [init] — 해석마다 <Product>.<해석>.Analysis_SW 원본 + 같은 이름 폴더(solver·results·report)
+    // 12/18 대표님 "중간에 결과 보여줘 하면 자동으로": analysis progress — swform 결과 폴더 → 부품별 색·응력 GIF (Rust swgif.wasm, ext/fem/swgif.js)
+    if (/^(progress|중간결과|중간|진행|gif)$/.test(sub)) { if (!window.SWResultGif) throw new Error('SWResultGif');
+      const tk = k => { const m = o.pos.map(x => /^t([01])[:=](.+)$/i.exec(x)).find(m => m && m[1] === k); return m ? m[2] : o.kv['t' + k]; };
+      const q = { case: o.pos.slice(1).find(x => !/^(front|pick)$/i.test(x) && !/^t[01][:=]/i.test(x)), dt: o.kv.dt, t0: tk('0'), t1: tk('1'), mode: o.kv.mode, max: o.kv.max, smax: o.kv.smax, fps: o.kv.fps, w: o.kv.w, h: o.kv.h, front: flag(o, 'front'), pick: flag(o, 'pick') };
+      const r = await SWResultGif.progress(q); return { text: r.text }; }
     if (sub === 'project' || sub === '프로젝트') { if (!window.SWAnalysis || !SWAnalysis.project) throw new Error('SWAnalysis');
       const prod = (window.swAsmFiles && swAsmFiles.product && swAsmFiles.product()) || 'Product1', init = /^(init|make|만들기)$/i.test(String(o.pos[1] || ''));
       const L = await SWAnalysis.project(prod, init); if (!L.length) return { text: T('해석이 없습니다 — analysis type … 로 먼저 만드십시오', 'no analysis yet') };
@@ -459,7 +464,14 @@
     const t1 = performance.now(); while (nState === 0 && performance.now() - t1 < 5000) await sleep(100);   // 첫 상태(트리·작업대)가 올 때까지
     return null;
   };
+  // 자연어 지름길(12/18 대표님 "자연어 기반으로"): "중간 결과 보여줘", "C433 진행 상황 보여줘", "show intermediate results" → analysis progress
+  const NL = line => { const s = String(line || '').trim(); if (/^[a-z]+\s/i.test(s) && !/^show\b/i.test(s)) return s;
+    if (/(중간|진행|현재|지금).{0,8}(결과|상황|상태|그림|gif)|(결과|해석).{0,6}(중간|진행).{0,6}(보여|보기|확인|줘)|^show\s+(me\s+)?(the\s+)?(intermediate|interim|progress|current)\b/i.test(s)) {
+      const c = (s.match(/\b([A-Z]{1,3}\d{2,4})\b/i) || [])[1]; const st = /응력|stress/i.test(s) ? ' mode:stress' : /두께|thin/i.test(s) ? ' mode:thin' : '';
+      return 'analysis progress' + (c ? ' ' + c : '') + st; }
+    return s; };
   const runOne = async line => {
+    line = NL(line);
     const o = parse(line); o.raw = line.trim();
     if (!o.verb) return null;
     const c0 = byName[o.verb];
