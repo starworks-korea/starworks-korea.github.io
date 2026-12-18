@@ -302,8 +302,17 @@
     if (sub === 'delete' || sub === '지움' || sub === 'del') { SWFem.matDelete(name); return { text: T('지움 ', 'deleted ') + name }; }
     throw new Error(T('material 다음: list · library · define · apply · delete', 'material: list · library · define · apply · delete'));
   });
-  def('analysis', '해석', 'status|on|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
+  def('analysis', '해석', 'status|on|k open|k open <케이스>|k check|k parts|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase(), F = FE();
+    // 12/18 성형해석(156번): analysis k open|folder|case <이름>|check|parts — LS-DYNA .k 읽기·점검 (Rust kdeck). 원본은 Analysis_SW, .k 는 보기·점검용
+    if (sub === 'k' || sub === 'lsdyna' || sub === 'dyna') { if (!window.SWFem || !SWFem.importK) throw new Error('FEM');
+      const a = String(o.pos[1] || 'check').toLowerCase();
+      if (a === 'open' && o.pos[2]) { const r = await SWFem.openKCase(o.pos[2]); return { text: T(`열었음: 파트 ${r.parts} · 접촉 ${r.contacts} · 운동·하중 ${r.motions} · 오류 ${r.errors} · 주의 ${r.warnings}`, `opened: ${r.parts} parts, ${r.contacts} contacts, ${r.errors} errors, ${r.warnings} warnings`) }; }
+      if (a === 'open' || a === 'folder' || a === '열기') { const n = await SWFem.openKFolder(); return { text: n ? T('열었음: ', 'opened: ') + n : T('고른 폴더 없음', 'no folder') }; }
+      const S = SWFem.kSummary(); if (!S) throw new Error(T('읽은 .k 가 없습니다 — analysis k open', 'no .k loaded — analysis k open'));
+      if (a === 'parts' || a === '파트') return { text: S.parts.map(p => { const st = (S.stat || []).find(x => x.pid === p.pid) || {}; return `PART ${p.pid} ${p.title} · MID ${p.mid} · ELFORM ${p.elform} · t ${p.t} · ${T('요소', 'elem')} ${st.ne || 0}`; }).join('\n') + '\n' + S.contacts.map(c => `${c.kind} ${c.ssid}↔${c.msid} FS ${c.fs}`).join('\n') };
+      if (a === 'check' || a === '점검') return { text: S.name + '\n' + S.ctrl + '\n' + S.checks.map(c => `[${c.lvl}] ${c.msg}`).join('\n') };
+      throw new Error('analysis k open|open <케이스>|check|parts'); }
     if (!sub || sub === 'status' || sub === '상태') {
       const M = F.model(), Q = (F.quality && F.quality()) || [], R = F.res && F.res(), sm = femSum();
       const S = { type: M.type || 'static', physics: SWFem.phys ? SWFem.phys() : M.type, bench: SWFem.bench ? SWFem.bench() : '', options: SWFem.opt ? SWFem.opt() : {}, parts: M.parts.map(p => p.name + (p.matRef || p.mat ? ' [' + (p.matRef || p.mat) + ']' : '')), materials: (window.SWFem && SWFem.mats ? SWFem.mats() : []).map(m => m.name), meshed: F.state().meshed, quality: Q.map(q => ({ name: q.name, ne: q.ne, qmin: +q.qmin.toFixed(3), armax: +q.armax.toFixed(1), bad: q.bad, warn: q.warn, inverted: q.inv, verdict: q.verdict })),
