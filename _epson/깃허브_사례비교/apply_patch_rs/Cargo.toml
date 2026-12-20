@@ -1,0 +1,11 @@
+[package]
+name = "apply_patch"
+version = "1.0.0"
+edition = "2021"
+description = "epson_link 0.4.0 소스에 깃허브 공개 사례에서 따온 변경을 넣는 도구 (apply_patch.py 를 러스트로 옮긴 것)"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+strip = true
