@@ -1,6 +1,6 @@
 [package]
 name = "epson_link"
-version = "0.3.0"
+version = "0.4.1"
 edition = "2021"
 description = "Star CAD Craft robot program -> EPSON T6-B602S (Remote Ethernet, TCP/IP)"
 

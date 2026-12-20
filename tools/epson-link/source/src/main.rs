@@ -253,6 +253,10 @@ struct Opts {
     allow_origin: Vec<String>, // helper: 요청을 받을 페이지 주소(Origin)
     sim_fast: f64,           // sim: 동작 시간을 이 배수만큼 줄임
     sim_charge: u64,         // sim: 충전 시간 s
+    sim_idle: u64,           // sim: 이 시간(s) 동안 명령이 없으면 로그인을 끊고 오류 1504 (실제 제어기는 60초)
+    motor_off: bool,         // run·circle: 끝나면 모터를 끔
+    center: Option<String>,  // circle: 원 중심 x,y,z (제어기 좌표 mm)
+    dia: f64,                // circle: 지름 mm
 }
 
 impl Default for Opts {
@@ -278,10 +282,14 @@ impl Default for Opts {
             scenario: "packing".into(),
             sim_fast: 10.0,
             sim_charge: 6,
+            sim_idle: 60,
             cad_frame: false,
             robot_frame: false,
             helper_port: 8770,
             allow_origin: Vec::new(),
+            motor_off: false,
+            center: None,
+            dia: 100.0,
         }
     }
 }
@@ -317,7 +325,8 @@ fn code_note(n: u32) -> &'static str {
         0 => "",
         423 => "볼 스크류 스플라인 그리스 알람. 정비 알림이며 동작은 됩니다. 그리스를 바른 뒤 RC+ [Tools]-[Controller]-[Maintenance] 에서 지웁니다.",
         502 => "메모리가 초기화됨. 처음 켰을 때 나오면 제어기를 한 번 다시 시작하면 됩니다.",
-        1502 => "제어 장치와 제어기의 통신이 끊긴 기록. 리셋으로 지워집니다.",
+        1502 | 1503 => "제어 장치와 제어기의 통신이 끊긴 기록. 리셋으로 지워집니다.",
+        1504 => "Remote Ethernet 연결이 로그아웃 없이 끊긴 기록 (프로그램이 중간에 닫혔거나 60초 동안 명령이 없었음). 리셋으로 지워지며, 이 프로그램은 움직이기 전에 알아서 지웁니다.",
         2228 => "제어기에 홈 위치가 정해져 있지 않음(HomeSet 안 함). 이 프로그램의 home 은 제어기 홈을 쓰지 않으므로 그대로 두어도 됩니다.",
         2559 | 4023 | 4031 => "모터가 꺼져 있어 실행할 수 없음. 모터를 먼저 켜십시오.",
         2599 => "주 회로 충전 시간이 지남. 리셋한 뒤 모터를 다시 켜면 됩니다 (이 프로그램이 알아서 합니다).",
@@ -353,6 +362,7 @@ fn code_explain(code: &str) -> String {
 enum Kind {
     Go,   // PTP (관절 보간)
     Move, // 직선
+    Arc3, // 원호: 지금 자리 → via → 끝점 (SPEL+ Arc3, 속도는 SpeedS)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -370,15 +380,23 @@ struct Motion {
     u: f64,
     hand: Hand,
     note: String,
+    via: Option<[f64; 4]>, // Arc3 의 지나는 점 (x, y, z, u)
 }
 
 impl Motion {
     fn spel(&self) -> String {
+        if let (Kind::Arc3, Some(v)) = (self.kind, self.via) {
+            // 원호는 팔 자세를 바꿀 수 없으므로 /R·/L 을 붙이지 않는다 (지금 팔 자세 그대로).
+            return format!(
+                "Arc3 XY({:.3}, {:.3}, {:.3}, {:.3}), XY({:.3}, {:.3}, {:.3}, {:.3})",
+                v[0], v[1], v[2], v[3], self.x, self.y, self.z, self.u
+            );
+        }
         format!(
             "{} XY({:.3}, {:.3}, {:.3}, {:.3}) {}",
             match self.kind {
                 Kind::Go => "Go",
-                Kind::Move => "Move",
+                Kind::Move | Kind::Arc3 => "Move",
             },
             self.x,
             self.y,
@@ -555,11 +573,23 @@ fn parse_spel(text: &str) -> Result<Vec<Motion>, String> {
                     "/L" => Hand::Lefty,
                     other => return Err(format!("{}번째 줄: 모르는 꼬리말 `{}` — {}", n + 1, other, code)),
                 };
-                out.push(Motion { kind, x: v[0], y: v[1], z: v[2], u: v[3], hand, note });
+                out.push(Motion { kind, x: v[0], y: v[1], z: v[2], u: v[3], hand, note, via: None });
+            }
+            "arc" | "arc3" => {
+                // 스타 CAD: `Arc XY(경유) /R, XY(끝) /R [CP]` (반원 조각). 경유점·끝점만 쓰고 /R·/L·CP 는 버린다.
+                // 보낼 때는 Arc3(3차원 원호)로, CP 없이 조각마다 끝까지 간다 (반원 끝에서 잠깐 섬).
+                let (a, rest) = parse_xy(code).map_err(|e| format!("{}번째 줄: {} — {}", n + 1, e, code))?;
+                let (b, rest2) = parse_xy(rest).map_err(|e| format!("{}번째 줄: 끝점 — {} — {}", n + 1, e, code))?;
+                let tail = rest2.trim().to_ascii_uppercase().replace("/R", "").replace("/L", "").replace("CP", "");
+                if !tail.trim().is_empty() {
+                    return Err(format!("{}번째 줄: 모르는 꼬리말 `{}` — {}", n + 1, tail.trim(), code));
+                }
+                let hand = if code.to_ascii_uppercase().contains("/L") { Hand::Lefty } else { Hand::Righty };
+                out.push(Motion { kind: Kind::Arc3, x: b[0], y: b[1], z: b[2], u: b[3], hand, note, via: Some(a) });
             }
             _ => {
                 return Err(format!(
-                    "{}번째 줄: 이 프로그램이 보내지 않는 명령입니다 (Go·Move 만 보냄) — {}",
+                    "{}번째 줄: 이 프로그램이 보내지 않는 명령입니다 (Go·Move·Arc·Arc3 만 보냄) — {}",
                     n + 1,
                     code
                 ))
@@ -569,7 +599,37 @@ fn parse_spel(text: &str) -> Result<Vec<Motion>, String> {
     if out.is_empty() {
         return Err("보낼 동작(Go·Move)이 없습니다.".into());
     }
+    if out[0].kind == Kind::Arc3 {
+        return Err("첫 동작이 원호입니다. 원호 앞에 시작점(Go·Move)이 있어야 합니다.".into());
+    }
     Ok(out)
+}
+
+/// 원호(시작 p0 → 경유 via → 끝 p1)를 XY 평면 원으로 보고 n 조각으로 나눈 점들 (Z·U 는 각도에 비례).
+/// 세 점이 한 줄 위면 Err.
+fn arc_points(p0: [f64; 4], via: [f64; 4], p1: [f64; 4], n: usize) -> Result<Vec<[f64; 4]>, String> {
+    let (ax, ay, bx, by, cx, cy) = (p0[0], p0[1], via[0], via[1], p1[0], p1[1]);
+    let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if d.abs() < 1e-9 {
+        return Err("원호의 세 점이 한 줄 위에 있습니다".into());
+    }
+    let s = |x: f64, y: f64| x * x + y * y;
+    let ox = (s(ax, ay) * (by - cy) + s(bx, by) * (cy - ay) + s(cx, cy) * (ay - by)) / d;
+    let oy = (s(ax, ay) * (cx - bx) + s(bx, by) * (ax - cx) + s(cx, cy) * (bx - ax)) / d;
+    let r = (ax - ox).hypot(ay - oy);
+    let ang = |x: f64, y: f64| (y - oy).atan2(x - ox);
+    let (t0, tv, t1) = (ang(ax, ay), ang(bx, by), ang(cx, cy));
+    let tau = std::f64::consts::TAU;
+    let ccw = |a: f64, b: f64| (b - a).rem_euclid(tau);
+    // 시작에서 끝까지 반시계로 갈 때 경유점을 지나면 반시계, 아니면 시계
+    let sweep = if ccw(t0, tv) <= ccw(t0, t1) { ccw(t0, t1) } else { -ccw(t1, t0) };
+    let mut v = Vec::new();
+    for i in 1..=n {
+        let f = i as f64 / n as f64;
+        let t = t0 + sweep * f;
+        v.push([ox + r * t.cos(), oy + r * t.sin(), p0[2] + (p1[2] - p0[2]) * f, p0[3] + (p1[3] - p0[3]) * f]);
+    }
+    Ok(v)
 }
 
 fn load_motions(path: &str) -> Result<Vec<Motion>, String> {
@@ -591,6 +651,31 @@ fn load_motions(path: &str) -> Result<Vec<Motion>, String> {
 fn check_all(ms: &[Motion], rb: &Robot) -> Result<(), String> {
     let mut bad = 0;
     for (i, m) in ms.iter().enumerate() {
+        // 원호는 끝점만이 아니라 지나는 자리 36곳도 검사하고, 팔 자세(Righty·Lefty)가 바뀌지 않는지 본다.
+        if let (Kind::Arc3, Some(via), Some(prev)) = (m.kind, m.via, i.checked_sub(1).map(|k| &ms[k])) {
+            let p0 = [prev.x, prev.y, prev.z, prev.u];
+            let pts = match arc_points(p0, via, [m.x, m.y, m.z, m.u], 36) {
+                Ok(p) => p,
+                Err(e) => {
+                    bad += 1;
+                    println!("  P{:<2} {:<52} ✗ {}", i + 1, m.spel(), e);
+                    continue;
+                }
+            };
+            let mut why = None;
+            for q in pts.iter().chain(std::iter::once(&via)) {
+                let t = Motion { kind: Kind::Move, x: q[0], y: q[1], z: q[2], u: q[3], hand: prev.hand, note: String::new(), via: None };
+                if let Err(e) = t.check(rb) {
+                    why = Some(format!("원호 중간 ({:.1}, {:.1}, {:.1}): {}", q[0], q[1], q[2], e));
+                    break;
+                }
+            }
+            if let Some(e) = why {
+                bad += 1;
+                println!("  P{:<2} {:<52} ✗ {}", i + 1, m.spel(), e);
+                continue;
+            }
+        }
         match m.check(rb) {
             Ok(j) => println!("  P{:<2} {:<52} J1 {:>7.1}°  J2 {:>7.1}°  {}", i + 1, m.spel(), j[0], j[1], m.note),
             Err(e) => {
@@ -764,7 +849,7 @@ impl Status {
             why.push(format!("오류 상태입니다. 리셋(reset)으로 지운 뒤 다시 하십시오. {}", code_explain(&self.code)));
         }
         if !self.auto {
-            why.push("Auto 가 꺼져 있습니다. 제어기의 제어 장치(Control Device)가 Remote Ethernet 이 아니어서 이 프로그램은 지금 상태 읽기만 됩니다. 움직이려면 RC+ 의 [Setup]-[System Configuration]-[Controller]-[Configuration] 에서 Control Device 를 Remote Ethernet 으로 바꾸고 제어기를 다시 시작해야 합니다.".to_string());
+            why.push("Auto 가 꺼져 있어 이 프로그램은 지금 상태 읽기만 됩니다. 까닭은 둘 중 하나입니다. ① RC+ 가 제어기에 접속해 있음(접속해 있는 동안 제어기는 프로그램 모드) → RC+ 의 [Setup]-[PC to Controller Communications] 에서 Disconnect. ② 제어 장치(Control Device)가 Remote Ethernet 이 아니거나 감시 전용 → RC+ 의 [Setup]-[System Configuration]-[Controller]-[Configuration] 에서 Control Device 를 Remote Ethernet 으로, [Remote Control]-[Ethernet] 에서 Use only for monitoring 을 끄고 제어기를 다시 시작.".to_string());
         }
         if !self.ready {
             why.push("Ready 가 꺼져 있습니다 (다른 작업이 돌고 있음).".to_string());
@@ -958,7 +1043,7 @@ impl Link {
         let mut aborted = false;
         loop {
             let mut buf = String::new();
-            let n = match self.r.read_line(&mut buf) {
+            let n = match read_lossy(&mut self.r, &mut buf) {
                 Ok(n) => n,
                 Err(e) => {
                     return Err(if aborted {
@@ -970,6 +1055,17 @@ impl Link {
             };
             if n == 0 {
                 return Err("제어기가 연결을 끊었습니다.".into());
+            }
+            // 실제 제어기: Print 의 답은 `#Execute," 값 … CRLF "` 처럼 따옴표 안에 줄바꿈이 들어 있다 (12-20 실물 확인).
+            // 따옴표가 닫힐 때까지 다음 줄을 이어 읽는다.
+            let mut more = 0;
+            while buf.matches('"').count() % 2 == 1 && more < 8 {
+                more += 1;
+                let mut next = String::new();
+                match read_lossy(&mut self.r, &mut next) {
+                    Ok(k) if k > 0 => buf = format!("{} {}", buf.trim_end(), next.trim_end()),
+                    _ => break,
+                }
             }
             let resp = buf.trim().to_string();
             if resp.is_empty() {
@@ -1126,6 +1222,180 @@ impl Link {
     }
 }
 
+// ───────────────────────── 감시 명령 (깃허브 공개 사례에서 따옴, 2026-12-20) ─────────────────────────
+// 출처: github.com/Epson-Robots/node-red-contrib-epson-robot (Seiko Epson, Apache-2.0) 의 erc-state.js, status-monitor.js.
+// RC+ 7.0 사용 설명서 12.2.5 의 표에는 없지만 엡손이 만든 노드가 쓰는 명령이다 (T 시리즈는 펌웨어 7.4.57.5 부터).
+// 그 노드는 "감시 전용" 설정에서 쓰게 되어 있으므로, $Execute 가 거절되는 상태에서도 모터·모델·오류 글을 읽을 수 있다.
+// 옛 펌웨어는 모르는 명령에 `!이름,11` 로 답한다. 그때는 그 항목만 비워 둔다 (그 노드와 같은 처리).
+// 응답 꼴은 그 노드의 풀이 코드에서 옮겼다. 실제 T6-B602S(펌웨어 7.5.59.0)에서 2026-12-20 에 받은 답:
+//   #GetContVer,7. 5. 59. 0 · #GetContType,T · #GetContNo,(일련번호) · #GetContDev,UNKNOWN · #GetRobotInfo,1,3,T6-B602S
+//   #GetMotor,1,0,0 · #GetCpuLoad,0.000 · #GetPartWarning,0,0,1,0,0,0 (그리스 = 경고 0423 과 맞음)
+//   #GetErrMsg,Communication disconnection between Remote Ethernet and Controller. Re-establish communication.
+//   #GetErrFunc,(빈칸 64자),0,0,0,2026/12/20 13:11:05 (명령에서 난 오류라 함수 이름이 빈칸)
+// 그래서 움직임을 정하는 곳(motor_is_on, can_move)은 이 값을 쓰지 않는다. 보여 주는 데만 쓴다.
+
+/// 한 줄을 바이트로 읽어 글로 바꾼다. UTF-8 이 아닌 글자(제어기 이름·오류 글의 Win1252·Shift_JIS 등)는 � 로 바꾼다.
+/// read_line 은 그런 글자가 오면 오류로 끝나 "응답을 받지 못함"이 된다.
+fn read_lossy<R: BufRead>(r: &mut R, out: &mut String) -> io::Result<usize> {
+    let mut raw = Vec::new();
+    let n = r.read_until(b'\n', &mut raw)?;
+    out.push_str(&String::from_utf8_lossy(&raw));
+    Ok(n)
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Info {
+    firmware: String,             // $GetContVer
+    ctrl_type: String,            // $GetContType
+    ctrl_serial: String,          // $GetContNo
+    ctrl_dev: String,             // $GetContDev (제어 장치)
+    robot_type: String,           // $GetRobotInfo
+    robot_model: String,
+    motor: Option<(bool, bool)>,  // $GetMotor: (모터 켜짐, Power High)
+    cpu: Option<f64>,             // $GetCpuLoad (%)
+    part_warn: Option<Vec<&'static str>>, // $GetPartWarning: 경고가 켜진 부품 (None = 못 읽음)
+}
+
+impl Info {
+    fn lines(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        let or = |s: &str| if s.is_empty() { "(못 읽음)".to_string() } else { s.to_string() };
+        if !self.robot_model.is_empty() || !self.firmware.is_empty() {
+            v.push(format!("로봇: {} {} · 제어기 {} 펌웨어 {} · 일련번호 {}", self.robot_model, self.robot_type, or(&self.ctrl_type), or(&self.firmware), or(&self.ctrl_serial)));
+        }
+        if !self.ctrl_dev.is_empty() {
+            v.push(format!("제어 장치(Control Device): {}", self.ctrl_dev));
+        }
+        if let Some((on, high)) = self.motor {
+            v.push(format!("모터: {} · {}", if on { "켜짐" } else { "꺼짐" }, if high { "Power High" } else { "저전력(Power Low)" }));
+        }
+        if let Some(c) = self.cpu {
+            v.push(format!("제어기 CPU 부하: {} %", c));
+        }
+        match &self.part_warn {
+            Some(w) if w.is_empty() => v.push("부품 수명 경고: 없음".into()),
+            Some(w) => v.push(format!("부품 수명 경고: {}", w.join(", "))),
+            None => {}
+        }
+        v
+    }
+}
+
+fn robot_type_name(code: &str) -> &'static str {
+    match code.trim() {
+        "1" => "Joint",
+        "2" => "Cartesian",
+        "3" => "SCARA",
+        "5" => "6축",
+        "6" => "RS",
+        "7" => "N",
+        _ => "",
+    }
+}
+
+/// `#GetRobotInfo,` 뒤의 값 "로봇 수,종류,모델,종류,모델…" 에서 robot 번째(1부터)의 (종류, 모델).
+fn parse_robot_info(v: &str, robot: usize) -> Option<(String, String)> {
+    let a: Vec<&str> = v.split(',').map(|x| x.trim()).collect();
+    let n: usize = a.first()?.parse().ok()?;
+    if robot == 0 || robot > n {
+        return None;
+    }
+    let i = 1 + (robot - 1) * 2;
+    Some((robot_type_name(a.get(i)?).to_string(), a.get(i + 1)?.to_string()))
+}
+
+/// `#GetMotor,` 뒤의 값 "로봇 수,모터,Power High,모터,Power High…" 에서 robot 번째의 (모터 켜짐, Power High).
+fn parse_motor(v: &str, robot: usize) -> Option<(bool, bool)> {
+    let a: Vec<&str> = v.split(',').map(|x| x.trim()).collect();
+    let n: usize = a.first()?.parse().ok()?;
+    if robot == 0 || robot > n {
+        return None;
+    }
+    let bit = |s: &str| match s {
+        "0" => Some(false),
+        "1" => Some(true),
+        _ => None,
+    };
+    let i = 1 + (robot - 1) * 2;
+    Some((bit(a.get(i)?)?, bit(a.get(i + 1)?)?))
+}
+
+/// `#GetPartWarning,` 뒤의 값 "배터리,벨트,그리스,모터,감속기,볼스크루" (0·1) 에서 켜진 것의 이름.
+fn parse_part_warning(v: &str) -> Option<Vec<&'static str>> {
+    const NAMES: [&str; 6] = ["배터리", "벨트", "그리스", "모터", "감속기", "볼스크루"];
+    let a: Vec<&str> = v.split(',').map(|x| x.trim()).collect();
+    if a.len() < 6 || a.iter().take(6).any(|x| *x != "0" && *x != "1") {
+        return None;
+    }
+    Some((0..6).filter(|i| a[*i] == "1").map(|i| NAMES[i]).collect())
+}
+
+/// `#GetErrFunc,` 뒤의 값 "함수 이름(빈칸 채움),줄,작업,로봇,날짜 시각" 또는 "0"(없음).
+fn parse_err_func(v: &str) -> Option<String> {
+    let a: Vec<&str> = v.split(',').map(|x| x.trim()).collect();
+    if a.len() < 4 || a[0].is_empty() || a[0] == "0" {
+        return None;
+    }
+    let when = a.get(4).map(|w| format!(" · {}", w)).unwrap_or_default();
+    Some(format!("함수 {} 의 {}번째 줄 (작업 {}, 로봇 {}){}", a[0], a[1], a[2], a[3], when))
+}
+
+impl Link {
+    /// 감시 명령 하나. 거절(모르는 명령, 받을 수 없는 상태)이면 None. 연결 화면의 기록에는 넣지 않는다.
+    fn ask(&mut self, line: &str) -> Option<String> {
+        // 엡손 공식 노드는 몇몇 응답 뒤 10 ms 를 쉬고 다음 명령을 보낸다 (0.1.0 "통신 안정화").
+        thread::sleep(Duration::from_millis(10));
+        let was = self.mute;
+        self.mute = true;
+        let q = self.quick;
+        let r = self.send_t(line, q).ok().map(|v| v.trim().to_string());
+        self.mute = was;
+        r
+    }
+
+    /// 모터와 힘 설정을 $Execute 없이 읽는다 (감시 전용에서도 됨). robot 은 1부터.
+    fn motor_state(&mut self, robot: usize) -> Option<(bool, bool)> {
+        self.ask("$GetMotor,0").and_then(|v| parse_motor(&v, robot))
+    }
+
+    /// 제어기에 들어 있는 오류 글 (영어, 언어 번호 0). 한국어는 제어기에 없다 (영·일·독·불·중 간체·번체).
+    fn err_msg(&mut self, code: &str) -> Option<String> {
+        let c = code.trim();
+        if c.is_empty() || c.parse::<u32>().unwrap_or(0) == 0 {
+            return None;
+        }
+        self.ask(&format!("$GetErrMsg,{},0", c)).filter(|m| !m.is_empty() && m != "0")
+    }
+
+    /// 그 오류가 난 함수와 줄. 프로그램이 아니라 명령($Execute)에서 난 오류는 없음(None).
+    fn err_func(&mut self, code: &str) -> Option<String> {
+        let c = code.trim();
+        if c.is_empty() || c.parse::<u32>().unwrap_or(0) == 0 {
+            return None;
+        }
+        self.ask(&format!("$GetErrFunc,{}", c)).and_then(|v| parse_err_func(&v))
+    }
+
+    /// 제어기·로봇 정보를 한꺼번에. 못 읽은 항목은 비어 있다.
+    fn info(&mut self, robot: usize) -> Info {
+        let mut i = Info::default();
+        // 공식 노드 주석: 점 뒤에 빈칸이 섞여 온다 ("7. 5. 59. 0")
+        i.firmware = self.ask("$GetContVer").map(|v| v.split_whitespace().collect::<String>()).unwrap_or_default();
+        i.ctrl_type = self.ask("$GetContType").unwrap_or_default();
+        i.ctrl_serial = self.ask("$GetContNo").unwrap_or_default();
+        // 실제 T6-B(펌웨어 7.5.59.0, 12-20)는 제어 장치가 Remote Ethernet 일 때 UNKNOWN 으로 답했다. 그 값은 보여 주지 않는다.
+        i.ctrl_dev = self.ask("$GetContDev").filter(|d| !d.eq_ignore_ascii_case("UNKNOWN")).unwrap_or_default();
+        if let Some((t, m)) = self.ask("$GetRobotInfo").and_then(|v| parse_robot_info(&v, robot)) {
+            i.robot_type = t;
+            i.robot_model = m;
+        }
+        i.motor = self.motor_state(robot);
+        i.cpu = self.ask("$GetCpuLoad").and_then(|v| v.parse().ok());
+        i.part_warn = self.ask(&format!("$GetPartWarning,{}", robot)).and_then(|v| parse_part_warning(&v));
+        i
+    }
+}
+
 fn ask_yes(q: &str) -> bool {
     print!("{} ", q);
     let _ = io::stdout().flush();
@@ -1222,8 +1492,14 @@ fn apply_limits(l: &mut Link, o: &Opts) -> Result<(), String> {
 
 /// 상태 확인 → 모터 켜기(필요하면 충전 기다림) → 낮은 힘·속도.
 fn ensure_armed(l: &mut Link, o: &Opts) -> Result<(), String> {
-    let st = l.status()?;
+    let mut st = l.status()?;
     l.say(format!("상태: {}", st.text()));
+    // 통신이 끊겼던 기록(1502~1504)은 움직임과 상관없는 오류라 알아서 지운다 (12-20 실물: 앞 연결이 로그아웃 없이 끊기면 1504).
+    if st.error && !st.estop && !st.serror && st.auto && matches!(st.code_num(), 1502..=1504) {
+        l.say(format!("통신이 끊겼던 기록(번호 {})을 리셋으로 지웁니다.", st.code));
+        l.send_long("$Reset")?;
+        st = l.status()?;
+    }
     st.can_move()?;
     l.send(&format!("$SetCurRobot,{}", o.robot))?;
     if !l.motor_is_on() {
@@ -1332,6 +1608,20 @@ fn cmd_status(o: &Opts) -> Result<(), String> {
             }
         }
         Err(_) => println!("정비 알람은 읽지 못했습니다."),
+    }
+    // 깃허브 비교(12-20): 엡손 공식 노드가 쓰는 감시 명령. 감시 전용에서도 읽힌다.
+    let inf = l.info(o.robot as usize);
+    for s in inf.lines() {
+        println!("{}", s);
+    }
+    if !inf.robot_model.is_empty() && !inf.robot_model.to_ascii_uppercase().starts_with("T6-B") {
+        println!("  ⚠ 이 프로그램의 팔 길이·펄스 값은 T6-B602S 것입니다. 연결된 로봇은 {} 입니다.", inf.robot_model);
+    }
+    if let Some(m) = l.err_msg(&st.code) {
+        println!("제어기의 오류 글 ({}): {}", st.code.trim(), m);
+        if let Some(f) = l.err_func(&st.code) {
+            println!("  난 곳: {}", f);
+        }
     }
     l.logout();
     Ok(())
@@ -1502,6 +1792,15 @@ fn cmd_run(path: &str, o: &Opts) -> Result<(), String> {
             if m.u > 360.0 {
                 m.u -= 360.0;
             }
+            if let Some(v) = m.via.as_mut() {
+                let (x, y) = (v[0], v[1]);
+                v[0] = -y + 0.0;
+                v[1] = x;
+                v[3] += CAD_YAW;
+                if v[3] > 360.0 {
+                    v[3] -= 360.0;
+                }
+            }
         }
         println!("스타 CAD 좌표(정면 +X)를 제어기 좌표(정면 +Y)로 90° 돌렸습니다: (X, Y, U) = (-y, x, u + 90).");
     } else if marker || o.robot_frame {
@@ -1522,12 +1821,21 @@ fn cmd_run(path: &str, o: &Opts) -> Result<(), String> {
         return Ok(());
     }
     println!();
-    let (mut l, st) = open_session(o)?;
+    let (l, st) = open_session(o)?;
+    send_motions(l, st, &ms, o)
+}
+
+/// 검사한 동작들을 차례로 보낸다 (run·circle 이 함께 씀). 동작마다 걸린 시간을 적고, 끝난 자리를 읽어 보여 준다.
+fn send_motions(mut l: Link, st: Status, ms: &[Motion], o: &Opts) -> Result<(), String> {
+    let mut times: Vec<f64> = Vec::new();
     let res = (|| -> Result<(), String> {
-        st.can_move()?;
+        // 통신이 끊겼던 기록만 남은 상태면 ensure_armed 가 지우므로 여기서는 막지 않는다.
+        if !(st.error && matches!(st.code_num(), 1502..=1504) && st.auto && !st.estop && !st.serror) {
+            st.can_move()?;
+        }
         let rb = l.robot();
         if rb.from_controller {
-            check_all(&ms, &rb)?;
+            check_all(ms, &rb)?;
         }
         let p = l.pose()?;
         if !p.in_range(&rb) {
@@ -1536,8 +1844,10 @@ fn cmd_run(path: &str, o: &Opts) -> Result<(), String> {
         confirm_motion(o, &format!("동작 {}개를 차례로 보냅니다 (Speed {} %, SpeedS {} mm/s)", ms.len(), o.speed, o.speeds))?;
         ensure_armed(&mut l, o)?;
         for (i, m) in ms.iter().enumerate() {
-            println!("P{} / {}", i + 1, ms.len());
-            l.exec_move(&m.spel())?;
+            println!("P{} / {}  {}", i + 1, ms.len(), m.note);
+            let dt = l.exec_move(&m.spel())?;
+            println!("  끝 ({:.1}초)", dt);
+            times.push(dt);
         }
         Ok(())
     })();
@@ -1545,13 +1855,123 @@ fn cmd_run(path: &str, o: &Opts) -> Result<(), String> {
         // 무엇이든 틀어지면 남은 동작을 멈춘다.
         let _ = l.send("$Stop");
     }
+    if let Ok(p) = l.pose() {
+        println!("  끝난 자리: {}", p.line());
+    }
+    if o.motor_off || res.is_err() {
+        if l.send_long(&format!("$SetMotorsOff,{}", o.robot)).is_ok() {
+            println!("  모터를 껐습니다.");
+        }
+    }
     if let Ok(st) = l.status() {
         println!("  끝난 뒤 상태: {}", st.text());
     }
     l.logout();
     res?;
+    println!("걸린 시간(초):");
+    for (i, (m, dt)) in ms.iter().zip(times.iter()).enumerate() {
+        println!("  P{:<2} {:>6.1}  {} {}", i + 1, dt, match m.kind { Kind::Go => "Go", Kind::Move => "Move", Kind::Arc3 => "Arc3" }, m.note);
+    }
+    let arc: f64 = ms.iter().zip(times.iter()).filter(|(m, _)| m.kind == Kind::Arc3).map(|(_, t)| *t).sum();
+    if arc > 0.0 {
+        println!("  원호 합계 {:.1}초, 전체 {:.1}초", arc, times.iter().sum::<f64>());
+    }
     println!("모든 동작을 보냈고 제어기가 끝났다고 답했습니다.");
     Ok(())
+}
+
+/// 원 한 바퀴: 지금 자리 → 원 시작점 위(Go) → 내려감(Move) → 반원 둘(Arc3) → 올라옴(Move) → 처음 자리(Go).
+/// --center x,y,z (제어기 좌표 mm, 정면 +Y, Z 0 ~ -200), --dia 지름, --time 원 한 바퀴에 걸릴 초.
+fn cmd_circle(o: &Opts) -> Result<(), String> {
+    let c = nums(o.center.as_deref().unwrap_or("0,400,-100"));
+    if c.len() != 3 {
+        return Err("쓰는 법: epson_link circle --center X,Y,Z --dia 100 --time 10 [--live]  (제어기 좌표 mm, 예: --center 0,400,-100)".into());
+    }
+    let (cx, cy, cz) = (c[0], c[1], c[2]);
+    let r = o.dia / 2.0;
+    if !(5.0..=200.0).contains(&r) {
+        return Err("--dia 는 10~400 mm 만 됩니다.".into());
+    }
+    let time = o.time.unwrap_or(10.0);
+    let circ = std::f64::consts::TAU * r;
+    let want = circ / time;
+    let vs = want.round().clamp(1.0, SPEEDS_CAP);
+    let d = cx.hypot(cy);
+    if d < 1.0 {
+        return Err("원 중심이 로봇 축 위에 있습니다.".into());
+    }
+    // 시작점 = 원에서 베이스와 가장 먼 점 (팔이 가장 펴진 쪽에서 들어감)
+    let (ux, uy) = (cx / d, cy / d);
+    let s = [cx + r * ux, cy + r * uy];
+    let e = [cx - r * ux, cy - r * uy];
+    let v1 = [cx - r * uy, cy + r * ux];
+    let v2 = [cx + r * uy, cy - r * ux];
+    println!("원: 중심 ({:.1}, {:.1}, {:.1}) 지름 {:.1} mm, 둘레 {:.1} mm, {:.0}초 → 직선 속도 {:.0} mm/s (제어기 좌표)", cx, cy, cz, o.dia, circ, time, vs);
+    if (want - vs).abs() > 0.6 {
+        println!("  ⚠ 바라신 속도 {:.1} mm/s 는 한도(1~{} mm/s) 밖이라 {:.0} mm/s 로 보냅니다. 약 {:.0}초 걸립니다.", want, SPEEDS_CAP, vs, circ / vs);
+    }
+    // 지금 자리를 읽는다 (읽지 못하면 정면 자세로 보고 계획만 보여 줌).
+    let (link, st, start) = match open_session(o) {
+        Ok((mut l, st)) => {
+            let w = l.pose().map(|p| p.world()).ok();
+            (Some(l), Some(st), w)
+        }
+        Err(e) => {
+            if o.live {
+                return Err(e);
+            }
+            println!("  (제어기에 연결하지 못해 정면 자세에서 시작하는 것으로 계획만 보여 줍니다: {})", one_line(&e));
+            (None, None, None)
+        }
+    };
+    let mut start = start.unwrap_or([0.0, L1 + L2, 0.0, 90.0]);
+    // 팔이 다 펴진 자리는 읽은 값이 도달 거리를 0.001 mm 쯤 넘을 수 있어, 돌아갈 점을 그 안으로 당긴다.
+    let sd = start[0].hypot(start[1]);
+    if sd > L1 + L2 - 0.002 {
+        let k = (L1 + L2 - 0.002) / sd;
+        start[0] *= k;
+        start[1] *= k;
+    }
+    start[2] = start[2].min(0.0);
+    let (z0, u) = (start[2], start[3]);
+    let mk = |kind, p: [f64; 2], z: f64, via: Option<[f64; 2]>, note: &str| Motion {
+        kind,
+        x: p[0],
+        y: p[1],
+        z,
+        u,
+        hand: Hand::Righty,
+        note: note.to_string(),
+        via: via.map(|v| [v[0], v[1], z, u]),
+    };
+    let mut ms = vec![mk(Kind::Go, s, z0, None, "원 시작점 위")];
+    if (cz - z0).abs() > 0.01 {
+        ms.push(mk(Kind::Move, s, cz, None, "원 높이로"));
+    }
+    ms.push(mk(Kind::Arc3, e, cz, Some(v1), "원호 1/2"));
+    ms.push(mk(Kind::Arc3, s, cz, Some(v2), "원호 2/2"));
+    if (cz - z0).abs() > 0.01 {
+        ms.push(mk(Kind::Move, s, z0, None, "올라옴"));
+    }
+    ms.push(mk(Kind::Go, [start[0], start[1]], z0, None, "처음 자리로"));
+    println!("시작·끝 자리: X {:.1}  Y {:.1}  Z {:.1}  U {:.1}", start[0], start[1], z0, u);
+    let chk = check_all(&ms, &Robot::default());
+    let (Some(l), Some(st)) = (link, st) else { return chk };
+    if let Err(e) = chk {
+        let mut l = l;
+        l.logout();
+        return Err(e);
+    }
+    if !o.live {
+        let mut l = l;
+        l.logout();
+        println!();
+        println!("여기까지는 보여 주기만 했습니다(보내지 않음). 실제로 보내려면 끝에 --live 를 붙이십시오.");
+        return Ok(());
+    }
+    let mut o2 = o.clone();
+    o2.speeds = vs;
+    send_motions(l, st, &ms, &o2)
 }
 
 fn shell_help() {
@@ -1678,6 +2098,7 @@ fn cmd_shell(o: &Opts) -> Result<(), String> {
                     u: v[3],
                     hand,
                     note: String::new(),
+                    via: None,
                 };
                 m.check(&rb)?;
                 let p = l.pose()?;
@@ -1799,12 +2220,13 @@ fn cmd_sim(o: &Opts) -> Result<(), String> {
     for conn in lis.incoming() {
         let Ok(s) = conn else { continue };
         let sim = sim.clone();
-        thread::spawn(move || sim_conn(s, sim));
+        let idle = Duration::from_secs(o.sim_idle.max(1));
+        thread::spawn(move || sim_conn(s, sim, idle));
     }
     Ok(())
 }
 
-fn sim_conn(s: TcpStream, sim: Arc<Mutex<Sim>>) {
+fn sim_conn(s: TcpStream, sim: Arc<Mutex<Sim>>, idle: Duration) {
     let Ok(mut w) = s.try_clone() else { return };
     let (tx, rx) = mpsc::channel::<String>();
     thread::spawn(move || {
@@ -1816,7 +2238,22 @@ fn sim_conn(s: TcpStream, sim: Arc<Mutex<Sim>>) {
         }
     });
     let mut logged = false;
-    while let Ok(line) = rx.recv() {
+    loop {
+        // 실제 제어기(12-20 확인): 로그인한 채 60초 동안 명령이 없으면 로그인을 끊고 오류 1504 를 남긴다.
+        let line = match rx.recv_timeout(idle) {
+            Ok(l) => l,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if logged {
+                    logged = false;
+                    let mut s = lk(&sim);
+                    s.error = true;
+                    s.code = 1504;
+                    println!("[sim] {}초 동안 명령이 없어 로그인을 끊음 (오류 1504)", idle.as_secs());
+                }
+                continue;
+            }
+            Err(_) => break,
+        };
         if line.is_empty() {
             continue;
         }
@@ -1939,7 +2376,11 @@ fn sim_reply(line: &str, logged: &mut bool, sim: &Arc<Mutex<Sim>>, rx: &mpsc::Re
         return format!("!{},11", name);
     }
     let auto = lk(sim).auto;
-    if !auto && !matches!(name, "Logout" | "GetStatus" | "GetIO" | "GetCurRobot" | "GetAlm") {
+    let watch = matches!(
+        name,
+        "GetContName" | "GetContNo" | "GetContVer" | "GetContType" | "GetContDev" | "GetRobotInfo" | "GetMotor" | "GetCpuLoad" | "GetPartWarning" | "GetErrMsg" | "GetErrFunc"
+    );
+    if !auto && !watch && !matches!(name, "Logout" | "GetStatus" | "GetIO" | "GetCurRobot" | "GetAlm") {
         return format!("!{},20", name); // 감시 전용: 실제 제어기에서 본 답 (2026-12-20)
     }
     match name {
@@ -1951,6 +2392,18 @@ fn sim_reply(line: &str, logged: &mut bool, sim: &Arc<Mutex<Sim>>, rx: &mpsc::Re
         "GetAlm" => "#GetAlm,0".into(),
         "SetCurRobot" => "#SetCurRobot,0".into(),
         "GetCurRobot" => "#GetCurRobot,1".into(),
+        // 감시 명령: 응답 꼴은 엡손 공식 Node-RED 노드의 풀이 코드에서 옮김. 값(제어기 종류·제어 장치 이름·오류 글)은 짐작.
+        "GetContName" => "#GetContName,0".into(),
+        "GetContNo" => "#GetContNo,SIM00001".into(),
+        "GetContVer" => "#GetContVer,7. 5. 59. 0".into(),
+        "GetContType" => "#GetContType,T".into(),
+        "GetContDev" => format!("#GetContDev,{}", if auto { "Remote Ethernet" } else { "PC" }),
+        "GetRobotInfo" => "#GetRobotInfo,1,3,T6-B602S".into(),
+        "GetMotor" => format!("#GetMotor,1,{},0", if lk(sim).motors { 1 } else { 0 }),
+        "GetCpuLoad" => "#GetCpuLoad,3".into(),
+        "GetPartWarning" => "#GetPartWarning,0,0,0,0,0,0".into(),
+        "GetErrMsg" => format!("#GetErrMsg,Simulated controller error {}", arg.split(',').next().unwrap_or("").trim()),
+        "GetErrFunc" => "#GetErrFunc,0".into(),
         "SetMotorsOn" => {
             let mut s = lk(sim);
             if s.estop || s.safeguard || s.error {
@@ -2002,7 +2455,8 @@ fn sim_reply(line: &str, logged: &mut bool, sim: &Arc<Mutex<Sim>>, rx: &mpsc::Re
             let low = cmd.to_ascii_lowercase();
             if let Some(expr) = low.strip_prefix("print ") {
                 return match sim_print(expr, &lk(sim)) {
-                    Some(v) => format!("#Execute,\"{}\"", v),
+                    // 실제 제어기처럼 따옴표 안에 줄바꿈을 넣어 답한다 (12-20 실물에서 본 꼴)
+                    Some(v) => format!("#Execute,\" {}\r\n\"", v),
                     None => "!Execute,99".into(),
                 };
             }
@@ -2016,6 +2470,27 @@ fn sim_reply(line: &str, logged: &mut bool, sim: &Arc<Mutex<Sim>>, rx: &mpsc::Re
                 "motor" => {
                     lk(sim).motors = low.contains("on");
                     "#Execute,0".into()
+                }
+                "arc" | "arc3" => {
+                    // 가짜 제어기: 원호는 끝점으로 옮기는 것으로 흉내 (가는 길은 그리지 않음)
+                    let (range, motors) = {
+                        let s = lk(sim);
+                        (s.range, s.motors)
+                    };
+                    if !motors {
+                        return lk(sim).fail(4031);
+                    }
+                    let rb = Robot { range, from_controller: true };
+                    let t = parse_xy(cmd).ok().and_then(|(_, rest)| parse_xy(rest).ok()).and_then(|(v, _)| {
+                        let m = Motion { kind: Kind::Move, x: v[0], y: v[1], z: v[2], u: v[3], hand: Hand::Righty, note: String::new(), via: None };
+                        m.check(&rb).ok().map(|j| [to_pls(0, j[0]), to_pls(1, j[1]), to_pls(2, j[2]), to_pls(3, j[3])])
+                    });
+                    let Some(t) = t else { return lk(sim).fail(4001) };
+                    if sim_move(sim, t, rx, w) {
+                        "#Execute,0".into()
+                    } else {
+                        "!Execute,99".into()
+                    }
                 }
                 "pulse" | "go" | "move" | "jtran" => {
                     let (cur, range, motors) = {
@@ -2049,7 +2524,7 @@ fn sim_reply(line: &str, logged: &mut bool, sim: &Arc<Mutex<Sim>>, rx: &mpsc::Re
                         }
                         _ => parse_xy(cmd).ok().and_then(|(v, rest)| {
                             let hand = if rest.trim().eq_ignore_ascii_case("/L") { Hand::Lefty } else { Hand::Righty };
-                            let m = Motion { kind: Kind::Go, x: v[0], y: v[1], z: v[2], u: v[3], hand, note: String::new() };
+                            let m = Motion { kind: Kind::Go, x: v[0], y: v[1], z: v[2], u: v[3], hand, note: String::new(), via: None };
                             m.check(&rb).ok().map(|j| [to_pls(0, j[0]), to_pls(1, j[1]), to_pls(2, j[2]), to_pls(3, j[3])])
                         }),
                     };
@@ -2681,6 +3156,8 @@ const CAD_FLANGE_Z: f64 = 180.5;
 /// 스타 CAD 의 T6 모델은 정면이 +X(J1 0° = 정면, 범위 ±132°), 실제 제어기는 정면이 +Y(J1 90° = 정면, 범위 -42~222°).
 /// 그래서 제어기 J1 = CAD J1 + 90°, 제어기 (X, Y) = (-y, x), 제어기 U = CAD u + 90°.
 const CAD_YAW: f64 = 90.0;
+/// 도우미가 연결을 살려 두려고 상태를 묻는 간격(초). 제어기는 60초 동안 조용하면 끊는다.
+const HELPER_KEEPALIVE_S: u64 = 20;
 
 struct Helper {
     link: Option<Link>,
@@ -2754,13 +3231,21 @@ fn helper_connect(h: &mut Helper, o: &Opts, body: &str) -> String {
         let mut l = Link::connect(&c)?;
         l.login(&c)?;
         let st = l.status()?;
-        if let Err(why) = st.can_move() {
-            l.logout();
-            return Err(format!("제어기에는 닿았지만 동작 명령을 받지 않는 상태입니다 ({}). {}", st.text(), why));
+        // 통신이 끊겼던 기록(1502~1504)만 남은 상태는 연결을 막지 않는다. 첫 동작 때 ensure_armed 가 리셋으로 지운다.
+        let comm_only = st.error && matches!(st.code_num(), 1502..=1504) && st.auto && !st.estop && !st.serror;
+        if !comm_only {
+            if let Err(why) = st.can_move() {
+                let dev = l.ask("$GetContDev").filter(|d| !d.is_empty() && !d.eq_ignore_ascii_case("UNKNOWN")).map(|d| format!(" 지금 제어 장치: {}.", d)).unwrap_or_default();
+                l.logout();
+                return Err(format!("제어기에는 닿았지만 동작 명령을 받지 않는 상태입니다 ({}). {}{}", st.text(), why, dev));
+            }
         }
         h.robot = l.robot();
         let p = l.pose()?;
         let mut msg = format!("OK EPSON {}:{} · {}", c.ip, c.port, st.text());
+        if comm_only {
+            msg.push_str(&format!(" · 앞 연결이 끊겼던 기록(번호 {})이 남아 있습니다. 첫 동작 때 리셋으로 지웁니다.", st.code));
+        }
         if !p.in_range(&h.robot) {
             msg.push_str(" · 지금 자세가 동작 범위 밖입니다(포장 자세). 먼저 RECOVER 를 보내십시오.");
         }
@@ -2816,6 +3301,13 @@ fn helper_line(h: &mut Helper, o: &Opts, line: &str) -> String {
             }
             for b in st.blockers() {
                 s.push_str(&format!(" · {}", b));
+            }
+            // 깃허브 비교(12-20): 모터·힘 설정과 제어기의 오류 글을 $Execute 없이 읽는다.
+            if let Some((on, high)) = l.motor_state(o.robot as usize) {
+                s.push_str(&format!(" · 모터 {} · {}", if on { "켜짐" } else { "꺼짐" }, if high { "Power High" } else { "저전력" }));
+            }
+            if let Some(m) = l.err_msg(&st.code) {
+                s.push_str(&format!(" · 제어기의 오류 글: {}", one_line(&m)));
             }
             Ok(s)
         }
@@ -2985,6 +3477,33 @@ fn cmd_helper(o: &Opts) -> Result<(), String> {
         println!("보기 전용: 상태와 자세 읽기만 합니다. 움직이려면 helper --live 로 켜십시오.");
     }
     let sh = Arc::new(Mutex::new(Helper { link: None, robot: Robot::default(), armed: None }));
+    {
+        // 제어기는 60초 동안 명령이 없으면 로그인을 끊고 오류 1504 를 남긴다 (12-20 실제 제어기에서 확인).
+        // 연결돼 있는 동안 20초마다 상태를 물어 연결을 살려 둔다. 동작 중에는 잠겨 있으므로 건너뛴다.
+        let sh = sh.clone();
+        thread::spawn(move || loop {
+            thread::sleep(Duration::from_secs(HELPER_KEEPALIVE_S));
+            if let Ok(mut g) = sh.try_lock() {
+                let dead = match g.link.as_mut() {
+                    Some(l) => {
+                        let (echo, mute) = (l.echo, l.mute);
+                        l.echo = false;
+                        l.mute = true;
+                        let r = l.status();
+                        l.echo = echo;
+                        l.mute = mute;
+                        r.is_err()
+                    }
+                    None => false,
+                };
+                if dead {
+                    g.link = None;
+                    g.armed = None;
+                    println!("  ✗ 제어기와의 연결이 끊겼습니다. 스타 CAD 에서 다시 연결하십시오.");
+                }
+            }
+        });
+    }
     for conn in lis.incoming() {
         let Ok(s) = conn else { continue };
         let sh = sh.clone();
@@ -3007,7 +3526,9 @@ fn usage() {
     println!("  epson_link recover [--live]      범위 밖 관절을 범위 안으로 (상자에서 막 꺼낸 포장 자세일 때)");
     println!("  epson_link home [--time 10] [--live]          정면 자세로 (J1 90°, J2 0°, Z 0, U 0)");
     println!("  epson_link joint J1 J2 Z U [--time 초] [--live]  관절 값으로 이동 (°, °, mm, °)");
-    println!("  epson_link run <파일> [--live]   스타 CAD 동작(Go·Move)을 검사하고 보내기");
+    println!("  epson_link run <파일> [--live]   스타 CAD 동작(Go·Move·Arc)을 검사하고 보내기. 동작마다 걸린 시간을 적음");
+    println!("  epson_link circle --center X,Y,Z --dia 100 --time 10 [--live]");
+    println!("                                   원 한 바퀴 뒤 처음 자리로 (제어기 좌표 mm, 기본 중심 0,400,-100)");
     println!("  epson_link shell [--live]        한 줄씩 직접 명령 (where, on, recover, home, go, move, stop …)");
     println!("  epson_link ui [--live]           연결·제어 화면 (브라우저 http://127.0.0.1:8765/)");
     println!("  epson_link sim [--scenario packing|ready|estop|monitor]");
@@ -3018,7 +3539,7 @@ fn usage() {
     println!("                                   RC+ 용 중계: 127.0.0.1:10001 → 제어기 (공유기와 주소가 겹칠 때)");
     println!();
     println!("  <파일> = 스타 CAD 의 <이름>.result.json (안에 `robot program` 결과) 또는 SPEL+ 글 파일");
-    println!("  움직이려면 제어기의 Control Device 가 Remote Ethernet 이어야 합니다 (감시 전용 설정이면 status 만 됨).");
+    println!("  움직이려면 제어기의 Control Device 가 Remote Ethernet 이고 RC+ 는 접속을 끊은 상태여야 합니다 (아니면 status 만 됨).");
     println!("  움직이는 동안 Ctrl+C = 멈춤 명령($Abort)을 보내고 끝냄. 비상정지 버튼을 대신하지는 못합니다.");
     println!();
     println!("옵션:");
@@ -3033,8 +3554,10 @@ fn usage() {
     println!("  --ui-port 8765     연결 화면 포트     --ui-host 127.0.0.1  (0.0.0.0 = 다른 PC 에서도 보기)");
     println!("  --listen 127.0.0.1:10001 relay 가 기다리는 주소    --no-open  브라우저를 자동으로 열지 않음");
     println!("  --sim-fast 10      sim: 동작 시간을 1/N 로    --sim-charge 6   sim: 충전 시간 s");
+    println!("  --sim-idle 60      sim: 명령이 없으면 로그인을 끊는 시간 s (실제 제어기와 같게 60)");
     println!("  --cad-frame        run: 스타 CAD 좌표(정면 +X)의 프로그램을 제어기 좌표(정면 +Y)로 90° 돌려 보냄");
     println!("  --robot-frame      run: 프로그램이 이미 제어기 좌표임 (돌리지 않음)");
+    println!("  --motor-off        run·circle: 끝나면 모터를 끔 (틀어져 멈춘 때는 늘 끔)");
     println!("  --helper-port 8770 helper 포트        --allow-origin 주소  helper 가 요청을 받을 페이지를 더함");
 }
 
@@ -3065,11 +3588,15 @@ fn parse_args(args: &[String]) -> Result<(Vec<String>, Opts), String> {
             "--scenario" => o.scenario = val(a)?,
             "--sim-fast" => o.sim_fast = val(a)?.parse().map_err(|_| "--sim-fast 값이 틀림".to_string())?,
             "--sim-charge" => o.sim_charge = val(a)?.parse().map_err(|_| "--sim-charge 값이 틀림".to_string())?,
+            "--sim-idle" => o.sim_idle = val(a)?.parse().map_err(|_| "--sim-idle 값이 틀림".to_string())?,
             "--helper-port" => o.helper_port = val(a)?.parse().map_err(|_| "--helper-port 값이 틀림".to_string())?,
             "--allow-origin" => o.allow_origin.push(val(a)?.trim_end_matches('/').to_string()),
             "--no-open" => o.no_open = true,
             "--cad-frame" => o.cad_frame = true,
             "--robot-frame" => o.robot_frame = true,
+            "--motor-off" => o.motor_off = true,
+            "--center" => o.center = Some(val(a)?),
+            "--dia" => o.dia = val(a)?.parse().map_err(|_| "--dia 값이 틀림".to_string())?,
             "--live" => o.live = true,
             "--yes" => o.yes = true,
             _ if a.starts_with("--") => return Err(format!("모르는 옵션: {}", a)),
@@ -3113,6 +3640,7 @@ fn main() -> ExitCode {
             Some(p) => cmd_run(p, &o),
             None => Err("쓰는 법: epson_link run <파일> [--live]".into()),
         },
+        Some("circle") => cmd_circle(&o),
         Some("status") => cmd_status(&o),
         Some("where") => cmd_where(&o),
         Some("motor") => cmd_motor(rest.get(1).map(|s| s.as_str()), &o),
@@ -3155,6 +3683,36 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn watch_replies_are_read_like_the_epson_node() {
+        // 응답 꼴: Epson-Robots/node-red-contrib-epson-robot 의 erc-state.js
+        assert_eq!(super::parse_robot_info("1,3,T6-B602S", 1), Some(("SCARA".to_string(), "T6-B602S".to_string())));
+        assert_eq!(super::parse_robot_info("2,3,T6-B602S,5,C8-A901S", 2), Some(("6축".to_string(), "C8-A901S".to_string())));
+        assert_eq!(super::parse_robot_info("1,3,T6-B602S", 2), None);
+        assert_eq!(super::parse_robot_info("", 1), None);
+        assert_eq!(super::parse_motor("1,1,0", 1), Some((true, false)));
+        assert_eq!(super::parse_motor("2,0,0,1,1", 2), Some((true, true)));
+        assert_eq!(super::parse_motor("1,On,Low", 1), None);
+        assert_eq!(super::parse_motor("0", 1), None);
+        assert_eq!(super::parse_part_warning("0,0,0,0,0,0"), Some(vec![]));
+        assert_eq!(super::parse_part_warning("1,0,1,0,0,0"), Some(vec!["배터리", "그리스"]));
+        assert_eq!(super::parse_part_warning("11"), None);
+        assert_eq!(super::parse_err_func("0"), None);
+        assert!(super::parse_err_func("main                ,12,1,1,2026/12/20 21:55:01").unwrap().contains("main 의 12번째 줄"));
+    }
+
+    #[test]
+    fn replies_with_non_utf8_bytes_are_still_read() {
+        // 0xE9 = Win1252 의 é. read_line 은 여기서 오류로 끝난다.
+        let mut r = std::io::BufReader::new(&b"#GetContName,Caf\xe9\r\n#GetStatus,00100000001,0000\r\n"[..]);
+        let mut a = String::new();
+        assert!(super::read_lossy(&mut r, &mut a).unwrap() > 0);
+        assert!(a.starts_with("#GetContName,Caf"));
+        let mut b = String::new();
+        super::read_lossy(&mut r, &mut b).unwrap();
+        assert_eq!(b.trim(), "#GetStatus,00100000001,0000");
+    }
+
+    #[test]
     fn cad_front_is_controller_front() {
         // CAD 의 q = (0,0,0,0) 은 정면(+X), 제어기에서는 J1 90° = 327680 pls
         assert_eq!(super::cad_to_pls(&[0.0, 0.0, 0.0, 0.0]), super::FRONT_PLS);
@@ -3169,7 +3727,7 @@ mod tests {
     use super::*;
 
     fn m(x: f64, y: f64, hand: Hand) -> Motion {
-        Motion { kind: Kind::Go, x, y, z: 0.0, u: 0.0, hand, note: String::new() }
+        Motion { kind: Kind::Go, x, y, z: 0.0, u: 0.0, hand, note: String::new(), via: None }
     }
 
     #[test]

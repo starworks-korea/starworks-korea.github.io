@@ -17,8 +17,8 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 </style></head><body><main>
 <h1>엡손 로봇 연결 도우미 · epson_link</h1>
 <p class="sub"><b>스타 CAD 크래프트</b>의 로봇 작업대 &gt; [실제 로봇 연결] 창에서 EPSON T6-B602S 를 연결·조그·재생·정지합니다. CAD 는 브라우저에서 돌아 로봇에 직접 연결할 수 없으므로, 이 작은 프로그램이 내 PC 안(127.0.0.1:8770)에서 CAD 의 줄 명령을 받아 제어기의 Remote Ethernet(TCP 5000) 명령으로 바꿔 보냅니다.</p>
-<p class="warn"><b>시험 단계입니다.</b> 지금까지 가짜 제어기(<code>epson_link sim</code>, 실제 로봇 아님)로만 시험했습니다. 실제 엡손 로봇을 이 도우미로 움직이는 시험과, 게시된 CAD 페이지에서 도우미를 부르는 시험은 아직 하지 못했습니다. 실제 로봇은 비상정지 버튼에 손이 닿는 사람이 있을 때만, 낮은 속도로 시험하십시오. 화면의 정지는 멈춤 명령($Abort)이며 비상정지 버튼을 대신하지 못합니다.</p>
-<a class="dl" href="epson_link_windows_x64.exe" download>Windows 용 받기 (epson_link_windows_x64.exe, 약 1.7 MB)</a>
+<p class="warn"><b>시험 단계입니다.</b> 연결·조그·재생·정지는 가짜 제어기(<code>epson_link sim</code>, 실제 로봇 아님)로 시험했습니다. 실제 T6-B602S 제어기로는 CAD 창에서 보기 전용 도우미를 거쳐 연결, 상태 읽기, 자세 읽기까지 확인했습니다(2026-12-20, 로봇은 움직이지 않음). CAD 창에서 이 도우미로 실제 로봇을 움직이는 시험과, 게시된 CAD 페이지에서 도우미를 부르는 시험은 아직 하지 못했습니다. 실제 로봇은 비상정지 버튼에 손이 닿는 사람이 있을 때만, 낮은 속도로 시험하십시오. 화면의 정지는 멈춤 명령($Abort)이며 비상정지 버튼을 대신하지 못합니다.</p>
+<a class="dl" href="epson_link_windows_x64.exe" download>Windows 용 받기 (epson_link_windows_x64.exe, 약 1.8 MB)</a>
 <a class="dl alt" href="epson_cad_helper.bat" download>도우미 켜기 (epson_cad_helper.bat)</a>
 <a class="dl alt" href="epson_link_rpi_arm64" download>라즈베리파이 64비트</a>
 <a class="dl alt" href="epson_link_rpi_armv7" download>라즈베리파이 32비트</a>
@@ -40,6 +40,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 <ul>
 <li><b>좌표 90° 차이.</b> CAD 의 T6 모델은 정면이 +X(J1 0° = 정면), 실제 제어기는 정면이 +Y(J1 90° = 정면)입니다. 실시간 연동은 도우미가 바꿔 보내고(제어기 J1 = CAD J1 + 90°, 제어기 Z = −CAD J3), V233.80 부터 <code>robot program</code> 의 SPEL+ 는 제어기 좌표로 나옵니다(첫머리 <code>' frame: controller</code>).</li>
 <li><b>V233.80 이전의 CAD 가 쓴 SPEL+ 프로그램은 실제 로봇에서 90° 돌아간 자리로 갑니다.</b> 그런 파일은 <code>epson_link run &lt;파일&gt; --cad-frame</code> 으로 돌려 보냅니다.</li>
+<li>제어기는 로그인한 채 60초 동안 명령이 없으면 연결을 끊고 오류 1504 를 남깁니다. 도우미가 연결돼 있는 동안 20초마다 상태를 물어 연결을 살려 둡니다(0.4.1).</li>
 <li>두산용 도우미(sw_robot_link)와 같은 주소(127.0.0.1:8770)를 쓰므로 둘을 함께 켤 수 없습니다.</li>
 <li>PC 에 같은 대역의 랜 주소가 둘(예: Wi-Fi 와 유선) 있어 제어기에 닿지 않으면 <code>--bind &lt;PC 유선 랜 주소&gt;</code> 를 붙입니다.</li>
 </ul>
@@ -69,9 +70,10 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid 
 epson_link where                   지금 위치
 epson_link helper [--live]         스타 CAD 용 PC 도우미 (127.0.0.1:8770)
 epson_link ui [--live]             연결·제어 화면 (127.0.0.1:8765)
-epson_link run &lt;파일&gt; [--live]     스타 CAD 의 SPEL+ 프로그램 검사·보내기
+epson_link run &lt;파일&gt; [--live]     스타 CAD 의 SPEL+ 프로그램 검사·보내기 (Go·Move·Arc·Arc3)
+epson_link circle --center X,Y,Z --dia 100 --time 10 [--live]   원 한 바퀴 (제어기 좌표 mm)
 epson_link sim --scenario packing  가짜 제어기 (packing | ready | estop | monitor)</pre>
 <p style="color:#64748b;font-size:14px"><code>--live</code> 를 붙이지 않으면 보여 주기만 하고 보내지 않습니다. 인자 없이 실행하면 전체 사용법이 나옵니다.</p>
 
-<p style="color:#64748b;font-size:13px;margin-top:30px">epson_link 0.3.0 · Rust · <a href="https://github.com/starworks-korea/starworks-korea.github.io/tree/main/tools/epson-link/source">소스</a> · Star CAD Craft (스타 CAD 크래프트) · ㈜스타웍스</p>
+<p style="color:#64748b;font-size:13px;margin-top:30px">epson_link 0.4.1 · Rust · <a href="https://github.com/starworks-korea/starworks-korea.github.io/tree/main/tools/epson-link/source">소스</a> · Star CAD Craft (스타 CAD 크래프트) · ㈜스타웍스</p>
 </main></body></html>
