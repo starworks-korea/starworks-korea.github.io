@@ -1,0 +1,11 @@
+[package]
+name = "epson_link"
+version = "0.3.0"
+edition = "2021"
+description = "Star CAD Craft robot program -> EPSON T6-B602S (Remote Ethernet, TCP/IP)"
+
+[dependencies]
+socket2 = "0.5"
+
+[profile.release]
+opt-level = 2
