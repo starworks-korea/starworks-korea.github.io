@@ -1,4 +1,4 @@
-# epson_link 0.4.0 — EPSON T6-B602S 연결·제어 프로그램
+# epson_link 0.4.1 — EPSON T6-B602S 연결·제어 프로그램
 
 스타 CAD 크래프트에서 만든 로봇 동작을 실제 엡손 T6-B602S 로 보내는 프로그램입니다 (Rust, Windows·라즈베리파이 공통).
 통신은 엡손 Remote Ethernet (TCP 5000, 글 명령)입니다. 2026-12-20 작성. 0.3.0 에서 스타 CAD 의 [실제 로봇 연결] 창이 부르는 PC 도우미(`helper`)를 넣었습니다 (3장).
@@ -17,7 +17,7 @@
 | 8 | "10초 동안 천천히"를 맞추기 어려움 | 엡손 속도는 % 로만 정함 | `--time 초`: 실제로 잰 빠르기로 속도 % 를 계산 |
 | 9 | 프로그램의 첫째 팔 범위가 틀림 | ±132° 로 넣어 두었으나 실제는 -42° ~ 222° | 연결하면 제어기에서 동작 범위를 읽음 (못 읽으면 12-20 에 읽은 값) |
 | 10 | 오류 번호의 뜻을 몰라 매번 찾음 | — | 만난 번호(0423, 0502, 1502, 2228, 2599, 4001, 4229 …)의 뜻과 할 일을 보여 줌. RC+ 가 깔린 PC 는 원문도 |
-| 11 | 누를 수 있는 비상정지가 없음 | 펜던트 없이 점퍼 커넥터로 시험 | 멈춤 명령($Abort): 화면의 멈춤 버튼, 명령줄의 Ctrl+C. 비상정지 버튼을 대신하지는 못함 |
+| 11 | 프로그램에서 멈출 방법이 필요함 | — | 멈춤 명령($Abort): 화면의 멈춤 버튼, 명령줄의 Ctrl+C. 비상정지 버튼을 대신하지는 못함 |
 | 12 | 제어기를 다시 켜면 화면이 조용히 멈춤 | 연결이 끊김 | 끊겼다고 알리고 1분 뒤 다시 연결하라고 안내 (자동 재연결은 아직 없음) |
 
 ## 1-1. 첫 실제 동작(2026-12-20 밤)과 0.4.0 에서 바뀐 것
@@ -35,8 +35,22 @@
 | 17 | 원 하나를 그리려고 CAD 파일을 거쳐야 함 | `circle --center X,Y,Z --dia 지름 --time 초`: 지금 자리 → 원 시작점 위 → 내려감 → 원 → 올라옴 → 처음 자리 |
 | 18 | 동작이 몇 초 걸렸는지 기록이 없음 | 동작마다 걸린 시간, 원호 합계, 끝난 자리를 적음. `--motor-off` 는 끝나면 모터를 끔 (틀어져 멈추면 늘 끔) |
 
-움직이기 위한 제어기 설정 (12-20 에 바꿔 둠): [Setup]-[System Configuration]-[Controller]-[Configuration] 의 Control Device = Remote Ethernet, [Remote Control]-[Ethernet] 의 Use only for monitoring 끔, Apply 뒤 Close (제어기가 약 40초 다시 켜짐).
+움직이기 위한 제어기 설정: [Setup]-[System Configuration]-[Controller]-[Configuration] 의 Control Device = Remote Ethernet, [Remote Control]-[Ethernet] 의 Use only for monitoring 끔, Apply 뒤 Close (제어기가 약 40초 다시 켜짐).
 터미널에서 사람 확인(yes)을 미리 넣으려면 PowerShell 에서 `'yes' | epson_link … --live` 로 씁니다.
+## 1-2. 스타 CAD 창으로 실제 제어기에 붙여 본 것과 0.4.1 에서 바뀐 것 (2026-12-20 22시)
+
+스타 CAD 의 [실제 로봇 연결] 창 → `helper`(읽기 전용) → 실제 T6-B602S 로 연결, PING, 제어기 상태, 자세 읽기를 했습니다. 로봇은 움직이지 않았습니다.
+제어기의 정면 자세(X 0, Y 600, Z 0)가 CAD 에서 관절 0, 0, 0, 0 / 끝점 X 600, Y 0, Z 180.5 로 읽혀 90도 좌표 변환이 실물에서 맞았습니다.
+
+| 번호 | 실물에서 본 것 | 0.4.1 에서 |
+|---|---|---|
+| 18 | 로그인한 채 60초 동안 명령이 없으면 제어기가 로그인을 끊고 오류 1504 를 남김. 그 뒤 명령은 `!…,11` | `helper` 가 연결돼 있는 동안 20초마다 `$GetStatus` 를 보냄. 실물에서 76초 뒤에도 자세가 읽힘. 가짜 제어기도 같은 끊김을 흉내 냄(`--sim-idle 60`) |
+| 19 | 1504 기록이 남아 있으면 `helper` 가 연결을 거절함 | 통신이 끊겼던 기록(1502~1504)만 남은 상태는 연결됨. 첫 동작 때 리셋으로 지움 |
+| 20 | `$Execute` 없이는 모터·모델·오류 글을 알 수 없음 | 엡손 공식 Node-RED 노드가 쓰는 감시 명령을 넣음: `$GetContVer`, `$GetContType`, `$GetContNo`, `$GetContDev`, `$GetRobotInfo`, `$GetMotor,0`, `$GetCpuLoad`, `$GetPartWarning,1`, `$GetErrMsg,번호,0`, `$GetErrFunc,번호`. 실제 T6-B 가 모두 답함 (`status` 로 봄). `$GetContDev` 는 UNKNOWN 으로 답해 보여 주지 않음 |
+| 21 | 제어기 이름·오류 글에 UTF-8 이 아닌 글자가 오면 "응답을 받지 못함"이 될 수 있음 | 응답을 바이트로 읽어 모르는 글자만 바꿈 |
+| 22 | 연결 화면(`ui`)은 끊기면 사람이 다시 눌러야 함 | 끊기면 60초를 센 뒤 다시 연결(로그인과 상태 읽기만). [연결 끊기]를 누르면 그만둠. 가짜 제어기로만 봄 |
+
+감시 명령과 화면 다시 연결은 깃허브 공개 사례(Epson-Robots/node-red-contrib-epson-robot, Apache-2.0)를 비교해 넣은 것입니다.
 ## 2. 쓰는 법
 
 `--live` 를 붙이지 않으면 보여 주기만 하고 보내지 않습니다. 실제 로봇은 보내기 전에 yes 를 묻습니다.
@@ -59,8 +73,8 @@ epson_link sim --scenario packing       가짜 제어기 (packing | ready | esto
 epson_link relay --port 10001 --bind <PC 유선 랜 주소>   RC+ 용 중계
 ```
 
-이 PC 에서는 주소가 겹치므로 `--ip 192.168.0.1 --bind 192.168.0.199` 를 붙입니다.
-오류 번호 원문: `--errfile D:\epson\EpsonRC80\Packages\Epson.RoboticsShared.Common\Resources\ErrorMessages\ErrmsgE.txt`
+PC 에 같은 대역의 랜 주소가 둘(예: Wi-Fi 와 유선)이라 제어기에 닿지 않으면 `--ip <제어기 주소> --bind <PC 유선 랜 주소>` 를 붙입니다.
+오류 번호 원문: `--errfile <RC+ 설치 폴더의 ErrmsgE.txt>` (환경 변수 `EPSON_ERRMSG` 도 됨)
 
 안전 한도: 항상 저전력(Power Low), Speed 30 % 이하, SpeedS 100 mm/s 이하, 동작 범위 밖 목표는 보내지 않음. 동작 범위(Range)는 읽기만 하고 넓히지 않습니다.
 
@@ -69,7 +83,7 @@ epson_link relay --port 10001 --bind <PC 유선 랜 주소>   RC+ 용 중계
 스타 CAD 의 로봇 작업대에는 이미 [실제 로봇 연결] 창과 PC 도우미 방식이 있습니다 (두산용 `sw_robot_link.exe`, 주소 `http://127.0.0.1:8770`, 한 줄 글 명령). 엡손도 같은 길로 넣었습니다. CAD 는 브라우저에서 돌아 로봇에 직접 TCP 를 열 수 없으므로, PC 에서 `epson_link helper` 가 그 주소를 맡고 CAD 가 보내는 줄 명령을 엡손 Remote Ethernet 명령으로 바꿔 보냅니다.
 
 ```
-D:\epson\epson_cad_helper.bat           도우미 켜기 (helper --live, 시작할 때 yes 를 물음)
+epson_cad_helper.bat                    도우미 켜기 (helper --live, 시작할 때 yes 를 물음)
 epson_link helper                       보기 전용 (연결·상태·자세 읽기만)
 ```
 
@@ -90,7 +104,7 @@ epson_link helper                       보기 전용 (연결·상태·자세 �
 
 안전: 움직이는 줄은 `helper --live` 일 때만 받습니다. 항상 저전력, Speed 는 `--speed`(기본 10 %, 최대 30 %) 이하, 직선은 `--speeds`(최대 100 mm/s) 이하, 범위 밖 목표는 보내지 않습니다. 요청은 스타 CAD 페이지(https://starworks-korea.github.io)와 이 PC 의 페이지(127.0.0.1, localhost)에서만 받고 다른 사이트는 403 으로 거절합니다 (`--allow-origin` 으로 더할 수 있음).
 
-CAD 쪽 고친 파일은 이관 묶음 `D:\epson\handoff_starcad_epson\cad` 에 있습니다 (바꾼 곳은 `CHANGES.md`, 넘기는 안내문은 `D:\epson\handoff_starcad_epson\HANDOFF.md`). CAD 저장소에 넣어 게시해야 실제 CAD 에 나타납니다.
+CAD 쪽 바꾼 곳은 `CHANGES.md` 에 있습니다 (robot.js 14곳, 로봇 파일 1개). 소스는 `source/` 에 있습니다.
 
 `ui` 화면이 쓰는 주소(`/api/info`, `/api/connect`, `/api/status`, `/api/do`, `/api/stop`, `/api/disconnect`, 포트 8765)는 그대로 있습니다.
 ## 4. 시험한 것과 못 한 것

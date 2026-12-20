@@ -12,11 +12,11 @@ EPSON_Robot_Connect 프로젝트에서 만든 것을 스타 CAD 크래프트 개
 | `cad\CHANGES.md` | 바꾼 곳 전부 (바꾸기 전·후), 넣는 법, 알아 둘 것 | 먼저 읽기 |
 | `cad\make_patch.ps1` | 원본에 같은 변경을 다시 넣는 스크립트 | 저장소의 robot.js 가 v233.69 보다 새것일 때 씀 |
 | `cad\cad_link_window_sim.jpg` | 고친 CAD 의 [실제 로봇 연결] 창 (가짜 제어기 시험) | 참고 |
-| `helper\epson_link_windows_x64.exe` | PC 도우미 epson_link 0.4.0 (Windows) | 홈페이지 내려받기 자리(두산용 sw_robot_link.exe 가 있는 곳)에 올림 |
-| `helper\epson_link_rpi_arm64`, `epson_link_rpi_armv7` | 같은 프로그램의 0.3.0, 라즈베리파이 64비트·32비트 (0.4.0 으로 다시 빌드하지 않음) | 실물 라즈베리파이에서는 아직 돌려 보지 않음 |
+| `helper\epson_link_windows_x64.exe` | PC 도우미 epson_link 0.4.1 (Windows) | 홈페이지 내려받기 자리(두산용 sw_robot_link.exe 가 있는 곳)에 올림 |
+| `helper\epson_link_rpi_arm64`, `epson_link_rpi_armv7` | 같은 프로그램 0.4.1, 라즈베리파이 64비트·32비트 | 실물 라즈베리파이에서는 아직 돌려 보지 않음 |
 | `helper\epson_cad_helper.bat` | 도우미 켜기 (`helper --live`) | exe 와 같은 폴더에 둠 |
 | `helper\README.md` | epson_link 설명서 (명령, 줄 명령 표, 시험 내용) | 참고 |
-| `src\epson_link\` | epson_link 소스 (Rust, Cargo.toml + src) | CAD 저장소의 도구 폴더에 넣음. 원본은 EPSON_Robot_Connect 의 `D:\epson\epson_link` |
+| `src\epson_link\` | epson_link 소스 (Rust, Cargo.toml + src) | CAD 저장소의 도구 폴더에 넣음. |
 
 ## 2. 넣는 순서
 
@@ -58,12 +58,12 @@ EPSON_Robot_Connect 프로젝트에서 만든 것을 스타 CAD 크래프트 개
 | VS Code 확장 화면에서 도우미 부르기 | 못 함 |
 | 라즈베리파이 실물 실행 | 못 함 |
 
-게시 뒤 시험 순서: 가짜 제어기 `epson_link sim --scenario packing --port 5905` → 도우미 `epson_link helper --live --yes` (`--yes` 는 127.0.0.1 에만 연결됨) → CAD 에서 로봇 작업대 > 실제 로봇 연결 > 연결 대상 "실제 로봇 (PC 도우미)", IP 127.0.0.1, 포트 5905 → 연결 → 범위 안으로 → 재생 → 정지.
+게시 뒤 시험 순서: 가짜 제어기 `epson_link sim --scenario packing --port 5905` → 도우미 `epson_link helper --live --yes --ip 127.0.0.1` (`--yes` 는 `--ip 127.0.0.1` 일 때만 됨) → CAD 에서 로봇 작업대 > 실제 로봇 연결 > 연결 대상 "실제 로봇 (PC 도우미)", IP 127.0.0.1, 포트 5905 → 연결 → 범위 안으로 → 재생 → 정지.
 
 ## 5. 실제 로봇 메모 (2026-12-20, T6-B602S, 펌웨어 7.5.59.0)
 
-- 제어기 주소 192.168.0.1, 포트 5000, 비밀번호 없음. 공유기와 주소가 겹쳐 PC 유선 랜을 192.168.0.199 로 고정해 둠.
+- 제어기 출고 주소는 192.168.0.1, 포트 5000. 공유기와 주소가 겹치면 PC 유선 랜을 같은 대역의 다른 주소로 고정하고 `--bind` 로 그 주소를 줌.
 - 상자에서 꺼낸 포장 자세는 동작 범위 밖 (J1 -44.3°, J2 154.8°) → [범위 안으로] 를 먼저 눌러야 함.
 - 오래 켜지 않은 로봇은 모터 켜기에 주 회로 충전 약 2분 (오류 4229 → 2599 → 리셋 → 다시 켬, 도우미가 기다림).
-- 12-20 밤에 Control Device 를 Remote Ethernet 으로 바꾸고 감시 전용을 껐음. RC+ 가 접속해 있으면 도우미의 이동 명령이 거절되므로 RC+ 는 Disconnect 해 둘 것.
-- 누를 수 있는 비상정지 버튼이 아직 없음 (EMERGENCY 점퍼 커넥터와 TP 포트 덮개로 시험). 실제 구동 전에 비상정지 버튼을 달 것.
+- 움직이려면 Control Device 를 Remote Ethernet 으로 하고 감시 전용을 끔. RC+ 가 접속해 있으면 도우미의 이동 명령이 거절되므로 RC+ 는 Disconnect 해 둘 것.
+- 실제 구동은 누를 수 있는 비상정지 버튼을 달고, 그 앞에 사람이 있을 때만 할 것.

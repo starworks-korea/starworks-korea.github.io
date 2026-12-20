@@ -231,6 +231,17 @@ function setConnected(on, d) {
   if (on) timer = setInterval(poll, 2000);
   drawActs();
 }
+// 깃허브 비교(12-20): 엡손 공식 Node-RED 노드처럼, 연결이 끊기면 60초를 센 뒤 다시 연결한다 (될 때까지 되풀이).
+// 다시 연결은 로그인과 상태 읽기만 한다. 사람이 [연결 끊기]를 누르면 그만둔다.
+let reTimer = null, reWanted = false;
+function stopReconnect() { clearInterval(reTimer); reTimer = null; }
+function startReconnect(why) {
+  stopReconnect(); reWanted = true; let left = 60;
+  reTimer = setInterval(() => {
+    if (left <= 0) { stopReconnect(); $("form").requestSubmit(); return; }
+    setBadge("fail", why + " · " + left + "초 뒤 다시 연결"); left--;
+  }, 1000);
+}
 async function poll() {
   try {
     const d = await api("/api/status");
@@ -241,21 +252,22 @@ async function poll() {
       drawFlags(d.status); drawMeta(d.status); drawPose(d.pose);
       if (!acting) setBadge("ok", badgeIdle);
       drawActs();
-    } else { setConnected(false); setBadge("fail", d.error || "연결 안 됨"); drawFlags(null); }
+    } else { setConnected(false); setBadge("fail", d.error || "연결 안 됨"); drawFlags(null); if (d.error) { addLog(["· " + d.error]); startReconnect("연결이 끊겼습니다"); } }
   } catch (e) { setConnected(false); setBadge("fail", "연결 프로그램이 꺼졌습니다"); }
 }
 $("form").addEventListener("submit", async ev => {
-  ev.preventDefault();
+  ev.preventDefault(); stopReconnect();
   $("btnConnect").disabled = true; setBadge("busy", "연결하는 중"); drawSteps(null, true);
   try {
     const d = await api("/api/connect", { ip: $("ip").value, port: $("port").value, password: $("password").value, bind: $("bind").value });
     drawSteps(d.steps); addLog(d.log);
-    if (d.connected) { lastStatus = d.status; drawFlags(d.status); drawMeta(d.status); setConnected(true, d); poll(); }
-    else { setConnected(false); const f = d.steps.find(s => s.state === "fail"); setBadge("fail", "연결 안 됨 · " + (f ? f.name + " 단계" : "")); drawFlags(null); drawMeta(null); }
+    if (d.connected) { reWanted = false; lastStatus = d.status; drawFlags(d.status); drawMeta(d.status); setConnected(true, d); poll(); }
+    else { setConnected(false); const f = d.steps.find(s => s.state === "fail"); setBadge("fail", "연결 안 됨 · " + (f ? f.name + " 단계" : "")); drawFlags(null); drawMeta(null); if (reWanted) startReconnect("다시 연결하지 못했습니다"); }
   } catch (e) { setBadge("fail", "연결 프로그램이 답하지 않습니다"); }
   $("btnConnect").disabled = false;
 });
 $("btnDisconnect").addEventListener("click", async () => {
+  stopReconnect(); reWanted = false;
   try { await api("/api/disconnect", { x: 1 }); } catch (e) {}
   setConnected(false); setBadge("", "연결 안 됨"); drawFlags(null); drawMeta(null);
 });
