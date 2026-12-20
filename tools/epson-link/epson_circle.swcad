@@ -1,0 +1,35 @@
+# EPSON T6-B602S — 지름 100 mm 원 한 바퀴(약 10초) 뒤 시작 자세로 복귀. 2026-12-20
+# 좌표: 스타 CAD 기준 (정면 +X, z = 바닥 기준 툴 끝 높이 0~180.5, 위가 +). TCP 없음(플랜지 중심).
+#   실제 제어기 좌표로는 (X, Y, U) = (-y, x, u + 90), Epson Z = z - 180.5  (정면 +Y)
+#   → 원 중심 CAD (400, 0, 80.5) = 제어기 (0, 400, -100)
+# 시작·끝 = 지금 자세(정면, J1 90° J2 0° = CAD q 0 0 0 0, 제어기 X 0 Y 600 Z 0)
+let R = 400       # 베이스 중심에서 원 중심까지 mm (정면 방향)
+let D = 100       # 원 지름 mm
+let DZ = 100      # 시작 높이에서 내려가는 양 mm
+let ZTOP = 180.5  # 시작 높이 (Epson Z 0)
+let ZC = ZTOP - DZ
+let VC = 31       # 원 둘레 314 mm / 10 s ≈ 31 mm/s
+let VL = 30       # 내리고 올리는 직선 속도 mm/s
+
+robot load epson_t6b602s
+robot clear
+
+robot joints 0 0 0 0
+robot point J                                  # P1 지금 자세(정면)
+
+robot goto {R + D/2} 0 {ZTOP}
+robot point J                                  # P2 원 시작점 위
+robot goto {R + D/2} 0 {ZC} L
+robot point L vel:{VL}                         # P3 100 mm 내려감
+robot arc {R} {D/2} {ZC} {R - D/2} 0 {ZC} angle:360 vel:{VC}   # P4 원 한 바퀴 (반시계)
+robot goto {R + D/2} 0 {ZTOP} L
+robot point L vel:{VL}                         # P5 올라옴
+robot joints 0 0 0 0
+robot point J                                  # P6 시작 자세로
+
+robot points
+robot check
+robot program
+view top
+fit
+robot play

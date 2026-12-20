@@ -800,7 +800,10 @@ function makeProgram() { if (!pts.length) return ''; const m = R.motion;
     pts.forEach((p, i) => { if (p.type === 'C') { const sg = i ? arcSegs(pts[i - 1].q, p) : null; if (!sg) return L.push("  ' P" + (i + 1) + ' ' + T('원호 계산 실패', 'arc failed')); sg.forEach((g, k) => L.push('  Move C, P(' + rpy(g.via).map(f3).join(', ') + '), P(' + rpy(g.end).map(f3).join(', ') + ")   ' P" + (i + 1) + ' ' + T('원호', 'arc') + ' ' + (k + 1) + '/' + sg.length)); return; }
       L.push('  Move ' + (p.type === 'L' ? 'L' : 'P') + ', J(' + p.q.map(f3).join(', ') + ")   ' P" + (i + 1) + ' P(' + rpy(p.q).map(f3).join(', ') + ')'); }); L.push('  GiveArm', 'End Sub'); return L.join('\n'); }
   if (R.post === 'epson-spel') { const L = ["' " + R.title + T(' 티칭 프로그램 (시뮬레이터 출력). 처음에는 Power Low 로 확인하십시오', ' teaching program (simulator output). Check with Power Low first'), 'Function main', '  Motor On', '  Power Low', '  Speed 30', '  Accel 30, 30', '  SpeedS 200', '  AccelS 500'];
-    const xy = q => { const fq = flangeM(q).elements, u = q[0] + q[1] + q[3]; return 'XY(' + f3(fq[12]) + ', ' + f3(fq[13]) + ', ' + f3(-q[2]) + ', ' + f3(u) + ') ' + (q[1] >= 0 ? '/R' : '/L'); };
+    /* 12/20 실물 확인: 이 모델은 정면이 +X(J1 0°)이고 엡손 제어기는 정면이 +Y(J1 90°)다. 로봇 파일의 ctrlYaw(도)만큼 Z 로 돌려 제어기 좌표로 낸다 */
+    const cyw = R.ctrlYaw || 0, cc = Math.cos(cyw * D), cs = Math.sin(cyw * D);
+    const xy = q => { const fq = flangeM(q).elements, u0 = q[0] + q[1] + q[3] + cyw, u = u0 > 360 ? u0 - 360 : u0; return 'XY(' + f3(fq[12] * cc - fq[13] * cs) + ', ' + f3(fq[12] * cs + fq[13] * cc) + ', ' + f3(-q[2]) + ', ' + f3(u) + ') ' + (q[1] >= 0 ? '/R' : '/L'); };
+    if (cyw) L.splice(1, 0, "' frame: controller (" + T('모델 +X = 로봇 정면 = 제어기 +Y, 돌린 각 ', 'model +X = robot front = controller +Y, yaw ') + cyw + ')');
     if (pts.some(p => p.type === 'C')) L.splice(1, 0, "' Arc = " + T('XY 평면 원호, Arc3 = 3차원 원호(경유점, 끝점). 한 바퀴는 반원 조각으로 나눠 CP 로 이음 — 매뉴얼 확인 뒤 Power Low 로 시험', 'XY-plane arc, Arc3 = 3D arc (via, end). Full circles are split into half arcs joined with CP — check the manual, test with Power Low'));
     pts.forEach((p, i) => { if (p.type === 'C') { const sg = i ? arcSegs(pts[i - 1].q, p) : null; if (!sg) return L.push("  ' P" + (i + 1) + ' ' + T('원호 계산 실패', 'arc failed')); const z0 = -pts[i - 1].q[2], flat = sg.every(g => Math.abs(-g.via[2] - z0) < 0.01 && Math.abs(-g.end[2] - z0) < 0.01);
         sg.forEach((g, k) => L.push('  ' + (flat ? 'Arc ' : 'Arc3 ') + xy(g.via) + ', ' + xy(g.end) + (k < sg.length - 1 ? ' CP' : '') + "   ' P" + (i + 1) + ' ' + T('원호', 'arc') + ' ' + (k + 1) + '/' + sg.length)); return; }
@@ -814,6 +817,8 @@ function makeTSV() { const H = ['노드타입', '이름', '주석', '좌표계',
 
 /* ───── 실시간 연동 (두산 DRL 줄 명령 v2: PING, GETJ, GETX, TCP, MJ, ML, STOP) ───── */
 const HELPER = 'http://127.0.0.1:8770'; let logEl = null;
+/* 엡손 Remote Ethernet: PC 도우미 epson_link helper 가 같은 주소에서 줄 명령(PING·STATUS·GETJ·GETX·MJ·LJ·RECOVER·MOTOR·STOP)을 받는다 (12/20) */
+const isLive = c => !!c && (c.type === 'doosan-drl-line-v2' || c.type === 'epson-remote-eth-v1'), isEpson = c => !!c && c.type === 'epson-remote-eth-v1';
 const log = t => { Link.lines.push(t); if (Link.lines.length > 200) Link.lines.shift(); if (logEl) { logEl.textContent = Link.lines.join('\n'); logEl.scrollTop = logEl.scrollHeight; } };
 const Mock = { q: [], busy: false, stopFlag: false, tcpName: '',
   move(to, vel) { this.busy = true; this.stopFlag = false; const from = this.q.slice(), dq = Math.max.apply(null, to.map((v, i) => Math.abs(v - from[i]))), dur = Math.max(100, dq / Math.max(1, vel) * 1000), t0 = performance.now();
@@ -822,6 +827,8 @@ const Mock = { q: [], busy: false, stopFlag: false, tcpName: '',
     if (line === 'PING') return 'OK PONG'; if (line === 'STOP') { this.stopFlag = true; return 'OK STOP'; }
     if (line === 'GETJ') return 'J ' + this.q.map(f3).join(','); if (line === 'GETX') return 'X ' + posxOf(tcpPose(this.q)).map(f3).join(',');
     if (line.slice(0, 4) === 'TCP ') { const n = line.slice(4).trim(); if (!n) return 'ERR tcp'; this.tcpName = n; return 'OK TCP'; }
+    if (line === 'STATUS') return 'OK ' + T('모의 로봇', 'mock robot'); if (line === 'RECOVER') return 'OK DONE'; if (line.slice(0, 5) === 'MOTOR') return 'OK MOTOR';
+    if (nJ() !== 6 && (line.slice(0, 2) === 'MJ' || line.slice(0, 2) === 'LJ')) { const v = nf(line.slice(2)), n = nJ(); if (v.length < n || v.some(isNaN)) return 'ERR format'; return this.move(v.slice(0, n), Math.min(line[0] === 'M' && v[n] > 0 ? v[n] : 30, c.jVelMax || 60)); }
     if (line.slice(0, 2) === 'MJ' || line.slice(0, 2) === 'ML') { const v = nf(line.slice(2)); if (v.length < 6 || v.some(isNaN)) return 'ERR format';
       if (line[1] === 'J') return this.move(v.slice(0, 6), Math.min(v[6] > 0 ? v[6] : 30, c.jVelMax || 60));
       const s = ik(v.slice(0, 6), this.q); if (!s) return 'ERR move'; const len = posOf(tcpPose(this.q)).distanceTo(new THREE.Vector3(v[0], v[1], v[2])), vel = Math.min(v[6] > 0 ? v[6] : 100, c.lVelMax || 1000), dq = Math.max.apply(null, s.map((x, i) => Math.abs(x - this.q[i])));
@@ -831,20 +838,24 @@ const Helper = { async post(path, body) { const r = await fetch(HELPER + path, {
   open(ip, port) { return this.post('/robot/connect', ip + ' ' + port); }, send(line) { return this.post('/robot/send', line); }, stop() { this.post('/robot/stop', '').catch(() => { }); }, close() { this.post('/robot/close', '').catch(() => { }); } };
 const Link = { connected: false, tr: null, queue: Promise.resolve(), jog: null, lastJog: 0, jogOn: false, runOn: false, lines: [], ui: null,
   send(line) { const run = async () => { if (!this.connected) return null; log('→ ' + line); let r; try { r = await this.tr.send(line); } catch (e) { log('✗ ' + T('통신 오류', 'link error') + ': ' + e.message); this.drop(T('통신 오류로 연결을 끊었습니다.', 'Disconnected after a link error.')); return null; } log('← ' + r); return r; }; const p = this.queue.then(run, run); this.queue = p; return p; },
-  stop() { this.jog = null; if (!this.connected) return; log('→ STOP'); this.tr.stop(); },
+  /* 12/20: 정지를 누르면 진행 중이던 이동의 답이 올 때까지, 그리고 그 뒤 0.6초 동안 새 이동을 보내지 않는다.
+     전에는 stopFlag 가 0.3초 뒤 풀려서, 로봇의 정지 답이 늦으면 재생이 다음 점으로 다시 출발했다 (robot play·궤적 재생은 stopFlag 도 보지 않았다) */
+  hold() { this.halt = true; clearTimeout(this.haltT); this.haltT = setTimeout(() => { this.halt = false; }, 600); },
+  stop() { this.jog = null; if (!this.connected) return; this.halt = true; clearTimeout(this.haltT); const rel = () => this.hold(); this.queue.then(rel, rel); log('→ STOP'); this.tr.stop(); },
   drop(t) { this.connected = false; this.jogOn = false; this.runOn = false; ghostOn(false); if (this.ui) this.ui(t, true); },
   onSimJoints() { if (this.connected && this.jogOn && !playing) this.jog = st.q.slice(); },
-  async connect(mode, ip, port) { if (!R.comm || R.comm.type !== 'doosan-drl-line-v2') return T('이 로봇은 실시간 연동이 아직 없습니다.', 'Live link is not available for this robot yet.');
+  async connect(mode, ip, port) { if (!isLive(R.comm)) return T('이 로봇은 실시간 연동이 아직 없습니다.', 'Live link is not available for this robot yet.');
     this.tr = mode === 'mock' ? Mock : Helper;
-    try { if (mode !== 'mock') { const r = await Helper.open(ip, port); if (r.slice(0, 2) !== 'OK') return T('PC 도우미가 로봇에 연결하지 못했습니다: ', 'The PC helper could not reach the robot: ') + r; } else Mock.q = st.q.slice(); }
-    catch (e) { return T('PC 도우미(127.0.0.1:8770)에 닿지 않습니다. sw_robot_link.exe 가 켜져 있어야 합니다. 게시 페이지에서는 보안 규칙으로 막힐 수 있으며, 모의 로봇으로는 바로 시험할 수 있습니다.', 'Cannot reach the PC helper (127.0.0.1:8770). Start sw_robot_link.exe. A published page may block this; the mock robot works right away.'); }
-    this.connected = true; const r = await this.send('PING'); if (r !== 'OK PONG') { this.connected = false; return T('서버 무응답: DRL 서버가 실행 중인지, IP·포트가 맞는지 확인하십시오.', 'No reply: check that the DRL server is running and the IP and port are right.'); }
+    try { if (mode !== 'mock') { const r = await Helper.open(ip, port); log('← ' + r); if (r.slice(0, 2) !== 'OK') return T('PC 도우미가 로봇에 연결하지 못했습니다: ', 'The PC helper could not reach the robot: ') + r; } else Mock.q = st.q.slice(); }
+    catch (e) { if (isEpson(R.comm)) return T('PC 도우미(127.0.0.1:8770)에 닿지 않습니다. PC 에서 epson_link.exe helper --live 가 켜져 있어야 합니다. 크롬이 로컬 네트워크 기기 허용을 물으면 허용하십시오. 모의 로봇으로는 바로 시험할 수 있습니다.', 'Cannot reach the PC helper (127.0.0.1:8770). Start "epson_link.exe helper --live" on the PC and allow the local network prompt in Chrome. The mock robot works right away.');
+      return T('PC 도우미(127.0.0.1:8770)에 닿지 않습니다. sw_robot_link.exe 가 켜져 있어야 합니다. 게시 페이지에서는 보안 규칙으로 막힐 수 있으며, 모의 로봇으로는 바로 시험할 수 있습니다.', 'Cannot reach the PC helper (127.0.0.1:8770). Start sw_robot_link.exe. A published page may block this; the mock robot works right away.'); }
+    this.connected = true; const r = await this.send('PING'); if (r !== 'OK PONG') { this.connected = false; if (isEpson(R.comm)) return T('제어기 응답 이상: ', 'Unexpected controller reply: ') + r; return T('서버 무응답: DRL 서버가 실행 중인지, IP·포트가 맞는지 확인하십시오.', 'No reply: check that the DRL server is running and the IP and port are right.'); }
     ghostOn(true); const j = await this.send('GETJ'); if (j && j[0] === 'J') { const v = j.slice(1).replace(/,/g, ' ').trim().split(/\s+/).map(Number); if (v.length === nJ()) { if (this.tr === Helper) Mock.q = v; ghostPose(v); } } return ''; } };
 setInterval(() => { if (!Link.connected || !Link.jog || !Link.jogOn) return; const now = performance.now(); if (now - Link.lastJog < 150 || (Link.tr === Mock && Mock.busy)) return; const j = Link.jog, c = R.comm; Link.jog = null; Link.lastJog = now; Link.send('MJ ' + j.map(f3).join(',') + ',' + f1(c.jogVel || 30) + ',' + f1(c.jogAcc || 60)); }, 40);
-async function goTo(q, type, v, pt) { if (playing) return false; playing = true; stopFlag = false; let robot = null;
+async function goTo(q, type, v, pt) { if (playing) return false; if (Link.connected && Link.halt) return false; playing = true; stopFlag = false; let robot = null;
   if (type === 'C') { let ok = false; if (!pt || !pt.via) tell(T('원호 점에 경유점이 없습니다', 'The arc point has no via point')); else if (Link.connected && Link.runOn) tell(T('원호(MoveC)는 실시간 연동으로 보내지 않습니다 — DRL·SPEL+·PacScript 프로그램으로 쓰십시오', 'Arcs (MoveC) are not sent over the live link — use the DRL / SPEL+ / PacScript program')); else ok = await moveC(pt, v); playing = false; return ok; }
-  if (Link.connected && Link.runOn) { const c = R.comm, m = R.motion; robot = Link.send(type === 'L' ? 'ML ' + poseOf(q).map(f3).join(',') + ',' + f1(Math.min(v || m.lv, c.lVelMax || 1000)) + ',' + f1(m.la) : 'MJ ' + q.map(f3).join(',') + ',' + f1(Math.min(v || m.jv, c.jVelMax || 60)) + ',' + f1(m.ja)); }
-  const ok = type === 'L' ? await moveL(q, v) : await moveJ(q, robot ? Math.min(v || R.motion.jv, (R.comm.jVelMax || 60)) : v); if (robot) await robot; playing = false; return ok; }
+  if (Link.connected && Link.runOn) { const c = R.comm, m = R.motion; robot = Link.send(type === 'L' && isEpson(c) ? 'LJ ' + q.map(f3).join(',') + ',' + f1(Math.min(v || m.lv, c.lVelMax || 1000)) + ',' + f1(m.la) : type === 'L' ? 'ML ' + poseOf(q).map(f3).join(',') + ',' + f1(Math.min(v || m.lv, c.lVelMax || 1000)) + ',' + f1(m.la) : 'MJ ' + q.map(f3).join(',') + ',' + f1(Math.min(v || m.jv, c.jVelMax || 60)) + ',' + f1(m.ja)); }
+  const ok = type === 'L' ? await moveL(q, v) : await moveJ(q, robot ? Math.min(v || R.motion.jv, (R.comm.jVelMax || 60)) : v); let done = ok; if (robot) { const rr = await robot; if (rr !== 'OK DONE') { done = false; Link.hold(); if (rr && rr !== 'OK STOP') tell(T('로봇이 이동을 마치지 못했습니다: ', 'The robot did not finish the move: ') + rr); } } playing = false; return done; }
 
 /* ───── 창 ───── */
 const WINS = {};
@@ -957,7 +968,7 @@ defWin('teach', ['티칭 포인트', 'Teaching Points'], body => {
   body.append(b1, tb, m, b2, out); draw();
 }, true);
 defWin('link', ['실시간 연동 (실제 로봇)', 'Live Link (Real Robot)'], body => {
-  const c = R.comm || {}; if (c.type !== 'doosan-drl-line-v2') { body.append(row('note', esc(c.note || T('이 로봇은 실시간 연동이 아직 없습니다.', 'Live link is not available for this robot yet.')))); return; }
+  const c = R.comm || {}; if (!isLive(c)) { body.append(row('note', esc(c.note || T('이 로봇은 실시간 연동이 아직 없습니다.', 'Live link is not available for this robot yet.')))); return; }
   const g = row('g g3'); g.innerHTML = '<div><label>' + T('연결 대상', 'Target') + '</label><select><option value="mock">' + T('모의 로봇 (이 화면 안)', 'Mock robot (in this page)') + '</option><option value="helper">' + T('실제 로봇 (PC 도우미)', 'Real robot (PC helper)') + '</option></select></div><div><label>' + T('로봇 IP', 'Robot IP') + '</label><input type="text"></div><div><label>' + T('포트', 'Port') + '</label><input type="number"></div>';
   const [mode, ip, port] = g.querySelectorAll('select,input'); ip.value = c.ip || ''; port.value = c.port || 20002; ip.oninput = () => { c.ip = ip.value.trim(); }; port.oninput = () => { c.port = num(port.value, 20002); };
   const m = msgEl(), conf = row('conf'); conf.hidden = true; const lg = row('log'); logEl = lg; lg.textContent = Link.lines.join('\n');
@@ -972,6 +983,12 @@ defWin('link', ['실시간 연동 (실제 로봇)', 'Live Link (Real Robot)'], b
     btn(T('로봇 자세 읽기', 'Read robot pose'), async () => { if (!need()) return; const r = await Link.send('GETJ'); if (r && r[0] === 'J') { const v = r.slice(1).replace(/,/g, ' ').trim().split(/\s+/).map(Number); if (v.length === nJ()) { setQ(v, true); ghostPose(v); Link.jog = null; setMsg(m, T('로봇 자세를 화면에 맞췄습니다.', 'Screen matched to the robot.')); } } }),
     btn(T('TCP 이름 보내기', 'Send TCP name'), async () => { if (!need()) return; if (!c.tcpName) return setMsg(m, T('설치와 툴 창에 DART 에 등록한 TCP 이름을 적으십시오.', 'Enter the TCP name registered in DART in the Mount and Tool window.'), true); const r = await Link.send('TCP ' + c.tcpName); setMsg(m, r === 'OK TCP' ? 'TCP "' + c.tcpName + '"' : T('TCP 설정 실패', 'TCP failed'), r !== 'OK TCP'); }),
     btn('■ ' + T('로봇 정지', 'Stop robot'), () => { stopFlag = true; Link.stop(); setTimeout(() => { stopFlag = false; }, 300); setMsg(m, T('정지를 보냈습니다. 소프트웨어 정지는 보조 수단이며, 즉시 정지는 로봇의 비상정지 단추입니다.', 'Stop sent. Software stop is a backup only; use the E-stop for an immediate stop.'), true); }, 'stop'));
+  if (isEpson(c)) { const shown = r => setMsg(m, r || T('응답 없음', 'no reply'), !r || r.slice(0, 2) !== 'OK');
+    const readJ = async () => { const j = await Link.send('GETJ'); if (j && j[0] === 'J') { const v = j.slice(1).replace(/,/g, ' ').trim().split(/\s+/).map(Number); if (v.length === nJ()) { setQ(v, true); ghostPose(v); Link.jog = null; } } };
+    bs.append(btn(T('제어기 상태', 'Controller status'), async () => { if (!need()) return; shown(await Link.send('STATUS')); }),
+      btn(T('범위 안으로 (포장 자세)', 'Into range (shipping pose)'), () => { if (!need()) return; conf.hidden = false; conf.innerHTML = ''; conf.append(document.createTextNode(T('상자에서 막 꺼낸 로봇은 팔이 동작 범위 밖에 있어 다른 이동이 거절됩니다. 범위 밖 관절을 범위 안으로 몇 도 옮깁니다(속도 1 %). 로봇 주변을 정리했고 비상정지 단추에 손이 닿습니까?', 'A robot fresh out of the box sits outside its motion range, so other moves are refused. This moves the out-of-range joints a few degrees into range (speed 1 %). Is the area clear and the E-stop within reach?')));
+        const b2 = row('bs'); b2.append(btn(T('예, 옮깁니다', 'Yes, move'), async () => { conf.hidden = true; setMsg(m, T('옮기는 중… (오래 켜지 않은 로봇은 모터 충전에 약 2분)', 'Moving… (a robot left off for long charges for about 2 minutes first)')); const r = await Link.send('RECOVER'); await readJ(); shown(r); }, 'pri'), btn(T('아니오', 'No'), () => { conf.hidden = true; })); conf.append(b2); }),
+      btn(T('모터 끄기', 'Motors off'), async () => { if (!need()) return; shown(await Link.send('MOTOR OFF')); })); }
   const l1 = document.createElement('label'); l1.className = 'ck'; l1.append(ckj, document.createTextNode(' ' + T('조그 실시간 (관절을 움직이면 로봇이 저속으로 따라옴)', 'Live jog (the robot follows joint changes at low speed)')));
   const l2 = document.createElement('label'); l2.className = 'ck'; l2.append(ckr, document.createTextNode(' ' + T('재생·이동 시 로봇 구동', 'Drive the robot on play and moves')));
   body.append(g, bs, l1, l2, conf, m, lg, row('note', T('실제 로봇은 양산 설비가 아닌 연습용 로봇에서만, 사람이 옆에서 확인하며 시험하십시오.', 'Test only on a practice robot, never on production equipment, with a person watching.')));
@@ -984,6 +1001,7 @@ defWin('comm', ['통신 프로그램', 'Communication Program'], body => {
   const bs = row('bs'); bs.append(btn(T('프로그램 파일 불러오기', 'Load program file'), async () => { if (!window.SW) return; const f = await SW.pickFile('.drl,.txt,.prg,.py,.gbt'); if (!f) return; c.program = new TextDecoder().decode(f.u8); c.programName = f.name; show(); tell(T('통신 프로그램을 바꿨습니다. 로봇 파일을 저장하면 함께 남습니다', 'Program replaced. Save the robot file to keep it')); }),
     btn(T('파일로 내려받기', 'Download'), () => { if (c.program && window.SW) SW.download(c.programName || 'robot_comm.txt', 'text/plain', new TextEncoder().encode(c.program)); }), btn(T('복사', 'Copy'), () => { ta.select(); navigator.clipboard && navigator.clipboard.writeText(ta.value).catch(() => { }); }));
   body.append(nm, bs, ta, row('note', esc(c.note || '')));
+  if (isEpson(c)) body.append(row('note', T('엡손은 로봇에 넣을 통신 프로그램이 없습니다. 제어기의 Remote Ethernet(포트 5000)을 켜고 Control Device 를 Remote Ethernet 으로 한 뒤, PC 에서 epson_link.exe helper --live 를 켭니다. 주소 127.0.0.1:8770.', 'EPSON needs no program on the robot. Enable Remote Ethernet (port 5000) with Control Device = Remote Ethernet on the controller, then start "epson_link.exe helper --live" on the PC at 127.0.0.1:8770.')));
   if (c.type === 'doosan-drl-line-v2') body.append(row('note', T('PC 쪽은 sw_robot_link.exe(Rust)가 브라우저와 로봇 사이에서 줄 명령을 그대로 전달합니다. 주소 127.0.0.1:8770.', 'On the PC, sw_robot_link.exe (Rust) relays the line commands between the browser and the robot at 127.0.0.1:8770.'))); show();
 }, true);
 /* 26차(12/15 대표님 "중복되는 기능은 줄여서 간단히"): 창 두 개를 한 창으로 합친다.
