@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>엡손 로봇 연결</title>
+<style>
+  :root {
+    --bg: #eef0ec; --panel: #fbfbf8; --ink: #1d2320; --mute: #5f6963; --line: #d3d8d1;
+    --ok: #1f8a4c; --bad: #c8372d; --warn: #c98a12; --off: #b9c0ba; --accent: #0b4f6c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 "Pretendard", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 18px 28px; background: var(--ink); color: #f3f5f1; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 700; letter-spacing: -0.2px; }
+  header .sub { color: #a9b3ac; font-size: 13px; }
+  #badge { margin-left: auto; display: flex; align-items: center; gap: 10px; padding: 8px 16px;
+    border-radius: 999px; background: #2c3430; font-weight: 700; }
+  #badge .lamp { width: 14px; height: 14px; }
+  main { max-width: 1120px; margin: 0 auto; padding: 22px 28px 40px; display: grid;
+    grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  section h2 { margin: 0 0 12px; font-size: 14px; color: var(--mute); font-weight: 700; }
+  label { display: block; font-size: 13px; color: var(--mute); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 9px 10px; font: inherit; color: var(--ink); background: #fff;
+    border: 1px solid var(--line); border-radius: 7px; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: grid; grid-template-columns: 1fr 96px; gap: 10px; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  button { padding: 11px 10px; font: inherit; font-weight: 700; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  button.stop { background: var(--bad); border-color: var(--bad); }
+  button:disabled { opacity: .45; cursor: default; }
+  .lamp { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--off); flex: none; }
+  .lamp.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(31,138,76,.18); }
+  .lamp.fail { background: var(--bad); box-shadow: 0 0 0 3px rgba(200,55,45,.18); }
+  .lamp.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(201,138,18,.2); }
+  .lamp.busy { background: var(--accent); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .lamp.busy { animation: none; } }
+  ol#steps { list-style: none; margin: 0; padding: 0; }
+  ol#steps li { display: grid; grid-template-columns: 22px 150px 1fr; gap: 6px; align-items: baseline;
+    padding: 9px 0; border-top: 1px solid var(--line); }
+  ol#steps li:first-child { border-top: 0; }
+  ol#steps .lamp { position: relative; top: 1px; }
+  ol#steps .name { font-weight: 700; }
+  ol#steps .detail { color: var(--mute); font-size: 13.5px; overflow-wrap: anywhere; }
+  #flags { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .flag { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 7px; background: #fff; font-size: 13.5px; }
+  .flag small { color: var(--mute); }
+  #meta { margin-top: 12px; color: var(--mute); font-size: 13.5px; }
+  #meta b { color: var(--ink); }
+  #meta ul { margin: 6px 0 0; padding-left: 18px; }
+  #meta li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { color: var(--mute); font-weight: 700; border-top: 0; }
+  th:first-child, td:first-child { text-align: left; }
+  td.out { color: var(--bad); font-weight: 700; }
+  td.in { color: var(--ok); }
+  #tip, #actMsg { margin-top: 10px; font-size: 13.5px; color: var(--mute); overflow-wrap: anywhere; }
+  #actMsg.ok { color: var(--ok); } #actMsg.fail { color: var(--bad); }
+  .acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; align-items: end; }
+  .acts .time { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mute); }
+  .acts .time input { width: 64px; padding: 6px 8px; }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; color: var(--mute); font-size: 13.5px; }
+  pre { margin: 10px 0 0; max-height: 260px; overflow: auto; background: #1d2320; color: #cfe3d6;
+    padding: 12px; border-radius: 7px; font: 12.5px/1.5 Consolas, "D2Coding", monospace; white-space: pre-wrap; }
+  .note { color: var(--mute); font-size: 13px; margin-top: 14px; }
+  .right { display: grid; gap: 18px; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; padding: 16px; } ol#steps li { grid-template-columns: 22px 1fr; } ol#steps .detail { grid-column: 2; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>엡손 로봇 연결</h1>
+    <div class="sub" id="sub">T6-B · Remote Ethernet</div>
+  </div>
+  <div id="badge" role="status" aria-live="polite"><span class="lamp" id="badgeLamp"></span><span id="badgeText">연결 안 됨</span></div>
+</header>
+<main>
+  <section>
+    <h2>제어기</h2>
+    <form id="form">
+      <div class="row">
+        <div><label for="ip">제어기 주소</label><input id="ip" name="ip" autocomplete="off" required></div>
+        <div><label for="port">포트</label><input id="port" name="port" inputmode="numeric" required></div>
+      </div>
+      <label for="password">암호 (정하지 않았으면 비움)</label>
+      <input id="password" name="password" type="password" autocomplete="off">
+      <label for="bind">PC 쪽 랜 주소</label>
+      <select id="bind" name="bind"><option value="auto">자동으로 고름</option></select>
+      <div class="btns">
+        <button type="submit" id="btnConnect">연결</button>
+        <button type="button" id="btnDisconnect" class="ghost" disabled>끊기</button>
+      </div>
+    </form>
+    <p class="note" id="modeNote">이 화면은 연결하고 상태와 위치를 읽기만 합니다.</p>
+  </section>
+  <div class="right">
+    <section>
+      <h2>연결 단계</h2>
+      <ol id="steps"></ol>
+    </section>
+    <section>
+      <h2>제어기 상태</h2>
+      <div id="flags"></div>
+      <div id="meta">연결하면 2초마다 상태를 읽습니다.</div>
+    </section>
+    <section>
+      <h2>지금 위치</h2>
+      <table aria-label="관절 위치와 동작 범위">
+        <thead><tr><th>관절</th><th>지금</th><th>펄스</th><th>동작 범위</th><th>판정</th></tr></thead>
+        <tbody id="pose"></tbody>
+      </table>
+      <div id="tip">위치는 제어기가 동작 명령을 받을 수 있는 설정일 때 읽힙니다.</div>
+    </section>
+    <section>
+      <h2>동작</h2>
+      <div class="acts">
+        <button type="button" class="act ghost" data-act="motor_on" data-ask="모터를 켭니다. 팔에 힘이 들어갑니다. 오래 켜지 않은 로봇은 충전에 약 2분이 걸립니다.">모터 켜기</button>
+        <button type="button" class="act ghost" data-act="motor_off">모터 끄기</button>
+        <button type="button" class="act ghost" data-act="reset">오류 지우기</button>
+        <button type="button" class="act" data-act="recover" data-ask="범위 밖에 있는 관절을 범위 안으로 몇 도 옮깁니다 (속도 1 %).">범위 안으로</button>
+        <div>
+          <div class="time"><label for="time" style="margin:0">걸릴 시간</label><input id="time" value="10" inputmode="numeric"> 초</div>
+          <button type="button" class="act" data-act="front" data-ask="정면 자세(팔을 정면으로 곧게 폄, 600 mm)로 이동합니다." style="width:100%;margin-top:6px">정면 자세로</button>
+        </div>
+        <button type="button" class="stop" id="btnStop" disabled>멈춤</button>
+      </div>
+      <div id="actMsg" role="status" aria-live="polite"></div>
+      <p class="note">움직이는 동작은 저전력으로만 보냅니다. 멈춤은 멈춤 명령($Abort)을 보내는 것이며 비상정지 버튼을 대신하지 못합니다.</p>
+    </section>
+    <section>
+      <details open>
+        <summary>주고받은 글</summary>
+        <pre id="log" aria-label="주고받은 글"></pre>
+      </details>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const STEPS = ["PC 랜 주소", "제어기 응답", "Remote Ethernet 포트", "로그인", "상태 읽기"];
+const FLAGS = [["Test","시험"],["Teach","티칭"],["Auto","원격 제어 받음"],["Warning","경고"],["SError","심각한 오류"],
+  ["Safeguard","안전문 열림"],["EStop","비상정지"],["Error","오류"],["Paused","일시정지"],["Running","실행 중"],["Ready","준비됨"]];
+const JOINTS = [["J1 첫째 팔", "°"], ["J2 둘째 팔", "°"], ["J3 위아래(Z)", " mm"], ["J4 회전(U)", "°"]];
+const BAD = new Set([4,5,6,7]), WARN = new Set([3,8]);
+let timer = null, logLines = [], live = false, connected = false, acting = false, lastStatus = null, lastPose = null;
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET",
+    headers: { "X-Epson-Link": "1", "Content-Type": "application/x-www-form-urlencoded" },
+    body: body ? new URLSearchParams(body) : undefined });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function drawSteps(steps, busy) {
+  const ol = $("steps"); ol.textContent = "";
+  STEPS.forEach((name, i) => {
+    const s = steps && steps[i]; const li = el("li");
+    li.append(el("span", "lamp " + (s ? (s.state === "skip" ? "" : s.state) : (busy ? "busy" : ""))));
+    li.append(el("span", "name", (i + 1) + ". " + name));
+    li.append(el("span", "detail", s ? s.detail : (busy ? "확인하는 중" : "아직 하지 않았습니다.")));
+    ol.append(li);
+  });
+}
+function drawFlags(st) {
+  const box = $("flags"); box.textContent = "";
+  FLAGS.forEach(([en, ko], i) => {
+    const on = st && st.bits[i] === 1; const d = el("div", "flag");
+    d.append(el("span", "lamp " + (on ? (BAD.has(i) ? "fail" : WARN.has(i) ? "warn" : "ok") : "")));
+    const t = el("span", null, ko + " "); t.append(el("small", null, en)); d.append(t); box.append(d);
+  });
+}
+function drawMeta(st) {
+  const m = $("meta"); m.textContent = "";
+  if (!st) { m.textContent = "연결하면 2초마다 상태를 읽습니다."; return; }
+  m.append("오류·경고 번호 ", el("b", null, st.code || "없음"), " · 읽은 시각 ", el("b", null, new Date().toLocaleTimeString("ko-KR")));
+  if (st.code_text) m.append(el("div", null, st.code_text));
+  if (st.blockers && st.blockers.length) {
+    m.append(el("div", null, "동작 명령은 아직 받을 수 없는 상태입니다:"));
+    const ul = el("ul"); st.blockers.forEach(b => ul.append(el("li", null, b))); m.append(ul);
+  } else m.append(el("div", null, "동작 명령을 받을 수 있는 상태입니다."));
+}
+function drawPose(p) {
+  const tb = $("pose"); tb.textContent = "";
+  JOINTS.forEach(([name, unit], i) => {
+    const tr = el("tr"); tr.append(el("td", null, name));
+    if (p) {
+      const out = p.excess[i] !== 0;
+      tr.append(el("td", null, p.joint[i].toFixed(2) + unit), el("td", null, String(p.pls[i])),
+        el("td", null, p.lo[i].toFixed(1) + " ~ " + p.hi[i].toFixed(1) + unit),
+        el("td", out ? "out" : "in", out ? "범위 밖 " + (p.excess[i] > 0 ? "+" : "") + p.excess[i].toFixed(3) + unit : "범위 안"));
+    } else tr.append(el("td", null, "–"), el("td", null, "–"), el("td", null, "–"), el("td", null, "–"));
+    tb.append(tr);
+  });
+  const tip = $("tip");
+  if (!p) tip.textContent = "위치는 제어기가 동작 명령을 받을 수 있는 설정일 때 읽힙니다.";
+  else tip.textContent = "팔 끝 X " + p.world[0].toFixed(1) + " · Y " + p.world[1].toFixed(1) + " · Z " + p.world[2].toFixed(1) + " mm · U " + p.world[3].toFixed(1) + "°"
+    + (p.in_range ? "" : " — 동작 범위 밖 자세입니다(상자에서 막 꺼낸 포장 자세). 먼저 [범위 안으로]를 누르십시오.");
+}
+function setBadge(state, text) { $("badgeLamp").className = "lamp " + state; $("badgeText").textContent = text; }
+function addLog(lines) { if (!lines || !lines.length) return; logLines = logLines.concat(lines).slice(-400); $("log").textContent = logLines.join("\n"); $("log").scrollTop = 1e9; }
+function drawActs() {
+  const canMove = connected && live && lastStatus && !(lastStatus.blockers && lastStatus.blockers.length);
+  const inRange = lastPose ? lastPose.in_range : true;
+  document.querySelectorAll("button.act").forEach(b => {
+    const a = b.dataset.act; let on = connected && !acting;
+    if (a === "motor_on" || a === "recover" || a === "front") on = on && canMove;
+    if (a === "reset") on = on && live;
+    if (a === "recover") on = on && lastPose && !inRange;
+    if (a === "front") on = on && lastPose && inRange;
+    b.disabled = !on;
+  });
+  $("btnStop").disabled = !connected;
+}
+let badgeIdle = "";
+function setConnected(on, d) {
+  connected = on;
+  $("btnDisconnect").disabled = !on; $("btnConnect").textContent = on ? "다시 연결" : "연결";
+  if (on) { badgeIdle = "연결됨 · " + d.target + (d.via && d.via !== "자동" ? " (PC " + d.via + ")" : ""); setBadge("ok", badgeIdle); }
+  else { lastStatus = null; lastPose = null; drawPose(null); }
+  clearInterval(timer); timer = null;
+  if (on) timer = setInterval(poll, 2000);
+  drawActs();
+}
+async function poll() {
+  try {
+    const d = await api("/api/status");
+    if (d.connected) {
+      addLog(d.log);
+      if (d.busy !== undefined) { setBadge("busy", d.busy || "동작 중"); return; }
+      lastStatus = d.status; lastPose = d.pose;
+      drawFlags(d.status); drawMeta(d.status); drawPose(d.pose);
+      if (!acting) setBadge("ok", badgeIdle);
+      drawActs();
+    } else { setConnected(false); setBadge("fail", d.error || "연결 안 됨"); drawFlags(null); }
+  } catch (e) { setConnected(false); setBadge("fail", "연결 프로그램이 꺼졌습니다"); }
+}
+$("form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("btnConnect").disabled = true; setBadge("busy", "연결하는 중"); drawSteps(null, true);
+  try {
+    const d = await api("/api/connect", { ip: $("ip").value, port: $("port").value, password: $("password").value, bind: $("bind").value });
+    drawSteps(d.steps); addLog(d.log);
+    if (d.connected) { lastStatus = d.status; drawFlags(d.status); drawMeta(d.status); setConnected(true, d); poll(); }
+    else { setConnected(false); const f = d.steps.find(s => s.state === "fail"); setBadge("fail", "연결 안 됨 · " + (f ? f.name + " 단계" : "")); drawFlags(null); drawMeta(null); }
+  } catch (e) { setBadge("fail", "연결 프로그램이 답하지 않습니다"); }
+  $("btnConnect").disabled = false;
+});
+$("btnDisconnect").addEventListener("click", async () => {
+  try { await api("/api/disconnect", { x: 1 }); } catch (e) {}
+  setConnected(false); setBadge("", "연결 안 됨"); drawFlags(null); drawMeta(null);
+});
+document.querySelectorAll("button.act").forEach(b => b.addEventListener("click", async () => {
+  const body = { action: b.dataset.act, time: $("time").value };
+  if (b.dataset.ask) {
+    if (!confirm("실제 로봇이 움직입니다.\n\n" + b.dataset.ask + "\n\n로봇 둘레에 사람과 물건이 없고, 비상정지 버튼(없으면 로봇 전원 스위치)에 손이 닿습니까?")) return;
+    body.confirm = "yes";
+  }
+  acting = true; drawActs(); const msg = $("actMsg"); msg.className = ""; msg.textContent = b.textContent + " 진행 중…";
+  try {
+    const d = await api("/api/do", body);
+    msg.className = d.ok ? "ok" : "fail"; msg.textContent = d.msg;
+  } catch (e) { msg.className = "fail"; msg.textContent = "연결 프로그램이 답하지 않습니다."; }
+  acting = false; drawActs(); poll();
+}));
+$("btnStop").addEventListener("click", async () => {
+  try { await api("/api/stop", { x: 1 }); $("actMsg").className = "fail"; $("actMsg").textContent = "멈춤 명령을 보냈습니다."; } catch (e) {}
+});
+(async () => {
+  drawSteps(null); drawFlags(null); drawPose(null); drawActs();
+  try {
+    const i = await api("/api/info"); $("ip").value = i.ip; $("port").value = i.port; live = !!i.live;
+    $("sub").textContent = "T6-B · Remote Ethernet · " + (live ? "연결·상태·동작" : "연결·상태·위치 읽기 전용") + " · v" + i.version;
+    $("modeNote").textContent = live
+      ? "움직이는 버튼이 켜져 있습니다. 누를 때마다 확인을 묻고 저전력으로만 보냅니다."
+      : "이 화면은 연결하고 상태와 위치를 읽기만 합니다. 움직이는 버튼은 프로그램을 ui --live 로 열어야 켜집니다.";
+    i.locals.forEach(a => { const o = el("option", null, a); o.value = a; $("bind").append(o); });
+    const d = await api("/api/status");
+    if (d.connected) { if (d.status) { lastStatus = d.status; lastPose = d.pose; drawFlags(d.status); drawMeta(d.status); drawPose(d.pose); } setConnected(true, d); }
+  } catch (e) { setBadge("fail", "연결 프로그램이 답하지 않습니다"); }
+})();
+</script>
+</body>
+</html>
