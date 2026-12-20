@@ -1,0 +1,77 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<title>스타 CAD 크래프트 · 엡손 로봇 연결 도우미 (epson_link) — Star CAD Craft EPSON link</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="스타 CAD 크래프트의 [실제 로봇 연결] 창과 EPSON T6-B602S 제어기(Remote Ethernet)를 이어 주는 PC 도우미 epson_link.">
+<link rel="icon" href="../icons/cadpro-192.png">
+<style>
+body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;color:#0f172a;background:#f8fafc}
+main{max-width:820px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:22px;margin:0 0 4px;color:#1E3A8A}h2{font-size:17px;margin:28px 0 8px;color:#1E3A8A}
+.sub{color:#475569;margin:0 0 16px}
+.dl{display:inline-block;background:#1E3A8A;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;margin:4px 8px 4px 0}
+.dl.alt{background:#fff;color:#1E3A8A;border:1px solid #1E3A8A;font-weight:500}
+ol li,ul li{margin:6px 0}code,pre{font:13px Consolas,monospace;background:#eef2f7;border-radius:4px}code{padding:1px 5px}pre{padding:10px 12px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #cbd5e1;padding:5px 8px;text-align:left;vertical-align:top}th{background:#e2e8f0}
+.note{background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px 12px;font-size:14px}
+.warn{background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;font-size:14px}
+</style></head><body><main>
+<h1>엡손 로봇 연결 도우미 · epson_link</h1>
+<p class="sub"><b>스타 CAD 크래프트</b>의 로봇 작업대 &gt; [실제 로봇 연결] 창에서 EPSON T6-B602S 를 연결·조그·재생·정지합니다. CAD 는 브라우저에서 돌아 로봇에 직접 연결할 수 없으므로, 이 작은 프로그램이 내 PC 안(127.0.0.1:8770)에서 CAD 의 줄 명령을 받아 제어기의 Remote Ethernet(TCP 5000) 명령으로 바꿔 보냅니다.</p>
+<p class="warn"><b>시험 단계입니다.</b> 지금까지 가짜 제어기(<code>epson_link sim</code>, 실제 로봇 아님)로만 시험했습니다. 실제 엡손 로봇을 이 도우미로 움직이는 시험과, 게시된 CAD 페이지에서 도우미를 부르는 시험은 아직 하지 못했습니다. 실제 로봇은 비상정지 버튼에 손이 닿는 사람이 있을 때만, 낮은 속도로 시험하십시오. 화면의 정지는 멈춤 명령($Abort)이며 비상정지 버튼을 대신하지 못합니다.</p>
+<a class="dl" href="epson_link_windows_x64.exe" download>Windows 용 받기 (epson_link_windows_x64.exe, 약 1.7 MB)</a>
+<a class="dl alt" href="epson_cad_helper.bat" download>도우미 켜기 (epson_cad_helper.bat)</a>
+<a class="dl alt" href="epson_link_rpi_arm64" download>라즈베리파이 64비트</a>
+<a class="dl alt" href="epson_link_rpi_armv7" download>라즈베리파이 32비트</a>
+<a class="dl alt" href="../cadpro/index.html">CAD 열기</a>
+<p style="color:#64748b;font-size:13px">라즈베리파이 판은 실물 라즈베리파이에서 아직 돌려 보지 않았습니다.</p>
+
+<h2>쓰는 순서</h2>
+<ol>
+<li>제어기(EPSON RC+ 의 설정)에서 <b>Remote Ethernet</b>(포트 5000)을 켜고 <b>Control Device 를 Remote Ethernet</b> 으로 합니다. "감시 전용(Use only for monitoring)"이 켜져 있으면 상태 읽기만 되고 움직이지 않습니다.</li>
+<li><b>epson_link_windows_x64.exe</b> 와 <b>epson_cad_helper.bat</b> 를 같은 폴더에 받고, bat 파일을 두 번 눌러 실행합니다(<code>helper --live</code>, 시작할 때 yes 를 묻습니다).<br>
+<small>"Windows 의 PC 보호" 파란 창이 뜨면 [추가 정보] → [실행] 을 누르세요(서명 전 프로그램이라 뜨는 안내입니다).</small></li>
+<li>크롬에서 스타 CAD 크래프트를 열고, 로봇 작업대에서 <b>EPSON T6-B602S</b> 를 불러온 뒤 [실제 로봇 연결] 창에서 연결 대상을 <b>실제 로봇 (PC 도우미)</b>로 고릅니다. IP 는 제어기 주소(출고값 192.168.0.1), 포트 5000.</li>
+<li>크롬이 <b>"이 기기의 다른 앱 및 서비스에 액세스"</b>(로컬 네트워크 허용)를 물으면 <b>[허용]</b> 을 누릅니다.</li>
+<li>[연결] → 상자에서 막 꺼낸 포장 자세라면 [범위 안으로] → 조그·재생 → [정지].</li>
+</ol>
+<p class="note">로봇 없이 먼저 해 보기: 창 하나에서 <code>epson_link_windows_x64.exe sim --scenario packing --port 5905</code>(가짜 제어기), 다른 창에서 <code>epson_link_windows_x64.exe helper --live --yes --ip 127.0.0.1</code> 를 켜고, CAD 에서 IP 127.0.0.1, 포트 5905 로 연결합니다. <code>--yes</code> 는 사람 확인 질문을 건너뛰며 가짜 제어기(127.0.0.1)에서만 됩니다.</p>
+
+<h2>꼭 알아 둘 것</h2>
+<ul>
+<li><b>좌표 90° 차이.</b> CAD 의 T6 모델은 정면이 +X(J1 0° = 정면), 실제 제어기는 정면이 +Y(J1 90° = 정면)입니다. 실시간 연동은 도우미가 바꿔 보내고(제어기 J1 = CAD J1 + 90°, 제어기 Z = −CAD J3), V233.80 부터 <code>robot program</code> 의 SPEL+ 는 제어기 좌표로 나옵니다(첫머리 <code>' frame: controller</code>).</li>
+<li><b>V233.80 이전의 CAD 가 쓴 SPEL+ 프로그램은 실제 로봇에서 90° 돌아간 자리로 갑니다.</b> 그런 파일은 <code>epson_link run &lt;파일&gt; --cad-frame</code> 으로 돌려 보냅니다.</li>
+<li>두산용 도우미(sw_robot_link)와 같은 주소(127.0.0.1:8770)를 쓰므로 둘을 함께 켤 수 없습니다.</li>
+<li>PC 에 같은 대역의 랜 주소가 둘(예: Wi-Fi 와 유선) 있어 제어기에 닿지 않으면 <code>--bind &lt;PC 유선 랜 주소&gt;</code> 를 붙입니다.</li>
+</ul>
+
+<h2>안전 한도</h2>
+<ul>
+<li>움직이는 줄은 <code>helper --live</code> 일 때만 받습니다. <code>helper</code> 만 켜면 보기 전용(연결·상태·자세 읽기)입니다.</li>
+<li>항상 저전력(Power Low), Speed 기본 10 %(최대 30 %), 직선 100 mm/s 이하, 동작 범위 밖 목표는 보내지 않습니다. 동작 범위는 읽기만 하고 넓히지 않습니다.</li>
+<li>요청은 스타 CAD 페이지(<code>https://starworks-korea.github.io</code>)와 이 PC 의 페이지(127.0.0.1, localhost)에서만 받고 다른 사이트는 거절합니다(<code>--allow-origin</code> 으로 더할 수 있음).</li>
+</ul>
+
+<h2>CAD 가 보내는 줄 명령</h2>
+<table>
+<tr><th>줄</th><th>도우미가 하는 일</th></tr>
+<tr><td>(연결)</td><td>제어기 로그인, 상태 확인. 답 <code>OK EPSON …</code> 또는 <code>ERR 까닭</code>(포장 자세, 감시 전용 같은 안내 포함)</td></tr>
+<tr><td><code>PING</code> · <code>STATUS</code></td><td>상태 읽기, 오류 번호와 뜻, 못 움직이는 까닭</td></tr>
+<tr><td><code>GETJ</code> · <code>GETX</code></td><td>지금 관절 값 · 좌표(CAD 기준)</td></tr>
+<tr><td><code>MJ q1,q2,q3,q4,속도,가속</code></td><td>관절 이동(속도 °/s 를 Speed % 로 바꿈)</td></tr>
+<tr><td><code>LJ q1,q2,q3,q4,속도,가속</code></td><td>그 관절 자세까지 직선 이동</td></tr>
+<tr><td><code>RECOVER</code></td><td>범위 밖인 관절을 범위 안으로(속도 1 %)</td></tr>
+<tr><td><code>MOTOR ON</code> · <code>MOTOR OFF</code> · <code>RESET</code></td><td>모터 켜기(오래 켜지 않은 로봇은 충전 약 2분을 기다림)·끄기, 오류 지우기</td></tr>
+<tr><td><code>STOP</code></td><td>멈춤 명령($Abort). 이동 중에도 바로 나감</td></tr>
+</table>
+
+<h2>명령줄로 쓸 때</h2>
+<pre>epson_link status                  상태, 움직이지 못하는 까닭
+epson_link where                   지금 위치
+epson_link helper [--live]         스타 CAD 용 PC 도우미 (127.0.0.1:8770)
+epson_link ui [--live]             연결·제어 화면 (127.0.0.1:8765)
+epson_link run &lt;파일&gt; [--live]     스타 CAD 의 SPEL+ 프로그램 검사·보내기
+epson_link sim --scenario packing  가짜 제어기 (packing | ready | estop | monitor)</pre>
+<p style="color:#64748b;font-size:14px"><code>--live</code> 를 붙이지 않으면 보여 주기만 하고 보내지 않습니다. 인자 없이 실행하면 전체 사용법이 나옵니다.</p>
+
+<p style="color:#64748b;font-size:13px;margin-top:30px">epson_link 0.3.0 · Rust · Star CAD Craft (스타 CAD 크래프트) · ㈜스타웍스</p>
+</main></body></html>
