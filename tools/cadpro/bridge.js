@@ -3,7 +3,19 @@
 (function () {
   'use strict';
   if (!window.ipc) return;
-  const send = o => window.ipc.postMessage(JSON.stringify(o));
+  /* V233.81: 2D 파일(DXF·DWG·SVG·AI·PDF)은 어느 작업대·빈 화면에서 어떤 길로 열어도 도면(드래프팅) 새 탭으로.
+     3D 열기 길({t:'file',op:'open'})로 들어와도 이름이나 파일 머리(AC10…·0 SECTION·%PDF·<svg)로 알아보고 도면 열기로 돌림 */
+  const head2D = b64s => { try { const h = atob(String(b64s || '').slice(0, 4096)).replace(/^\uFEFF/, '');
+      if (/^AC10\d\d/.test(h)) return '.dwg'; if (/^\s*0\s*\r?\n\s*SECTION\b/.test(h) || /^\s*999\s*\r?\n/.test(h)) return '.dxf';
+      if (/^%PDF-/.test(h)) return '.pdf'; if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(h)) return '.svg'; } catch (e) {} return ''; };
+  const as2D = o => { if (!o || o.t !== 'file' || o.op !== 'open' || !o.b64) return null;
+    const nm = String(o.name || 'file'); if (/\.(dxf|dwg|svg|ai|pdf)$/i.test(nm)) return nm;
+    if (/\.(drawing_sw|part_sw|product_sw|stp|step|igs|iges|stl|obj|ply|off|3mf|glb|catpart|catproduct|catdrawing|model|fcstd)$/i.test(nm)) return null;
+    const x = head2D(o.b64); return x ? (nm.replace(/\.[A-Za-z0-9]{1,10}$/, '') || 'file') + x : null; };
+  const send = o => { const n2 = as2D(o);
+    if (n2) { if (/\.(ai|pdf)$/i.test(n2) && window.SW && window.SW.open2D) { const bin = atob(o.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); window.SW.open2D(n2, u8); return; }
+      o = { t: 'draft', c: 'open', name: n2, into: false, b64: o.b64 }; }
+    window.ipc.postMessage(JSON.stringify(o)); };
   const cmd = (c, a) => send({ t: 'cmd', c, a: a === undefined ? null : a });
   let N = null;                               // 엔진이 마지막으로 보낸 상태
   const WB_OF = { pd: 'PartDesign', gsd: 'Gsd', asm: 'Assembly', drw: 'Drafting', bg: 'Drafting' };
