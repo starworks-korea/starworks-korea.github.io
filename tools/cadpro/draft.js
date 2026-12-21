@@ -167,7 +167,27 @@
   window.drwUpdate = updateNow;
 
   let keepSel = false;   // 218판: 옮기기(gmove) 뒤 한 번은 고른 것 유지
+
+  /* V233.81: DXF·DWG 글의 AutoCAD 제어 부호를 화면 글로 — %%c→Ø, %%d→°, %%p→±, %%%→%, %%u·%%o(밑줄·윗줄) 지움, %%nnn 문자 번호,
+     MTEXT 서식(\A1; \H2.5; \W0.8; \f글꼴|…; \C1; \Q; \T; \p…; \L \O \K, { }), \S위^아래; 겹친 분수, \P 줄 나눔, \~ 빈칸, \U+XXXX 유니코드 */
+  const TXC = new Map();
+  function dxfTxt(s) {
+    if (typeof s !== 'string' || (s.indexOf('%%') < 0 && s.indexOf('\\') < 0 && s.indexOf('{') < 0 && s.indexOf('}') < 0)) return s;
+    const k = TXC.get(s); if (k !== undefined) return k;
+    let o = s.replace(/\\\\/g, '\u0003').replace(/\\\{/g, '\u0001').replace(/\\\}/g, '\u0002').replace(/\\U\+([0-9A-Fa-f]{4,5})/g, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/\\M\+[0-9A-Fa-f]{5}/g, '')
+      .replace(/\\S([^;]*?)[\^#\/]([^;]*?);/g, (m, a, b) => a + '/' + b)
+      .replace(/\\[AaHhWwQqTtCcFfp][^;\\]*;/g, '')
+      .replace(/\\[LlOoKk]/g, '')
+      .replace(/\\P/g, ' ').replace(/\\~/g, ' ')
+      .replace(/[{}]/g, '').replace(/\u0001/g, '{').replace(/\u0002/g, '}').replace(/\u0003/g, '\\')
+      .replace(/%%(\d{3})/g, (m, n) => String.fromCharCode(+n))
+      .replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%[uUoOkK]/g, '').replace(/%%%/g, '%');
+    if (TXC.size > 20000) TXC.clear(); TXC.set(s, o); return o;
+  }
+  function fixTexts(d) { (d.b || []).forEach(b => (b.T || []).forEach(t => { if (t && typeof t[4] === 'string') t[4] = dxfTxt(t[4]); })); }
   function onDrawing(d) {
+    if (d && !d.none) fixTexts(d);
     SRC = { srcs: d.srcs || [], last: d.last };
     if (d.none) { D = null; sel = null; }
     else { const same = D && D.name === d.name, kn = keepSel && same && D.n === d.n; keepSel = false; build(d); D = d; if (!same) { V.fit = true; tool = null; if (isDraft()) chkSrc(); } sel = same && sel && sel.view != null && selViews().every(j => j < (d.views || []).length) ? sel : kn && sel && sel.i != null && (sel.gv || []).every(j => j < (d.views || []).length) ? sel : null; }   // 218판: 옮긴 뒤에는 고른 묶음 그대로   // 75판: 뷰를 옮긴 뒤에도 고른 뷰들은 그대로
