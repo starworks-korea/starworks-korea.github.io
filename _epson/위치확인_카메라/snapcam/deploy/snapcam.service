@@ -1,0 +1,19 @@
+[Unit]
+Description=Robot position snapshot camera
+After=local-fs.target
+
+[Service]
+User=snapcam
+SupplementaryGroups=video
+Environment=TZ=KST-9
+ExecStart=/usr/local/bin/snapcam serve /etc/snapcam.toml
+Restart=always
+RestartSec=3
+StateDirectory=snapcam
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,49 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>로봇 위치 사진</title>
+<style>
+:root{--bg:#14181e;--card:#1e242c;--fg:#eceff3;--dim:#9aa5b1;--go:#2f7de1;--bad:#ff7a5c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Malgun Gothic","Nanum Gothic",sans-serif}
+main{max-width:1500px;margin:auto;padding:14px}h1{font-size:20px;margin:0}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;color:#fff;background:#39434f;border:0;border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer}
+button.go{background:var(--go);font-weight:700}button:disabled{opacity:.5}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
+.card{background:var(--card);border-radius:10px;padding:10px}.card h2{font-size:17px;margin:0 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card h2 button{font-size:14px;padding:4px 12px;min-height:36px;margin-left:auto}
+.pic{position:relative}.pic img{width:100%;display:block;border-radius:6px}.pic.old img{opacity:.55}
+.pic i{position:absolute;width:18px;height:18px;margin:-9px;border:3px solid #ff3030;border-radius:50%}
+.dim{color:var(--dim);font-size:14px;font-weight:400}.err{color:var(--bad);margin:6px 0;white-space:pre-wrap}
+input{font:inherit;width:90px;background:#0f1317;color:#fff;border:1px solid #4a5561;border-radius:6px;padding:6px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}#list a{color:var(--dim);font-size:13px;text-decoration:none}#list img{width:100%;border-radius:6px;display:block}
+</style><main><header><h1>로봇 위치 사진</h1><button class="go" id="go">지금 찍기</button><label><input type="checkbox" id="grid" checked style="width:auto"> 눈금</label><span id="msg" class="dim" aria-live="polite"></span></header>
+<div class="two" id="cams"></div><h2 style="font-size:17px">지난 사진</h2><div id="list"></div></main>
+<script>
+const $=i=>document.getElementById(i),K=new URLSearchParams(location.search).get('key')||'',cams={};let cal=null;
+const U=(p,o={})=>{const q=new URLSearchParams(o);if(K)q.set('key',K);const s=q.toString();return p+(s?'?'+s:'')};
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+async function api(p,o,init){const r=await fetch(U(p,o),init);return r.json()}
+function box(c){const pic=el('div',{className:'pic'}),age=el('span',{className:'dim'}),err=el('div',{className:'err'}),cb=el('button',{textContent:'눈금 맞추기'}),pan=el('div');
+ cams[c.name]={...c,pic,age,err,pan,cb,t:0};cb.onclick=()=>startCal(c.name);
+ if(!c.name.startsWith('top'))cb.hidden=true;
+ $('cams').append(el('div',{className:'card'},el('h2',{},c.title+' 카메라',age,cb),err,pic,pan))}
+function show(o){const c=cams[o.name];if(!c)return;c.err.textContent=o.ok?(o.warn||[]).join('\n'):'찍지 못했습니다: '+o.error;
+ if(o.ok){c.t=Date.now();c.w=o.width;c.h=o.height;c.pic.className='pic';c.pic.replaceChildren(el('a',{href:U(o.url),target:'_blank'},el('img',{src:U(o.url,{w:1100}),alt:c.title+' 카메라 사진'})))}
+ else{c.t=0;c.pic.classList.add('old');c.age.textContent=c.pic.childElementCount?'아래는 지난 사진입니다':''}}
+async function shot(grid){$('go').disabled=true;$('msg').textContent='찍는 중';try{const r=await api('/api/shot',{grid:grid?1:0,tag:'web'},{method:'POST'});if(!r.cams)throw Error(r.error);r.cams.forEach(show);$('msg').textContent=r.ok?'':'찍지 못한 카메라가 있습니다';list();return r}
+ catch(e){for(const c of Object.values(cams)){c.t=0;c.pic.classList.add('old');c.age.textContent='지난 사진입니다'}$('msg').textContent='연결 실패: '+e.message}finally{$('go').disabled=false}}
+async function list(){const r=await api('/api/list');$('list').replaceChildren(...(r.photos||[]).slice(0,12).map(p=>el('a',{href:U(p),target:'_blank'},el('img',{src:U(p,{w:300}),loading:'lazy',alt:''}),p.split('/').pop().replace('.jpg',''))))}
+async function startCal(n){const r=await shot(false);if(!r||!r.cams.find(c=>c.name===n)?.ok)return;const c=cams[n];cal={n,p:[]};const img=c.pic.querySelector('img');c.pic.replaceChildren(img);
+ img.onclick=e=>{const b=img.getBoundingClientRect(),H=c.h+64,px=(e.clientX-b.left)/b.width*c.w,py=(e.clientY-b.top)/b.height*H;if(py>c.h)return;
+  const dot=el('i');dot.style.left=(e.clientX-b.left)/b.width*100+'%';dot.style.top=(e.clientY-b.top)/b.height*100+'%';c.pic.append(dot);
+  const x=el('input',{type:'number',step:'any',placeholder:'X mm'}),y=el('input',{type:'number',step:'any',placeholder:'Y mm'}),q={px,py,x,y},row=el('div',{style:'margin:4px 0'},(cal.p.length+1)+'번 ',x,' ',y,' ');
+  row.append(el('button',{textContent:'빼기',onclick(){cal.p=cal.p.filter(k=>k!==q);row.remove();dot.remove()}}));cal.p.push(q);rows.append(row);x.focus()};
+ const rows=el('div'),note=el('div',{className:'err'});
+ c.pan.replaceChildren(el('p',{textContent:'로봇 좌표를 아는 자리를 사진에서 누르고 X, Y 를 적으십시오. 작업면 네 모서리 가까이 4곳 이상, 가능하면 6곳입니다. 모두 같은 높이여야 합니다.'}),rows,note,
+  el('button',{className:'go',textContent:'저장',async onclick(){if(cal.p.some(k=>k.x.value===''||k.y.value==='')){note.textContent='비어 있는 좌표가 있습니다';return}
+   const r=await post(n,cal.p.map(k=>({px:k.px,py:k.py,x:+k.x.value,y:+k.y.value})));if(!r.ok){note.textContent=r.error;return}c.pan.replaceChildren();$('grid').checked=true;await shot(true);
+   $('msg').textContent=r.points>4?'눈금 저장, 가장 큰 어긋남 '+r.max_err_px.toFixed(1)+'점':'눈금 저장 (5곳 이상 찍으면 어긋남도 알 수 있습니다)'}}),' ',
+  el('button',{textContent:'그만두기',onclick(){c.pan.replaceChildren();shot($('grid').checked)}}),' ',el('button',{textContent:'눈금 지우기',async onclick(){await post(n,[]);c.pan.replaceChildren();shot(true)}}))}
+const post=(n,points)=>api('/api/calib',{},{method:'POST',body:JSON.stringify({cam:n,width:cams[n].w,height:cams[n].h,points})});
+$('go').onclick=()=>shot($('grid').checked);
+setInterval(()=>{for(const c of Object.values(cams))if(c.t){const s=Math.round((Date.now()-c.t)/1000);c.age.textContent=s<60?s+'초 전':Math.floor(s/60)+'분 전';c.pic.classList.toggle('old',s>60)}},1000);
+api('/api/status').then(r=>{if(!r.ok){$('msg').textContent=r.error;$('go').disabled=true;return}r.cams.forEach(box);list()}).catch(e=>$('msg').textContent='연결 실패: '+e.message);
+</script></html>
