@@ -208,7 +208,7 @@
     return { nodes: R.rows.length, maxMises: +sm.toPrecision(5), maxMisesNode: nm, maxDisp: +um.toPrecision(5) }; };
   window.SWFemSummary = femSum;
   const MATS = { steel: [210000, 0.3, 'Steel'], al: [70000, 0.33, 'Aluminium'], aluminium: [70000, 0.33, 'Aluminium'], ss: [193000, 0.29, 'SUS304'], abs: [2200, 0.35, 'ABS'], pla: [3500, 0.36, 'PLA'], cfrp: [70000, 0.3, 'CFRP (quasi-iso)'] };
-  def('fem', '해석', 'add|size|thick|material|mesh [quality]|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
+  def('fem', '해석', 'add|size|thick|material|mesh [quality]|fix|disp|force|pressure|solve|modal|harmonic|response|shape|result|play|stop|vtu|video|clear …', ['구조 해석(선형 정적)을 글로: fem add → fem mesh → fem fix xmin → fem force xmax fz=-1000 → fem solve', 'Structural FEA (linear static) by text: fem add → mesh → fix xmin → force xmax fz=-1000 → solve'], async o => {
     // 12/16 대표님: 코드·터미널로 하는 해석은 알림 창(풀었습니다 등)을 띄우지 않고 상태줄·결과 글에만(화면 단추로 하면 그대로 창)
     const nt0 = window.notice; let said = '';
     window.notice = (t, x) => { if (!t) return; said = String(x != null ? x : t).replace(/\s+/g, ' ').slice(0, 300); try { const m = document.getElementById('msg'); if (m) m.textContent = said; } catch (e) { } };
@@ -219,6 +219,14 @@
       if (!J || !J.freq) throw new Error(said || T('고유 진동을 풀지 못했습니다 — fem mesh·fem material(밀도)·fem fix 를 확인하십시오', 'modal solve failed — check fem mesh, fem material and fem fix'));
       const fq = J.freq.map(f => (+f).toPrecision(5)), me = (J.meff || []).map(v => v.map(x => (+x).toFixed(3)));
       return { text: T(`고유 진동수 ${fq.join(', ')} Hz${J.sturm === 0 ? ' (스텀 검사 불일치 — 모드 수를 늘리십시오)' : ''} — fem play deform 으로 모드 흔들기, 결과 창에서 모드 고르기`, `natural frequencies ${fq.join(', ')} Hz${J.sturm === 0 ? ' (Sturm check mismatch — ask for more modes)' : ''} — fem play deform animates the mode; pick modes in the Results window`), modal: { freq_Hz: J.freq, meff_xyz: me, sturm: J.sturm, dof: J.eq } }; }
+    // 하모닉 응답(141번): 가진(힘·압력·바닥 가속) + 구속 → 모드 중첩 → 절점 응답 그래프. 키에 숫자를 못 써서 fmin·fmax·points
+    if (sub === 'harmonic' || sub === 'harm' || sub === '하모닉') { const kv = {}; ['fmin', 'fmax', 'points', 'zeta', 'modes', 'base', 'acc'].forEach(k => { if (o.kv[k] != null && o.kv[k] !== '') kv[k] = o.kv[k]; }); if (o.kv.n != null) kv.modes = o.kv.n;
+      const J = await (await femOn()).harmonic(kv); if (!J || !J.freq) throw new Error(said || T('하모닉 응답을 풀지 못했습니다 — fem mesh·fem material·가진(fem force)을 확인하십시오', 'harmonic solve failed — check fem mesh, fem material and the excitation (fem force)'));
+      const H = J.harmonic || {}, pk = (H.peaks || []).map(p => p.f_Hz + ' Hz → ' + p.amp + ' mm').join(', ');
+      return { text: T(`하모닉 응답 ${(H.range_Hz || []).join('~')} Hz · ζ ${H.zeta} · 절점 ${H.node} 봉우리: ${pk || '없음'}${(H.warn || []).length ? ' · 주의: ' + H.warn.join(' / ') : ''} — 다른 절점은 fem response node=N 또는 at=x,y,z, 창에서 「3D 에서 절점 찍기」`, `harmonic response ${(H.range_Hz || []).join('~')} Hz · zeta ${H.zeta} · node ${H.node} peaks: ${pk || 'none'}${(H.warn || []).length ? ' · note: ' + H.warn.join(' / ') : ''} — other nodes: fem response node=N or at=x,y,z`), harmonic: { natural_Hz: J.freq, ...H, dof: J.eq } }; }
+    if (sub === 'response' || sub === '응답') { const F2 = await femOn(), R = F2.response({ node: o.kv.node != null ? o.kv.node : (/^\d+$/.test(o.pos[1] || '') ? o.pos[1] : undefined), at: o.kv.at, dir: o.kv.dir, kind: o.kv.kind, csv: o.pos.includes('csv') || o.kv.csv });
+      return { text: T(`절점 ${R.node}${R.xyz ? ' (' + R.xyz.map(v => (+v).toFixed(2)).join(', ') + ')' : ''} · 방향 ${R.dir} · ${R.unit} · 봉우리: ${R.peaks.map(p => p.f_Hz + ' Hz → ' + p.amp).join(', ')}`, `node ${R.node} · dir ${R.dir} · ${R.unit} · peaks: ${R.peaks.map(p => p.f_Hz + ' Hz → ' + p.amp).join(', ')}`), response: R }; }
+    if (sub === 'shape' || sub === '모양') { const f = +(o.kv.f != null ? o.kv.f : o.pos[1]); const R = (await femOn()).harmShape(f); return { text: T(`${R.f_Hz} Hz 변형 모양 — 최대 진폭 ${R.max.toExponential(3)} mm (절점 ${R.node}), fem play deform 으로 흔들기`, `shape at ${R.f_Hz} Hz — max amplitude ${R.max.toExponential(3)} mm (node ${R.node}); fem play deform animates it`), shape: R }; }
     if (sub === 'result' || sub === '결과') { const s = femSum(); if (!s) throw new Error(T('결과가 없습니다 — fem solve 먼저', 'no result — run fem solve')); return { text: T(`최대 Mises ${s.maxMises} MPa (절점 ${s.maxMisesNode}) · 최대 변위 ${s.maxDisp} mm · 절점 ${s.nodes}`, `max Mises ${s.maxMises} MPa (node ${s.maxMisesNode}) · max displacement ${s.maxDisp} mm · ${s.nodes} nodes`) }; }
     const F = await femOn(), MD = F.model();
     if (sub === 'on' || sub === '') return { text: T('FEM 작업대', 'FEM workbench') };
@@ -258,7 +266,7 @@
       return { text: r ? T('영상 저장: ', 'video saved: ') + r.name : T('영상을 못 만들었습니다', 'video failed') }; }
     if (sub === 'view' || sub === '시점') { const a = String(o.pos[1] || 'list').toLowerCase(); if (a === 'save' || a === '저장') { const nm = F.viewSave(o.pos[2] || o.kv.name); return { text: T('시점 저장: ', 'view saved: ') + nm + T(' — fem video view=', ' — fem video view=') + nm }; }
       return { text: T('저장한 시점: ', 'saved views: ') + (Object.keys(F.views()).join(', ') || T('없음', 'none')) + ' · iso|front|back|top|bottom|left|right' }; }
-    throw new Error(T('fem 다음: add | size h | thick t [shell] | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | modal [모드 수] | result | play [deform|steps] speed= | stop | vtu | video [deform|steps] [mp4|gif] view= zoom= fps= | view save <이름> | view list | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | modal [n] | result | clear'));
+    throw new Error(T('fem 다음: add | size h | thick t [shell] | material steel|al|ss|abs|pla|cfrp | mesh | fix <면> | force <면> fx= fy= fz= | pressure <면> p= | disp <면> ux= | solve | modal [모드 수] | harmonic [fmin= fmax= points= zeta= modes= base=x|y|z acc=] | response [node=N|at=x,y,z] [dir=x|y|z|mag] [kind=u|v|a] [csv] | shape f=<Hz> | result | play [deform|steps] speed= | stop | vtu | video [deform|steps] [mp4|gif] view= zoom= fps= | view save <이름> | view list | clear', 'fem: add | size h | material … | mesh | fix <face> | force <face> fx= fy= fz= | pressure <face> p= | disp <face> ux= | solve | modal [n] | result | clear'));
     })(); } finally { window.notice = nt0; }
   });
   const RB = async (c, why) => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); const r = await SWRobotWB.run(c); if (!r || r.ok === false) throw new Error((r && r.error) || why || T('로봇 명령 실패', 'robot command failed')); return r; };
@@ -302,7 +310,7 @@
     if (sub === 'delete' || sub === '지움' || sub === 'del') { SWFem.matDelete(name); return { text: T('지움 ', 'deleted ') + name }; }
     throw new Error(T('material 다음: list · library · define · apply · delete', 'material: list · library · define · apply · delete'));
   });
-  def('analysis', '해석', 'status|on|progress [케이스] [dt:] [t0:] [t1:] [mode:]|project|project init|k open|k open <케이스>|k check|k parts|type static|nonlinear|modal|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
+  def('analysis', '해석', 'status|on|progress [케이스] [dt:] [t0:] [t1:] [mode:]|project|project init|k open|k open <케이스>|k check|k parts|type static|nonlinear|modal|harmonic|thermal|flow|em|option nlgeom= plastic= hard= inc= incmin= incmax= nmax= modes= fmin= fmax= points= zeta= base= acc=|solver web|pc|cloud [inp=swx|ccx]|model 3d|plane_stress|plane_strain|axisym|shell|beam|material|fix|disp|force|pressure|solve|modal|result|play|stop|vtu|video', ['모든 해석에 같은 조건 명령: analysis fix xmin → analysis force xmax fz=-1000 → analysis solve, 지금 상태 analysis status (AI 가 읽음)', 'One set of condition commands for every analysis: analysis fix / force / solve, analysis status for the AI'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase(), F = FE();
     // 12/18 성형해석(156번): analysis k open|folder|case <이름>|check|parts — LS-DYNA .k 읽기·점검 (Rust kdeck). 원본은 Analysis_SW, .k 는 보기·점검용
     // 12/18 기본 자료 구성: analysis project [init] — 해석마다 <Product>.<해석>.Analysis_SW 원본 + 같은 이름 폴더(solver·results·report)
@@ -434,6 +442,7 @@
     ['유동(코팅)', 'Flow (coating)', 'flow example knife'],
     ['구조 해석', 'Structural FEA', 'fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500; fem solve'],
     ['진동', 'Vibration', 'fem add; fem material al; fem mesh; fem fix xmin; fem modal 6'],
+    ['하모닉 응답', 'Harmonic response', 'fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz=-10; fem harmonic zeta=0.02; fem response dir=z'],
     ['로봇', 'Robot', 'robot list; robot load <id>'],
     ['모델링', 'Modeling', 'sketch xy; rect 0,0 100,50; exit; pad length:20; fillet r:3'],
     ['도면', 'Drawing', 'draft front; draft proj top; draft proj right; draft dim overall; draft export dxf'],
@@ -482,7 +491,7 @@
     const before = names(), m0 = msgNow(), n0 = nState;
     let r;
     // 안전장치(12/16): 명령이 끝나지 않으면 기다림을 끊고 ERR 를 돌려준다(AI·사람이 멈춘 줄 알고 계속 기다리지 않게). 풀기·영상 등 긴 일은 15분
-    const lim = /\b(solve|modal|video|mesh|play|example|export|run|load|scan)\b/i.test(line) ? 900000 : 60000;
+    const lim = /\b(solve|modal|harmonic|video|mesh|play|example|export|run|load|scan)\b/i.test(line) ? 900000 : 60000;
     let tm; const to = new Promise((_, no) => { tm = setTimeout(() => no(new Error(T(`${lim / 1000}초 안에 끝나지 않아 기다림을 멈췄습니다 — 작업은 뒤에서 계속될 수 있습니다. state 로 확인하세요`, `did not finish within ${lim / 1000} s — stopped waiting (it may still be running); check with state`))), lim); });
     try { r = await Promise.race([c.run(o), to]); clearTimeout(tm); } catch (e) { clearTimeout(tm); const m = String(e.message || e); return { ok: false, msg: m.startsWith(o.verb + ':') ? m : `${o.verb}: ${m}`, line }; }
     if (r && r.text !== undefined) return { ok: true, msg: r.text, line, read: !r.keep };   // keep: 글을 돌려주지만 모델을 바꾼 명령(asm move 등) → 매크로·.swcad 에 기록

@@ -59,17 +59,18 @@ const ANA_TB = {
   static: 'fem_def fem_mat | fem_fixed fem_disp fem_force fem_pressure fem_nbc fem_amp fem_coupling | fem_result fem_solver fem_solve fem_export',
   nonlinear: 'fem_def fem_mat | fem_fixed fem_disp fem_force fem_pressure fem_nbc fem_amp fem_coupling | fem_result fem_solver fem_solve fem_export',
   modal: 'fem_def fem_mat | fem_fixed fem_nbc fem_coupling | fem_result fem_solver fem_solve fem_export',
+  frf: 'fem_def fem_mat | fem_fixed fem_force fem_pressure fem_nbc fem_coupling | fem_result fem_solver fem_solve fem_export',   // 하모닉 응답(141번): 구속 + 가진(힘·압력), 결과 = 절점 응답 그래프
   thermal: 'fem_def fem_mat | fem_fixed fem_force fem_pressure | fem_result fem_solver fem_solve fem_export',
   em_static: 'fem_def fem_mat | fem_fixed | fem_result fem_solver fem_solve fem_export',
   flow: 'fem_def fem_mat | fem_fixed fem_disp fem_force fem_pressure fem_amp | fem_result fem_solver fem_solve fem_export',   // 유동(유동 스레드 SWFlow.enter({shell:false}) 가 있을 때) — 같은 단추가 유동 창을 엶
 };
 /* 해석 유형(물리) — 하나의 해석 작업대, 유형만 바뀜 (135·137·138번). 브라우저 = 브라우저 안 솔버로 풀리는지 */
-const PHYS = () => [['static', T('구조 — 선형 정적', 'Structural — linear static'), 1], ['nonlinear', T('구조 — 비선형 (큰 변형·소성)', 'Structural — nonlinear (large deformation, plasticity)'), 0], ['modal', T('진동 — 고유 진동수', 'Vibration — natural frequencies'), 1],
+const PHYS = () => [['static', T('구조 — 선형 정적', 'Structural — linear static'), 1], ['nonlinear', T('구조 — 비선형 (큰 변형·소성)', 'Structural — nonlinear (large deformation, plasticity)'), 0], ['modal', T('진동 — 고유 진동수 (모달)', 'Vibration — natural frequencies (modal)'), 1], ['frf', T('진동 — 하모닉 응답 (가진·주파수)', 'Vibration — harmonic response (forced, frequency sweep)'), 1],
   ['thermal', T('열전달 — 정상 상태', 'Heat transfer — steady state'), 0], ['flow', T('유동 — 2D 단면', 'Fluid flow — 2D section'), 1], ['em_static', T('전자기장', 'Electromagnetics'), 0]];
-const PHYSKEY = { static: 'static', linear: 'static', '구조': 'static', '정적': 'static', nonlinear: 'nonlinear', nl: 'nonlinear', '비선형': 'nonlinear', modal: 'modal', vibration: 'modal', '진동': 'modal', frf: 'modal',
+const PHYSKEY = { static: 'static', linear: 'static', '구조': 'static', '정적': 'static', nonlinear: 'nonlinear', nl: 'nonlinear', '비선형': 'nonlinear', modal: 'modal', vibration: 'modal', '진동': 'modal', '모달': 'modal', frf: 'frf', harmonic: 'frf', harm: 'frf', '하모닉': 'frf', '주파수응답': 'frf', '조화': 'frf',
   thermal: 'thermal', heat: 'thermal', '열': 'thermal', '열전달': 'thermal', flow: 'flow', fluid: 'flow', cfd: 'flow', '유동': 'flow', '유체': 'flow', em: 'em_static', em_static: 'em_static', '전자기': 'em_static', '전자기장': 'em_static' };
-const phys = () => { const t = MODEL.type || 'static'; return t === 'frf' ? 'modal' : t; };
-const PHYSBADGE = { static: ['구조', 'STR'], nonlinear: ['비선형', 'NL'], modal: ['진동', 'MOD'], thermal: ['열', 'HEAT'], flow: ['유동', 'FLOW'], em_static: ['전기', 'EM'] };   // [해석 종류] 단추 위 글자 — 지금 종류가 바로 보이게 (대표님 12/16)
+const phys = () => MODEL.type || 'static';
+const PHYSBADGE = { static: ['구조', 'STR'], nonlinear: ['비선형', 'NL'], modal: ['진동', 'MOD'], frf: ['하모닉', 'HARM'], thermal: ['열', 'HEAT'], flow: ['유동', 'FLOW'], em_static: ['전기', 'EM'] };   // [해석 종류] 단추 위 글자 — 지금 종류가 바로 보이게 (대표님 12/16)
 const physName = k => (PHYS().find(x => x[0] === (k || phys())) || [0, k])[1];
 function femTb() { const ex = window.FEM_TB_EXTRA || '', cr = / ?comp_result\b/.test(ex);
   if (FEM_MODE === 'mesh') return MESH_TB + ex.replace(/ ?comp_result\b/, '');
@@ -1519,6 +1520,7 @@ function placeLabels(mt) {
   MODEL.cps.forEach(c => { if (c.c && MESH.has(c.comp)) lab(c.c, `${esc(c.rp)} <small>Ø${f3(c.r * 2)}</small>`, 'rp'); });
   MODEL.dims.forEach(d => { if (d.a && d.b) lab([(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2, (d.a[2] + d.b[2]) / 2], `${esc(d.name)} = ${f3(d.val)}`, 'dm'); });
   MODEL.locals.forEach(l => lab(l.c, `${esc(l.name)} h${l.h}`, 'lc'));
+  if (typeof HARM !== 'undefined' && HARM && HARM.node != null && $id('femwin-harm')) { const q = harmNodeXYZ(HARM.node); if (q) lab(q, `● ${T('응답 절점', 'Response node')} ${HARM.node}`, 'dm'); }   /* 하모닉: 그래프를 보는 절점 표시 */
   MODEL.bcs.forEach(b => { const M = MESH.get(b.comp); if (!M || !b.seeds || !b.seeds[0]) return; lab(b.seeds[0].p, `${esc(b.name)} <small>${esc(bcText(b))}</small>`, 'bc ' + b.type); });
   const G = bcGlyphs(mt); if (G) H.unshift(G);
   if (RES) H.push(`<div class="fbar"><b>${esc(RES.col)}</b><span>${RES.hi != null && RES.hi < RES.max ? '≥ ' : ''}${f3(rHi())}</span><i></i><span>${RES.lo != null && RES.lo > RES.min ? '≤ ' : ''}${f3(rLo())}</span></div>`);
@@ -1551,6 +1553,7 @@ function hit(ray) {
 async function clickAt(cx, cy, shift, ctrl) {
   const r = rayAt(cx, cy); if (!r) return; const h = hit(r); if (!h) return tell(T('격자 면을 찍으십시오', 'Click on the mesh'));
   const M = MESH.get(h.comp);
+  if (TOOL === 'fem_harm') return harmPick(h, M);
   if (TOOL === 'fem_nset' && NSEDIT) return nsPick(h, shift, ctrl);
   if (TOOL === 'fem_rp' && RPEDIT) { let p = h.p; const sn = document.querySelector('.femdlg [data-k=snap]'); if (!sn || sn.checked) { let bd = 1e300; for (let k = 0; k < 3; k++) { const v = M.btri[h.f * 3 + k], q = [M.nodes[v * 3], M.nodes[v * 3 + 1], M.nodes[v * 3 + 2]], d = Math.hypot(q[0] - h.p[0], q[1] - h.p[1], q[2] - h.p[2]); if (d < bd) { bd = d; p = q; } } }
     const b = document.querySelector('.femdlg'); if (b) ['x', 'y', 'z'].forEach((k, i) => { const e = b.querySelector(`[data-k=${k}]`); if (e) e.value = f3(p[i]); }); if (MODEL.rps.includes(RPEDIT)) RPEDIT.p = p.slice(); draw(); return; }
@@ -1669,7 +1672,7 @@ function femMode(m, stay) { m = m === 'ana' ? 'ana' : 'mesh';
   setTimeout(paintTop, 0); return m; }
 /* 해석 유형 바꾸기 (창·글 명령 공통) */
 function setPhys(t) { const k = PHYSKEY[String(t || '').toLowerCase()] || PHYSKEY[t]; if (!k) throw new Error(T('해석 유형: ', 'analysis type: ') + PHYS().map(x => x[0]).join(' | '));
-  if (!(MODEL.type === 'frf' && k === 'modal')) MODEL.type = k; saveLS();
+  MODEL.type = k; saveLS();
   if (typeof LABEL !== 'undefined') Object.keys(THERM_IC).forEach(n => { LABEL[n] = icName(n)[1]; });
   if (k === 'flow') { if (FEM_ON || flowOn() || FEM_MODE === 'ana') flowGo(); }
   else if (flowOn()) { flowOff(); femMode('ana', true); }
@@ -1723,11 +1726,11 @@ const runWhere = () => { const v = localStorage.getItem(RUNKEY); const m = isMob
 const RUNS = { web: ['브라우저 안 (Rust)', 'In the browser (Rust)'], pc: ['내 PC (VS Code)', 'My PC (VS Code)'], cloud: ['내 클라우드', 'My cloud'], ai: ['내 AI 계정', 'My AI account'] };
 const sayBox = (t, x) => (window.notice ? notice(t, x) : tell(String(x).replace(/\n+/g, ' ')));
 async function solveWeb(run, opt) {
-  run = run || runWhere(); let inp, why = ''; const modal = opt && opt.modal; if (!modal && MODEL.type === 'modal') MODEL.type = 'static';
+  run = run || runWhere(); let inp, why = ''; const modal = opt && opt.modal; if (!modal && (MODEL.type === 'modal' || MODEL.type === 'frf')) MODEL.type = 'static';
   const solid = MODEL.parts.some(p => MESH.has(p.comp));
   if (!solid && !IMP) why = T('풀 모델이 없습니다 — 파트를 넣어 [격자 생성]을 하거나 해석 입력(.inp) 폴더를 여십시오', 'Nothing to solve — mesh a part or open an .inp folder');
   else if (!modal && solid && !MODEL.bcs.length && !MODEL.cps.length && !(MX(), MODEL.nbcs.length)) why = T('구속·하중이 하나도 없습니다 — 고정·변위·힘을 먼저 넣으십시오', 'No restraints or loads yet');
-  if (!why) { try { if (await checkStale()) return; inp = solveInput(); if (modal) inp = { name: inp.name.replace(/\.inp$/i, '') + '_modal.inp', text: toModalInp(inp.text, modal) }; } catch (e) { why = String(e.message || e); } }
+  if (!why) { try { if (await checkStale()) return; inp = solveInput(); if (modal) inp = { name: inp.name.replace(/\.inp$/i, '') + '_modal.inp', text: toModalInp(inp.text, modal, opt.harm) }; } catch (e) { why = String(e.message || e); } }
   if (why) return sayBox(T('풀기', 'Solve'), why);
   const qw = qualWarn(); if (qw) tell('⚠ ' + qw);
   if (run === 'cloud' && !(() => { try { return JSON.parse(localStorage.getItem(CLOUDKEY) || '{}').url; } catch (e) { return ''; } })()) { runDlg(); return sayBox(T('풀기 — 내 클라우드', 'Solve — My cloud'), T('휴대폰·태블릿은 서버(내 클라우드)에서 풉니다. 열린 창에서 「내 클라우드」 주소와 키를 넣고 [풀기]를 다시 누르십시오. 키는 이 기기 브라우저에만 저장됩니다.', 'Phones and tablets solve on a server (My cloud). Enter the cloud address and key in the window, then press Solve again. The key stays in this browser.')); }
@@ -1736,7 +1739,7 @@ async function solveWeb(run, opt) {
     let o; try { o = await SWCode.pcSolve(inp, t => tell(t)); } catch (e) { o = { err: String(e.message || e) }; } finally { busy(false); }
     if (o.err) { await dl(inp.name, inp.text); return sayBox(T('풀기 실패 — 내 PC', 'Solve failed — My PC'), o.err + T(`\n\n해석 입력을 내려받았습니다: ${inp.name}`, `\n\nThe input was downloaded: ${inp.name}`)); }
     let J = {}; try { J = JSON.parse(o.json || '{}'); } catch (e) { }
-    const base = inp.name.replace(/\.inp$/i, ''); await loadFolder([{ name: base + '.frd', path: 'My_PC/' + base + '.frd', text: o.frd }], true);
+    const base = inp.name.replace(/\.inp$/i, ''); LASTFRD = o.frd; await loadFolder([{ name: base + '.frd', path: 'My_PC/' + base + '.frd', text: o.frd }], true);
     tell(T(`내 PC 에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved on my PC in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)}`, ` · ${fmtN(J.eq)} DOF`) : '') + (J.solver ? ' · ' + J.solver : '') + (qw ? ' · ⚠ ' + qw : ''));
     if (qw) J.meshWarn = qw; return J; }
   if (run === 'pc') { await dl(inp.name, inp.text); return sayBox(T('풀기 — 내 PC', 'Solve — My PC'), T(`해석 입력을 내려받았습니다: ${inp.name}\n· VS Code(스타캐드 크래프트 확장) 안에서 열면 같은 Rust 솔버가 내 PC 에서 바로 풉니다\n· 지금 여기서 풀려면 [해석 옵션·솔버 설정] → 「브라우저 안 (Rust)」`, `Downloaded the input: ${inp.name}\n· Inside VS Code (StarCAD Craft extension) the same Rust solver runs on your PC\n· To solve here: Options & Solver → In the browser (Rust)`)); }
@@ -1747,7 +1750,7 @@ async function solveWeb(run, opt) {
   let out; try { out = run === 'cloud' ? await solveCloud(inp) : await solveBrowser(inp); } catch (e) { out = { err: String(e.message || e) }; } finally { clearInterval(tick); busy(false); }
   if (out.err) return sayBox(T('풀기 실패', 'Solve failed'), out.err);
   let J = {}; try { J = JSON.parse(out.json || '{}'); } catch (e) { }
-  await loadFolder([{ name: base + '.frd', path: RUNS[run][1].replace(/\W+/g, '_') + '/' + base + '.frd', text: out.frd }], true);
+  LASTFRD = out.frd; await loadFolder([{ name: base + '.frd', path: RUNS[run][1].replace(/\W+/g, '_') + '/' + base + '.frd', text: out.frd }], true);
   const rf = (J.rf || []).map(r => (r.node ? 'RP ' + r.node : r.set) + ' RF ' + r.rf.map(v => (+v).toFixed(1)).join(', ') + ' N').join(' · ');
   tell(T(`${RUNS[run][0]}에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved ${RUNS[run][1].toLowerCase()} in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)} · 반복 ${J.iter}회`, ` · ${fmtN(J.eq)} DOF · ${J.iter} iterations`) : '') + (out.mem ? ` · ${(out.mem / 1048576).toFixed(0)} MB` : '') + (qw ? ' · ⚠ ' + qw : '') + (rf ? ' · ' + rf : '') + ((J.warn || []).length ? ' · ' + T('주의: ', 'note: ') + J.warn.join(' / ') : '') + (J.freq ? ' · ' + T('고유 진동수 ', 'natural frequencies ') + J.freq.map(f => (+f).toPrecision(5)).join(', ') + ' Hz' + (J.sturm === 0 ? T(' (스텀 검사 불일치 — 모드 수를 늘리십시오)', ' (Sturm check mismatch — ask for more modes)') : '') : ''));
   if (qw) J.meshWarn = qw;
@@ -1772,7 +1775,10 @@ function runDlg() {
   const cur = runWhere(), opt = k => `<label style="display:block;margin:3px 0"><input type=radio name=femrun value=${k}${k === cur ? ' checked' : ''}> ${T(...RUNS[k])}</label>`;
   const P = phys(), O = optGet(), ck = (k, l) => `<label><input type=checkbox data-k=${k}${O[k] ? ' checked' : ''}> ${l}</label> `;
   const top = `<p class=nt><b>${T('해석 옵션', 'Analysis options')}</b> — ${esc(physName(P))}</p>` + (P === 'nonlinear' ? ck('nlgeom', T('큰 변형 (NLGEOM)', 'Large deformation (NLGEOM)')) + ck('plastic', T('소성 (소재 σy 사용)', 'Plasticity (uses σy)')) + '<br>' + inp('hard', T('경화 기울기 H ', 'Hardening H '), O.hard, 'MPa', 60) + '<br>' + inp('inc', T('첫 증분 ', 'First increment '), O.inc, '', 55) + inp('incmin', T('최소 ', 'min '), O.incmin, '', 60) + inp('incmax', T('최대 ', 'max '), O.incmax, '', 55) + inp('nmax', T('증분 수 한도 ', 'Max increments '), O.nmax, '', 50)
-    : P === 'modal' ? inp('modes', T('모드 수 ', 'Number of modes '), O.modes, '', 50)
+    : P === 'modal' ? inp('modes', T('모드 수 ', 'Number of modes '), O.modes, '', 50) + `<p class=nt>${T('구속(지점)이 없어도 풉니다 — 강체 모드(0 Hz) 6개가 앞에 나옵니다', 'Solves without supports too — 6 rigid-body modes (0 Hz) come first')}</p>`
+    : P === 'frf' ? inp('modes', T('모드 수 ', 'Number of modes '), O.modes, '', 50) + '<br>' + inp('fmin', T('주파수 최소 ', 'Frequency min '), O.fmin, 'Hz', 70) + inp('fmax', T('최대 ', 'max '), O.fmax, 'Hz', 70) + inp('points', T('점 수 ', 'Points '), O.points, '', 55) + '<br>' + inp('zeta', T('감쇠비 ζ ', 'Damping ratio ζ '), O.zeta, '', 60)
+      + `<br><label>${T('바닥 가속(지지점 흔들기) ', 'Base acceleration ')}<select data-k=base>${[['', T('없음', 'none')], ['x', 'X'], ['y', 'Y'], ['z', 'Z']].map(([v, l]) => `<option value="${v || 'none'}"${(O.base || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label> ` + inp('acc', '', O.acc, 'mm/s²', 70)
+      + `<p class=nt>${T('모드 중첩법 (ANSYS Harmonic Response 와 같은 방식). 최대 0 = 자동(가장 높은 모드의 80 %). 가진 = [힘]·[압력] 단추 또는 바닥 가속(9810 mm/s² = 1 G). 풀고 나면 절점을 찍어 응답 그래프를 봅니다', 'Mode superposition (as in ANSYS Harmonic Response). max 0 = auto (80 % of the highest mode). Excitation = Force / Pressure or base acceleration (9810 mm/s² = 1 G). After solving, pick a node to plot its response')}</p>`
     : P === 'thermal' ? `<p class=nt>${T('정상 상태 열전달 (온도 고정·열량·열유속). 소재에 열전도율 k(W/m·K) 필요. 과도(시간) 해석은 AI 에게', 'Steady-state heat transfer. Materials need conductivity k (W/m·K). Transient: ask the AI')}</p>`
     : P === 'em_static' ? `<label>${T('전자기 종류 ', 'EM type ')}<select data-k=emtype>${Object.keys(EMTYPES).map(k => `<option value=${k}${O.emtype === k ? ' selected' : ''}>${T(...EMTYPES[k])}</option>`).join('')}</select></label><p class=nt>${T('포트란 솔버 라이브러리 MOD-007 swx_em (3D 사면체). 조건 = [전위 고정], 소재 = εr·σe·μr·Br. 자석은 공기 상자(부품 크기 ~10배)를 함께 격자로', 'Fortran solver library MOD-007 swx_em (3D tetra). Condition = Fixed Potential; material = εr·σe·μr·Br. Magnets need an air box ~10x')}</p>`
     : `<p class=nt>${T('선형 정적 — 따로 고를 옵션 없음 (요소 차수는 [격자 크기])', 'Linear static — no options (element order: Mesh Size)')}</p>`);
@@ -1781,7 +1787,7 @@ function runDlg() {
     ${opt('ai')}<p class=nt>${T('Claude·GPT 키 (시험 중)', 'Claude/GPT key (testing)')}</p>
     <div class=row><span>${T('.inp 솔버', '.inp solver')}</span><select data-k=sv><option value=swx${MODEL.solver === 'swx' ? ' selected' : ''}>${T('SWX-FE 자체 포트란 (수식 관리 · 2D)', 'SWX-FE own Fortran (2D)')}</option><option value=ccx${(MODEL.solver || 'ccx') === 'ccx' ? ' selected' : ''}>${T('CalculiX (포트란·C 오픈 소스 · 3D·비선형·열)', 'CalculiX (Fortran/C open source · 3D, nonlinear, heat)')}</option></select></div>
     <p class=nt>${T('키·주소는 이 브라우저에만 저장됩니다.', 'Key and URL stay in this browser only.')}</p>`, b => {
-    const o = {}; ['nlgeom', 'plastic'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e) o[k] = e.checked; }); ['hard', 'inc', 'incmin', 'incmax', 'nmax', 'modes', 'emtype'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e && e.value !== '') o[k] = e.value; }); try { optSet(o); } catch (e) { tell(e.message); return false; }
+    const o = {}; ['nlgeom', 'plastic'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e) o[k] = e.checked; }); ['hard', 'inc', 'incmin', 'incmax', 'nmax', 'modes', 'emtype', 'fmin', 'fmax', 'points', 'zeta', 'base', 'acc'].forEach(k => { const e = b.querySelector('[data-k=' + k + ']'); if (e && e.value !== '') o[k] = e.value; }); try { optSet(o); } catch (e) { tell(e.message); return false; }
     const v = (b.querySelector('input[name=femrun]:checked') || {}).value || 'pc'; localStorage.setItem(RUNKEY, v);
     localStorage.setItem(CLOUDKEY, JSON.stringify({ url: b.querySelector('[data-k=url]').value.trim(), key: b.querySelector('[data-k=key]').value.trim() }));
     const sv = b.querySelector('[data-k=sv]').value; if (sv !== MODEL.solver) { MODEL.solver = sv; saveLS(); if (SH) SW.send({ t: 'fem', op: 'solver', name: sv }); }
@@ -1791,17 +1797,19 @@ function runDlg() {
 }
 ACT.fem_solver = () => (phys() === 'flow' && window.SWFlow ? (() => { try { return SWFlow.open('option'); } catch (e) { return SWFlow.open('step'); } })() : runDlg());
 /* 해석 옵션 (MODEL.opt) — 창·글 명령(analysis option …) 공통 */
-const OPT0 = { nlgeom: true, plastic: true, hard: 0, inc: 0.1, incmin: 1e-5, incmax: 0.25, nmax: 100, modes: 10, emtype: 'electrostatic' };
+const OPT0 = { nlgeom: true, plastic: true, hard: 0, inc: 0.1, incmin: 1e-5, incmax: 0.25, nmax: 100, modes: 10, emtype: 'electrostatic', fmin: 0, fmax: 0, points: 200, zeta: 0.02, base: '', acc: 9810 };
 const EMTYPES = { electrostatic: ['정전기 (εr)', 'Electrostatic (εr)'], current: ['통전 — 직류 전류 (σe)', 'DC current (σe)'], magnetostatic: ['정자기 — 영구 자석 (μr, Br)', 'Magnetostatic (μr, Br)'] };
 function optGet() { const o = Object.assign({}, OPT0, MODEL.opt || {}); if (MODEL.modal && +MODEL.modal.n) o.modes = +MODEL.modal.n; return o; }
 function optSet(o) { const c = Object.assign({}, OPT0, MODEL.opt || {}), B = v => v === true || /^(1|on|yes|true|켬|예)$/i.test(String(v));
   Object.keys(o || {}).forEach(k0 => { const v = o[k0], k = k0 === 'inc0' || k0 === 'first' ? 'inc' : k0; if (k === 'nlgeom' || k === 'plastic') c[k] = B(v);
     else if (k === 'emtype') { const e = String(v).toLowerCase(), m = { es: 'electrostatic', electro: 'electrostatic', '정전기': 'electrostatic', dc: 'current', '통전': 'current', mag: 'magnetostatic', magnet: 'magnetostatic', '정자기': 'magnetostatic' }[e] || e; if (!EMTYPES[m]) throw new Error('emtype = electrostatic | current | magnetostatic'); c.emtype = m; }
-    else if (k in OPT0) { const n = +v; if (!isFinite(n) || n < 0) throw new Error(k + ' = ' + v); c[k] = k === 'nmax' || k === 'modes' ? Math.max(1, Math.round(n)) : n; }
-    else throw new Error(T('모르는 옵션: ', 'unknown option: ') + k + ' (nlgeom plastic hard inc incmin incmax nmax modes emtype)'); });
+    else if (k === 'base') { const e = String(v).toLowerCase(); if (!/^(x|y|z|none|off|0|없음|)$/.test(e)) throw new Error('base = x | y | z | none'); c.base = /^[xyz]$/.test(e) ? e : ''; }
+    else if (k === 'zeta') { let n = +v; if (!isFinite(n) || n < 0) throw new Error('zeta = ' + v); if (n >= 1) n /= 100; c.zeta = n; }
+    else if (k in OPT0) { const n = +v; if (!isFinite(n) || n < 0) throw new Error(k + ' = ' + v); c[k] = k === 'nmax' || k === 'modes' ? Math.max(1, Math.round(n)) : k === 'points' ? Math.max(2, Math.min(5000, Math.round(n))) : n; }
+    else throw new Error(T('모르는 옵션: ', 'unknown option: ') + k + ' (nlgeom plastic hard inc incmin incmax nmax modes emtype fmin fmax points zeta base acc)'); });
   if (!(c.inc > 0 && c.incmax > 0 && c.inc <= 1 && c.incmax <= 1)) throw new Error(T('증분은 0 보다 크고 1 이하', 'increments must be in (0, 1]'));
   MODEL.opt = c; MODEL.modal = Object.assign({}, MODEL.modal || {}, { n: c.modes }); saveLS(); redrawTree(); return c; }
-const optText = () => { const o = optGet(), P = phys(); return P === 'nonlinear' ? `NLGEOM ${o.nlgeom ? 'on' : 'off'} · ${T('소성', 'plastic')} ${o.plastic ? 'on' : 'off'}${o.hard ? ' H ' + o.hard : ''} · inc ${o.inc}/${o.incmin}/${o.incmax} ×${o.nmax}` : P === 'modal' ? T('모드 ', 'modes ') + o.modes : P === 'em_static' ? T(...EMTYPES[o.emtype] || EMTYPES.electrostatic).replace(/ \(.*/, '') : ''; };   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
+const optText = () => { const o = optGet(), P = phys(); return P === 'nonlinear' ? `NLGEOM ${o.nlgeom ? 'on' : 'off'} · ${T('소성', 'plastic')} ${o.plastic ? 'on' : 'off'}${o.hard ? ' H ' + o.hard : ''} · inc ${o.inc}/${o.incmin}/${o.incmax} ×${o.nmax}` : P === 'modal' ? T('모드 ', 'modes ') + o.modes : P === 'frf' ? T('모드 ', 'modes ') + o.modes + ` · ${o.fmin || 0}~${o.fmax || T('자동', 'auto')} Hz · ζ ${o.zeta}${o.base ? ' · ' + T('바닥 가속 ', 'base ') + o.base.toUpperCase() : ''}` : P === 'em_static' ? T(...EMTYPES[o.emtype] || EMTYPES.electrostatic).replace(/ \(.*/, '') : ''; };   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
 function solveInput() {   // → {name, text} (읽은 .inp 그대로 또는 고친 것, 아니면 CAD 정의로 만든 것)
   if (IMP && IMP.fmt === 'k' && !MODEL.parts.some(p => MESH.has(p.comp))) throw new Error(T('LS-DYNA .k 는 이 화면의 솔버(정적·진동·열)로 풀지 않습니다 — 성형 솔버(LS-DYNA·swform)로 푸십시오 (154번)', 'LS-DYNA .k is not solved by this solver — use LS-DYNA or swform'));
   if (IMP && IMP.text && !MODEL.parts.some(p => MESH.has(p.comp))) return { name: IMP.name.split('/').pop(), text: impChanged() ? impExportText() : (IMP.lines ? IMP.lines.join('\n') : IMP.text) };
@@ -1814,6 +1822,7 @@ async function emSolve() { let inp; try { if (await checkStale()) return; inp = 
 ACT.fem_solve = () => {
   const run = runWhere(), P = phys();
   if (P === 'modal') return modalRun(optGet().modes);
+  if (P === 'frf') return harmRun();
   if (P === 'em_static') return emSolve();
   if (0) return sayBox(T('풀기 — 전자기장', 'Solve — EM'), T('전자기장(정전기·통전·정자기)은 AI 가 라이브러리 MOD-007 swx_em 으로 풉니다.\n왼쪽 글 명령 창에 「전자기장 해석 — 무엇을(코일·자석·전극), 재질, 전류·전압」을 적어 주십시오.', 'EM is solved by the AI with library MOD-007 swx_em. Describe the problem in the command window.'));
   if (P === 'flow' && window.SWFlow) return SWFlow.open('solve');
@@ -1959,7 +1968,7 @@ function nbcWords(c) { const ks = Object.keys(c.v || {}).map(Number).sort(); con
 /* 시간 이력 (진폭 곡선) — 시간, 배율 표 + 그래프 */
 function ampSvg(pts) { if (!pts.length) return ''; const W = 300, H = 120, t0 = Math.min(...pts.map(p => p[0])), t1 = Math.max(...pts.map(p => p[0])) || 1, v0 = Math.min(0, ...pts.map(p => p[1])), v1 = Math.max(...pts.map(p => p[1]), v0 + 1e-9);
   const X = t => 30 + (t - t0) / ((t1 - t0) || 1) * (W - 40), Y = v => H - 18 - (v - v0) / ((v1 - v0) || 1) * (H - 30);
-  return `<svg width="${W}" height="${H}" style="background:#fff;border:1px solid #ccd"><line x1="30" y1="${Y(0)}" x2="${W - 10}" y2="${Y(0)}" stroke="#999"/><line x1="30" y1="8" x2="30" y2="${H - 18}" stroke="#999"/><polyline fill="none" stroke="#1d4ed8" stroke-width="2" points="${pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>${pts.length <= 60 ? pts.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.5" fill="#dc2626"/>`).join('') : ''}<text x="32" y="${H - 4}" font-size="10">t ${f3(t0)}</text><text x="${W - 10}" y="${H - 4}" font-size="10" text-anchor="end">${f3(t1)}</text><text x="2" y="12" font-size="10">${+v1.toPrecision(3)}</text></svg>`; }
+  return `<svg width="${W}" height="${H}" style="background:#fff;border:1px solid #ccd"><line x1="30" y1="${Y(0)}" x2="${W - 20}" y2="${Y(0)}" stroke="#999"/><line x1="30" y1="8" x2="30" y2="${H - 18}" stroke="#999"/><polyline fill="none" stroke="#1d4ed8" stroke-width="2" points="${pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>${pts.length <= 60 ? pts.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.5" fill="#dc2626"/>`).join('') : ''}<text x="32" y="${H - 4}" font-size="10">t ${f3(t0)}</text><text x="${W - 10}" y="${H - 4}" font-size="10" text-anchor="end">${f3(t1)}</text><text x="2" y="12" font-size="10">${+v1.toPrecision(3)}</text></svg>`; }
 const parsePts = s => String(s || '').split(/\r?\n|;/).map(l => l.trim().split(/[\s,\t]+/).map(Number)).filter(a => a.length >= 2 && isFinite(a[0]) && isFinite(a[1])).map(a => [a[0], a[1]]).sort((a, b) => a[0] - b[0]);
 function ampDlg(a, fresh) { MX();
   const b = dlg(T('시간 이력 — ', 'Time History — ') + a.name, `<p class="nt">${T('한 줄에 "시간, 배율". 구속·하중 값 × 배율이 그 시간의 값입니다 (CalculiX *AMPLITUDE). 시간은 해석 단계 안의 시간 (C(T) 입력은 0 → 1)', 'One "time, factor" per line. Value × factor at that time (CalculiX *AMPLITUDE). Time is the step time')}</p>`
@@ -2064,18 +2073,21 @@ const RHO = [[/steel|강|sm45|s45c|ss400|scm/i, 7.85e-9], [/sus|stainless|스테
 function rhoOf(name, E) { const p = MODEL.parts.find(q => name && ('M_' + String(q.name).replace(/[^A-Za-z0-9_]+/g, '_')).toUpperCase() === name.toUpperCase()); if (p && +p.rho > 0) return +p.rho;
   const key = (p && p.mat) || name || ''; for (const [re, r] of RHO) if (re.test(key)) return r;
   return E > 150000 ? 7.85e-9 : E > 50000 ? 2.7e-9 : E > 0 && E < 10000 ? 1.1e-9 : 7.85e-9; }
-function toModalInp(text, n) {
+function toModalInp(text, n, harm) {
   const L = text.split(/\r?\n/), o = []; let i = 0, mat = '', hasRho = /^\*DENSITY/im.test(text);
   const kw = l => /^\*[^*]/.test(l.trim()), dat = () => { const d = []; while (i < L.length && !kw(L[i])) d.push(L[i++]); return d; };
   o.push('** 고유 진동 해석 (CAD fem modal) — CalculiX *FREQUENCY. 같은 파일을 ccx 나 저장소 모듈 MOD-006 swx_modal 로도 풂');
   while (i < L.length) { const l = L[i], u = l.trim().toUpperCase();
     if (u.startsWith('*MATERIAL')) { mat = (/NAME\s*=\s*([^,\s]+)/i.exec(l) || [])[1] || ''; o.push(l); i++; continue; }
     if (u.startsWith('*ELASTIC')) { o.push(l); i++; const d = dat(); o.push(...d); if (!hasRho) { const E = parseFloat((d.find(x => x.trim() && !x.trim().startsWith('**')) || '').split(',')[0]); o.push('*DENSITY', String(rhoOf(mat, E))); } continue; }
-    if (u === '*STEP' || u.startsWith('*STEP,')) { i++; const bl = []; let cur = '';
+    if (u === '*STEP' || u.startsWith('*STEP,')) { i++; const bl = [], cl = [], dl2 = []; let cur = '';
       while (i < L.length && !L[i].trim().toUpperCase().startsWith('*END STEP')) { const t = L[i].trim(), tu = t.toUpperCase(); i++;
         if (kw(t)) { cur = tu.split(',')[0]; continue; } if (!t || t.startsWith('**')) continue;
-        if (cur === '*BOUNDARY') { const f = t.split(',').map(x => x.trim()); if (f.length < 4 || !(+f[3])) bl.push(f.slice(0, 3).join(', ')); } }
-      i++; o.push('*STEP', '*FREQUENCY, STORAGE=YES', String(n)); if (bl.length) o.push('*BOUNDARY', ...bl); o.push('*NODE FILE', 'U', '*END STEP'); continue; }
+        if (cur === '*BOUNDARY') { const f = t.split(',').map(x => x.trim()); if (f.length < 4 || !(+f[3])) bl.push(f.slice(0, 3).join(', ')); }
+        else if (harm && cur === '*CLOAD') cl.push(t); else if (harm && cur === '*DLOAD') dl2.push(t); }
+      i++; o.push('*STEP', '*FREQUENCY, STORAGE=YES', String(n)); if (bl.length) o.push('*BOUNDARY', ...bl); o.push('*NODE FILE', 'U', '*END STEP');
+      if (harm) { o.push('** 하모닉 응답 (모드 중첩) — 가진 하중', '*STEP', '*STEADY STATE DYNAMICS', `${harm.f1}, ${harm.f2}, ${harm.np}, 1.`, '*MODAL DAMPING', `1, ${n}, ${harm.zeta}`); if (cl.length) o.push('*CLOAD', ...cl); if (dl2.length) o.push('*DLOAD', ...dl2); o.push('*NODE FILE', 'U', '*END STEP'); harm.loads = cl.length + dl2.length; }
+      continue; }
     o.push(l); i++; }
   return o.join('\n');
 }
@@ -2165,7 +2177,108 @@ async function importK(name, text, others) {
 function kSummary() { if (!IMP || IMP.fmt !== 'k') return null; const J = IMP.kj; return { name: IMP.name, ctrl: IMP.ctrl, parts: J.parts, contacts: J.contacts, motions: J.motions, rloads: J.rloads, checks: J.checks, stat: J.stat }; }
 ACT.fem_open_k = async () => { const L = await pickTexts('.k,.key,.dyn'); if (!L.length) return; const main = L.find(f => KCASE.test(f.text)) || L[0];
   try { await importK(main.name, main.text, L.filter(f => f !== main)); } catch (e) { tell(T('.k 를 읽지 못했습니다: ', 'Cannot read .k: ') + (e.message || e)); } };
-window.SWFem = { midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; saveLS(); redrawTree(); } return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+/* ───── 하모닉 응답 (141번 기획서) — ANSYS Harmonic Response 의 모드 중첩법과 같은 방식 ─────
+   [풀기] = 고유 진동을 한 번 풀고(모드 φ·진동수·모드 힘 P_k = φᵀF), 응답은 화면에서 계산(femharm.js SWHarm) → 절점·주파수 범위·감쇠를 바꿔도 다시 풀지 않음.
+   가진 = [힘]·[압력] 또는 바닥 가속(해석 옵션). 구속 = [고정](없으면 자유 물체). 결과 = 절점을 찍어 진폭·위상–주파수 그래프 */
+let LASTFRD = '', HARM = null;
+const harmOpt = () => { const o = optGet(); return { n: o.modes, f1: +o.fmin || 0, f2: +o.fmax || 0, np: o.points, zeta: +o.zeta || 0, base: o.base || '', acc: +o.acc || 0 }; };
+async function harmRun(o) {
+  if (!window.SWHarm) throw new Error(T('하모닉 계산 파일(femharm.js)이 없습니다', 'femharm.js is missing'));
+  if (o && Object.keys(o).length) optSet(o);
+  const h = harmOpt(), n = Math.max(1, Math.min(50, h.n)); if (runWhere() === 'cloud') return sayBox(T('풀기 — 하모닉 응답', 'Solve — harmonic'), T('하모닉 응답은 「브라우저 안」이나 「내 PC(VS Code)」의 Rust 솔버로 풉니다 — [해석 옵션·솔버 설정]에서 실행 위치를 바꾸십시오', 'Harmonic response runs on the Rust solver (In the browser or My PC) — change it in Options & Solver'));
+  const hi = { f1: h.f1 || 1, f2: h.f2 || 10000, np: h.np, zeta: h.zeta };
+  const J = await solveWeb(runWhere(), { modal: n, harm: hi }); MODEL.type = 'frf'; MODEL.modal = { ...(MODEL.modal || {}), n };
+  if (!J || !J.freq) return J;
+  if (!J.pmod) { sayBox(T('하모닉 응답', 'Harmonic response'), T('이 솔버는 모드 힘을 내지 않습니다 — 브라우저 안 솔버(최신 판)로 푸십시오', 'This solver did not return modal forces — use the in-browser solver')); return J; }
+  const M = SWHarm.parseModes(LASTFRD), fmaxMode = Math.max(...J.freq);
+  const f2 = h.f2 > 0 ? h.f2 : Math.max(1, +(fmaxMode * 0.8).toPrecision(3)), f1 = h.f1 > 0 && h.f1 < f2 ? h.f1 : +(f2 / 200).toPrecision(2);
+  const b = h.base && h.acc ? ['x', 'y', 'z'].map(k => k === h.base ? h.acc : 0) : null;
+  HARM = { M, freq: J.freq.map(Number), pmod: J.pmod.map(Number), gamma: J.gamma, zeta: h.zeta, base: b, baseDir: h.base, acc: h.acc, f1, f2, np: h.np, node: null, dir: 'mag', kind: 'u', log: true, loads: hi.loads || 0, warn: [] };
+  if (!HARM.loads && !b) HARM.warn.push(T('가진이 없습니다 — [힘]·[압력]을 넣거나 해석 옵션에서 바닥 가속을 고르십시오', 'No excitation — add a Force / Pressure or pick a base acceleration in the options'));
+  if (fmaxMode < 1.5 * f2) HARM.warn.push(T(`가장 높은 모드 ${fmaxMode.toPrecision(4)} Hz 가 범위 최대의 1.5배보다 낮습니다 — 모드 수를 늘리면 더 정확합니다`, `Highest mode ${fmaxMode.toPrecision(4)} Hz is below 1.5 × the range maximum — more modes give a better answer`));
+  MODEL.frf = { f1, f2, np: h.np, damp: { zeta: h.zeta }, base: h.base ? { dir: h.base, acc: h.acc } : undefined, out: null }; saveLS();
+  // 처음 보여 줄 절점 = 범위 안 첫 봉우리에서 가장 크게 움직이는 곳
+  const fpk = HARM.freq.find(f => f > f1 && f < f2) || (f1 + f2) / 2; try { HARM.node = SWHarm.shape(HARM, M, fpk).node; } catch (e) { HARM.node = M.ids[0]; }
+  harmDlg(); const R = harmCurve(), pk = R ? SWHarm.peaks(R.f, R.y).slice(0, 3) : [];
+  J.harmonic = { node: HARM.node, range_Hz: [f1, f2], zeta: h.zeta, peaks: pk.map(p => ({ f_Hz: +p.f.toPrecision(6), amp: +p.amp.toPrecision(5) })), warn: HARM.warn };
+  return J;
+}
+const HKIND = () => ({ u: [T('변위', 'Displacement'), 'mm'], v: [T('속도', 'Velocity'), 'mm/s'], a: [T('가속도', 'Acceleration'), 'mm/s²'] });
+const harmHM = () => ({ freq: HARM.freq, pmod: HARM.pmod, gamma: HARM.gamma, zeta: HARM.zeta, base: HARM.base });
+function harmCurve() { if (!HARM || HARM.node == null) return null; const fs = SWHarm.freqList(harmHM(), HARM.f1, HARM.f2, HARM.np), R = SWHarm.frf(harmHM(), HARM.M, HARM.node, fs, HARM.kind); if (!R) return null;
+  const d = HARM.dir; R.y = d === 'x' ? R.x : d === 'y' ? R.y : d === 'z' ? R.z : R.mag; R.p = d === 'x' ? R.px : d === 'y' ? R.py : d === 'z' ? R.pz : null; return R; }
+// 그래프 (진폭: 로그·선형, 위상) — 고유 진동수 자리에 점선
+function harmChart(fs, ys, yl, log, marks, col, yfix) {
+  const W = 400, H = 200, L = 52, B = 28, Tp = 22, ok = ys.map(v => isFinite(v) && (!log || v > 0)); const fy = ys.filter((_, i) => ok[i]); if (!fy.length) return '';
+  const tr = v => log ? Math.log10(v) : v; let y0 = yfix ? yfix[0] : Math.min(...fy.map(tr)), y1 = yfix ? yfix[1] : Math.max(...fy.map(tr)); if (log) { y0 = Math.floor(y0); y1 = Math.ceil(y1 + 1e-9); if (y1 - y0 > 8) y0 = y1 - 8; } else if (!yfix) { y0 = Math.min(0, y0); } if (y1 <= y0) y1 = y0 + 1;
+  const x0 = fs[0], x1 = fs[fs.length - 1], X = x => L + (x - x0) / ((x1 - x0) || 1) * (W - L - 20), Y = v => H - B - (Math.max(y0, Math.min(y1, tr(v))) - y0) / (y1 - y0) * (H - B - Tp);
+  const pts = fs.map((f, i) => ok[i] ? X(f).toFixed(1) + ',' + Y(ys[i]).toFixed(1) : null).filter(Boolean).join(' ');
+  let g = ''; const nt = log ? Math.min(8, y1 - y0) : 4; for (let k = 0; k <= nt; k++) { const v = y0 + (y1 - y0) * k / nt, yy = H - B - (v - y0) / (y1 - y0) * (H - B - Tp); g += `<line x1="${L}" y1="${yy.toFixed(1)}" x2="${W - 20}" y2="${yy.toFixed(1)}" stroke="#e3e6ee"/><text x="${L - 4}" y="${(yy + 3.5).toFixed(1)}" font-size="10" text-anchor="end" fill="#333">${log ? '1e' + Math.round(v) : (Math.abs(v) >= 1000 || (Math.abs(v) < 0.01 && v !== 0) ? v.toExponential(1) : +v.toPrecision(3))}</text>`; }
+  for (let k = 0; k <= 4; k++) { const f = x0 + (x1 - x0) * k / 4; g += `<text x="${X(f).toFixed(1)}" y="${H - B + 12}" font-size="10" text-anchor="middle" fill="#333">${+f.toPrecision(3)}</text>`; }
+  const mk = (marks || []).filter(f => f > x0 && f < x1).map(f => `<line x1="${X(f).toFixed(1)}" y1="${Tp}" x2="${X(f).toFixed(1)}" y2="${H - B}" stroke="#e8402a" stroke-dasharray="3 3" opacity=".55"/>`).join('');
+  return `<svg class="harmsvg" width="${W}" height="${H}" style="background:#fff;border:1px solid #ccd;display:block;margin:4px 0">${g}${mk}<polyline fill="none" stroke="${col}" stroke-width="1.6" points="${pts}"/><line x1="${L}" y1="${H - B}" x2="${W - 20}" y2="${H - B}" stroke="#555"/><line x1="${L}" y1="${Tp}" x2="${L}" y2="${H - B}" stroke="#555"/><text x="${(L + W) / 2}" y="${H - 2}" font-size="10.5" text-anchor="middle">${T('주파수 Hz', 'Frequency Hz')}</text><text x="4" y="11" font-size="10.5">${esc(yl)}</text></svg>`;
+}
+function harmNodeXYZ(id) { let off = 0, out = null; const IM = MESH.get(IKEY); if (IM && IM.ids) { const i = Array.prototype.indexOf.call(IM.ids, id); return i >= 0 ? [IM.nodes[i * 3], IM.nodes[i * 3 + 1], IM.nodes[i * 3 + 2]] : null; }
+  const o2 = MODEL.order === 2; MODEL.parts.filter(p => MESH.has(p.comp)).forEach(p => { const M = MESH.get(p.comp), nn = M.nodes.length / 3, cnt = (o2 ? M.nodes2.length : M.nodes.length) / 3; const i = id - off - 1; if (!out && i >= 0 && i < nn) out = [M.nodes[i * 3], M.nodes[i * 3 + 1], M.nodes[i * 3 + 2]]; off += cnt; }); return out; }
+function harmNodeNear(p) { let off = 0, best = null, bd = 1e300; const IM = MESH.get(IKEY), o2 = MODEL.order === 2;
+  const scan = (M, idOf) => { const nn = M.nodes.length / 3; for (let i = 0; i < nn; i++) { const d = (M.nodes[i * 3] - p[0]) ** 2 + (M.nodes[i * 3 + 1] - p[1]) ** 2 + (M.nodes[i * 3 + 2] - p[2]) ** 2; if (d < bd) { bd = d; best = idOf(i); } } };
+  if (IM && IM.ids) scan(IM, i => IM.ids[i]); else MODEL.parts.filter(q => MESH.has(q.comp)).forEach(q => { const M = MESH.get(q.comp), o = off; scan(M, i => o + i + 1); off += (o2 ? M.nodes2.length : M.nodes.length) / 3; });
+  return best; }
+function harmPick(h, M) { if (!HARM) return; let id = null, bd = 1e300;
+  if (M && M.btri && h.f != null) { let off = 0; const IM = MESH.get(IKEY), o2 = MODEL.order === 2; if (!(IM && IM.ids)) for (const q of MODEL.parts.filter(q => MESH.has(q.comp))) { if (q.comp === h.comp) break; const m = MESH.get(q.comp); off += (o2 ? m.nodes2.length : m.nodes.length) / 3; }
+    for (let k = 0; k < 3; k++) { const v = M.btri[h.f * 3 + k], d = Math.hypot(M.nodes[v * 3] - h.p[0], M.nodes[v * 3 + 1] - h.p[1], M.nodes[v * 3 + 2] - h.p[2]); if (d < bd) { bd = d; id = M.ids ? M.ids[v] : off + v + 1; } } }
+  if (id == null) id = harmNodeNear(h.p); if (id == null || !HARM.M.at.has(id)) return tell(T('이 자리의 절점은 결과에 없습니다', 'No result at this node'));
+  HARM.node = id; if (MODEL.frf) MODEL.frf.out = id; harmDlg(); }
+function harmDlg() {
+  if (!HARM) return; const R0 = (() => { if (HARM.node == null) return null; const fs = SWHarm.freqList(harmHM(), HARM.f1, HARM.f2, HARM.np); return SWHarm.frf(harmHM(), HARM.M, HARM.node, fs, HARM.kind); })();
+  const K = HKIND(), k = K[HARM.kind], d = HARM.dir, ys = R0 ? (d === 'x' ? R0.x : d === 'y' ? R0.y : d === 'z' ? R0.z : R0.mag) : [], ph = R0 && d !== 'mag' ? (d === 'x' ? R0.px : d === 'y' ? R0.py : R0.pz) : null;
+  const pk = R0 ? SWHarm.peaks(R0.f, ys).slice(0, 4) : [], xyz = HARM.node != null ? harmNodeXYZ(HARM.node) : null, on = TOOL === 'fem_harm';
+  const sel = (key, list, cur) => `<select data-k="${key}">${list.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  let html = (HARM.warn.length ? `<p class="nt" style="color:#b45309">⚠ ${HARM.warn.map(esc).join('<br>⚠ ')}</p>` : '')
+    + `<p class="nt">${T('모드', 'Modes')} ${HARM.freq.length} (${HARM.freq.slice(0, 6).map(f => (+f).toPrecision(4)).join(', ')}${HARM.freq.length > 6 ? ' …' : ''} Hz) · ${T('가진', 'excitation')}: ${HARM.loads ? T('힘·압력', 'force / pressure') : ''}${HARM.loads && HARM.base ? ' + ' : ''}${HARM.base ? T('바닥 가속 ', 'base accel ') + HARM.baseDir.toUpperCase() + ' ' + HARM.acc + ' mm/s²' : ''}${!HARM.loads && !HARM.base ? T('없음', 'none') : ''}</p>`
+    + `<label>${T('절점 ', 'Node ')}<input data-k="node" value="${HARM.node == null ? '' : HARM.node}" style="width:70px"></label> <button type="button" data-st="pick" class="${on ? 'on' : ''}" style="${on ? 'background:#f97316;color:#fff' : ''}">${on ? T('찍는 중 — 격자를 누르십시오 (Esc 끝)', 'Picking — click the mesh (Esc to stop)') : T('3D 에서 절점 찍기', 'Pick node in 3D')}</button>${xyz ? ` <small>(${xyz.map(f3).join(', ')})</small>` : ''}<br>`
+    + `<label>${T('볼 값 ', 'Quantity ')}${sel('kind', Object.keys(K).map(q => [q, K[q][0] + ' ' + K[q][1]]), HARM.kind)}</label> <label>${T('방향 ', 'Direction ')}${sel('dir', [['mag', T('합 (크기)', 'Total')], ['x', 'X'], ['y', 'Y'], ['z', 'Z']], d)}</label> <label><input type="checkbox" data-k="log"${HARM.log ? ' checked' : ''}> ${T('로그 눈금', 'log scale')}</label><br>`
+    + `<label>${T('주파수 ', 'Frequency ')}<input data-k="f1" value="${HARM.f1}" style="width:64px"> ~ <input data-k="f2" value="${HARM.f2}" style="width:64px"> Hz</label> <label>${T('점 수 ', 'points ')}<input data-k="np" value="${HARM.np}" style="width:50px"></label> <label>ζ <input data-k="zeta" value="${HARM.zeta}" style="width:54px"></label>`
+    + (R0 ? harmChart(R0.f, ys, `${T('진폭', 'Amplitude')} ${k[0]} ${k[1]}`, HARM.log, HARM.freq, '#1a6be0') + (ph ? harmChart(R0.f, ph, T('위상 °', 'Phase °'), false, HARM.freq, '#d2691e', [-180, 180]) : `<p class="nt" style="margin:0">${T('위상은 방향 X·Y·Z 를 고르면 나옵니다', 'Pick direction X / Y / Z to see the phase')}</p>`) : `<p class="nt">${T('절점을 찍으십시오', 'Pick a node')}</p>`)
+    + (pk.length ? `<p class="nt" style="margin:2px 0"><b>${T('봉우리(공진)', 'Peaks')}</b>: ${pk.map(p => `<a href="#" data-pf="${p.f}">${(+p.f).toPrecision(5)} Hz</a> → ${p.amp.toExponential(3)} ${k[1]}`).join(' · ')}</p>` : '')
+    + `<p class="nt" style="margin:4px 0"><label>${T('변형 모양을 볼 주파수 ', 'Shape at ')}<input data-k="fs" value="${HARM.fs != null ? HARM.fs : (pk[0] ? +(+pk[0].f).toPrecision(6) : '')}" style="width:70px"> Hz</label> <button type="button" data-st="shape">${T('이 주파수의 변형 모양 보기', 'Show deformed shape')}</button> <button type="button" data-st="csv">${T('CSV 저장', 'Save CSV')}</button></p>`;
+  if (!$id('femwin-harm')) { const rw = $id('femwin-res'); if (rw) rw.remove(); }   /* 처음 뜰 때 결과 창을 닫아 오른쪽 끝에 놓음 — 모델을 가리지 않게 */
+  const b = fwin('harm', T('하모닉 응답 — 절점 응답 그래프', 'Harmonic response — node frequency response'), html); requestAnimationFrame(() => draw());
+  const w = $id('femwin-harm'); if (w && !w.dataset.hk) { w.dataset.hk = 1; const stop = () => { if (TOOL === 'fem_harm') setTool(null); requestAnimationFrame(() => draw()); }; w.querySelector('.dt button').addEventListener('click', stop); w.querySelector('[data-a=close]').addEventListener('click', stop); }
+  const g = q => b.querySelector(`[data-k=${q}]`);
+  g('node').onchange = () => { const id = +g('node').value; if (!HARM.M.at.has(id)) { tell(T('그 번호의 절점이 결과에 없습니다', 'No such node in the result')); g('node').value = HARM.node; return; } HARM.node = id; if (MODEL.frf) MODEL.frf.out = id; harmDlg(); };
+  g('kind').onchange = () => { HARM.kind = g('kind').value; harmDlg(); }; g('dir').onchange = () => { HARM.dir = g('dir').value; harmDlg(); }; g('log').onchange = () => { HARM.log = g('log').checked; harmDlg(); };
+  ['f1', 'f2', 'np', 'zeta'].forEach(q => { g(q).onchange = () => { let f1 = +g('f1').value, f2 = +g('f2').value, np = Math.round(+g('np').value), z = +g('zeta').value; if (z >= 1) z /= 100;
+    if (!(f2 > f1 && f1 >= 0 && np >= 2 && z >= 0)) { tell(T('주파수 범위·점 수·감쇠비를 확인하십시오', 'Check the range, points and damping')); return harmDlg(); } if (f1 <= 0) f1 = f2 / 1000;
+    Object.assign(HARM, { f1, f2, np: Math.min(5000, np), zeta: z }); optSet({ fmin: f1, fmax: f2, points: HARM.np, zeta: z }); if (MODEL.frf) Object.assign(MODEL.frf, { f1, f2, np: HARM.np, damp: { zeta: z } }); harmDlg(); }; });
+  g('fs').onchange = () => { HARM.fs = +g('fs').value || null; };
+  b.querySelectorAll('[data-pf]').forEach(a => { a.onclick = e => { e.preventDefault(); HARM.fs = +(+a.dataset.pf).toPrecision(6); g('fs').value = HARM.fs; }; });
+  b.querySelector('[data-st=pick]').onclick = () => { setTool(TOOL === 'fem_harm' ? null : 'fem_harm'); if (TOOL === 'fem_harm' && SHOW === 0) { SHOW = 3; } harmDlg(); };
+  b.querySelector('[data-st=shape]').onclick = () => { try { harmShape(+g('fs').value); } catch (e) { tell(String(e.message || e)); } };
+  b.querySelector('[data-st=csv]').onclick = () => dl(`harmonic_node${HARM.node}.csv`, harmCsvText());
+}
+function harmCsvText() { if (!HARM || HARM.node == null) return ''; const fs = SWHarm.freqList(harmHM(), HARM.f1, HARM.f2, HARM.np), R = SWHarm.frf(harmHM(), HARM.M, HARM.node, fs, HARM.kind), u = HKIND()[HARM.kind][1];
+  const L = [`# harmonic response (mode superposition), node ${HARM.node}, unit ${u}, zeta ${HARM.zeta}, modes ${HARM.freq.length}`, 'freq_Hz,amp_x,amp_y,amp_z,amp_total,phase_x_deg,phase_y_deg,phase_z_deg'];
+  R.f.forEach((f, i) => L.push([f.toPrecision(8), R.x[i].toExponential(6), R.y[i].toExponential(6), R.z[i].toExponential(6), R.mag[i].toExponential(6), R.px[i].toFixed(2), R.py[i].toFixed(2), R.pz[i].toFixed(2)].join(','))); return L.join('\n') + '\n'; }
+// 한 주파수의 변형 모양을 결과 색·변형으로 (ANSYS 의 Total Deformation at frequency)
+function harmShape(f) { if (!HARM) throw new Error(T('하모닉 결과가 없습니다 — 먼저 푸십시오', 'no harmonic result — solve first')); if (!(f > 0)) throw new Error(T('주파수(Hz)를 넣으십시오', 'give a frequency in Hz'));
+  const S = SWHarm.shape(harmHM(), HARM.M, f), ids = HARM.M.ids, rows = ids.map((id, i) => [id, S.re[i * 3], S.re[i * 3 + 1], S.re[i * 3 + 2]]); HARM.fs = f;
+  RES = { name: T(`하모닉 ${(+f).toPrecision(5)} Hz 변형 모양`, `harmonic shape at ${(+f).toPrecision(5)} Hz`), cols: ['node', 'ux', 'uy', 'uz'], rows, col: '|u|' }; applyRes();
+  if (!(DEF > 0)) { let L = 0; MESH.forEach(M => { const lo = [1e300, 1e300, 1e300], hi = [-1e300, -1e300, -1e300]; for (let i = 0; i < M.nodes.length; i += 3) for (let k = 0; k < 3; k++) { const v = M.nodes[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; } if (hi[0] >= lo[0]) L = Math.max(L, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])); }); if (S.max > 0 && L > 0) { DEF = +(0.1 * L / S.max).toPrecision(2); MESH.forEach(M => { M.gl = null; }); draw(); } }
+  resDlg(); tell(T(`${(+f).toPrecision(5)} Hz 변형 모양 — 최대 진폭 ${S.max.toExponential(3)} mm (절점 ${S.node})`, `Shape at ${(+f).toPrecision(5)} Hz — max amplitude ${S.max.toExponential(3)} mm (node ${S.node})`)); return { f_Hz: f, max: S.max, node: S.node }; }
+// 글 명령용: 절점(번호 또는 좌표)·방향·종류를 정해 봉우리 표를 돌려줌
+function harmResponse(o) { if (!HARM) throw new Error(T('하모닉 결과가 없습니다 — fem harmonic 먼저', 'no harmonic result — run fem harmonic first')); o = o || {};
+  if (o.node != null && o.node !== '') { const id = +o.node; if (!HARM.M.at.has(id)) throw new Error(T('그 번호의 절점이 결과에 없습니다: ', 'no such node: ') + o.node); HARM.node = id; }
+  else if (o.at) { const p = String(o.at).split(',').map(Number); if (p.length < 2 || p.some(x => !isFinite(x))) throw new Error('at=x,y,z'); while (p.length < 3) p.push(0); const id = harmNodeNear(p); if (id == null || !HARM.M.at.has(id)) throw new Error(T('가까운 절점을 찾지 못했습니다', 'no node near that point')); HARM.node = id; }
+  if (o.dir) { const d = String(o.dir).toLowerCase(); if (!/^(x|y|z|mag|total)$/.test(d)) throw new Error('dir = x | y | z | mag'); HARM.dir = d === 'total' ? 'mag' : d; }
+  if (o.kind) { const q = { u: 'u', disp: 'u', v: 'v', vel: 'v', a: 'a', acc: 'a' }[String(o.kind).toLowerCase()]; if (!q) throw new Error('kind = u | v | a'); HARM.kind = q; }
+  if (MODEL.frf) MODEL.frf.out = HARM.node; harmDlg();
+  const fs = SWHarm.freqList(harmHM(), HARM.f1, HARM.f2, HARM.np), R = SWHarm.frf(harmHM(), HARM.M, HARM.node, fs, HARM.kind), d = HARM.dir, ys = d === 'x' ? R.x : d === 'y' ? R.y : d === 'z' ? R.z : R.mag;
+  return { node: HARM.node, xyz: harmNodeXYZ(HARM.node), dir: d, kind: HARM.kind, unit: HKIND()[HARM.kind][1], range_Hz: [HARM.f1, HARM.f2], zeta: HARM.zeta, points: fs.length,
+    peaks: SWHarm.peaks(R.f, ys).slice(0, 5).map(p => ({ f_Hz: +p.f.toPrecision(6), amp: +p.amp.toPrecision(5) })), natural_Hz: HARM.freq.map(f => +f.toPrecision(6)), csv: o.csv ? harmCsvText() : undefined };
+}
+
+window.SWFem = { harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; saveLS(); redrawTree(); } return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: () => { redrawTree(); draw(); },
