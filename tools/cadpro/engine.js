@@ -53,7 +53,7 @@
     if (workerOk()) { try { if (await startWorker(gpuOk)) return; } catch (e) { console.warn('엔진 일꾼을 켜지 못해 화면 스레드에서 켭니다', e); } }
     await startMain(mod);
   };
-  const VER = '233.84';   // V233.84 엔진 다시 빌드(읽어 온 STL·STEP 에 피처) — 옛 wasm 캐시를 쓰지 않게
+  const VER = '233.85';   // V233.85 엔진 다시 빌드(SubD 손잡이 끌기·쪼개기) — 옛 wasm 캐시를 쓰지 않게
   const noWorker = () => { try { return localStorage.getItem('swcad.noworker') === '1'; } catch (e) { return false; } };
   const workerOk = () => !noWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.transferControlToOffscreen);
   const isolated = () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function';
