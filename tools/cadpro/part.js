@@ -85,8 +85,8 @@
   const applyThread = m => { const s = metric(m.threadDesc); m.threadDesc = s.desc; m.diameter = s.drill; if (!(m.threadDepth > 0)) m.threadDepth = Math.max(s.p * 2, Math.min(Math.round(s.d * 1.5), m.depth - 2 * s.p)); m.threadDepth = Math.min(m.threadDepth, m.depth); };
   // 고른 면 개수 표시 (Shell·Remove Face). 접하는 면 함께면 엔진이 이어진 면을 더해서 처리함
   const faceCount = (none, prop) => { const n = (P && P.selFacesCount) || (P && P.selFace ? 1 : 0); if (!n) return none; return `${n > 1 ? `${P.selFaceName || '선택한 면'} 포함 ${n}개 면` : `${P.selFaceName || '선택한 면'} (1개 면)`}${prop ? ' + 접하는 면' : ''}`; };
-  const needSolid = t => `${t} : 먼저 PartBody 에 Pad 나 Shaft 솔리드를 만드세요`;
-  const noBody = () => P && !P.solid && !P.sketchPads && !(P.features > 4);   // 깎을 솔리드가 아예 없음
+  const noBody = () => P && !P.solid && !P.sketchPads && !P.meshSolids && !(P.features > 4);   // 깎을 솔리드가 아예 없음 (읽어 온 STL·STEP 도 솔리드 — 12/22)
+  const needSolid = t => `${t} : 먼저 PartBody 에 Pad 나 Shaft 솔리드를 만들거나 닫힌 STL·STEP 을 여세요`;
   const surf = () => (P && P.wave ? '가장 최근 GSD Extrude 서피스' : '서피스 없음 → 기본 물결면');
 
   // ───── 창마다: init(처음 값, 수정 데이터) · dec(칸 묶기, 그릴 때마다) · ok(값 → [명령, 인자] 또는 오류 글) ─────
