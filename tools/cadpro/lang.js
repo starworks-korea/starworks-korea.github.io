@@ -737,8 +737,8 @@
       const sp = (t, css) => { const x = document.createElement('span'); x.textContent = t; if (css) x.style.cssText = css; return x; };
       const box = 'background:#2563eb;color:#fff;border-radius:4px;padding:1px 7px;min-width:12px;text-align:center';
       tc.append(im, ...(narrow ? [] : [sp(L.ko ? '아이콘 줄 수' : 'Icon Columns')]), sp(narrow ? (auto ? (L.ko ? '자동' : 'A') + n : val) : val, box));
-      tc.title = L.ko ? `도구 막대 아이콘 줄 수: ${val} — 누를 때마다 자동 → 1 → 2 → 3 (보기 메뉴 아래쪽에서도 고를 수 있음)`
-                      : `Toolbar icon columns: ${val} — click to cycle Auto → 1 → 2 → 3 (also at the bottom of the View menu)`;
+      tc.title = L.ko ? `도구 막대 아이콘 줄 수: ${val} — 누를 때마다 자동 → 1 → 2 → 3 → 4 (보기 메뉴 아래쪽에서도 고를 수 있음)`
+                      : `Toolbar icon columns: ${val} — click to cycle Auto → 1 → 2 → 3 → 4 (also at the bottom of the View menu)`;
       tc.setAttribute('aria-label', tc.title);
     },
 
@@ -751,7 +751,7 @@
       if (m) return `Tangent chain selected: ${m[1]} Chain.${m[2]} (${m[3]} edge segments). Alt+click in 3D to pick a single segment`;
       m = /^토막 하나 선택: (.+?) — 이어진 선 전체\(연속 탄젠시\)는 Alt 없이 클릭$/.exec(text);
       if (m) return `Single segment selected: ${m[1]}. Click without Alt to pick the whole tangent chain`;
-      if (/^도구 막대 아이콘 줄 수: 자동/.test(text)) return 'Toolbar icon columns: Auto (phone 1, touch screen 2, PC 3)';   // V233.55
+      if (/^도구 막대 아이콘 줄 수: 자동/.test(text)) return 'Toolbar icon columns: Auto (phone 1, touch screen 2, PC · laptop 4)';   // V233.55
       m = /^도구 막대 아이콘 줄 수: (\d)줄로 고정$/.exec(text);
       if (m) return `Toolbar icon columns: fixed at ${m[1]}`;
       return text;

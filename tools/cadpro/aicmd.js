@@ -86,9 +86,9 @@
   def('view', '보기', 'iso|front|back|top|bottom|left|right', ['보는 방향', 'View direction'], o => { const v = VIEWS[(o.pos[0] || 'iso').toLowerCase()]; if (!v) throw new Error(T('보기: iso·front·back·top·bottom·left·right 중 하나', 'view: iso|front|back|top|bottom|left|right')); SW.cmd('SetViewPreset', v); });
   def('shade', '음영', '', ['음영', 'Shading'], () => SW.cmd('SetDisplayMode', 'Shading'));
   def('edges', '모서리', '', ['음영+모서리', 'Shading with edges'], () => SW.cmd('SetDisplayMode', 'ShadingWithEdges'));
-  def('iconcols', '아이콘줄수', 'auto|1|2|3|next', ['도구 막대 아이콘 줄 수(자동·1·2·3, next = 다음 값)', 'Toolbar icon columns (auto/1/2/3, next = cycle)'], o => { const T2 = window.SWTbCols; if (!T2) throw new Error('SWTbCols'); const v = String(o.pos[0] || '').toLowerCase();
+  def('iconcols', '아이콘줄수', 'auto|1|2|3|4|next', ['도구 막대 아이콘 줄 수(자동·1·2·3·4, next = 다음 값)', 'Toolbar icon columns (auto/1/2/3/4, next = cycle)'], o => { const T2 = window.SWTbCols; if (!T2) throw new Error('SWTbCols'); const v = String(o.pos[0] || '').toLowerCase();
     if (!v) return { text: T(`아이콘 줄 수: ${T2.get() === 'auto' ? '자동' : T2.get()} (지금 ${T2.cols()}줄)`, `Icon columns: ${T2.get()} (now ${T2.cols()})`) };
-    if (v === 'next' || v === '다음') T2.cycle(); else if (/^(auto|자동|[123])$/.test(v)) T2.set(v === '자동' ? 'auto' : v); else throw new Error(T('아이콘줄수: auto·1·2·3·next 중 하나', 'iconcols: one of auto, 1, 2, 3, next'));
+    if (v === 'next' || v === '다음') T2.cycle(); else if (/^(auto|자동|[1234])$/.test(v)) T2.set(v === '자동' ? 'auto' : v); else throw new Error(T('아이콘줄수: auto·1·2·3·4·next 중 하나', 'iconcols: one of auto, 1, 2, 3, 4, next'));
     if (window.SWLang && SWLang.tbcPaint) SWLang.tbcPaint(); return { text: T(`아이콘 줄 수: ${T2.get() === 'auto' ? '자동' : T2.get()} (지금 ${T2.cols()}줄)`, `Icon columns: ${T2.get()} (now ${T2.cols()})`) }; });
   def('wire', '선', '', ['와이어프레임', 'Wireframe'], () => SW.cmd('SetDisplayMode', 'Wireframe'));
   def('workbench', '작업대', 'part|gsd|assembly|drafting', ['작업대 바꾸기', 'Switch workbench'], o => { const k = (o.pos[0] || '').toLowerCase(); const m = { part: 'pd', partdesign: 'pd', gsd: 'gsd', assembly: 'asm', asm: 'asm', drafting: 'drw', drawing: 'drw' }[k]; if (!m) throw new Error('workbench: part | gsd | assembly | drafting'); window.setWB(m); });

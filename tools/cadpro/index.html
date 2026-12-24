@@ -65,9 +65,9 @@ button{font:inherit;color:inherit}
 .tg.float .cap{display:none}
 .ib.soon img{opacity:.36;filter:grayscale(.75)}
 .dockhint{position:fixed;z-index:29;background:rgba(37,99,235,.18);border:2px dashed var(--sel-line);pointer-events:none}
-/* V233 대표님: 오른쪽·왼쪽 막대 아이콘 줄 수는 html[data-tbc] (자동 = 휴대폰 1, 넓은 터치 2, PC 3; View > Toolbars 에서 1·2·3 고정). 스크롤 막대가 폭을 먹어 PC 에서 2줄로 떨어지던 것도 막음 */
+/* V233 대표님: 오른쪽·왼쪽 막대 아이콘 줄 수는 html[data-tbc] (자동 = 휴대폰 1, 넓은 터치 2, PC 4(V233.86); View 메뉴에서 1·2·3·4 고정). 스크롤 막대가 폭을 먹어 PC 에서 2줄로 떨어지던 것도 막음 */
 #ltb,#rtb{scrollbar-width:none}#ltb::-webkit-scrollbar,#rtb::-webkit-scrollbar{display:none}
-html[data-tbc="1"] #ltb,html[data-tbc="1"] #rtb{width:46px}html[data-tbc="2"] #ltb,html[data-tbc="2"] #rtb{width:86px}html[data-tbc="3"] #ltb,html[data-tbc="3"] #rtb{width:126px}
+html[data-tbc="1"] #ltb,html[data-tbc="1"] #rtb{width:46px}html[data-tbc="2"] #ltb,html[data-tbc="2"] #rtb{width:86px}html[data-tbc="3"] #ltb,html[data-tbc="3"] #rtb{width:126px}html[data-tbc="4"] #ltb,html[data-tbc="4"] #rtb{width:166px}
 .ib.hasfly{position:relative}.flyt{position:absolute;right:0;bottom:0;width:13px;height:13px;cursor:pointer}
 .flyt::after{content:"";position:absolute;right:2px;bottom:2px;border:3px solid transparent;border-right-color:var(--ink-2);border-bottom-color:var(--ink-2)}
 .flyt:hover::after{border-right-color:var(--orange);border-bottom-color:var(--orange)}
@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.85</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.86</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -219,11 +219,11 @@ const say=t=>{$('#msg').textContent=window.SWLang&&SWLang.msgEn?SWLang.msgEn(t):
 /* ───── 작업대·도구 막대 정의 ───── */
 const WB={
  pd:{name:'Part Design',icon:'wb_part_design',ins:'Part Design',mode:'3d',doc:'Part1.CATPart',
-   tb:'pd_sketch | pd_pad pd_pocket pd_shaft pd_groove pd_hole pd_rib pd_stiffener pd_slot pd_multi_sections_solid | pd_edge_fillet pd_chamfer pd_draft_angle pd_shell pd_thickness pd_remove_face | pd_split pd_thick_surface pd_close_surface | pd_mirror pd_rect_pattern | gsd_point gsd_line gsd_plane gsd_spline | pd_bool_assemble pd_bool_add pd_union_trim pd_remove_lump'},
+   tb:'pd_sketch gsd_point gsd_line gsd_plane | pd_pad pd_pocket pd_hole pd_rib | pd_edge_fillet pd_chamfer pd_draft_angle pd_shell | pd_mirror pd_rect_pattern | pd_bool_assemble pd_bool_add pd_union_trim pd_remove_lump | pd_split'},
  sk:{name:'Sketcher',icon:'wb_sketcher',ins:'Sketcher',mode:'2d',doc:'Part1.CATPart',
-   tb:'sk_exit sk_select | sk_profile sk_rectangle sk_slot sk_circle sk_ellipse sk_spline sk_tan_arc sk_line sk_axis sk_point sk_text | sk_corner sk_chamfer sk_quick_trim sk_symmetry sk_offset | sk_constraint sk_con_dialog sk_auto_con | sk_construction sk_grid_snap sk_project3d'},
+   tb:'sk_exit sk_select | sk_profile sk_rectangle sk_circle sk_spline sk_line sk_point sk_text | sk_corner sk_quick_trim sk_symmetry | sk_constraint sk_con_dialog sk_auto_con | sk_construction sk_grid_snap sk_project3d'},
  gsd:{name:'Generative Shape Design',icon:'wb_gsd',ins:'GSD',mode:'3d',doc:'Part1.CATPart',
-   tb:'pd_sketch | gsd_point gsd_line gsd_plane gsd_spline gsd_circle_3d gsd_helix gsd_spiral gsd_corner gsd_connect gsd_projection gsd_intersection | gsd_extrude gsd_revolve gsd_sphere gsd_cylinder gsd_offset gsd_sweep gsd_fill gsd_multi_sections gsd_blend | gsd_join gsd_split gsd_boundary gsd_extrapolate'},
+   tb:'pd_sketch | gsd_point gsd_line gsd_plane gsd_spline | gsd_extrude gsd_offset gsd_sweep gsd_fill | gsd_join gsd_split gsd_boundary gsd_extrapolate'},
  asm:{name:'Assembly Design',icon:'wb_assembly',ins:'Assembly',mode:'3d',doc:'Product1.CATProduct',
    tb:'asm_component | asm_manipulation asm_snap | asm_coincidence asm_contact asm_offset asm_angle asm_fix asm_fix_together asm_quick'},
  drw:{name:'Drafting',icon:'wb_drafting',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
@@ -363,6 +363,7 @@ let TB={};try{TB=JSON.parse(localStorage.getItem('swcad.toolbars')||'{}')||{}}ca
 // V233(대표 12/05): 드래프팅 Drawing 묶음은 오른쪽 세로 막대 맨 위 — 예전에 기억된 자리가 있으면 한 번만 지워 새 기본 자리로
 try{if(localStorage.getItem('swcad.tb165')!=='1'){localStorage.setItem('swcad.tb165','1');['std:4','std:5','std:6','drw:1','drw:2'].forEach(k=>delete TB[k]);localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}catch(e){}
 try{if(localStorage.getItem('swcad.tb23312')!=='1'){localStorage.setItem('swcad.tb23312','1');Object.keys(TB).forEach(k=>{if(/^(?!std:)[a-z]+:\d+$/.test(k))delete TB[k]});localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}catch(e){}   // 12/15: 묶음 자리 기억을 번호 대신 첫 아이콘으로 — 옛 번호 기억 지움
+try{if(localStorage.getItem('swcad.tb23386')!=='1'){localStorage.setItem('swcad.tb23386','1');Object.keys(TB).forEach(k=>{if(/^(pd|gsd|sk):/.test(k))delete TB[k]});localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}catch(e){}   // V233.86 대표님 12/25: 묶음을 접고 순서를 바꿈 — 예전에 기억된 파트·GSD·스케치 묶음 자리는 한 번 지워 새 순서로
 try{if(localStorage.getItem('swcad.tb151')!=='1'){localStorage.setItem('swcad.tb151','1');if(TB['drw:7']){delete TB['drw:7'];localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}}}catch(e){}
 const tbSave=()=>{try{localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}catch(e){}};
 /* 트리 자리·글자 크기 (44번). TR={x,y,s} */
@@ -391,17 +392,17 @@ function tbShow(id,on){const g=TBGROUPS.find(x=>x.id===id);if(!g)return;const p=
 function tbMenu(){const it=g=>({label:g.name+((TB[g.id]||{}).h?'':' ✓'),fn:()=>tbShow(g.id,!!(TB[g.id]||{}).h)});
   const a=TBGROUPS.filter(g=>!g.id.startsWith('std:')),b=TBGROUPS.filter(g=>g.id.startsWith('std:'));
   return a.map(it).concat([{sep:true}],b.map(it),[{sep:true},{label:'Show All Toolbars',fn:()=>{TBGROUPS.forEach(g=>{if(TB[g.id])delete TB[g.id].h});tbSave();bars()}},{label:'Restore Positions',fn:tbReset}])}
-/* V233 아이콘 줄 수: localStorage swcad.tbcols = auto|1|2|3 */
-function tbColsPref(){try{const v=localStorage.getItem('swcad.tbcols');return /^[123]$/.test(v||'')?v:'auto'}catch(e){return 'auto'}}
-function tbColsApply(){const v=tbColsPref();let n=+v;if(!n){const coarse=matchMedia('(pointer:coarse)').matches;n=innerWidth<=600||(coarse&&innerWidth<=720)?1:coarse?2:3}
+/* V233 아이콘 줄 수: localStorage swcad.tbcols = auto|1|2|3|4 */
+function tbColsPref(){try{const v=localStorage.getItem('swcad.tbcols');return /^[1234]$/.test(v||'')?v:'auto'}catch(e){return 'auto'}}
+function tbColsApply(){const v=tbColsPref();let n=+v;if(!n){const coarse=matchMedia('(pointer:coarse)').matches;n=innerWidth<=600||(coarse&&innerWidth<=720)?1:coarse?2:4}   // V233.86 대표님 12/25: 노트북(PC) 기본 4열
   if(document.documentElement.dataset.tbc!==String(n)){document.documentElement.dataset.tbc=n;try{window.dispatchEvent(new Event('resize'))}catch(e){}}}
-function tbColsItems(){return ['auto','1','2','3'].map(v=>({label:'Icon Columns: '+(v==='auto'?'Auto':v)+(tbColsPref()===v?' ✓':''),fn:()=>tbCols(v)}))}
+function tbColsItems(){return ['auto','1','2','3','4'].map(v=>({label:'Icon Columns: '+(v==='auto'?'Auto':v)+(tbColsPref()===v?' ✓':''),fn:()=>tbCols(v)}))}
 /* V233.56 언어 단추 옆 아이콘 줄 수 단추(lang.js)·글 명령 iconcols 가 쓰는 창구: 누를 때마다 자동 → 1 → 2 → 3 → 자동 */
-window.SWTbCols={get:()=>tbColsPref(),cols:()=>+document.documentElement.dataset.tbc||3,set:v=>tbCols(String(v)),cycle:()=>{const o=['auto','1','2','3'],v=o[(o.indexOf(tbColsPref())+1)%4];tbCols(v);return v}};
-function tbCols(v){v=String(v).toLowerCase();if(v==='자동')v='auto';if(!/^(auto|[123])$/.test(v))return;try{if(v==='auto')localStorage.removeItem('swcad.tbcols');else localStorage.setItem('swcad.tbcols',v)}catch(e){}tbColsApply();try{window.dispatchEvent(new CustomEvent('swtbcols',{detail:{pref:v,cols:+document.documentElement.dataset.tbc}}))}catch(e){}say(v==='auto'?'도구 막대 아이콘 줄 수: 자동 (휴대폰 1줄, 터치 화면 2줄, PC 3줄)':'도구 막대 아이콘 줄 수: '+v+'줄로 고정')}
+window.SWTbCols={get:()=>tbColsPref(),cols:()=>+document.documentElement.dataset.tbc||4,set:v=>tbCols(String(v)),cycle:()=>{const o=['auto','1','2','3','4'],v=o[(o.indexOf(tbColsPref())+1)%5];tbCols(v);return v}};
+function tbCols(v){v=String(v).toLowerCase();if(v==='자동')v='auto';if(!/^(auto|[1234])$/.test(v))return;try{if(v==='auto')localStorage.removeItem('swcad.tbcols');else localStorage.setItem('swcad.tbcols',v)}catch(e){}tbColsApply();try{window.dispatchEvent(new CustomEvent('swtbcols',{detail:{pref:v,cols:+document.documentElement.dataset.tbc}}))}catch(e){}say(v==='auto'?'도구 막대 아이콘 줄 수: 자동 (휴대폰 1줄, 터치 화면 2줄, PC·노트북 4줄)':'도구 막대 아이콘 줄 수: '+v+'줄로 고정')}
 tbColsApply();addEventListener('resize',()=>{if(tbColsPref()==='auto')tbColsApply()});
 function tbReset(){TB={};tbSave();bars();say('도구 막대를 기본 자리로 되돌렸습니다')}
-const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Surface-Based Features','Transformation Features','Reference Elements','Boolean Operations'],   /* V233.65 대표님 12/16: 참조 요소·와이어프레임 한 묶음 */
+const TBNAME={pd:['Sketcher','Sketch-Based Features','Dress-Up Features','Transformation Features','Boolean Operations','Surface-Based Features'],   /* V233.86 대표님 12/25: 위에서부터 스케치(참조 포함) → 패드·포켓 → 필렛·챔퍼 → 변환 → 불리언 */   /* V233.65 대표님 12/16: 참조 요소·와이어프레임 한 묶음 */
  sk:['Workbench','Profile','Operation','Constraint','Sketch tools'],   /* V233.65 대표님 12/16: 작업대(나가기)·선택 한 묶음 */gsd:['Sketcher','Wireframe','Surfaces','Operations'],
  asm:['Product Structure Tools','Move','Constraints'],drw:['Views','Geometry Creation','Geometry Modification','Dimensioning','Annotations','Dress-up','Visualization','Drawing','Constraint','Align'],bg:['Drawing'],
  std:['Standard','Undo/Redo','View','View Mode','Analysis and Measure','Graphic Properties']};
@@ -453,9 +454,12 @@ function tbDrag(box,grip,g){
 const FLY={
  sk_project3d:['sk_project3d','sk_intersect3d','sk_silhouette'],
  pd_sketch:['Positioned Sketch@pd_positioned_sketch','pd_sketch'],   // V233.65 대표님 12/16: 위치 지정 스케치가 기본(대표 단추를 누르면 이 창). 그냥 Sketch 는 펼침 안
- pd_pad:['pd_pad','Drafted Filleted Pad@pd_drafted_filleted_pad','Multi-Pad@pd_multi_pad'],
- pd_pocket:['pd_pocket','Drafted Filleted Pocket','Multi-Pocket'],
- pd_rib:['pd_rib','Stiffener@pd_stiffener','Solid Combine'],
+ /* V233.86 대표님 12/25 "맥북 화면 아래가 안 보임 — 그림처럼 아이콘을 묶어 공간 확보": 묶음마다 대표 아이콘 4개 이하(4열 한 줄), 나머지는 ◢ 펼침 안으로 */
+ pd_pad:['pd_pad','Drafted Filleted Pad@pd_drafted_filleted_pad','Multi-Pad@pd_multi_pad','pd_shaft','pd_multi_sections_solid'],
+ pd_pocket:['pd_pocket','Drafted Filleted Pocket','Multi-Pocket','pd_groove'],
+ pd_rib:['pd_rib','pd_slot','pd_stiffener','Solid Combine'],
+ pd_shell:['pd_shell','pd_thickness','Thread/Tap@pd_thread_tap','pd_remove_face','Replace Face'],
+ pd_split:['pd_split','pd_thick_surface','pd_close_surface','Sew Surface'],
  pd_edge_fillet:['pd_edge_fillet','Variable Radius Fillet@pd_var_fillet','Chordal Fillet','Face-Face Fillet','Tritangent Fillet'],
  pd_draft_angle:['pd_draft_angle','Draft Reflect Line','Variable Angle Draft'],
  pd_thickness:['pd_thickness','Thread/Tap@pd_thread_tap','Remove Face','Replace Face'],
@@ -463,22 +467,24 @@ const FLY={
  pd_mirror:['pd_mirror','Translation@pd_translate_rotate','Rotation@pd_translate_rotate','Symmetry','Axis To Axis','Scaling','Affinity'],
  pd_rect_pattern:['pd_rect_pattern','pd_circ_pattern','User Pattern'],
  pd_bool_add:['pd_bool_add','pd_bool_remove','pd_bool_intersect'],
- sk_rectangle:['sk_rectangle','Oriented Rectangle','Parallelogram','Elongated Hole','Cylindrical Elongated Hole','Keyhole Profile','Hexagon','sk_centered_rect','Centered Parallelogram'],
- sk_circle:['sk_circle','Three Point Circle','Circle Using Coordinates','Tri-Tangent Circle','sk_arc3','Three Point Arc Starting With Limits','Arc'],
+ sk_rectangle:['sk_rectangle','sk_slot','Oriented Rectangle','Parallelogram','Elongated Hole','Cylindrical Elongated Hole','Keyhole Profile','Hexagon','sk_centered_rect','Centered Parallelogram'],
+ sk_circle:['sk_circle','sk_arc3','sk_tan_arc','sk_ellipse','Three Point Circle','Circle Using Coordinates','Tri-Tangent Circle','Three Point Arc Starting With Limits','Arc'],
  sk_ellipse:['sk_ellipse','Parabola by Focus','Hyperbola by Focus','Conic'],
  sk_spline:['sk_spline','Connect'],
- sk_line:['sk_line','Infinite Line','Bi-Tangent Line','Bisecting Line','Line Normal To Curve'],
+ sk_line:['sk_line','sk_axis','Infinite Line','Bi-Tangent Line','Bisecting Line','Line Normal To Curve'],
  sk_point:['sk_point','Point Using Coordinates@sk_point_coords','Equidistant Points@sk_equidistant_pts','Intersection Point','Projection Point'],
+ sk_corner:['sk_corner','sk_chamfer'],
  sk_quick_trim:['Trim','Break','sk_quick_trim','Close','Complement'],
  sk_symmetry:['Mirror','sk_symmetry','Translate','Rotate','Scale','sk_offset'],
  sk_constraint:['sk_constraint','Contact Constraint','Fix Together'],
  sk_auto_con:['sk_auto_con','Animate Constraint@sk_animate_con','Edit Multi-Constraint@sk_edit_multi_con'],
  gsd_point:['gsd_point','Points and Planes Repetition','Extremum','Polar Extremum'],
- gsd_line:['gsd_line','Axis','Polyline'],
+ gsd_line:['gsd_line','gsd_spline','Axis','Polyline'],   // V233.86 파트 참조 요소는 스케치와 한 줄(4개) — 스플라인은 Line 펼침 안
  gsd_plane:['gsd_plane','Planes Between'],
  gsd_projection:['gsd_projection','Combine','Reflect Line','Parallel Curve','3D Curve Offset'],
  gsd_circle_3d:['gsd_circle_3d','Corner','Connect Curve','Conic'],
- gsd_spline:['gsd_spline','Helix','Spiral','Spine','Isoparametric Curve'],
+ gsd_spline:['gsd_spline','gsd_circle_3d','gsd_helix','gsd_spiral','gsd_corner','gsd_connect','gsd_projection','gsd_intersection','Spine','Isoparametric Curve'],
+ gsd_fill:['gsd_fill','gsd_multi_sections','gsd_blend'],
  gsd_extrude:['gsd_extrude','gsd_revolve','gsd_sphere','gsd_cylinder'],
  gsd_offset:['gsd_offset','Variable Offset','Rough Offset'],
  gsd_sweep:['gsd_sweep','Adaptive Sweep'],

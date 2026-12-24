@@ -22,7 +22,9 @@
     sd_cube: ['SubD 상자', 'SubD Cube'], sd_cylinder: ['SubD 원통', 'SubD Cylinder'], sd_sphere: ['SubD 구', 'SubD Sphere'],
     sd_plane: ['SubD 판', 'SubD Plane'], sd_torus: ['SubD 고리', 'SubD Torus'], sd_edit: ['SubD 편집 (Tab)', 'SubD Edit Mode (Tab)'],
   };
-  if (WB.pd && !/sd_cube/.test(WB.pd.tb)) WB.pd.tb += ' | sd_cube sd_cylinder sd_sphere sd_plane sd_torus sd_edit';
+  // V233.86 대표님 12/25 공간 확보: SubD 기본 형상 5개는 상자 아이콘 ◢ 펼침 안으로, 막대에는 상자·편집 두 개만
+  if (typeof FLY === 'object' && !FLY.sd_cube) FLY.sd_cube = ['sd_cube', 'sd_cylinder', 'sd_sphere', 'sd_plane', 'sd_torus'];
+  if (WB.pd && !/sd_cube/.test(WB.pd.tb)) WB.pd.tb += ' | sd_cube sd_edit';
   if (typeof TBNAME !== 'undefined' && TBNAME.pd && !TBNAME.pd.includes('SubD')) TBNAME.pd.push('SubD');
   const relabel = () => { Object.keys(ICONS).forEach(k => { LABEL[k] = T(ICONS[k][0], ICONS[k][1]); }); };
   relabel(); addEventListener('sw-lang', () => { relabel(); if (typeof bars === 'function') bars(); });
