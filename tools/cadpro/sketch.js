@@ -332,6 +332,7 @@
     if (host) { g.fillStyle = '#294682'; g.fillRect(0, 0, W, H); if (host.bg) { g.save(); try { host.bg(g, { s: V.s, ox: V.ox, oy: V.oy, w: W, h: H, X: X_, Y }); } catch (e) { console.error(e); } g.restore(); } }
     else if (window.SWWEB && window.ipc) { const k = [V.s, V.ox, V.oy, W, H].join(); if (k !== V.sent) { V.sent = k; window.ipc.postMessage(JSON.stringify({ t: 'skview', s: V.s, ox: V.ox, oy: V.oy, w: W, h: H })); } g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(41,70,130,' + BGA[V.bg || 'usual'] + ')'; g.fillRect(0, 0, W, H); }
     else { g.fillStyle = '#294682'; g.fillRect(0, 0, W, H); }
+    if (!host && window.SWPhoto) { try { SWPhoto.drawSketch(g, { s: V.s, X: X_, Y, plane: SK.plane, tilt: SK.tilt }); } catch (e) { console.warn(e); } }   // 사진 깔기(ext/model/photo.js): 격자 아래 바탕
     syncStep();
     if (SK.grid) {
       let st = gridStep(); const big = st * (/^2/.test(String(+st.toPrecision(1))) ? 5 : /^5/.test(String(+st.toPrecision(1))) ? 2 : 10);
@@ -710,6 +711,7 @@
   addEventListener('keydown', e => {
     if (!on() || e.target.matches('input,select,textarea')) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'Escape' && window.SWPhoto && SWPhoto.mode()) { stop(); return SWPhoto.stopMode(); }   // 사진 깔기 마우스 모드(ext/model/photo.js)를 먼저 끝냄
     if (e.key === 'Enter' && X && X.k === 'spline' && X.pts.length >= 2) {
       stop(); const pts = X.pts.slice(); X = null; mark(); hint = ''; return sk('shape', { kind: 'spline', pts, tol: tol() });
     }
