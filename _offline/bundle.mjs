@@ -134,6 +134,7 @@ else {
 for (const f of ['index.html', 'start.js']) copy(path.join(HERE, 'start', f), path.join(base, f));
 copy(path.join(REPO, 'favicon.ico'), path.join(base, 'favicon.ico'));
 copy(path.join(REPO, 'tools/icons'), path.join(base, 'tools/icons'));
+copy(path.join(REPO, 'tools/starcad-mcp/swlink.js'), path.join(base, 'tools/starcad-mcp/swlink.js'));   // CAM, 2D CAD, 오피스 화면이 함께 부름
 const kept = components.filter((c) => fs.existsSync(path.join(OUT, c.id)));
 for (const a of kept.flatMap((c) => c.apps)) if (!a.icon.startsWith('tools/icons/')) copy(path.join(REPO, a.icon), path.join(base, a.icon));
 write(path.join(base, 'apps.json'), JSON.stringify({ version: VERSION, components: kept }));
