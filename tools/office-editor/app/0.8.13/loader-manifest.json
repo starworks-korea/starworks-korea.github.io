@@ -1,0 +1,26 @@
+{
+ "schema": 1,
+ "app": "0.8.13",
+ "encoding": "gzip",
+ "chunkSize": 20971520,
+ "files": [
+  {
+   "role": "wasm",
+   "path": "pkg/ibis_office_app_bg.wasm",
+   "contentType": "application/wasm",
+   "size": 96132624,
+   "chunks": [
+    {
+     "name": "pkg/ibis_office_app_bg.wasm.b0176b54805bfd7f.0.part",
+     "size": 20971520,
+     "sha256": "cad9c930f81301216e667792a3d4b88fb48df2b849fd7e7ec5968ab0bb552721"
+    },
+    {
+     "name": "pkg/ibis_office_app_bg.wasm.b0176b54805bfd7f.1.part",
+     "size": 12421535,
+     "sha256": "5c97ed412abeec7f9ca90bb3db7e250c1d74e921390707863bd7b79db25c0eb3"
+    }
+   ]
+  }
+ ]
+}
