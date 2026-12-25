@@ -13,6 +13,7 @@
     "steps",
     "topo",
     "particle",
+    "sph",
     "nonlinear",
     "mesh",
     "asm",
