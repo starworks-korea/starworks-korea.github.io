@@ -160,7 +160,8 @@ write(path.join(OUT, 'parts.nsh'), '\uFEFF' + kept.map((c) => `LangString P_${c.
 
 fs.rmSync(path.join(OUT, '.npm'), { recursive: true });
 // 5. 확인: 고친 뒤에도 외부 스크립트·글꼴을 부르는 곳이 남았는지 (한글 편집기의 추가 글꼴은 없으면 들어 있는 글꼴로 바뀜)
-const left = walk(OUT).filter((f) => /\.(html|js|css)$/.test(f) && !f.includes(`${path.sep}hwp${path.sep}`) && !/cadpro[\\/]sw\.js$/.test(f))
+const left = walk(OUT).filter((f) => /\.(html|js|css)$/.test(f) && !f.includes(`${path.sep}hwp${path.sep}`) && !/cadpro[\\/]sw\.js$|[\\/]pyodide\.js$/.test(f))   // pyodide.js 는 주소를 정해 주지 않았을 때만 외부로 감
+ 
   .filter((f) => /https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|unpkg\.com)\//.test(read(f)));
 if (left.length) throw new Error('외부 주소가 남아 있습니다:\n' + left.join('\n'));
 for (const c of [{ id: 'base' }, ...kept]) {
