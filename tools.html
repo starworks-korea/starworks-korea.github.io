@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <script>/* first visit opens the Korean page; a chosen language is remembered (sw.lang) */(function(){try{var p=new URLSearchParams(location.search),q=p.get('lang'),s=localStorage;if(q==='en'||q==='ko')s.setItem('sw.lang',q);if(/bot|crawl|spider|slurp|yeti|preview|facebookexternalhit|scrap/i.test(navigator.userAgent))return;if((q==='en'||q==='ko'?q:s.getItem('sw.lang'))!=='en'){p.delete('lang');var f=location.pathname.split('/').pop()||'index.html',r=p.toString();location.replace('ko/'+f+(r?'?'+r:'')+location.hash)}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Star CAD Craft — STAR Works</title>
-<meta name="description" content="Star CAD Craft — AI-connected CAE: analyze the physics of robots and products, drive the robot from the results, see the product deform and move / 3D CAD / 2D CAD: DWG · DXF drafting, CAM for machining centers and routers / Viewers: 2D/3D drawings (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), HWP · Word · Excel · PPT · PDF, Word → HWP converter / Office editor: HWP / Specimens: design, quote &amp; order — right in your browser, no install">
+<title>CAD &amp; Office — STAR Works</title>
+<meta name="description" content="CAD &amp; Office — AI-connected CAE: analyze the physics of robots and products, drive the robot from the results, see the product deform and move / 3D CAD / 2D CAD: DWG · DXF drafting, CAM for machining centers and routers / Viewers: 2D/3D drawings (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), HWP · Word · Excel · PPT · PDF, Word → HWP converter / Office editor: HWP / Specimens: design, quote &amp; order — right in your browser, no install">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="STAR Works STARWORKS">
-<meta property="og:title" content="Star CAD Craft — STAR Works">
-<meta property="og:description" content="Star CAD Craft — AI-connected CAE: analyze the physics of robots and products, drive the robot from the results, see the product deform and move / 3D CAD / 2D CAD: DWG · DXF drafting, CAM for machining centers and routers / Viewers: 2D/3D drawings (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), HWP · Word · Excel · PPT · PDF, Word → HWP converter / Office editor: HWP / Specimens: design, quote &amp; order — right in your browser, no install">
+<meta property="og:title" content="CAD &amp; Office — STAR Works">
+<meta property="og:description" content="CAD &amp; Office — AI-connected CAE: analyze the physics of robots and products, drive the robot from the results, see the product deform and move / 3D CAD / 2D CAD: DWG · DXF drafting, CAM for machining centers and routers / Viewers: 2D/3D drawings (DWG · DXF · SVG · AI · PDF · STEP · IGES · STL), HWP · Word · Excel · PPT · PDF, Word → HWP converter / Office editor: HWP / Specimens: design, quote &amp; order — right in your browser, no install">
 <meta property="og:url" content="https://starworks-korea.github.io/tools.html">
 <meta property="og:image" content="https://starworks-korea.github.io/og-image.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -156,10 +156,10 @@ a.tcard:hover{border-color:#0EA5E9}
 </style>
 <!-- 다른 홈페이지(이랑산업 craft.html)에 끼워 쓸 때 ?embed=1 : 이 페이지 머리·바닥 숨김 (2026-12-14) -->
 <script>if(/[?&]embed=1(&|$)/.test(location.search))document.documentElement.className+=' emb'</script>
-<!-- ?brand=erang : 이랑산업 홈페이지에서 쓸 때 전체 이름은 "이랑 CAD 시스템", 프로그램마다는 짧은 이름으로 보이게 (프로그램은 같은 것, 2026-12-25) -->
+<!-- ?brand=erang : 이랑산업 홈페이지에서 쓸 때 "스타캐드 크래프트"를 빼고 프로그램마다 짧은 이름으로 보이게 (프로그램은 같은 것, 2026-12-25) -->
 <script>(function(){if(!/[?&]brand=erang(&|$)/.test(location.search))return;
-var R=[[/스타캐드 크래프트 (한글|워드|엑셀|파워포인트) 편집기/g,'$1 편집기'],[/스타캐드 크래프트 오피스 뷰어( \(보기 전용\))?/g,'한글·워드 뷰어'],[/스타캐드 크래프트 뷰어( \(2D·3D\))?/g,'CAD 뷰어'],[/스타캐드 크래프트 변환 \(워드→한글\)/g,'워드→한글 변환'],[/스타캐드 크래프트 CAM/g,'CAM'],[/스타캐드 크래프트 2D CAD/g,'2D CAD'],[/스타캐드 크래프트 CAD/g,'CAD 시스템'],[/스타캐드 크래프트/g,'이랑 CAD 시스템'],
- [/Star CAD Craft (HWP|Word|Excel|PowerPoint) Editor/g,'$1 Editor'],[/Star CAD Craft Office Viewer( \(view only\))?/g,'HWP·Word Viewer'],[/Star CAD Craft Viewer( \(2D·3D\))?/g,'CAD Viewer'],[/Star CAD Craft Convert \(Word → HWP\)/g,'Word → HWP'],[/Star CAD Craft CAM( \(Router\))?/g,'CAM'],[/Star CAD Craft 2D CAD/g,'2D CAD'],[/Star CAD Craft CAD/g,'CAD System'],[/Star CAD Craft/g,'ERANG CAD System']];
+var R=[[/스타캐드 크래프트 (한글|워드|엑셀|파워포인트) 편집기/g,'$1 편집기'],[/스타캐드 크래프트 오피스 뷰어( \(보기 전용\))?/g,'한글·워드 뷰어'],[/스타캐드 크래프트 뷰어( \(2D·3D\))?/g,'CAD 뷰어'],[/스타캐드 크래프트 변환 \(워드→한글\)/g,'워드→한글 변환'],[/스타캐드 크래프트 CAM/g,'CAM'],[/스타캐드 크래프트 2D CAD/g,'2D CAD'],[/스타캐드 크래프트 CAD/g,'CAD 시스템'],[/스타캐드 크래프트/g,'CAD & 오피스'],
+ [/Star CAD Craft (HWP|Word|Excel|PowerPoint) Editor/g,'$1 Editor'],[/Star CAD Craft Office Viewer( \(view only\))?/g,'HWP·Word Viewer'],[/Star CAD Craft Viewer( \(2D·3D\))?/g,'CAD Viewer'],[/Star CAD Craft Convert \(Word → HWP\)/g,'Word → HWP'],[/Star CAD Craft CAM( \(Router\))?/g,'CAM'],[/Star CAD Craft 2D CAD/g,'2D CAD'],[/Star CAD Craft CAD/g,'CAD System'],[/Star CAD Craft/g,'CAD & Office']];
 function fx(t){for(var i=0;i<R.length;i++)t=t.replace(R[i][0],R[i][1]);return t}
 function run(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){var v=fx(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}
  document.querySelectorAll('[aria-label],[title]').forEach(function(e){['aria-label','title'].forEach(function(a){var v=e.getAttribute(a);if(v&&fx(v)!==v)e.setAttribute(a,fx(v))})});document.title=fx(document.title)}
@@ -183,7 +183,7 @@ document.addEventListener('DOMContentLoaded',function(){run();ico();window.addEv
 <a href="index.html" style="padding: 12px 14px; font-size: 15px; color: #C9D3E0">About</a>
 <a href="projects.html" style="padding: 12px 14px; font-size: 15px; color: #C9D3E0">Projects</a>
 <a href="playlist.html" style="padding: 12px 14px; font-size: 15px; color: #C9D3E0">Playlist</a>
-<a href="tools.html" aria-current="page" style="padding: 12px 14px; font-size: 15px; font-weight: 700; color: #FFFFFF; border-bottom: 2px solid #FFFFFF">Star CAD Craft</a>
+<a href="tools.html" aria-current="page" style="padding: 12px 14px; font-size: 15px; font-weight: 700; color: #FFFFFF; border-bottom: 2px solid #FFFFFF">CAD &amp; Office</a>
 <a href="contact.html" style="padding: 12px 14px; font-size: 15px; color: #C9D3E0">Contact</a>
 <a href="contact.html" style="margin-left: 8px; padding: 12px 18px; font-size: 14px; font-weight: 700; color: #FFFFFF; background: #0070C0; border-radius: 4px">Request a Quote</a>
 <span class="swlang" style="margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; font-size: 17px; font-weight: 800; color: #FFFFFF; border: 2px solid #FFFFFF; border-radius: 999px; background: rgba(255,255,255,0.10); white-space: nowrap"><span aria-hidden="true" style="font-size: 22px">🌐</span><span>Language</span><a href="ko/tools.html?lang=ko" hreflang="ko" lang="ko" title="Korean version" style="padding: 8px 14px; border-radius: 999px; color: #FFFFFF; text-decoration: underline">한국어</a><span aria-current="true" style="padding: 8px 14px; border-radius: 999px; background: #FFFFFF; color: #0B2545">English</span></span>
