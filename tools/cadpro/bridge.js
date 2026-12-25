@@ -125,7 +125,32 @@
     last = null; };   // 끌지 않고 뗌 = 찍어 고르기
   cv.addEventListener('contextmenu', e => { if (is3d() && e.isTrusted) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);   // 브라우저의 오른쪽 메뉴 신호는 막고, 위에서 직접 띄운다(끌어 돌릴 때 메뉴가 뜨지 않게)
   cv.onpointercancel = e => { if (!is3d()) return up(e); last = null; };
-  cv.onwheel = e => { if (!is3d()) return wh(e); e.preventDefault(); send({ t: 'wheel', d: e.deltaY, ts: performance.now() }); };
+  // 휠·트랙패드 (V233.117, 대표님 12/25 맥북 "키 누르고 돌리기로 줌·팬·회전"):
+  //   마우스 휠 한 칸 = 예전대로 한 단계 확대·축소
+  //   트랙패드 두 손가락 위아래 = 부드러운 확대·축소(작은 움직임을 모아 한 단계씩), 집기(핀치)·Ctrl+휠 = 확대·축소
+  //   Shift + 두 손가락(또는 휠) = 이동, ⌥ Option(Alt) 또는 ⌘ Cmd + 두 손가락(또는 휠) = 회전
+  //   (마우스 단추 규칙은 그대로: 왼쪽 = 고르기, 오른쪽 끌기 = 회전, 가운데·Shift+오른쪽 = 이동. 맥 Control+끌기 = 오른쪽 끌기 = 회전)
+  const WZ = { acc: 0, t: 0, tip: 0 }, cl = (v, m) => Math.max(-m, Math.min(m, v));
+  const wTip = (k) => { const n = performance.now(); if (n - WZ.tip < 4000) return; WZ.tip = n; const m = document.getElementById('msg'); if (m) m.textContent = k === 'pan' ? L2('이동: Shift + 두 손가락 · 회전: ⌥ Option + 두 손가락 · 확대: 두 손가락 위아래·집기', 'Pan: Shift + two fingers · Rotate: ⌥ Option + two fingers · Zoom: two-finger up/down or pinch') : L2('회전: ⌥ Option + 두 손가락 · 이동: Shift + 두 손가락 · 확대: 두 손가락 위아래·집기', 'Rotate: ⌥ Option + two fingers · Pan: Shift + two fingers · Zoom: two-finger up/down or pinch'); };
+  window.SWWheel3D = e => {
+    let dx = e.deltaX, dy = e.deltaY; if (e.deltaMode === 1) { dx *= 33; dy *= 33; } else if (e.deltaMode === 2) { dx *= 400; dy *= 400; }
+    const notch = !e.ctrlKey && Math.abs(dy) >= 50 && !dx;   // 마우스 휠 한 칸(트랙패드는 한 번에 작게 여러 번 옴)
+    const ts = performance.now();
+    if (e.shiftKey && !e.ctrlKey) {                            // 이동 — 손가락을 따라가게(자연 스크롤), 엔진은 화면 픽셀×배율로 나눔
+      const k = Math.max(1, devicePixelRatio || 1);
+      send({ t: 'drag', dx: -cl(dx, 60) * k, dy: -cl(dy, 60) * k, buttons: 4, shift: true, ts }); wTip('pan'); return;   // 마우스 휠 한 칸(100)은 60px 로 줄임
+    }
+    if ((e.altKey || e.metaKey) && !e.ctrlKey) {               // 회전 — 1px = 0.0075 rad (오른쪽 끌기와 같음)
+      send({ t: 'drag', dx: -cl(dx, 30), dy: -cl(dy, 30), buttons: 1, shift: false, ts }); wTip('rot'); return;   // 한 번에 30px(약 13°)까지 — 마우스 휠 한 칸이 너무 돌지 않게
+    }
+    if (notch) { WZ.acc = 0; send({ t: 'wheel', d: dy, ts }); return; }
+    const step = e.ctrlKey ? 9.5 : 60;                         // 한 단계(10%)에 모을 양: 집기는 작게, 두 손가락 쓸기는 크게
+    if (ts - WZ.t > 300) WZ.acc = 0; WZ.t = ts;
+    WZ.acc += dy;
+    while (WZ.acc >= step) { WZ.acc -= step; send({ t: 'wheel', d: 1, ts }); }
+    while (WZ.acc <= -step) { WZ.acc += step; send({ t: 'wheel', d: -1, ts }); }
+  };
+  cv.onwheel = e => { if (!is3d()) return wh(e); e.preventDefault(); SWWheel3D(e); };
 
   // 5) 명령: 화면의 단추·메뉴 → 엔진 (이름은 Rust 의 UiAction 그대로)
   window.cam = (y, p, m) => cmd('SetViewPreset', (m || 'Iso').split(' ')[0]);
