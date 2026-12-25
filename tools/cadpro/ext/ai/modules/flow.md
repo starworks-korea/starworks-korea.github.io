@@ -31,6 +31,18 @@ flow write frame t=0.03       # cell table csv (i,j,x,y,u,v,p,alpha,mu,celltype)
 result read <name>            # read a written file back to check it
 flow export                   # optional .flw/.fdom for the PC solver.  flow diag = self-check text (flow diag reset).  flow exit
 ```
+## Shell injection filling (no screen, solved in the browser by MOD-016 swshell wasm). Model = solver input lines (.shell)
+```
+flow shell example disk | plate                 # ready models; or: flow shell new
+flow shell mesh rect l=100 w=20 nx=50 ny=4      # or mesh disk r= n= / cyl r= l= ang= / from fem / from inp <file.inp> (S3 S6 S4 S8)
+flow shell thick 2 · region x 50 100 h=1        # mm
+flow shell gate line x=0 q=10                   # cm3/s; gate x= y= z= q= | gate node=<id> q=
+flow shell visc cross n=0.25 tau=3e4 d1=1e12 a1=27 a2=51.6 tstar=373.15 · melt t=230   # or newton eta= / power m= n=
+flow shell solve → status, fill_time_s, p_gate_99pct_MPa (V/P switch), volume_error
+flow shell get node=1 | at=50,10 · hist last=10 · list n=50 · write name=… · read <file>.shell
+```
+- Check: status filled, |volume_error| < 0.01. Limits: isothermal, flow-rate gates only, no vents/air traps, no cooling/packing/warpage.
+
 ## 1D flow (no screen, solved in the browser by MOD-014 swpipe wasm). The model = solver input lines; each command adds or replaces one line
 ```
 flow pipe new                                  # pipe network, water 20 °C.  flow pipe fluid oil | fluid rho=870 mu=0.087
