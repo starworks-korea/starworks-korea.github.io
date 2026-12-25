@@ -10,7 +10,9 @@ mesh size 4              # element size mm
 mesh make                # generate the analysis mesh (prints quality)
 mesh quality             # size, aspect ratio, quality q, angles, bad/warn/inverted → verdict
 mesh view [both|faces|quality|edges|hidden]   # same as the bottom-bar View button; empty = next view
-material library         # built-in list (Steel, SUS304, Al6061-T6, Ti-6Al-4V, ABS, PLA, PA66-GF30, CFRP, Rubber, Water, Coating resin)
+material categories      # built-in library = every card of starworks-cae-library (~120: sheet steels DC01–DC06·HSLA·DP·TRIP·CP·MS·HF, stainless, Al sheet/bulk, Mg, Ti, Cu, cast iron, tool steels, Johnson–Cook, ~30 plastics, ~15 rubbers, composites, fluids, EM)
+material find sheet DP    # search id / name / alias / category (words AND, e.g. `material find 판재 DP`, `material find PA66`)
+material info SPCE        # whole card as text: params (LS-DYNA names), hardening curve, r-values, FLD, thermal, source kind (시험/문헌/규격/가정), estimated fields, references
 material define Al lib:Al6061 [E= nu= rho= sy= mu= alpha= beta=]   # solid; fluid: kind:fluid rho= visc= sigma= theta=
 material apply Al all     # or part names; material list / material delete <name>
 analysis status          # JSON: type, parts, mesh + quality, restraints, loads, result, and "next" step

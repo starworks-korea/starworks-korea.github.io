@@ -575,7 +575,37 @@ const val = (b, k) => { const e = b.querySelector(`[data-k="${k}"]`); return e ?
    MODEL.mats = [{ name, kind:'solid'|'fluid', E MPa, nu, rho t/mm³, sy MPa(항복, 비선형 때), mu(마찰), alpha·beta(레일리 감쇠),
                    visc Pa·s, vmodel:'newton'|'power'|'carreau', k·n(멱법칙), sigma N/m(표면장력), theta °(접촉각), note }]
    파트에는 p.matRef = 소재 이름, 옛 코드와 맞게 p.mat·E·nu·rho 도 복사. 단위 mm·t·s·N·MPa (유체 점도·표면장력은 SI 그대로) */
-const MATLIB = [
+/* 12/25 대표님 "소재 물성 … 쭉 다 올려놔야 돼", "나중에 리서치해서 찾으면 늦다, 기본으로 갖고 있어야": 기본 소재 목록 = 해석 라이브러리
+   starworks-cae-library 의 소재 카드 전부(ext/fem/matlib.js, `swcae cadlib` 로 만듦). 카드 하나 = 소재 하나, 값마다 출처·시험/문헌/규격/가정 구분.
+   목록 줄: { name: 카드 id, title, cat, status, srcKind, alias[], cardId, + 아래 간단 칸(E nu rho sy mu alpha beta cond …) }. 경화 곡선·r값·FLD 등 전체는 SWFem.matCard(id). */
+const MATCARDS = (window.SWMatLib && window.SWMatLib.cards) || [];
+function libFromCard(c) {
+  const P = c.params || {}, num = v => (v == null || v === '' || isNaN(+v) ? undefined : +v), md = String(c.model || '');
+  const o = { name: c.id, title: c.name, cat: ({ composite: '복합재', lamina: '복합재 장(lamina)', constituent: '복합재 섬유·수지', forming: '복합재 성형', cohesive: '복합재 접착(cohesive)', fluid: '유체', metal: '금속', rubber: '고무', polymer: '플라스틱', sheet: '판재', em: '전자기', eos: '상태 방정식' })[(c.cad && c.cad.category) || ''] || (c.cad && c.cad.category) || '', status: c.status || '', srcKind: (c.source && c.source.kind) || '', alias: (c.cad && c.cad.alias) || [], cardId: c.id, model: md, kind: 'solid' };
+  if (md.startsWith('SW_01')) {   // 유체: SI 단위 카드
+    o.kind = 'fluid'; o.rho = num(P.RHO) != null ? P.RHO * 1e-12 : undefined; o.visc = num(P.ETA0); o.sigma = num(P.SIGMA); o.theta = num(P.THETA);
+    const law = String(P.LAW || 'NEWTON').toLowerCase(); o.vmodel = law.startsWith('power') ? 'power' : (law.startsWith('carreau') || law.startsWith('cross')) ? 'carreau' : 'newton'; if (num(P.N) != null) o.n = +P.N;
+  } else if (md.startsWith('SW_03')) {   // 전자기
+    o.E = num(P.E) || 1; o.nu = num(P.PR) != null ? +P.PR : 0.3; o.epsr = num(P.EPSR); o.econd = num(P.SIGMA); o.mur = num(P.MUR); o.br = num(P.BR);
+  } else {
+    let E = num(P.E) != null ? +P.E : num(P.EA);
+    if (E == null && /^MAT_027/.test(md)) E = 6 * ((+P.A || 0) + (+P.B || 0));
+    if (E == null && /^MAT_077_H/.test(md)) E = 6 * ((+P.C10 || 0) + (+P.C01 || 0));
+    if (E == null && /^MAT_077_O/.test(md) && Array.isArray(P.MU)) E = 1.5 * P.MU.reduce((s, m, i) => s + m * ((P.ALPHA || [])[i] || 0), 0);
+    if (E == null && c.props && num(c.props.E0) != null) E = +c.props.E0;
+    o.E = E != null ? +(+E).toPrecision(6) : undefined;
+    let nu = num(P.PR) != null ? +P.PR : num(P.PRBA) != null && num(P.EB) ? undefined : 0.3; if (nu == null) nu = 0.3;
+    if (nu > 0.49) { o.nuCard = nu; nu = 0.49; }   // 선형 풀이용(거의 비압축 고무는 0.49 로), 카드 값은 nuCard
+    o.nu = nu;
+    o.rho = num(P.RO); o.sy = num(P.SIGY) != null ? +P.SIGY : (c.props && num(c.props.SIGY) != null) ? +c.props.SIGY : /^MAT_015/.test(md) ? num(P.A) : (() => { const cv = c.curve && (c.curve.LCSS || c.curve.LCID || c.curve.HLCID); return cv && cv.sig && cv.sig.length ? +cv.sig[0] : undefined; })();   // 판재(MAT_036)는 경화 곡선 첫 점
+  }
+  if (c.contact && num(c.contact.FS) != null) o.mu = +c.contact.FS;
+  if (c.damping) { if (num(c.damping.ALPHA) != null) o.alpha = +c.damping.ALPHA; if (num(c.damping.BETA) != null) o.beta = +c.damping.BETA; }
+  if (c.thermal && num(c.thermal.TC) != null) o.cond = +c.thermal.TC;
+  Object.keys(o).forEach(k => { if (o[k] === undefined) delete o[k]; });
+  return o;
+}
+const MATLIB_OLD = [   // 카드가 없던 때의 기본값 — 같은 이름(별칭)의 카드가 있으면 카드가 이김
   { name: 'Steel', kind: 'solid', E: 210000, nu: 0.3, rho: 7.85e-9, sy: 250, mu: 0.15, cond: 50 },
   { name: 'SUS304', kind: 'solid', E: 193000, nu: 0.29, rho: 7.93e-9, sy: 215, mu: 0.2, cond: 16.2 },
   { name: 'Al6061-T6', kind: 'solid', E: 68900, nu: 0.33, rho: 2.7e-9, sy: 276, mu: 0.3, cond: 167 },
@@ -588,6 +618,40 @@ const MATLIB = [
   { name: 'Water 20°C', kind: 'fluid', rho: 0.998e-9, visc: 1.0e-3, vmodel: 'newton', sigma: 0.0728, theta: 70, cond: 0.6 },
   { name: 'Coating resin', kind: 'fluid', rho: 1.1e-9, visc: 1.0, vmodel: 'newton', sigma: 0.035, theta: 30, cond: 0.2 },
 ];
+const MATLIB = (() => {
+  const L = MATCARDS.map(libFromCard).map(m => (m.kind === 'fluid' || +m.E > 0 ? m : Object.assign(m, { data: true }))),   // data = E 없는 값 카드(수지 경화·투과율 등): 찾기·보기만, 파트 적용은 해석 명령이
+    has = n => L.some(m => m.name === n || (m.alias || []).includes(n));
+  MATLIB_OLD.forEach(m => { if (!has(m.name)) L.push(Object.assign({ cat: m.kind === 'fluid' ? '유체' : '옛 기본값', status: '옛 기본값(출처 미기재)', srcKind: '가정', alias: [] }, m)); });
+  return L;
+})();
+const matKey = s => String(s || '').toLowerCase().replace(/[\s_\-()/·.]+/g, '');
+function matLibFind(q) {   // 이름·카드 id·별칭이 같으면 그것, 아니면 앞부분이 같은 첫 것
+  const k = matKey(q); if (!k) return null;
+  return MATLIB.find(m => matKey(m.name) === k || (m.alias || []).some(a => matKey(a) === k)) || MATLIB.find(m => matKey(m.name).startsWith(k) || (m.alias || []).some(a => matKey(a).startsWith(k))) || null;
+}
+const MATCAT_EN = { '판재': 'sheet', '플라스틱': 'plastic polymer', '고무': 'rubber elastomer', '알루미늄': 'aluminium aluminum', '알루미늄 주조': 'aluminium aluminum casting', '스테인리스': 'stainless steel', '금형강': 'tool steel die mold', '구조용 강': 'structural steel', '기계 구조용 강': 'machine steel', '복합재': 'composite', '유체': 'fluid', '주철': 'cast iron', '티타늄': 'titanium', '구리 합금': 'copper brass', '마그네슘': 'magnesium', '금속': 'metal', '고속 변형(JC)': 'johnson cook jc high rate' };
+function matSearch(q) {   // 낱말마다 이름·제목·분류·별칭·모델에 들어 있으면(모두 만족)
+  const W = String(q || '').toLowerCase().split(/\s+/).filter(Boolean).map(matKey);
+  return MATLIB.filter(m => { const h = matKey([m.name, m.title, m.cat, MATCAT_EN[m.cat] || '', m.model, m.status, ...(m.alias || [])].join(' ')); return W.every(w => h.includes(w)); });
+}
+const matCard = id => { const c = MATCARDS.find(x => x.id === id) || (matLibFind(id) && MATCARDS.find(x => x.id === matLibFind(id).cardId)); return c ? JSON.parse(JSON.stringify(c)) : null; };
+function matInfo(id) {   // 글로 보는 카드 전체 (AI·사람이 화면 없이 확인)
+  const m = matLibFind(id); if (!m) throw new Error(T('소재 목록에 없음: ', 'not in library: ') + id + T(' — material find <글>', ' — try material find <text>'));
+  const c = matCard(m.cardId || ''), R = (window.SWMatLib && SWMatLib.refs) || {}, MM = (window.SWMatLib && SWMatLib.models) || {}, kv = t => Object.entries(t || {}).map(([k, v]) => k + ' = ' + (Array.isArray(v) ? '[' + v.join(', ') + ']' : v)).join(', ');
+  const out = [`${m.name} — ${m.title || ''}`, `${T('분류', 'category')}: ${m.cat || '-'} · ${T('상태', 'status')}: ${m.status || '-'} · ${T('출처 종류', 'source kind')}: ${m.srcKind || '-'}${m.alias && m.alias.length ? ' · ' + T('별칭', 'alias') + ': ' + m.alias.join(', ') : ''}`];
+  if (!c) { out.push(T('카드 없음(옛 기본값): ', 'no card (old default): ') + matText(m)); return out.join('\n'); }
+  const mi = MM[c.model] || {}; out.push(`${T('재료 모델', 'model')}: ${c.model} ${mi.card || ''} ${mi.title ? '— ' + mi.title : ''}${mi.status ? ' (' + mi.status + ')' : ''} · ${T('단위', 'units')} ${c.units}`);
+  out.push('params: ' + kv(c.params));
+  ['props', 'thermal', 'expansion', 'contact', 'damping'].forEach(k => { if (c[k]) out.push(k + ': ' + kv(c[k])); });
+  Object.entries(c.curve || {}).forEach(([k, v]) => { const xs = v.eps || v.e2 || [], ys = v.sig || v.e1 || []; out.push(`curve.${k}: ${xs.length} ${T('점', 'pts')} — ` + xs.map((x, i) => x + '→' + ys[i]).join(', ')); });
+  Object.entries(c.table || {}).forEach(([k, v]) => out.push(`table.${k}: ${v.axis} = [${(v.values || []).join(', ')}]`));
+  const s = c.source || {};
+  if (s.estimated && s.estimated.length) out.push(T('추정·가정한 칸: ', 'estimated fields: ') + s.estimated.join(', '));
+  out.push(T('출처: ', 'sources: ') + ((s.refs || []).map(k => `[${k}] ${R[k] || ''}`).join(' ; ') || T('없음(가정)', 'none (assumed)')));
+  if (s.note) out.push(T('메모: ', 'note: ') + s.note); if (s.condition) out.push(T('조건: ', 'condition: ') + s.condition);
+  out.push(T('파일: ', 'file: ') + (c.file || '') + ' (starworks-cae-library)');
+  return out.join('\n');
+}
 const MATK = ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', 'sigma', 'theta', 'cond', 'epsr', 'econd', 'mur', 'br'];   // 전자기: 비유전율 εr, 전기 전도율 σe (S/m), 비투자율 μr, 잔류 자속 Br (T)   // cond = 열전도율 W/(m·K) (138번 열전달)
 const matOf = p => (MODEL.mats || []).find(m => m.name === (p && p.matRef));
 const matNew = base => { let n = base, i = 2; while ((MODEL.mats || []).some(m => m.name === n)) n = base + ' ' + i++; return n; };
@@ -600,10 +664,11 @@ function matSync() {   // 옛 모델·옛 명령(fem material)으로 생긴 파�
     matCopy(p, m); });
 }
 function matDefine(o) {   // o: {name, lib, kind, E, nu, …} — 있으면 고치고 없으면 만듦
-  matSync(); const lib = o.lib ? MATLIB.find(x => x.name.toLowerCase().startsWith(String(o.lib).toLowerCase())) : null;
-  if (o.lib && !lib) throw new Error(T('소재 목록에 없음: ', 'not in library: ') + o.lib + ' — ' + MATLIB.map(x => x.name).join(', '));
+  matSync(); const lib = o.lib ? matLibFind(o.lib) : null;
+  if (o.lib && !lib) { const near = matSearch(o.lib).slice(0, 8).map(x => x.name); throw new Error(T('소재 목록에 없음: ', 'not in library: ') + o.lib + (near.length ? T(' — 비슷한 것: ', ' — similar: ') + near.join(', ') : T(' — material find <글> 로 찾으십시오', ' — use material find <text>'))); }
   const name = o.name || (lib && lib.name); if (!name) throw new Error(T('소재 이름이 필요합니다', 'material name needed'));
   let m = MODEL.mats.find(x => x.name === name); if (!m) { m = { name, kind: 'solid' }; MODEL.mats.push(m); }
+  if (lib && lib.data && !(+o.E > 0)) throw new Error(T('값 카드(E 없음)라 바로 적용할 수 없습니다 — material info ', 'data card (no E) — see material info ') + lib.name);
   if (lib) Object.assign(m, JSON.parse(JSON.stringify(lib)), { name });
   if (o.kind) m.kind = o.kind === 'fluid' ? 'fluid' : 'solid'; if (o.vmodel) m.vmodel = o.vmodel; if (o.note != null) m.note = o.note;
   MATK.forEach(k => { if (o[k] != null && o[k] !== '') { const v = +o[k]; if (!isFinite(v)) throw new Error(k + ' = ' + o[k]); m[k] = v; } });
@@ -624,7 +689,7 @@ function matDlg(m) {
   const fresh = !m; if (fresh) m = { name: matNew('Material'), kind: 'solid', E: 210000, nu: 0.3 };
   const old = m.name, v = k => (m[k] == null ? '' : m[k]);
   const b = dlg(T('소재 — ', 'Material — ') + m.name, `<p class="nt">${T('소재를 정의하고 아래에서 적용할 파트(격자)를 고릅니다. 단위 mm·t·s·N·MPa (밀도 t/mm³, 유체 점도 Pa·s, 표면장력 N/m)', 'Define the material, then tick the parts (meshes) to apply it to. Units mm·t·s·N·MPa (density t/mm³, viscosity Pa·s, surface tension N/m)')}</p>`
-    + `<label>${T('목록에서 ', 'Library ')}<select data-k="lib"><option value="">—</option>${MATLIB.map(x => `<option>${esc(x.name)}</option>`).join('')}</select></label> `
+    + `<label>${T('목록에서 ', 'Library ')}<select data-k="lib" style="max-width:340px"><option value="">—</option>${[...new Set(MATLIB.map(x => x.cat || ''))].map(g => `<optgroup label="${esc(g || '-')}">` + MATLIB.filter(x => (x.cat || '') === g).map(x => `<option value="${esc(x.name)}" title="${esc((x.status || '') + ' · ' + (x.srcKind || ''))}">${esc(x.name + (x.title ? ' — ' + x.title : ''))}</option>`).join('') + '</optgroup>').join('')}</select></label> `
     + `<label>${T('종류 ', 'Kind ')}<select data-k="kind"><option value="solid"${m.kind !== 'fluid' ? ' selected' : ''}>${T('고체', 'Solid')}</option><option value="fluid"${m.kind === 'fluid' ? ' selected' : ''}>${T('유체', 'Fluid')}</option></select></label><br>`
     + inp('name', T('이름 ', 'Name '), m.name, '', 150) + `<hr>`
     + `<b>${T('강성', 'Stiffness')}</b> ` + inp('E', 'E ', v('E'), 'MPa') + inp('nu', 'ν ', v('nu'), '', 60) + inp('rho', T('밀도 ρ ', 'Density ρ '), v('rho'), 't/mm³', 90) + inp('sy', T('항복 σy ', 'Yield σy '), v('sy'), 'MPa', 60) + `<br>`
@@ -2485,7 +2550,7 @@ const APDL = (() => {
   const resWin = on => { if (on) { if (!RES) throw new Error(T('결과가 없습니다 — analysis solve 먼저', 'no result — analysis solve first')); resDlg(); } else { const w = $id('femwin-res'); if (w) w.remove(); } };
   return { lastFrd: () => LASTFRD, setVolt, steps, setStep, loadResText, rp, couple, amp, couplings: () => { MX(); return MODEL.scps.map(c => ({ name: c.name, set: c.set, rp: c.rp, kind: c.kind, dofs: c.dofs })); }, amps: () => { MX(); return MODEL.amps.map(a => ({ name: a.name, pts: a.pts })); }, rps: () => { MX(); return MODEL.rps.map(r => ({ name: r.name, p: r.p })); }, blocks, eachNode, eachElem, nodeAt, nSel, eSel, nsel, esel, near, resRow, nmodif, cm, setBc, delBc, resWin, nCount, sets: () => setList().map(s => ({ name: s.name, n: s.rp ? 1 : s.ids.length, rp: !!s.rp, inp: !!s.inp })), setN: n => { const s = findSet(n); if (!s) return 0; if (s.rp) return 1; if (s.comp === IKEY || !(MODEL.order === 2 && phys() !== 'em_static')) return s.ids.length; const M = MESH.get(s.comp); if (!M) return s.ids.length; const on = new Set(s.ids); let k = on.size; midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) k++; }); return k; },   /* .inp 에 나가는 세트 절점 수(2차면 양 끝이 든 중간 절점 포함) */ setRaw: n => { const s = findSet(n); return s && !s.rp ? { name: s.name, comp: s.comp, ids: s.ids } : null; }, bcs: () => { MX(); return MODEL.nbcs.map(c => ({ name: c.name, set: c.set, type: c.type, v: c.v, amp: c.amp || '' })); }, res: () => RES && { name: RES.name, cols: RES.cols.filter(c => c !== 'node'), summary: RES.summary || null }, phys: () => phys(), rainbow, range: () => [rLo(), rHi()], resCol: () => RES && RES.col, redraw: () => draw(), isSel: () => (check(), NS != null), isESel: () => (check(), ES != null) };
 })();
-window.SWFem = { apdl: APDL, em: { solve: () => emSolve(), summary: () => EMSUM, last: () => LASTEM, save: w => emSave(w), text: () => (LASTEM ? emText(JSON.parse(LASTEM.files["result.json"] || "{}")) : "") }, harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; if (k === 'shell' && +MODEL.thick > 0) MODEL.parts.forEach(p => { if (p.t !== +MODEL.thick) { p.t = +MODEL.thick; const M = MESH.get(p.comp); if (M) M.stale = true; } }); saveLS(); redrawTree(); }   /* 12/25 164번: 쉘 두께는 파트 p.t 로 (전에는 MODEL.thick 만 바뀌어 1 mm 로 풀림) */ return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+window.SWFem = { apdl: APDL, em: { solve: () => emSolve(), summary: () => EMSUM, last: () => LASTEM, save: w => emSave(w), text: () => (LASTEM ? emText(JSON.parse(LASTEM.files["result.json"] || "{}")) : "") }, harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; if (k === 'shell' && +MODEL.thick > 0) MODEL.parts.forEach(p => { if (p.t !== +MODEL.thick) { p.t = +MODEL.thick; const M = MESH.get(p.comp); if (M) M.stale = true; } }); saveLS(); redrawTree(); }   /* 12/25 164번: 쉘 두께는 파트 p.t 로 (전에는 MODEL.thick 만 바뀌어 1 mm 로 풀림) */ return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matFind: matLibFind, matSearch, matCard, matInfo, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: () => { redrawTree(); draw(); },
