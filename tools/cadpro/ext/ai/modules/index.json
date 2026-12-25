@@ -9,6 +9,7 @@
     "apdl",
     "post",
     "steps",
+    "nonlinear",
     "mesh",
     "asm",
     "fem",

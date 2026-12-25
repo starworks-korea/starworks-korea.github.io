@@ -65,7 +65,7 @@ const ANA_TB = {
   flow: 'fem_def fem_mat | fem_fixed fem_disp fem_force fem_pressure fem_amp | fem_result fem_solver fem_solve fem_export',   // 유동(유동 스레드 SWFlow.enter({shell:false}) 가 있을 때) — 같은 단추가 유동 창을 엶
 };
 /* 해석 유형(물리) — 하나의 해석 작업대, 유형만 바뀜 (135·137·138번). 브라우저 = 브라우저 안 솔버로 풀리는지 */
-const PHYS = () => [['static', T('구조 — 선형 정적', 'Structural — linear static'), 1], ['nonlinear', T('구조 — 비선형 (큰 변형·소성)', 'Structural — nonlinear (large deformation, plasticity)'), 0], ['modal', T('진동 — 고유 진동수 (모달)', 'Vibration — natural frequencies (modal)'), 1], ['frf', T('진동 — 하모닉 응답 (가진·주파수)', 'Vibration — harmonic response (forced, frequency sweep)'), 1],
+const PHYS = () => [['static', T('구조 — 선형 정적', 'Structural — linear static'), 1], ['nonlinear', T('구조 — 비선형 (큰 변형·소성·접촉)', 'Structural — nonlinear (large deformation, plasticity, contact)'), 1], ['modal', T('진동 — 고유 진동수 (모달)', 'Vibration — natural frequencies (modal)'), 1], ['frf', T('진동 — 하모닉 응답 (가진·주파수)', 'Vibration — harmonic response (forced, frequency sweep)'), 1],
   ['thermal', T('열전달 — 정상 상태', 'Heat transfer — steady state'), 0], ['flow', T('유동 — 2D 단면', 'Fluid flow — 2D section'), 1], ['em_static', T('전자기장', 'Electromagnetics'), 0]];
 const PHYSKEY = { static: 'static', linear: 'static', '구조': 'static', '정적': 'static', nonlinear: 'nonlinear', nl: 'nonlinear', '비선형': 'nonlinear', modal: 'modal', vibration: 'modal', '진동': 'modal', '모달': 'modal', frf: 'frf', harmonic: 'frf', harm: 'frf', '하모닉': 'frf', '주파수응답': 'frf', '조화': 'frf',
   thermal: 'thermal', heat: 'thermal', '열': 'thermal', '열전달': 'thermal', flow: 'flow', fluid: 'flow', cfd: 'flow', '유동': 'flow', '유체': 'flow', em: 'em_static', em_static: 'em_static', '전자기': 'em_static', '전자기장': 'em_static' };
@@ -826,7 +826,7 @@ function buildInp() {
     if (TH) { const k = +((mm && mm.cond) || p.cond); if (!(k > 0)) throw new Error(T('열전달: 소재에 열전도율 k(W/m·K)가 없습니다 — [소재]에서 넣으십시오: ', 'heat transfer: material has no conductivity k (W/m·K): ') + p.name); L.push('*CONDUCTIVITY', `${k}`, `** k ${k} W/(m·K) = mW/(mm·K) (mm·N·s 단위에서 같은 숫자)`); }
     if (NL && O.plastic) { const sy = +(mm && mm.sy); if (sy > 0) L.push('*PLASTIC', `${sy}, 0.0`, ...(+O.hard > 0 ? [`${sy + O.hard * 0.5}, 0.5`] : [])); else L.push(`** ${p.name}: σy 가 없어 탄성으로만 (소성 끔)`); }
     if (is2) L.push(`*SOLID SECTION, ELSET=${es}, MATERIAL=${mt}`, ...(ID2 === 'CAX' ? [] : [`${+MODEL.thick || p.t || 1}`])); else if (M.shell) L.push(`*SHELL SECTION, ELSET=${es}, MATERIAL=${mt}`, `${p.t || 1}`); else L.push(`*SOLID SECTION, ELSET=${es}, MATERIAL=${mt}`); });
-  if (P.length > 1) L.push('** 주의: 파트 사이 묶음(Tie)·접촉은 아직 없음 — 파트마다 따로 구속해야 합니다');
+  if (P.length > 1 && !(NL && window.SWFemNL)) L.push('** 주의: 파트 사이 묶음(Tie)·접촉은 비선형(nl tie·nl contact)에서만 — 여기서는 파트마다 따로 구속해야 합니다');
   // 절점 집합 (2차면 모서리 중간 절점 포함, 커플링 반원호면 그쪽만)
   const nsetOf = (it) => { const M = MESH.get(it.comp); if (!M) return []; const lin = nodesOf(it); if (!lin.length) return []; const b = base.get(it.comp).n, s = new Set(lin), X = o2 ? M.nodes2 : M.nodes;
     if (o2) { const mid = midMap(M), on = new Set(lin); const addE = (a, c) => { const m = mid.get(a < c ? a * 4194304 + c : c * 4194304 + a); if (m != null) s.add(m); };
@@ -868,6 +868,20 @@ function buildInp() {
     const fe = faceElems(M); faces.forEach(f => { const r = fe(f); if (r) presLines.push(`${eb + r[0] + 1}, P${r[1]}, ${b.p}`); }); });
   const SO = setLinesOut(s => { const bb = base.get(s.comp); if (!bb) return []; const M = MESH.get(s.comp), on = new Set(s.ids), out = new Set(s.ids.map(v => bb.n + v + 1)); if (o2) midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) out.add(bb.n + m + 1); }); return [...out].sort((x, y) => x - y); }, rp + 1, sname);
   L.push(...SO.pre);
+  if (NL && window.SWFemNL) {   // 12/25 비선형·접촉 (ext/fem/femnl.js): 강체 금형·Tie·접촉 쌍·침식·풀이 설정 줄 — 이름 = 파트 이름 또는 절점 세트(cm) 이름
+    const nlPart = key => P.find(p => p.name.toUpperCase() === key) || P.find(p => p.name.toUpperCase().split(' (')[0] === key);   // 「Part1 (Part1.1)」 은 Part1 로도
+    const nlSurf = nm => { const key = String(nm).toUpperCase(), part = nlPart(key), set = !part && (MX(), MODEL.nsets.find(s => s.name.toUpperCase() === key));
+      if (!part && !set) throw new Error(T(`비선형: 파트·세트 없음 — ${nm}`, `nonlinear: no part/set ${nm}`)); const comp = part ? part.comp : set.comp, M = MESH.get(comp);
+      if (!M || !base.has(comp)) throw new Error(T(`비선형: ${nm} 격자 없음`, `nonlinear: ${nm} has no mesh`)); if (M.shell || is2) throw new Error(T('비선형 면(접촉·Tie)은 3D 고체 격자만 됩니다 — 2D 는 강체 금형(nl rigid)으로', 'nonlinear surfaces (contact/tie) need a 3D solid mesh — in 2D use rigid dies (nl rigid)'));
+      const fe = faceElems(M), eb = base.get(comp).e, on = set ? new Set(set.ids) : null, faces = [], nodes = new Set(), mid = o2 ? midMap(M) : null, nb = base.get(comp).n;
+      for (let f = 0; f < M.btri.length / 3; f++) { const a = M.btri[f * 3], b = M.btri[f * 3 + 1], c = M.btri[f * 3 + 2]; if (on && !(on.has(a) && on.has(b) && on.has(c))) continue; const r = fe(f); if (!r) continue; faces.push(`${eb + r[0] + 1}, S${r[1]}`);
+        [a, b, c].forEach(v => nodes.add(nb + v + 1)); if (mid) [[a, b], [b, c], [c, a]].forEach(([p, q]) => { const m = mid.get(p < q ? p * 4194304 + q : q * 4194304 + p); if (m != null) nodes.add(nb + m + 1); }); }
+      return { faces, nodes: [...nodes].sort((x, y) => x - y) }; };
+    const nlNodes = nm => { if (!is2) { try { return nlSurf(nm).nodes; } catch (e) { } } const key = String(nm).toUpperCase(), part = nlPart(key);   // 강체 금형 상대 절점: 3D = 겉면, 2D = 파트 전체 또는 세트
+      if (part) { const M = MESH.get(part.comp), b = base.get(part.comp).n, n = (o2 ? M.nodes2 : M.nodes).length / 3; return [...Array(n).keys()].map(v => b + v + 1); }
+      MX(); const set = MODEL.nsets.find(s => s.name.toUpperCase() === key); if (!set || !base.has(set.comp)) throw new Error(T(`비선형: 파트·세트 없음 — ${nm}`, `nonlinear: no part/set ${nm}`)); return set.ids.map(v => base.get(set.comp).n + v + 1).sort((x, y) => x - y); };
+    const kauto = Math.max(...P.map(p => { const M = MESH.get(p.comp), h = (M && M.q && M.q.havg) || +p.h || 1; return 100 * (+p.E || 2e5) / (2 * (1 + (+p.nu || 0.3))) / h; }));   // 접촉 벌칙 기본 = 100·G/h (N/mm³), swnl 과 ccx 에 같은 값
+    L.push(...SWFemNL.inpLines({ surf: nlSurf, nodes: nlNodes, sname, is2, wrap, kauto: +kauto.toPrecision(3), parts: P.map(p => p.name) })); }
   if (TH) L.push('*STEP', '*HEAT TRANSFER, STEADY STATE', '1., 1.');
   else if (NL) L.push(`*STEP${O.nlgeom ? ', NLGEOM' : ''}, INC=${O.nmax}`, '*STATIC', `${O.inc}, 1., ${O.incmin}, ${O.incmax}`);
   else L.push('*STEP', '*STATIC');
@@ -1781,7 +1795,7 @@ async function solveWeb(run, opt) {
   if (run === 'ai') return sayBox(T('풀기 — 내 AI 계정', 'Solve — My AI account'), T('AI 계정(Claude·GPT)으로 풀기는 아직 시험 중입니다. 지금은 「내 PC (VS Code)」나 「내 클라우드」를 쓰십시오.', 'Solving with an AI account is being tested. Use My PC (VS Code) or My cloud for now.'));
   const base = inp.name.replace(/\.inp$/i, ''); const t0 = performance.now();
   const tick = setInterval(() => busy(true, T(`${RUNS[run][0]}에서 푸는 중 … ${((performance.now() - t0) / 1000).toFixed(0)} 초`, `Solving ${RUNS[run][1].toLowerCase()} … ${((performance.now() - t0) / 1000).toFixed(0)} s`)), 500);
-  let out; try { out = run === 'cloud' ? await solveCloud(inp) : await solveBrowser(inp); } catch (e) { out = { err: String(e.message || e) }; } finally { clearInterval(tick); busy(false); }
+  let out; try { out = run === 'cloud' ? await solveCloud(inp) : (phys() === 'nonlinear' && window.SWFemNL) ? await SWFemNL.solve(inp) : await solveBrowser(inp); } catch (e) { out = { err: String(e.message || e) }; } finally { clearInterval(tick); busy(false); }
   if (out.err) return sayBox(T('풀기 실패', 'Solve failed'), out.err);
   let J = {}; try { J = JSON.parse(out.json || '{}'); } catch (e) { }
   LASTJ = J;
@@ -1846,7 +1860,7 @@ function optSet(o) { const c = Object.assign({}, OPT0, MODEL.opt || {}), B = v =
   MODEL.opt = c; MODEL.modal = Object.assign({}, MODEL.modal || {}, { n: c.modes }); saveLS(); redrawTree(); return c; }
 const optText = () => { const o = optGet(), P = phys(); return P === 'nonlinear' ? `NLGEOM ${o.nlgeom ? 'on' : 'off'} · ${T('소성', 'plastic')} ${o.plastic ? 'on' : 'off'}${o.hard ? ' H ' + o.hard : ''} · inc ${o.inc}/${o.incmin}/${o.incmax} ×${o.nmax}` : P === 'modal' ? T('모드 ', 'modes ') + o.modes : P === 'frf' ? T('모드 ', 'modes ') + o.modes + ` · ${o.fmin || 0}~${o.fmax || T('자동', 'auto')} Hz · ζ ${o.zeta}${o.base ? ' · ' + T('바닥 가속 ', 'base ') + o.base.toUpperCase() : ''}` : P === 'em_static' ? T(...EMTYPES[o.emtype] || EMTYPES.electrostatic).replace(/ \(.*/, '') : ''; };   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
 function solveInput() {   // 165번: 여러 스텝 계획(step 명령)이 있으면 정적·비선형 .inp 를 *STEP 여러 개로 펼침 (ext/fem/femstep.js)
-  const r = solveInput0(), P = phys(); if (window.SWFemStep && SWFemStep.active() && (P === 'static' || P === 'nonlinear')) return { name: r.name, text: SWFemStep.apply(r.text) }; return r; }
+  const r = solveInput0(), P = phys(); let t = r.text; if (window.SWFemStep && SWFemStep.active() && (P === 'static' || P === 'nonlinear')) t = SWFemStep.apply(t); if (P === 'nonlinear' && window.SWFemNL) t = SWFemNL.post(t); return t === r.text ? r : { ...r, name: r.name, text: t }; }   // 167번: 스텝 안 강체 움직임(**SW RIGID MOVE)
 function solveInput0() {   // → {name, text} (읽은 .inp 그대로 또는 고친 것, 아니면 CAD 정의로 만든 것)
   if (IMP && IMP.fmt === 'k' && !MODEL.parts.some(p => MESH.has(p.comp))) throw new Error(T('LS-DYNA .k 는 이 화면의 솔버(정적·진동·열)로 풀지 않습니다 — 성형 솔버(LS-DYNA·swform)로 푸십시오 (154번)', 'LS-DYNA .k is not solved by this solver — use LS-DYNA or swform'));
   if (IMP && IMP.text && !MODEL.parts.some(p => MESH.has(p.comp))) return { name: IMP.name.split('/').pop(), text: impChanged() ? impExportText() : (IMP.lines ? IMP.lines.join('\n') : IMP.text) };
