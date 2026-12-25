@@ -763,7 +763,7 @@
     if (!isDraft() || SKON) return old.dn && old.dn(e);
     if (!tool && PREF.allSheets && GH && e.button === 0 && !e.shiftKey) { const m0 = at(e), s0 = ghostAt([wx(m0[0]), wy(m0[1])]); if (s0) { GHfit = true; V.fit = true; send({ c: 'sheet_go', i: s0.i }); chkSrc(); return; } }
     if (e.button === 1) e.preventDefault();
-    if (e.button === 2) return;
+    if (e.button === 2) { SW2DIn.rdown(e, cv); return; }   // V233.87: 오른쪽(맥북 두 손가락 꾹) 끌기 = 화면 이동, 안 움직이고 떼면 메뉴
     cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0;
     if (selLayer >= 0 && e.button === 0) { selLayer = -1; tree(); }
     pan = e.pointerType !== 'mouse' || e.button === 1 || e.shiftKey;
@@ -802,6 +802,7 @@
   };
   cv.onpointermove = e => {
     if (!isDraft() || SKON) return old.mv && old.mv(e);
+    if (SW2DIn.rmove(e, (dx, dy) => { V.tx += dx; V.ty += dy; need(); })) return;
     const m = at(e); cur = [wx(m[0]), wy(m[1])]; if (tool && tool.k === 'cutl') tool.free = !!e.ctrlKey; tbFree = !!e.ctrlKey; if (tool && tool.k === 'xf') tool.ortho = !!e.shiftKey;
     pos.textContent = 'X ' + cur[0].toFixed(2) + '  Y ' + cur[1].toFixed(2) + ' mm';
     const p = pts.get(e.pointerId);
@@ -819,6 +820,7 @@
   };
   cv.onpointerup = cv.onpointercancel = e => {
     if (!isDraft() || SKON) return old.up && old.up(e);
+    if (SW2DIn.rup(e, cv)) return;
     const had = pts.delete(e.pointerId); pinch = 0;
     const dg = drag; drag = null;
     const bx = box; box = null;
@@ -839,7 +841,8 @@
     if (dg) need();
     if (had && moved < 5 && e.button === 0 && e.type === 'pointerup') { const m = at(e); click([wx(m[0]), wy(m[1])], e.ctrlKey || e.metaKey); }
   };
-  cv.onwheel = e => { if (!isDraft() || SKON) return old.wh && old.wh(e); e.preventDefault(); zoomAt(at(e), e.deltaY < 0 ? 1.15 : 1 / 1.15); need(); };
+  cv.onwheel = e => { if (!isDraft() || SKON) return old.wh && old.wh(e); e.preventDefault(); const w = SW2DIn.wheel(e);   // V233.87: 위아래 = 확대·축소(트랙패드는 부드럽게), 좌우 쓸기 = 좌우 이동, 집기 = 확대·축소
+    if (w.px) V.tx += w.px; else zoomAt(at(e), w.f); need(); };
   cv.ondblclick = e => {
     if (!isDraft() || SKON) return old.dc && old.dc(e);
     const m = at(e), p = [wx(m[0]), wy(m[1])];
@@ -854,6 +857,7 @@
   };
   cv.oncontextmenu = e => {
     if (!isDraft() || SKON) return old.cm && old.cm(e);
+    if (SW2DIn.eat(e)) return;
     e.preventDefault(); closeMenus();
     if (tool && tool.k === 'mdim' && tool.step === 0 && tool.pts.length >= 2) return mdimNext();
     if (tool && tool.k === 'poly' && tool.pts.length >= (tool.min || 3)) return polyDone();

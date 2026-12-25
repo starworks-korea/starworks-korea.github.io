@@ -413,7 +413,8 @@
     g.font = '12px Ubuntu, "Malgun Gothic", sans-serif'; const w = g.measureText(t).width + 16;
     g.fillStyle = 'rgba(15,23,42,.75)'; g.fillRect(12, H - 34, w, 24); g.fillStyle = SK.iso ? COL.iso : '#ffffff'; g.fillText(t, 20, H - 17);
     const tl = `${host && host.label ? host.label : SK.tilt ? 'Face (기울어진 면)' : SK.plane + ' plane'} · ${SK.tool}${SK.sticky ? ' (계속)' : ''}${SK.snap ? ' · Snap ' + fmtStep(snapStep()) + ' mm' : ''}${SK.construction ? ' · Construction' : ''}`;
-    g.fillStyle = 'rgba(15,23,42,.75)'; const w2 = g.measureText(tl).width + 16; g.fillRect(W - w2 - 12, H - 34, w2, 24); g.fillStyle = '#cfe0fb'; g.fillText(tl, W - w2 - 4, H - 17);
+    const sb = window.SWSnap && SWSnap.bar && !SWSnap.bar.hidden ? SWSnap.bar.offsetHeight + 6 : 0;   // V233.87: 스냅 F3·직교 F8·격자 F9 막대가 보이면 그 위로 올려 겹치지 않게
+    g.fillStyle = 'rgba(15,23,42,.75)'; const w2 = g.measureText(tl).width + 16; g.fillRect(W - w2 - 12, H - 34 - sb, w2, 24); g.fillStyle = '#cfe0fb'; g.fillText(tl, W - w2 - 4, H - 17 - sb);
   };
 
   // ---- 치수 고치기 (두 번 누르기) — 42번 D.4 모양의 작은 창
@@ -477,6 +478,30 @@
       if (d < bd) { bd = d; best = ['G', o.i]; } });
     const dh = Math.abs(p[1]), dv = Math.abs(p[0]); return best || (dh < t || dv < t ? ['G', dv <= dh ? 1 : 0] : null);
   };
+  /* ───── V233.87 (대표님 12/25, 맥북 트랙패드): 2D(도면·스케치) 화면 이동·확대 — 도면(draft.js)과 같이 씀 (window.SW2DIn) ─────
+     두 손가락 위아래 쓸기 = 확대·축소(조금씩 부드럽게), 두 손가락 좌우 쓸기 = 좌우 이동, 집기(핀치) = 확대·축소,
+     두 손가락으로 꾹 눌러(오른쪽 단추) 끌기 = 화면 이동, 안 움직이고 떼면 예전처럼 메뉴. 마우스 휠 한 칸은 예전과 같은 1.15배. */
+  window.SW2DIn = window.SW2DIn || (() => {
+    let mode = '', mt = 0, R = null, eat = 0;
+    const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+    return {
+      wheel(e) {   // → { f: 확대 배율(1 = 그대로), px: 가로 이동 화면 픽셀 }
+        const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1, dx = (e.deltaX || 0) * k, dy = (e.deltaY || 0) * k, now = performance.now();
+        if (e.ctrlKey && Math.abs(dy) < 50) { mode = 'z'; mt = now; return { f: cl(Math.exp(-dy * 0.01), 1 / 1.5, 1.5), px: 0 }; }   // 트랙패드 집기
+        if (!mode || now - mt > 200) mode = Math.abs(dx) > Math.abs(dy) ? 'p' : 'z';   // 한 번 쓸기 동안은 처음 방향으로 고정 (비스듬히 쓸어도 흔들리지 않게)
+        mt = now;
+        if (mode === 'p') return { f: 1, px: -dx };
+        return { f: cl(Math.pow(1.15, -dy / 100), 1 / 1.32, 1.32), px: 0 };
+      },
+      rdown(e, cv) { if (e.button !== 2) return false; R = { id: e.pointerId, x: e.clientX, y: e.clientY, mv: 0 }; eat = performance.now(); try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 만든 신호 */ } return true; },
+      rmove(e, pan) { if (!R || e.pointerId !== R.id) return false; const dx = e.clientX - R.x, dy = e.clientY - R.y; R.x = e.clientX; R.y = e.clientY; R.mv += Math.abs(dx) + Math.abs(dy); if (R.mv >= 4) pan(dx, dy); return true; },
+      rup(e, cv) { if (!R || e.pointerId !== R.id) return false; const r = R; R = null; eat = performance.now();
+        if (r.mv < 4 && e.type === 'pointerup') cv.dispatchEvent(new MouseEvent('contextmenu', { clientX: e.clientX, clientY: e.clientY, bubbles: true, cancelable: true }));   // 안 움직이고 뗌 = 메뉴
+        return true; },
+      eat(e) { if (!e.isTrusted) return false; if (R || performance.now() - eat < 700) { e.preventDefault(); return true; } return false; },   // 브라우저 메뉴 신호(맥은 누를 때, 윈도우는 뗄 때)는 막고 위에서 직접 띄움
+      dragging: () => !!R,
+    };
+  })();
   const dn = cv.onpointerdown, mv = cv.onpointermove, up = cv.onpointerup, wh = cv.onwheel, cm = cv.oncontextmenu, cc = cv.onpointercancel;
   let P = null;                                   // 누르고 있는 동안의 상태
   // ---- 글자(Text) 도구: 자리를 찍고 → 창에서 글·높이·각도 → 윤곽선으로 들어감. 고르고 끌면 옮기고, 두 번 누르면 고친다
@@ -527,6 +552,7 @@
   let lastUp = [0, 0, 0];
   cv.onpointerdown = e => {
     if (!on()) return dn(e);
+    if (e.button === 2) { closeEd(); SW2DIn.rdown(e, cv); return; }   // V233.87: 오른쪽(두 손가락 꾹) 끌기 = 화면 이동
     closeEd(); cv.setPointerCapture(e.pointerId); const px = evpx(e);
     P = { b: e.button, px, last: [e.clientX, e.clientY], d0: [e.clientX, e.clientY], moved: 0, mode: e.button === 1 || e.pointerType === 'touch' && e.isPrimary === false ? 'pan' : '', m0: evmm(e) };
     if (e.button === 2) P.mode = 'ctx';
@@ -534,6 +560,7 @@
   };
   cv.onpointermove = e => {
     if (!on()) return mv(e);
+    if (SW2DIn.rmove(e, (dx, dy) => { V.ox += dx; V.oy += dy; draw(); })) return;
     cur = evmm(e);
     if (SK.snap && drawing() && !e.shiftKey) { const s = snapStep(); cur = [Math.round(cur[0] / s) * s, Math.round(cur[1] / s) * s]; }
     { const before = SNP; snapAt(evmm(e)); if (SNP) cur = SNP.p.slice(); else orthoCur(); if (String(before && before.p) !== String(SNP && SNP.p)) { if (!P) draw(); } }
@@ -564,6 +591,7 @@
   };
   cv.onpointerup = e => {
     if (!on()) return up(e);
+    if (SW2DIn.rup(e, cv)) return;
     const p = P; P = null; if (!p) return;
     const m = evmm(e), px = evpx(e);
     if (p.mode === 'text') { if (p.dm && (p.dm[0] || p.dm[1])) sk('textmove', { i: p.ti, x: p.at0[0] + p.dm[0], y: p.at0[1] + p.dm[1] }); return draw(); }
@@ -628,11 +656,14 @@
   cv.onpointercancel = e => { if (!on()) return cc && cc(e); if (P && P.mode === 'el') sk('dragend'); P = null; boxSel = null; parc = false; };
   cv.onwheel = e => {
     if (!on()) return wh(e);
-    e.preventDefault(); const px = evpx(e), m = mm(px[0], px[1]), k = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    e.preventDefault(); const w = SW2DIn.wheel(e);
+    if (w.px) { V.ox += w.px; return draw(); }   // V233.87: 두 손가락 좌우 쓸기 = 좌우 이동
+    const px = evpx(e), m = mm(px[0], px[1]), k = w.f;
     V.s = Math.max(ZMIN, Math.min(ZMAX, V.s * k)); V.ox = px[0] - m[0] * V.s; V.oy = px[1] + m[1] * V.s; draw();
   };
   cv.oncontextmenu = e => {
     if (!on()) return cm(e);
+    if (SW2DIn.eat(e)) return;
     e.preventDefault();
     // 1) 2D 스플라인 그리는 중 우클릭: 스플라인 닫기 · 끝내기 · 마지막 점 취소 메뉴
     if (X && X.k === 'spline') {
