@@ -123,6 +123,8 @@ function guide(kind) {
   const folder = kind !== 'browser';
   return `# Star CAD Craft (스타 CAD 크래프트, formerly Starworks Craft CAD) — AI guide
 
+**Rule 0 — work folder first (대표님 12/25, the CAD default):** every session starts by setting the work folder — the CAD shows "작업 폴더부터 정하세요" at startup before anything else. All saves, \`<name>_results/\` files and these guide files live there. Check it with the command \`workdir\` (JSON: mode folder|vscode|none|unsupported, folder, results). If mode is \`none\`, ask the user to press Tools > Work Folder... (or type \`workdir pick\` in the Command Terminal — the browser only lets a person choose a folder) before you start modeling or solving. In VS Code the opened folder is the work folder.
+
 **Rule 1 — text commands first (always, without being told):** when you are connected to this CAD (VS Code folder, Claude in Chrome, WebMCP, the CAD chat panel), drive it with Command Terminal text commands (in a .swcad file, \`CAD.run("…")\`, or the cad_run tool). Every workbench — Part, Sketch, Assembly, Drafting, Robot, FEM, Flow, Scan — has commands that do in one line what its dialogs do field by field. Do not click menus or fill dialogs one field at a time. Use the mouse/screenshots only when the user asks for it or no command exists; then tell the user which command is missing. **Show the conditions, then ask before solving (대표님 12/16):** this tool exists so the user can SEE the model, mesh, constraints and loads (boundary conditions) and catch a wrong face or direction. For an analysis, build model + mesh + fixes + loads (or \`flow example knife\` + its walls/speeds) with commands so the symbols are visible in the 3D view, then STOP and ask one question: "3D 창에서 조건(구속·하중·속도)을 보시고 풀까요, 아니면 바로 풀까요?" Run \`fem solve\` / \`flow solve\` only after the answer — unless the user already said to solve automatically. In a .swcad file, save it first WITHOUT the solve line and add the solve line after the answer. Examples/defaults are fine for setting it up; do not write plan documents or ask a list of questions before showing it. **Analysis is one module (only the analysis type changes):** the menus/commands give mesh + analysis domain and the combined conditions (loads, flow speed …). Anything the menus and commands do not cover — a new algorithm, a missing analysis type, refining the mesh during a run — is the AI's job: build it with the procedures in the Starworks CAE library (starworks-cae-library: AGENTS.md first, then MODULES.md section 7 (how the AI adds algorithms and material models), nonlinear/numerical/NUM-010_AI_ADAPTIVE_REMESH.md (mesh refinement during a run), module AI_GUIDE.md; new solvers are Rust), run it, and bring the result back into this CAD.
 
 Star CAD Craft is an AI-connected CAE system that runs in the browser: it analyzes the physics of robots and products, drives the robot from the results, and shows how the product deforms and moves (scan comparison, inspection, structural/flow/EM/composite analysis, robot control; Rust/WebAssembly engine; workbenches Part Design, Sketcher, GSD, Assembly, Drafting, Robot, FEM, Flow, Scan). Modeling is the means; review, inspection, analysis and prediction are the purpose.
@@ -325,7 +327,7 @@ function watch() {
 }
 function unwatch() { S.on = false; if (S.obs) { try { S.obs.disconnect(); } catch (e) {} S.obs = null; } clearInterval(S.poll); S.poll = 0; }
 
-async function connect(h) {
+async function connect(h, o) {   // o.noExample: 시작 작업 폴더(workdir.js)로 연결할 때는 예제 model.swcad 를 만들지 않음
   if (!h) {
     if (!canFS) { if (window.notice) notice(T('코드 모델링', 'Code modeling'), T('폴더 연결은 홈페이지판·설치판(크롬·엣지)에서 됩니다. 아티팩트 틀 안에서는 브라우저가 막습니다.', 'Folder connection works in the homepage / installed app (Chrome, Edge). It is blocked inside the artifact frame.')); return false; }
     try { h = await window.showDirectoryPicker({ id: 'swcode', mode: 'readwrite' }); } catch (e) { return false; }
@@ -334,7 +336,7 @@ async function connect(h) {
   S.dir = h; S.pending = null; S.stamp = {}; S.file = null; S.fitted = false; useSink();
   try { await idb('readwrite', s => s.put(h, 'dir')); } catch (e) {}
   const files = await listSw();
-  if (!files.length) await writeFile('model.swcad', EXAMPLE);
+  if (!files.length && !(o && o.noExample)) await writeFile('model.swcad', EXAMPLE);
   await placeGuides().catch(e => console.warn('swcode 안내 파일', e));
   watch();
   tell(T(`코드 모델링: 폴더 "${h.name}" 연결 — .swcad 를 저장하면 바로 다시 그립니다`, `Code modeling: folder "${h.name}" connected — saving a .swcad redraws at once`));
@@ -412,7 +414,7 @@ const chipEl = document.createElement('div'); chipEl.id = 'swcode-chip'; chipEl.
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function chip(k) {
   const f = esc(S.file || ''), r = S.last;
-  const m = { off: '', none: T('코드: 폴더에 .swcad 없음', 'Code: no .swcad in folder'), run: T(`코드 ${f} … 실행 중`, `Code ${f} … running`),
+  const m = { off: '', none: T(`작업 폴더 ${esc((S.dir && S.dir.name) || '')} (.swcad 없음)`, `Work folder ${esc((S.dir && S.dir.name) || '')} (no .swcad)`), run: T(`코드 ${f} … 실행 중`, `Code ${f} … running`),
     ok: r ? T(`코드 ${f} <b class="ok">✓</b> ${r.lines.length}줄 ${(r.ms / 1000).toFixed(1)}초`, `Code ${f} <b class="ok">✓</b> ${r.lines.length} lines ${(r.ms / 1000).toFixed(1)} s`) : '',
     err: r && r.error ? T(`코드 ${f} <b class="er">✗ ${r.error.line}째 줄</b> ${esc(r.error.msg)}`, `Code ${f} <b class="er">✗ line ${r.error.line}</b> ${esc(r.error.msg)}`) : '',
     perm: T('코드 폴더: <b>다시 연결</b> (눌러서 허락)', 'Code folder: <b>reconnect</b> (click to allow)') }[k] || '';
@@ -431,6 +433,7 @@ if (typeof mi0 === 'function') window.menuItems = n => { const it = mi0(n); retu
 // 다음에 켤 때: 기억한 폴더의 허락이 살아 있으면 바로 감시, 아니면 칩으로 "다시 연결"
 (async () => { if (!canFS || navigator.webdriver) return; try { const h = await idb('readonly', s => s.get('dir')); if (!h) return;
   for (let k = 0; k < 900 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100);
+  if (window.SWWorkDir) return;   // 12/25: 시작 작업 폴더 창(ext/common/workdir.js)이 기억한 폴더 다시 잇기를 맡음
   if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') connect(h); else { S.pending = h; S.file = h.name; chip('perm'); } } catch (e) {} })();
 
 // VS Code 확장(Star CAD Craft)의 웹뷰 안 틀(iframe)로 열렸을 때: 확장이 파일 글을 보내면 실행하고 결과·그림을 돌려준다(파일 쓰기는 확장이 함)

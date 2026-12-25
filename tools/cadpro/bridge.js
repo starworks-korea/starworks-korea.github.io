@@ -1134,7 +1134,9 @@
     const v = load();
     if (v && ((+v.tol || 0) !== 0 || (+v.mult || 1) !== 1)) apply(v);
     let sw = false; try { sw = sessionStorage.getItem('swcad.kswitch') === '1'; sessionStorage.removeItem('swcad.kswitch'); } catch (e) {}
-    if (!sw && !navigator.webdriver && !(v && v.ask === false)) dlg(true);
+    // 12/25 대표님: 시작하면 작업 폴더부터 → 작업 폴더 창(ext/common/workdir.js)이 끝난 뒤에 정밀도 창
+    const go = () => { if (!sw && !navigator.webdriver && !(v && v.ask === false)) dlg(true); };
+    if (window.SWWorkDir && SWWorkDir.gate) SWWorkDir.gate.then(go, go); else go();
   };
   setTimeout(wait, 300);
 })();
