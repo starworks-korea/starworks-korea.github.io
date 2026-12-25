@@ -1,0 +1,199 @@
+name: 오프라인 설치 파일
+
+# 홈페이지 프로그램 전체를 묶어 윈도우·맥 설치 파일을 만들고, 실제로 설치해 시험합니다.
+# 수동 실행에서 publish 를 켜면 시험을 통과한 파일을 Releases 에 올립니다(홈페이지의 받기 버튼이 최신 판을 가리킴).
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "시험을 통과하면 Releases 에 올리기"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ["_offline/**", ".github/workflows/offline-installer.yml"]
+
+concurrency:
+  group: offline-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_DIST: https://nodejs.org/dist/v24.24.0
+  PW: playwright-core@1.66.1
+
+jobs:
+  bundle:
+    name: 화면 파일 묶기, 윈도우 설치 파일
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { repository: starworks-korea/starworks-2dcad, path: .cad2d, fetch-depth: 0, filter: "blob:none" }
+      - id: v
+        run: echo "version=$(TZ=Asia/Seoul date +%Y.%-m.%-d)" >> "$GITHUB_OUTPUT"
+      - run: node _offline/bundle.mjs stage "$VERSION"
+        env: { VERSION: "${{ steps.v.outputs.version }}", CAD2D_REPO: "${{ github.workspace }}/.cad2d" }
+      - name: 도구 설치
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q nsis gcc-mingw-w64-x86-64
+          rustup target add x86_64-pc-windows-gnu
+      - name: 실행 파일
+        working-directory: _offline/launcher
+        env: { OFFLINE_VERSION: "${{ steps.v.outputs.version }}" }
+        run: cargo test && cargo build --release --target x86_64-pc-windows-gnu
+      - name: 윈도우용 node
+        run: |
+          curl -fsSLO "$NODE_DIST/node-v24.24.0-win-x64.zip"
+          echo "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc  node-v24.24.0-win-x64.zip" | sha256sum -c
+          unzip -q node-v24.24.0-win-x64.zip
+      - name: 윈도우 설치 파일
+        run: |
+          makensis -V2 -DVERSION="${{ steps.v.outputs.version }}" -DSTAGE="$PWD/stage" -DICON="$PWD/stage/app.ico" \
+            -DEXE="$PWD/_offline/launcher/target/x86_64-pc-windows-gnu/release/starworks.exe" \
+            -DNODE="$PWD/node-v24.24.0-win-x64" -DOUT="$PWD/StarWorks-Offline-Windows.exe" _offline/win/setup.nsi
+          ls -l StarWorks-Offline-Windows.exe
+          tar -cf stage.tar stage
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: StarWorks-Offline-Windows.exe, compression-level: 0, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: stage, path: stage.tar, compression-level: 1, retention-days: 1 }
+
+  windows:
+    name: 윈도우 설치 시험
+    needs: bundle
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows }
+      - name: 설치
+        run: |
+          Start-Process .\StarWorks-Offline-Windows.exe -ArgumentList '/S' -Wait
+          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"
+          Get-ChildItem $d; if (!(Test-Path "$d\uninstall.exe")) { throw '설치되지 않음' }
+          if (!(Test-Path "$([Environment]::GetFolderPath('Desktop'))\스타웍스 프로그램.lnk")) { throw '바탕화면 아이콘 없음' }
+      - name: 아이콘을 누른 것처럼 열기 (크롬이 뜨는지)
+        run: |
+          Start-Process "$([Environment]::GetFolderPath('Desktop'))\스타웍스 프로그램.lnk"
+          Start-Sleep 8
+          Invoke-RestMethod http://127.0.0.1:47620/__sw/ping
+          if (!(Get-Process chrome -ErrorAction SilentlyContinue)) { throw '크롬이 열리지 않음' }
+          Stop-Process -Name chrome -Force
+      - name: 외부 연결을 끊고 프로그램별 시험
+        run: |
+          cd _offline; npm i --no-save --silent $env:PW
+          node check.mjs http://127.0.0.1:47620 "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" ../shots
+      - name: 터미널용 CAM
+        run: |
+          & "$env:LOCALAPPDATA\Microsoft\WindowsApps\starcam.cmd" run _offline/sample/job.json -o nc; if ($LASTEXITCODE) { throw 'starcam 실패' }
+          Get-ChildItem nc
+      - name: 덮어 설치와 제거
+        run: |
+          Start-Process .\StarWorks-Offline-Windows.exe -ArgumentList '/S' -Wait
+          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"
+          Start-Process "$d\starworks.exe"; Start-Sleep 5; Invoke-RestMethod http://127.0.0.1:47620/__sw/ping
+          Start-Process "$d\uninstall.exe" -ArgumentList '/S',"_?=$d" -Wait
+          Get-ChildItem $d -ErrorAction SilentlyContinue
+          if (Test-Path "$d\www") { throw '제거 뒤 파일이 남음' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-windows, path: shots, if-no-files-found: ignore, retention-days: 7 }
+
+  mac:
+    name: 맥 설치 파일과 시험
+    needs: bundle
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@v4
+        with: { name: stage }
+      - name: 실행 파일 (애플 실리콘·인텔 겸용)
+        env: { OFFLINE_VERSION: "${{ needs.bundle.outputs.version }}" }
+        run: |
+          tar -xf stage.tar
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cd _offline/launcher
+          cargo build --release --target aarch64-apple-darwin --target x86_64-apple-darwin
+          lipo -create -output ../../starworks target/{aarch64,x86_64}-apple-darwin/release/starworks
+      - name: 맥용 node
+        run: |
+          for a in arm64 x64; do curl -fsSLO "$NODE_DIST/node-v24.24.0-darwin-$a.tar.gz"; done
+          shasum -a 256 -c <<'S'
+          a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14  node-v24.24.0-darwin-arm64.tar.gz
+          584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272  node-v24.24.0-darwin-x64.tar.gz
+          S
+          for a in arm64 x64; do tar -xzf "node-v24.24.0-darwin-$a.tar.gz"; done
+      - name: 설치 파일
+        run: |
+          _offline/mac/build.sh stage starworks node-v24.24.0-darwin-arm64/bin/node node-v24.24.0-darwin-x64/bin/node \
+            node-v24.24.0-darwin-arm64/LICENSE "${{ needs.bundle.outputs.version }}" StarWorks-Offline-Mac.pkg
+      - name: 설치
+        run: |
+          sudo installer -pkg StarWorks-Offline-Mac.pkg -target /
+          codesign --verify --strict "/Applications/스타웍스 프로그램.app"
+          installer -showChoicesXML -pkg StarWorks-Offline-Mac.pkg -target / | grep -A1 choiceIdentifier | grep string
+      - name: 아이콘을 누른 것처럼 열기 (크롬이 뜨는지, 두 번 눌러도 되는지)
+        run: |
+          APP="/Applications/스타웍스 프로그램.app"
+          chrome() { pgrep -x "Google Chrome" >/dev/null; }
+          up() { for i in $(seq 30); do chrome && return 0; sleep 1; done; return 1; }
+          down() { pkill -x "Google Chrome" || true; for i in $(seq 30); do chrome || return 0; sleep 1; done; pkill -9 -x "Google Chrome"; sleep 2; }
+          why() { echo "$1"; ps -axo pid,ppid,pgid,etime,command | grep -iE "starworks|MacOS/Google Chrome$" | grep -v grep; lsappinfo list | grep -iA6 starworks || true; exit 1; }
+          open "$APP"; up || why "크롬이 열리지 않음"
+          curl -fsS http://127.0.0.1:47620/__sw/ping
+          down; sleep 5
+          open "$APP"; up || why "두 번째에 크롬이 열리지 않음"
+          down
+          [ "$(pgrep -f 'MacOS/starworks serve' | wc -l)" -eq 1 ] || why "서버가 하나가 아님"
+      - name: 외부 연결을 끊고 프로그램별 시험
+        run: |
+          cd _offline; npm i --no-save --silent "$PW"
+          node check.mjs http://127.0.0.1:47620 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ../shots
+      - name: 터미널용 CAM
+        run: /usr/local/bin/starcam run _offline/sample/job.json -o nc && ls -l nc
+      - name: 덮어 설치와 제거
+        run: |
+          sudo installer -pkg StarWorks-Offline-Mac.pkg -target /
+          "/Library/Application Support/StarWorksOffline/uninstall.command"
+          [ ! -e "/Applications/스타웍스 프로그램.app" ] && [ ! -e "/Library/Application Support/StarWorksOffline" ] && [ ! -e /usr/local/bin/starcam ]
+          ! curl -fsS -m 2 http://127.0.0.1:47620/__sw/ping
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: StarWorks-Offline-Mac.pkg, compression-level: 0, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-mac, path: shots, if-no-files-found: ignore, retention-days: 7 }
+
+  release:
+    name: Releases 에 올리기
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: [bundle, windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "{windows,mac}", merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: offline-${{ needs.bundle.outputs.version }}
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: |
+          sha256sum StarWorks-Offline-* | tee SHA256SUMS.txt
+          cat > notes.md <<N
+          홈페이지 프로그램(2D CAD, CAM, 3D CAD, 한글·워드·엑셀·파워포인트 편집기, 뷰어, 워드→한글 변환)을 인터넷 없이 쓰는 설치 파일입니다.
+
+          - 윈도우 10·11: StarWorks-Offline-Windows.exe
+          - 맥(애플 실리콘·인텔): StarWorks-Offline-Mac.pkg
+
+          라이선스와 소스 주소는 설치한 프로그램 첫 화면의 「라이선스와 소스」에 있습니다.
+          N
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "오프라인 설치판 $VERSION" --notes-file notes.md --latest StarWorks-Offline-* SHA256SUMS.txt

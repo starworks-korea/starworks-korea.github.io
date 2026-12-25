@@ -1,0 +1,6 @@
+#!/bin/sh
+# 이미 설치된 판이면 끄고 옛 화면 파일을 지움
+OLD="/Applications/스타웍스 프로그램.app/Contents/MacOS/starworks"
+[ -x "$OLD" ] && "$OLD" quit
+rm -rf "/Library/Application Support/StarWorksOffline/www" "/Library/Application Support/StarWorksOffline/bin"
+exit 0
