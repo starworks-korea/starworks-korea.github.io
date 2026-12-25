@@ -10,6 +10,7 @@
     "mesh",
     "asm",
     "fem",
+    "em",
     "forming",
     "comp",
     "modal",
