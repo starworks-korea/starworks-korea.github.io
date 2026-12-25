@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>스타캐드 크래프트 CAM</title>
+<link rel="icon" href="../icons/cam2d-192.png">
+<title>스타캐드 크래프트 2D CAD CAM</title>
 <noscript><style>#nojs{display:flex!important}</style></noscript>
 <style>
 :root{--ink:#1d2730;--mut:#5b6872;--line:#c9d0d6;--bg:#e8ebee;--pan:#f6f7f8;--card:#fff;--acc:#c8570a;--acc2:#fff1e6;--ok:#1c7a43;--bad:#b3261e;--warn:#8a5a00;color-scheme:light}
@@ -87,7 +88,7 @@ footer .r{margin-left:auto;color:var(--mut);overflow:hidden;text-overflow:ellips
 </head>
 <body>
 <div id="nojs" style="display:none;position:fixed;inset:0;z-index:99;background:#fff;align-items:center;justify-content:center;padding:24px;font-size:18px;text-align:center">미리보기에서는 CAM이 움직이지 않습니다. 이 파일을 내려받아 크롬에서 열어 주십시오.</div>
-<header><b>스타캐드 크래프트 CAM</b><span class="tag">시험판 0.1</span><span class="fn" id="fn"></span><button id="bundo" title="되돌리기 (Ctrl+Z)">되돌리기</button><button id="bopen">열기</button><button id="bsave">작업 저장</button></header>
+<header><b>스타캐드 크래프트 2D CAD CAM</b><span class="tag">시험판 0.1</span><span class="fn" id="fn"></span><button id="bundo" title="되돌리기 (Ctrl+Z)">되돌리기</button><button id="bopen">열기</button><button id="bsave">작업 저장</button></header>
 <section id="menu" aria-label="메뉴"><h2 id="mt">주 메뉴</h2><nav id="mn"></nav><div class="nav2"><button id="mback">이전</button><button id="mhome">주 메뉴</button></div><dl id="st"></dl></section>
 <main id="stage"><canvas id="cv"></canvas><canvas id="ov"></canvas>
 <div id="drop"><h1>도면을 열어 시작합니다</h1><p>2D CAD 에서 저장한 DXF·DWG 나 STEP·STL 모델을 이 화면에 끌어다 놓아도 됩니다. 파일은 이 컴퓨터 안에서만 처리합니다.</p><div><button class="pri" id="d1">도면·모델 열기</button><button id="d2">예제 판재</button><button id="d3">예제 인장 시편</button><button id="d4">예제 입체 홈</button></div></div>
