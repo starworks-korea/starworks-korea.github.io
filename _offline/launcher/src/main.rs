@@ -109,7 +109,7 @@ fn spawn_server(root: &Path) -> Result<(), String> {
     c.spawn().map(|_| ()).map_err(|e| format!("프로그램을 시작하지 못했습니다: {e}"))
 }
 
-/// 크롬 → (윈도우) 엣지 → 기본 브라우저 순서.
+/// 크롬 → 엣지(윈도우·리눅스)·크로미움(리눅스) → 기본 브라우저 순서.
 fn browse(url: &str) -> Result<(), String> {
     if std::env::var_os("STARWORKS_NO_BROWSER").is_some() { return Ok(()); }   // 자동 시험용
     #[cfg(windows)]
@@ -128,8 +128,8 @@ fn browse(url: &str) -> Result<(), String> {
         if Command::new("/usr/bin/open").args(args).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) { return Ok(()); }
     }
     #[cfg(all(unix, not(target_os = "macos")))]
-    for exe in ["google-chrome", "chromium", "xdg-open"] {
-        if Command::new(exe).arg(url).spawn().is_ok() { return Ok(()); }
+    for exe in ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "xdg-open"] {
+        if Command::new(exe).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok() { return Ok(()); }
     }
     Err(format!("브라우저를 열지 못했습니다. 크롬 주소창에 직접 넣어 주세요.\n{url}"))
 }
@@ -143,6 +143,18 @@ fn alert(text: &str) {
         extern "system" { fn MessageBoxW(h: *mut core::ffi::c_void, t: *const u16, c: *const u16, f: u32) -> i32; }
         let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
         unsafe { MessageBoxW(std::ptr::null_mut(), w(text).as_ptr(), w("스타웍스 프로그램").as_ptr(), 0x30); }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        // 리눅스: 데스크톱마다 있는 알림 창 도구 중 먼저 되는 것
+        let tries: [(&str, Vec<&str>); 3] = [
+            ("zenity", vec!["--warning", "--title=스타웍스 프로그램", "--text", text]),
+            ("kdialog", vec!["--title", "스타웍스 프로그램", "--sorry", text]),
+            ("notify-send", vec!["스타웍스 프로그램", text]),
+        ];
+        for (exe, args) in tries {
+            if Command::new(exe).args(&args).stderr(Stdio::null()).status().is_ok() { break; }
+        }
     }
     #[cfg(target_os = "macos")]
     {

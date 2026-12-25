@@ -1,0 +1,3 @@
+#!/bin/sh
+D="${XDG_DATA_HOME:-$HOME/.local/share}/StarWorksOffline"
+exec "$D/bin/node" "$D/www/tools/cam/starcam.mjs" "$@"

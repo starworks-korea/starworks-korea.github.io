@@ -1,6 +1,6 @@
 name: 오프라인 설치 파일
 
-# 홈페이지 프로그램 전체를 묶은 윈도우·맥 설치 파일과, 프로그램마다 하나씩 까는 설치 파일(_offline/programs.json)을 만들고, 실제로 설치해 시험합니다.
+# 홈페이지 프로그램 전체를 묶은 윈도우·맥·리눅스 설치 파일과, 프로그램마다 하나씩 까는 설치 파일(_offline/programs.json)을 만들고, 실제로 설치해 시험합니다.
 # 매일 03:00(한국 시각) 홈페이지 프로그램이나 2D CAD 저장소가 지난 설치판 뒤로 바뀌었으면 전체 묶음과 프로그램별 파일을 함께 다시 만들어 시험하고, 통과하면 올립니다.
 # 수동 실행에서 publish 를 켜면 시험을 통과한 파일을 Releases 에 올립니다(홈페이지의 받기 버튼이 최신 판을 가리킴).
 on:
@@ -8,6 +8,10 @@ on:
     inputs:
       publish:
         description: "시험을 통과하면 Releases 에 올리기"
+        type: boolean
+        default: false
+      linux_first:
+        description: "맥 러너를 기다리지 않고, 시험을 통과한 리눅스 파일(전체 묶음·프로그램별)을 지금 최신 Release 에 더하기"
         type: boolean
         default: false
       windows_first:
@@ -331,16 +335,125 @@ jobs:
         if: always()
         with: { name: shots-mac, path: shots, if-no-files-found: ignore, retention-days: 7 }
 
+  linux:
+    name: 리눅스 설치 파일과 시험
+    needs: bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      D: /home/runner/.local/share/StarWorksOffline
+      APPS: /home/runner/.local/share/applications
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@v4
+        with: { name: stage }
+      - name: 실행 파일 (정적 링크라 배포판·glibc 판을 가리지 않음)
+        env: { OFFLINE_VERSION: "${{ needs.bundle.outputs.version }}" }
+        run: |
+          tar -xf stage.tar
+          rustup target add x86_64-unknown-linux-musl
+          cd _offline/launcher
+          cargo build --release --target x86_64-unknown-linux-musl
+          file target/x86_64-unknown-linux-musl/release/starworks | grep -q 'static' || { echo '정적 링크가 아님'; exit 1; }
+      - name: 리눅스용 node
+        run: |
+          curl -fsSLO "$NODE_DIST/node-v24.24.0-linux-x64.tar.xz"
+          echo "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  node-v24.24.0-linux-x64.tar.xz" | sha256sum -c
+          tar -xJf node-v24.24.0-linux-x64.tar.xz
+          command -v xvfb-run >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q xvfb; }
+      - name: 설치 파일 (전체 묶음, 프로그램별)
+        run: |
+          EXE=_offline/launcher/target/x86_64-unknown-linux-musl/release/starworks V="${{ needs.bundle.outputs.version }}"
+          _offline/linux/make.sh all stage "$EXE" node-v24.24.0-linux-x64/bin/node node-v24.24.0-linux-x64/LICENSE "$V" StarWorks-Offline-Linux.run
+          mkdir -p programs
+          while IFS=$'\t' read -r key file name url; do
+            _offline/linux/make.sh program stage "$EXE" "$key" "$V" "programs/$file-Linux.run"
+          done < stage/prog/list.tsv
+          ls -l programs
+      - name: 설치 (전체 묶음)
+        run: |
+          mkdir -p ~/Desktop
+          sh StarWorks-Offline-Linux.run --no-open
+          [ -x "$D/starworks" ] && [ -f "$D/www/__installed/all" ] && [ -f "$APPS/starworks-all.desktop" ] && [ -f ~/Desktop/"스타웍스 프로그램.desktop" ]
+          desktop-file-validate "$APPS/starworks-all.desktop" || true
+      - name: 아이콘을 누른 것처럼 열기 (메뉴 항목의 Exec 줄 그대로, 크롬이 뜨는지)
+        run: |
+          EXEC=$(sed -n 's/^Exec=//p' "$APPS/starworks-all.desktop")
+          xvfb-run -a sh -c "$EXEC; for i in \$(seq 30); do pgrep -x chrome >/dev/null && exit 0; sleep 1; done; echo '크롬이 열리지 않음'; exit 1"
+          pkill -f google-chrome || true
+          curl -fsS http://127.0.0.1:47620/__sw/ping
+      - name: 외부 연결을 끊고 프로그램별 시험
+        run: |
+          cd _offline; npm i --no-save --silent "$PW"
+          node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots
+      - name: 터미널용 CAM
+        run: ~/.local/bin/starcam run _offline/sample/job.json -o nc && ls -l nc
+      - name: 덮어 설치와 제거
+        run: |
+          sh StarWorks-Offline-Linux.run --no-open
+          [ "$(pgrep -fc "$D/starworks serve")" -le 1 ]
+          sh "$D/uninstall.sh" all
+          [ ! -e "$D" ] && [ ! -e ~/.local/bin/starcam ] && [ ! -e "$APPS/starworks-all.desktop" ] && [ ! -e ~/Desktop/"스타웍스 프로그램.desktop" ]
+          ! curl -fsS -m 2 http://127.0.0.1:47620/__sw/ping
+      - name: 프로그램별 설치 (CAD, 뷰어, 오피스 뷰어) — 메뉴·바탕화면, 같이 쓰기
+        run: |
+          for f in CAD Viewer Office-Viewer; do sh "programs/StarCAD-$f-Linux.run" --no-open; done
+          for n in '스타캐드 크래프트 CAD' '스타캐드 크래프트 뷰어' '스타캐드 크래프트 오피스 뷰어'; do [ -f ~/Desktop/"$n.desktop" ] || { echo "바로가기 없음: $n"; exit 1; }; done
+          [ ! -e ~/Desktop/"스타웍스 프로그램.desktop" ] || { echo '전체 묶음 바로가기가 생김'; exit 1; }
+          for k in cad viewer docview; do [ -f "$D/www/__installed/$k" ] || { echo "표시 파일 없음: $k"; exit 1; }; done
+          [ ! -e "$D/www/tools/hwp" ] || { echo '다른 프로그램 파일이 들어감'; exit 1; }
+          grep -qx 'Exec="'"$D"'/starworks" open "/tools/cadpro/index.html"' "$APPS/starworks-cad.desktop"
+          EXEC=$(sed -n 's/^Exec=//p' "$APPS/starworks-cad.desktop")
+          xvfb-run -a sh -c "$EXEC; for i in \$(seq 30); do pgrep -x chrome >/dev/null && exit 0; sleep 1; done; echo '크롬이 열리지 않음'; exit 1"
+          pkill -f google-chrome || true
+          curl -fsS http://127.0.0.1:47620/__sw/ping
+      - name: 프로그램별 — 외부 연결을 끊고 시험
+        run: |
+          cd _offline
+          ONLY="3D_CAD,CAD_뷰어,오피스_뷰어" node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots-programs
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47620/tools/hwp/)" != 200 ] || { echo '안 깐 프로그램이 열림'; exit 1; }
+      - name: 프로그램별 — 하나씩 지우기
+        run: |
+          sh programs/StarCAD-CAD-Linux.run --uninstall
+          [ ! -e "$D/www/__installed/cad" ] && [ ! -e ~/Desktop/"스타캐드 크래프트 CAD.desktop" ] && [ ! -e "$D/www/tools/cadpro" ]
+          [ -f "$D/www/tools/sw_viewer.html" ] || { echo 'CAD 를 지웠는데 뷰어 파일이 사라짐'; exit 1; }
+          sh "$D/uninstall.sh" docview
+          [ ! -e "$D/www/__installed/docview" ] && [ ! -e "$D/www/tools/office" ] && [ -f "$D/www/tools/sw_viewer.html" ]
+          sh "$D/uninstall.sh" viewer
+          [ ! -e "$D" ] || { ls -R "$D" | head; echo '마지막 프로그램을 지웠는데 파일이 남음'; exit 1; }
+          ! pgrep -f "$D/starworks serve" || { echo '서버가 남음'; exit 1; }
+      - name: 2D CAD 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
+        run: |
+          sh programs/StarCAD-2D-CAD-Linux.run --no-open
+          grep -qx 'Exec="'"$D"'/starworks" open "/starworks-2dcad/"' "$APPS/starworks-cad2d.desktop"
+          [ -f "$D/www/starworks-2dcad/index.html" ] && [ -f "$D/www/tools/cam/index.html" ]
+          for x in coupon-tool tools/cadpro tools/sw_viewer.html bin; do [ ! -e "$D/www/$x" ] || { echo "2D CAD 에 다른 것이 들어감: $x"; exit 1; }; done
+          [ ! -e ~/.local/bin/starcam ] || { echo 'starcam 이 깔림'; exit 1; }
+          EXEC=$(sed -n 's/^Exec=//p' "$APPS/starworks-cad2d.desktop")
+          xvfb-run -a sh -c "$EXEC; for i in \$(seq 30); do pgrep -x chrome >/dev/null && exit 0; sleep 1; done; echo '크롬이 열리지 않음'; exit 1"
+          pkill -f google-chrome || true
+          cd _offline; ONLY="2D_CAD,CAM" node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots-programs
+          sh "$D/uninstall.sh" cad2d
+          [ ! -e "$D" ] && [ ! -e ~/Desktop/"스타캐드 크래프트 2D CAD.desktop" ]
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: StarWorks-Offline-Linux.run, compression-level: 0, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-programs, path: programs/*.run, compression-level: 0, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-linux, path: "shots*", if-no-files-found: ignore, retention-days: 7 }
+
   release:
     name: Releases 에 올리기
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish))
-    needs: [bundle, windows, mac]
+    needs: [bundle, windows, mac, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
-        with: { pattern: "{windows,mac,windows-programs,mac-programs}", merge-multiple: true }
+        with: { pattern: "{windows,mac,linux,windows-programs,mac-programs,linux-programs}", merge-multiple: true }
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: offline-${{ needs.bundle.outputs.version }}
@@ -352,8 +465,9 @@ jobs:
 
           - 윈도우 10·11: StarWorks-Offline-Windows.exe
           - 맥(애플 실리콘·인텔): StarWorks-Offline-Mac.pkg
+          - 리눅스(x86_64, 우분투·데비안·페도라 등): StarWorks-Offline-Linux.run — 터미널에서 sh StarWorks-Offline-Linux.run (관리자 암호 필요 없음)
 
-          프로그램 하나만 까는 파일: StarCAD-<프로그램>-Windows.exe / StarCAD-<프로그램>-Mac.pkg (홈페이지 툴 페이지의 프로그램마다 받기 단추)
+          프로그램 하나만 까는 파일: StarCAD-<프로그램>-Windows.exe / StarCAD-<프로그램>-Mac.pkg / StarCAD-<프로그램>-Linux.run (홈페이지 툴 페이지의 프로그램마다 받기 단추)
 
           라이선스와 소스 주소는 설치한 프로그램 첫 화면의 「라이선스와 소스」에 있습니다.
           N
@@ -376,3 +490,20 @@ jobs:
           ls -l StarCAD-*-Windows.exe
           TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber StarCAD-*-Windows.exe
+
+  release-linux:
+    name: 리눅스 파일 먼저 올리기
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_first && github.ref == 'refs/heads/main'
+    needs: [bundle, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "{linux,linux-programs}", merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l StarWorks-Offline-Linux.run StarCAD-*-Linux.run
+          TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber StarWorks-Offline-Linux.run StarCAD-*-Linux.run
