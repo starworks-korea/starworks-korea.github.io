@@ -25,9 +25,12 @@ const icon = (t, c, tc = '#FFFFFF') => `<defs><clipPath id="c"><rect width="512"
   + mark(141, 72, 230) + `<text x="256" y="352" ${FONT} font-size="84" letter-spacing="5" fill="#FFFFFF">ERANG</text>`
   + `<text x="256" y="482" ${FONT} font-size="${Math.min(76, 400 / (t.length * 0.78))}" letter-spacing="4" fill="${tc}">${t}</text>`;
 const robot = f => `<image href="data:image/png;base64,${fs.readFileSync(path.join(ROOT, 'tools/icons', f + '.png')).toString('base64')}" width="512" height="512"/><rect x="30" y="46" width="90" height="86" fill="${NAVY}"/><rect x="40" y="30" width="80" height="24" fill="${NAVY}"/>` + mark(40, 52, 84);
+// 2D CAD CAM: 스타웍스 아이콘처럼 띠를 둘로 나눔 (왼쪽 2D CAD 하늘 + 오른쪽 CAM 주황)
+const cam2d = () => icon('', '#F97316') + `<g clip-path="url(#c)"><rect y="400" width="197" height="112" fill="#0369A1"/></g>`
+  + `<text x="106" y="480" ${FONT} font-size="70" letter-spacing="3" fill="#FFFFFF">2D</text><text x="346" y="480" ${FONT} font-size="70" letter-spacing="3" fill="#FFFFFF">CAM</text>`;
 fs.mkdirSync(OUT, { recursive: true });
 const b = await pw.chromium.launch(), page = await b.newPage({ viewport: { width: 192, height: 192 } });
-for (const [f, s] of [...P.map(([f, ...a]) => [f, icon(...a)]), ...ROBOT.map(f => [f, robot(f)])]) {
+for (const [f, s] of [...P.map(([f, ...a]) => [f, icon(...a)]), ['cam2d-192', cam2d()], ...ROBOT.map(f => [f, robot(f)])]) {
   await page.setContent(`<style>*{margin:0}svg{display:block}</style><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="192" height="192">${s}</svg>`);
   await page.screenshot({ path: path.join(OUT, f + '.png'), omitBackground: true });
 }
