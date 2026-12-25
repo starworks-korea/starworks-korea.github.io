@@ -1,16 +1,19 @@
 # 스타웍스 프로그램 한 줄 설치 (윈도우 10·11, PowerShell)
 #
-#   모든 프로그램:   irm https://starworks-korea.github.io/install.ps1 | iex
-#   프로그램 하나:   $env:STARCAD='StarCAD-CAD'; irm https://starworks-korea.github.io/install.ps1 | iex
+# 명령 프롬프트(cmd)·PowerShell·실행 창(Win+R) 어디서나 같은 한 줄:
+#   모든 프로그램:   powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://starworks-korea.github.io/install.ps1)))"
+#   프로그램 하나:   powershell -NoProfile -Command "& ([scriptblock]::Create((irm https://starworks-korea.github.io/install.ps1))) StarCAD-CAD"
+# PowerShell 안에서는 짧게:  irm https://starworks-korea.github.io/install.ps1 | iex   (하나만: 앞에 $env:STARCAD='StarCAD-CAD'; )
 #
 # 홈페이지 최신 설치판(GitHub Releases)을 받아 SHA-256 으로 확인한 뒤, 관리자 권한 없이 내 계정에 조용히 설치합니다.
 # 같은 줄을 다시 넣으면 새 판으로 덮어 설치합니다(만든 파일은 그대로). 실행 정책·백신 설정은 건드리지 않습니다.
 # 프로그램 이름(StarCAD-…)은 홈페이지 툴 페이지 받기 목록의 「한 줄 설치 복사」에 있습니다.
 & {
+  param([string]$Program)
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell 5.1 은 진행 막대 때문에 받기가 매우 느림
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  $p = if ($env:STARCAD) { $env:STARCAD.Trim() } else { 'all' }
+  $p = if ($Program) { $Program.Trim() } elseif ($env:STARCAD) { $env:STARCAD.Trim() } else { 'all' }
   Remove-Item Env:STARCAD -ErrorAction SilentlyContinue
   if ($p -notmatch '^(all|StarCAD-[A-Za-z0-9-]+)$') { throw "프로그램 이름이 올바르지 않습니다: $p" }
   $f = if ($p -eq 'all') { 'StarWorks-Offline-Windows.exe' } else { "$p-Windows.exe" }
@@ -38,4 +41,4 @@
   } finally {
     Remove-Item -Recurse -Force -Path $dir -ErrorAction SilentlyContinue
   }
-}
+} @args

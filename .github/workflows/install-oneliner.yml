@@ -26,16 +26,21 @@ jobs:
           $env:STARCAD = 'StarCAD-Nothing'
           try { Invoke-Expression (Get-Content -Raw install.ps1); throw 'ok-should-not' } catch { if ($_.Exception.Message -eq 'ok-should-not') { throw '틀린 이름인데 멈추지 않음' }; Write-Host "멈춤: $($_.Exception.Message)" }
           if (Test-Path "$env:LOCALAPPDATA\Programs\StarWorksOffline") { throw '틀린 이름인데 무언가 깔림' }
-      - name: 뷰어 설치, 다시 설치, 지우기 (Windows PowerShell 5.1, 관리자 아님)
+      - name: 뷰어 설치 — PowerShell 짧은 줄(irm | iex 와 같은 방식, Windows PowerShell 5.1, 관리자 아님)
+        shell: powershell
+        run: |
+          $env:STARCAD = 'StarCAD-Viewer'; Invoke-Expression (Get-Content -Raw install.ps1)
+          if ($env:STARCAD) { throw 'STARCAD 가 남음' }
+          if (!(Test-Path "$([Environment]::GetFolderPath('Desktop'))\스타캐드 크래프트 뷰어.lnk")) { throw '바로가기 없음' }
+      - name: 다시 설치 — 명령 프롬프트(cmd) 한 줄, 프로그램 이름을 인자로
+        shell: cmd
+        run: powershell -NoProfile -Command "& ([scriptblock]::Create((Get-Content -Raw install.ps1))) StarCAD-Viewer"
+      - name: 설치 확인, 지우기
         shell: powershell
         run: |
           $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
-          foreach ($i in 1, 2) {
-            $env:STARCAD = 'StarCAD-Viewer'; Invoke-Expression (Get-Content -Raw install.ps1)
-            if (!(Test-Path "$desk\스타캐드 크래프트 뷰어.lnk")) { throw "바로가기 없음 ($i 번째)" }
-            if (!(Test-Path "$d\www\__installed\viewer")) { throw "설치 표시 없음 ($i 번째)" }
-          }
-          if ($env:STARCAD) { throw 'STARCAD 가 남음' }
+          if (!(Test-Path "$desk\스타캐드 크래프트 뷰어.lnk") -or !(Test-Path "$d\www\__installed\viewer")) { throw '다시 설치 뒤 바로가기·표시 없음' }
+          if (Test-Path "$d\www\tools\cadpro") { throw '하나만 설치했는데 다른 프로그램이 들어감' }
           Start-Process "$d\uninstall-viewer.exe" -ArgumentList '/S',"_?=$d" -Wait
           if (Test-Path "$desk\스타캐드 크래프트 뷰어.lnk") { throw '지운 뒤 바로가기가 남음' }
 
