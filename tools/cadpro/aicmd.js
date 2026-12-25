@@ -650,7 +650,7 @@
   // ---------------------------------------------------------------- JS 창구 (홈페이지판·AI 확장용)
   const commands = () => C.map(c => ({ name: c.name, ko: c.ko, args: c.args, desc: T(c.desc[0], c.desc[1]), read: !!c.read }));
   Object.assign(window.SW, {
-    run: runRec, commands, defCommand: (...a) => { def(...a); const c = C[C.length - 1]; byName[c.name] = c; if (c.ko) byName[c.ko] = c; }, onRecord: f => { RL.add(f); return () => RL.delete(f); },
+    run: runRec, commands, defCommand: (...a) => { def(...a); const c = C.pop(); const i = C.findIndex(x => x.name === c.name); if (i >= 0) C[i] = c; else C.push(c); byName[c.name] = c; if (c.ko) byName[c.ko] = c; }, onRecord: f => { RL.add(f); return () => RL.delete(f); },
     tree: () => flat().map(n => ({ id: n.id, name: n.label, kind: n.k, hidden: !!n.hid })),
     macro: { start: () => runRec('macro start'), stop: () => runRec('macro stop'), lines: () => M.lines.slice(), play: t => runRec(String(t || '')) },
   });

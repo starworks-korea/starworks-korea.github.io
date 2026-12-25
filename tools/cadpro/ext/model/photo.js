@@ -19,10 +19,10 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
 const baseFrame = k => ({ o: [0, 0, 0], u: BASIS[k].h, v: BASIS[k].v, n: BASIS[k].n });
 /* 만든 평면(Plane.1·Offset·GSD Plane): 엔진이 {t:'planes'} 에 nativePlanes([{id,name,o,n,u}]) 로 알려 줌 (V233.109). v = n × u (link.rs 평면 고르기와 같음) */
-let PLANES = [], planesAt = 0, planesWait = [];
+let PLANES = [], planesWait = [];
 const mkFrame = q => { const n = unit(q.n), u = unit(q.u); return { o: q.o, n, u, v: cross(n, u) }; };
 const isOrigin = nm => /^(xy|yz|zx) ?plane$/i.test(String(nm || ''));
-window.nativePlanes = list => { PLANES = (Array.isArray(list) ? list : []).filter(q => q && q.o && q.n && q.u); planesAt = Date.now();
+window.nativePlanes = list => { PLANES = (Array.isArray(list) ? list : []).filter(q => q && q.o && q.n && q.u);
   let ch = false; P.forEach(p => { if (BASIS[p.plane]) return; const q = PLANES.find(x => x.id === p.pid) || PLANES.find(x => x.name === p.plane); if (q) { const f = mkFrame(q); if (JSON.stringify(f) !== JSON.stringify(p.fr) || p.plane !== q.name) { p.fr = f; p.plane = q.name; p.pid = q.id; ch = true; } } });
   const w = planesWait; planesWait = []; w.forEach(f => f()); if (ch) changed(); else if (PAN) panel(); };
 const askPlanes = () => new Promise(ok => { planesWait.push(ok); try { SW.send({ t: 'planes' }); } catch (e) { } setTimeout(ok, 1500); });
@@ -147,25 +147,29 @@ const ovOff = () => { if (OV) { OV.remove(); OV = null; } };
 /* 한 삼각형: 그림 좌표 t0..t2 → 화면 s0..s2 (어파인), 원근은 칸을 잘게 나눠 맞춤 */
 function tri(g, im, s0, s1, s2, t0, t1, t2) {
   const den = (t1[0] - t0[0]) * (t2[1] - t0[1]) - (t2[0] - t0[0]) * (t1[1] - t0[1]); if (Math.abs(den) < 1e-12) return;
-  const cx = (s0[0] + s1[0] + s2[0]) / 3, cy = (s0[1] + s1[1] + s2[1]) / 3, grow = q => { const dx = q[0] - cx, dy = q[1] - cy, l = Math.hypot(dx, dy) || 1; return [q[0] + dx / l * 0.7, q[1] + dy / l * 0.7]; };   // 칸 사이 틈 메움
+  const cx = (s0[0] + s1[0] + s2[0]) / 3, cy = (s0[1] + s1[1] + s2[1]) / 3, grow = q => { const dx = q[0] - cx, dy = q[1] - cy, l = Math.hypot(dx, dy) || 1; return [q[0] + dx / l * 1.6, q[1] + dy / l * 1.6]; };   // 칸 사이 틈 메움
   const a = grow(s0), b = grow(s1), c = grow(s2);
   const m11 = ((s1[0] - s0[0]) * (t2[1] - t0[1]) - (s2[0] - s0[0]) * (t1[1] - t0[1])) / den, m12 = ((s2[0] - s0[0]) * (t1[0] - t0[0]) - (s1[0] - s0[0]) * (t2[0] - t0[0])) / den;
   const m21 = ((s1[1] - s0[1]) * (t2[1] - t0[1]) - (s2[1] - s0[1]) * (t1[1] - t0[1])) / den, m22 = ((s2[1] - s0[1]) * (t1[0] - t0[0]) - (s1[1] - s0[1]) * (t2[0] - t0[0])) / den;
   g.save(); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.closePath(); g.clip();
   g.transform(m11, m21, m12, m22, s0[0] - m11 * t0[0] - m12 * t0[1], s0[1] - m21 * t0[0] - m22 * t0[1]); g.drawImage(im, 0, 0); g.restore();
 }
-const NCELL = 10;
+const NCELL = 10; let LAY = null;
 function draw3d() {
   const vis = P.filter(p => p.show);
   if (inSk() || !vis.length || !CAM) { ovOff(); return; }
   ovOn(); if (!OV) return; const dpr = devicePixelRatio || 1, r = OV.getBoundingClientRect();
   if (OV.width !== Math.round(r.width * dpr) || OV.height !== Math.round(r.height * dpr)) { OV.width = Math.round(r.width * dpr); OV.height = Math.round(r.height * dpr); }
   const g = OV.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height);
-  vis.forEach(p => { const im = imgOf(p); if (!im) return; g.globalAlpha = p.op;
+  vis.forEach(p => { const im = imgOf(p); if (!im) return;
+    // 칸을 비치게 바로 그리면 겹친 가장자리가 두 번 칠해져 격자무늬가 생김 → 따로 불투명하게 그린 뒤 한 번에 비치게 얹음
+    if (!LAY) LAY = document.createElement('canvas'); if (LAY.width !== OV.width || LAY.height !== OV.height) { LAY.width = OV.width; LAY.height = OV.height; }
+    const lg = LAY.getContext('2d'); lg.setTransform(dpr, 0, 0, dpr, 0, 0); lg.clearRect(0, 0, r.width, r.height);
     const G = []; for (let j = 0; j <= NCELL; j++) { G.push([]); for (let i = 0; i <= NCELL; i++) { const u = p.iw * i / NCELL, v = p.ih * j / NCELL, q = toPlane(p, u, v), w = world(p, q[0], q[1]); G[j].push({ t: [u, v], s: w && proj(w) }); } }
     for (let j = 0; j < NCELL; j++) for (let i = 0; i < NCELL; i++) { const A = G[j][i], B = G[j][i + 1], C = G[j + 1][i + 1], D = G[j + 1][i]; if (!A.s || !B.s || !C.s || !D.s) continue;
-      tri(g, im, A.s, B.s, C.s, A.t, B.t, C.t); tri(g, im, A.s, C.s, D.s, A.t, C.t, D.t); }
-    g.globalAlpha = 1;
+      tri(lg, im, A.s, B.s, C.s, A.t, B.t, C.t); tri(lg, im, A.s, C.s, D.s, A.t, C.t, D.t); }
+    lg.setTransform(1, 0, 0, 1, 0, 0); lg.drawImage(LAY, 0, 0);   // 조각 꼭짓점에 남는 옅은 점을 메움
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = p.op; g.drawImage(LAY, 0, 0); g.restore();
     if (p.id === (cur() || {}).id && MODE) { const c = [[0, 0], [p.iw, 0], [p.iw, p.ih], [0, p.ih]].map(q => { const h = toPlane(p, q[0], q[1]), w = world(p, h[0], h[1]); return w && proj(w); });
       if (c.every(Boolean)) { g.strokeStyle = '#ff9838'; g.setLineDash([6, 4]); g.beginPath(); c.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); g.setLineDash([]); } }
   });
@@ -173,8 +177,9 @@ function draw3d() {
 }
 function redraw() { if (inSk()) { if (typeof window.draw2d === 'function') window.draw2d(); } draw3d(); }
 if (SW.onState) SW.onState(() => draw3d());
-// 만든 평면을 고치면 자리가 바뀌므로, 그런 평면에 깔린 사진이 있으면 가끔(3초) 평면 자리를 다시 물음
-if (SW.onState) SW.onState(() => { if (Date.now() - planesAt > 3000 && P.some(p => p.show && !BASIS[p.plane] && p.pid != null)) { planesAt = Date.now(); try { SW.send({ t: 'planes' }); } catch (e) { } } });   // 스케치에 들어가면 겹 캔버스를 걷음(스케치는 자기 바탕에 그림)
+// 만든 평면을 고치면 자리가 바뀌므로, 그런 평면에 깔린 사진이 있으면 상태가 바뀐 뒤 0.4초에 한 번 평면 자리를 다시 물음(마지막 바뀜도 놓치지 않게)
+let planesT = 0;
+if (SW.onState) SW.onState(() => { if (planesT || !P.some(p => p.show && !BASIS[p.plane] && p.pid != null)) return; planesT = setTimeout(() => { planesT = 0; try { SW.send({ t: 'planes' }); } catch (e) { } }, 400); });
 
 /* ── 마우스: 옮기기(edit) · 두 점 찍기(pick) ── */
 let MODE = null;          // 'edit' | 'pick'
@@ -295,7 +300,7 @@ if (SW.defCommand) SW.defCommand('photo', '사진', 'list | add [file:<작업폴
   if (sub === 'del' || sub === 'delete' || sub === '지우기') { const p = pickP(o); P.splice(P.indexOf(p), 1); IMG.delete(p.id); CUR = null; changed(); return { text: T('지움: ', 'deleted: ') + p.id }; }
   if (sub === 'panel' || sub === '창') { panel(true); return { text: 'ok' }; }
   if (sub === 'save' || sub === '저장') { const name = (rest[0] || 'photos').replace(/\.Photo_SW$/i, '') + '.Photo_SW'; const body = new TextEncoder().encode(JSON.stringify({ kind: 'Photo_SW', v: 1, photos: P }));
-    await SW.download(name, 'application/json', body); return { text: T('저장: ', 'saved: ') + name + ` (${P.length})` }; }
+    await SW.download(name, 'application/json', body); return { text: T('저장으로 보냄(취소하면 저장되지 않음): ', 'sent to save (not saved if you cancel): ') + name + ` (${P.length})` }; }
   if (sub === 'load' || sub === '열기') { const file = o.kv.file || rest[0]; let txt;
     if (file) { const r = window.SWCode && SWCode.readFile ? await SWCode.readFile(file) : null; if (!r) throw new Error(T('작업 폴더에 없습니다: ', 'not in the work folder: ') + file); txt = r.text; }
     else { const f = await SW.pickFile('.Photo_SW,.json'); if (!f) throw new Error(T('파일을 고르지 않았습니다', 'no file chosen')); txt = new TextDecoder().decode(f.u8); }
