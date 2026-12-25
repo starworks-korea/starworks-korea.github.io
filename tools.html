@@ -163,7 +163,10 @@ var R=[[/스타캐드 크래프트 (한글|워드|엑셀|파워포인트) 편집
 function fx(t){for(var i=0;i<R.length;i++)t=t.replace(R[i][0],R[i][1]);return t}
 function run(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){var v=fx(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}
  document.querySelectorAll('[aria-label],[title]').forEach(function(e){['aria-label','title'].forEach(function(a){var v=e.getAttribute(a);if(v&&fx(v)!==v)e.setAttribute(a,fx(v))})});document.title=fx(document.title)}
-document.addEventListener('DOMContentLoaded',function(){run();window.addEventListener('hashchange',function(){setTimeout(run,0)});
+// 아이콘도 이랑 로고가 든 것으로 (tools/icons/erang/, 만드는 곳 _tools/make_erang_icons.mjs). 이랑용이 없으면 원래 아이콘
+function ico(){document.querySelectorAll('.tcard img,.tl-ico').forEach(function(e){var o=e.getAttribute('src'),m=o.match(/^(.*?tools\/)(?:icons|office\/web\/icons)\/([\w-]+\.png)$/);if(!m)return;
+ e.onerror=function(){e.onerror=null;e.src=o};e.src=m[1]+'icons/erang/'+m[2]})}
+document.addEventListener('DOMContentLoaded',function(){run();ico();window.addEventListener('hashchange',function(){setTimeout(run,0)});
  new MutationObserver(function(){var t=fx(document.title);if(t!==document.title)document.title=t}).observe(document.querySelector('title'),{childList:true});
  var h=document.getElementById('fbh');if(h)new MutationObserver(function(){var t=fx(h.textContent);if(t!==h.textContent)h.textContent=t}).observe(h,{childList:true})})})();</script>
 <style>.emb .hub>header,.emb body>div>footer{display:none!important}</style>
