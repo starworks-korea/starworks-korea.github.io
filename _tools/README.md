@@ -40,6 +40,7 @@
   - 반드시 `tools/office/` 폴더: 서비스 워커 범위를 `/tools/office/`로 따로 둠(CAD 뷰어의 `/tools/`와 같으면 서로 덮어써 카톡 공유 받기가 깨짐)
   - `tools/office/web/manifest.webmanifest` 경로는 모두 `/tools/office/…`, PDF 엔진은 `tools/pdfjs/` 함께 씀(뷰어가 주소로 찾아감)
   - 원본(대표 PC): `D:\\Dropbox\\00-유투브제작\\doc_viewer\\` (`src/` 수정 → `node build.js` → `doc_viewer.html`을 `tools/office/`로 복사)
+  - 2026-12-25 대표 지시: 편집기로 오해하지 않게 이름·설명에 「뷰어 (보기 전용)」 표시. 홈페이지 쪽 `doc_viewer.html`·`manifest.webmanifest`를 직접 고침 → 원본 `src/shell.html`에도 같은 문구를 넣은 뒤 다시 빌드할 것(그냥 덮어쓰면 표시가 사라짐)
   - 새 창으로 엶(`"launch": True`), 여는 화면 형식 줄은 `"fmt"`
 - OFFICE: 한글 편집기(`tools/hwp/`) — 2026-12-25 대표 지시: 크롬에서 한글 문서를 바로 작성
   - 원본: 오픈소스 rhwp v0.9.3 의 `rhwp-studio`(MIT)를 고친 소스 저장소 `starworks-hwp-editor` — `scripts/build.sh` 결과(`rhwp-studio/dist`)로 `tools/hwp/` 를 통째로 바꿈
