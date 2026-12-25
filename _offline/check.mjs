@@ -26,7 +26,7 @@ async function visit(name, url, act) {
     note = await act(page) ?? '';
   } catch (e) { ok = false; note = String(e).split('\n')[0].slice(0, 200); }
   await page.screenshot({ path: path.join(shots, name + '.png') }).catch(() => {});
-  for (const p of missing) if (/(sw|_sw|coi-serviceworker)\.js$/.test(p)) missing.delete(p);
+  for (const p of missing) if (/(sw|_sw|coi-serviceworker)\.js$/.test(p) || p.startsWith('/__installed/')) missing.delete(p);   // 첫 화면이 깐 프로그램 표시 파일을 물어봄(없으면 404 가 정상)
   if (missing.size) ok = false;
   say(ok, name, [note, missing.size && '없는 파일 ' + [...missing].slice(0, 5), outside.size && '끊은 외부 요청 ' + [...outside].slice(0, 5), errors.length && '화면 오류 ' + errors.slice(0, 3).join(' | ')].filter(Boolean).join(' / '));
   await context.close();

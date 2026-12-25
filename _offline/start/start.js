@@ -12,8 +12,8 @@
   const marked = new Map(programs.map((p) => [p.url, p.key]));
   const apps = (await Promise.all(components.flatMap((c) => c.apps).map(async (a) => {
     const key = marked.get(a.url);
-    if (key && await has('/__installed/' + key)) return a;
-    return (all || !key) && await has(a.url) ? a : null;
+    if (all || !key) return await has(a.url) ? a : null;   // 전체 묶음: 예전처럼 파일이 있는지만
+    return await has('/__installed/' + key) ? a : null;
   }))).filter(Boolean);
 
   function draw() {
