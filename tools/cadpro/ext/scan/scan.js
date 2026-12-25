@@ -118,7 +118,8 @@ css.textContent = `
 .scmenu{position:fixed;z-index:60;background:#fff;border:1px solid #64748b;border-radius:3px;box-shadow:0 4px 14px rgba(15,23,42,.3);padding:3px 0;font-size:13px;color:#0f172a;min-width:190px}
 .scmenu div{padding:4px 14px;cursor:pointer;white-space:nowrap}.scmenu div:hover{background:#dbeafe}.scmenu div.dis{opacity:.45;pointer-events:none}.scmenu hr{border:0;border-top:1px solid #cbd5e1;margin:3px 0}
 #schint{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:12px;color:#1e293b;background:rgba(255,255,255,.65);padding:2px 10px;border-radius:3px;white-space:nowrap;pointer-events:none;z-index:2}
-#sctask{position:absolute;left:50%;top:8px;transform:translateX(-50%);font-size:13px;color:#fff;background:#c2410c;padding:4px 12px;border-radius:3px;z-index:3;display:none;white-space:nowrap}
+#scview #sctask{pointer-events:auto}#sctask .tx{pointer-events:none}#sctask button{margin-left:10px;border:1px solid rgba(255,255,255,.7);background:none;color:#fff;border-radius:3px;width:22px;height:22px;line-height:18px;font-size:15px;padding:0;cursor:pointer}#sctask button:hover{background:#fff;color:#c2410c}
+#sctask{position:absolute;left:50%;top:8px;transform:translateX(-50%);font-size:13px;color:#fff;background:#c2410c;padding:4px 12px;border-radius:3px;z-index:6;display:none;white-space:nowrap}
 #scbusy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(15,23,42,.82);color:#fff;padding:10px 18px;border-radius:5px;font-size:14px;z-index:9;display:none}
 #scempty{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;color:#1e293b;font-size:14px;line-height:1.7;z-index:1;pointer-events:none}
 #scempty b{font-size:17px}#scempty .dz{margin-top:10px;border:2px dashed #64748b;border-radius:8px;padding:14px 26px;color:#334155;background:rgba(255,255,255,.35)}
@@ -187,12 +188,19 @@ function calcInit() {
       if (typeof Worker !== 'function' || localStorage.getItem('swcad.noworker') === '1') return fin(false);
       WK = new Worker(BASE + 'scan_worker.js' + VERQ);
       WK.onmessage = e => { const m = e.data || {}; const f = WCB.get(m.id); if (f) { WCB.delete(m.id); f(m); } };
-      WK.onerror = () => fin(false);
+      WK.onerror = () => { if (done) calcDied(); else fin(false); };
       wcall('init', { url: wasmUrl() }).then(r => fin(r && r.ok));
       setTimeout(() => fin(false), 15000);
     } catch (e) { fin(false); }
   });
   return calcInit.p;
+}
+/* V233.92: 계산 일꾼이 도중에 죽으면(메모리 부족 등) 기다리던 요청을 모두 실패로 끝냄 — "계산 중…" 이 화면에 남지 않게. 다음 계산 때 일꾼과 형상을 새로 올림 */
+function calcDied() {
+  if (WK) { try { WK.terminate(); } catch (e) { } WK = null; }
+  calcInit.p = null; LOADED = [null, null];
+  const L = [...WCB.values()]; WCB.clear(); L.forEach(f => f({ ok: false, error: 'worker' }));
+  tell(T('계산이 도중에 멈췄습니다(메모리 부족일 수 있음). 다시 눌러 주십시오', 'The calculation stopped (possibly out of memory). Please try again'));
 }
 function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.set(id, res); WK.postMessage(Object.assign({ id, op }, a || {}), tr || []); }); }
 async function call(op, a) {
@@ -215,9 +223,10 @@ function enter() {
   started = true;
   const host = $id('view') || document.body;
   view = document.createElement('div'); view.id = 'scview';
-  view.innerHTML = '<canvas id="sccan"></canvas><div id="sclabels"></div><div id="sctask"></div>'
+  view.innerHTML = '<canvas id="sccan"></canvas><div id="sclabels"></div><div id="sctask"><span class="tx"></span><button type="button">×</button></div>'
     + '<div id="scbar"></div><div id="scbusy"></div>';
   host.append(view);
+  $id('sctask').querySelector('button').onclick = () => { if (PICK) stopPick(true); setTool(null); };   // V233.92: Esc 말고 × 로도 안내를 끝냄
   cv = $id('sccan');
   initGL(); bindInput(); buildBar(); refreshUI(); resize(); hookEngine();
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (inScan()) { resize(); draw(); } }).observe(view);
@@ -465,16 +474,18 @@ async function clickAt(cx, cy) {
   select(hs.length ? (hs[0][1] ? (DEV && DEVVIS ? 'dev' : 'scan') : 'ref') : null);
 }
 function setTool(t) {
+  if (t && PICK) stopPick();
   TOOL = t; if (t !== 'datum') DT = null; if (t === 'pairs') { PAIRNEXT = (PAIRS.length && !PAIRS[PAIRS.length - 1].r) ? 'r' : 's'; }
   pairTask(); if (inScan()) markBars(); refreshUI(); draw();
   if (WINS.datum.open) buildWin('datum'); if (WINS.move.open) buildWin('move');
 }
+function taskText(tk) { tk.querySelector('button').title = T('안내 닫기 (Esc)', 'Close (Esc)'); return tk.querySelector('.tx'); }
 function pairTask() {
   const tk = $id('sctask'); if (!tk) return;
-  if (TOOL === 'pairs') { const n = PAIRS.filter(p => p.s && p.r).length + 1; tk.style.display = 'block'; tk.textContent = PAIRNEXT === 's' ? T(n + '번 점: 스캔(주황) 위를 찍으십시오 · Esc 끝', 'Pair ' + n + ': click on the SCAN (orange) · Esc to stop') : T(n + '번 점: 기준(회색) 위 같은 자리를 찍으십시오', 'Pair ' + n + ': click the same spot on the REFERENCE (gray)'); }
-  else if (TOOL === 'datum' && DT) { tk.style.display = 'block'; tk.textContent = T('데이텀 ' + DT.k + ': ' + (DT.side === 's' ? '스캔(주황)' : '기준(회색)') + ' 의 평평한 면을 찍으십시오 · Esc 끝', 'Datum ' + DT.k + ': click a flat face on the ' + (DT.side === 's' ? 'SCAN (orange)' : 'REFERENCE (gray)') + ' · Esc to stop'); }
-  else if (TOOL === 'move') { tk.style.display = 'block'; tk.textContent = T('스캔 옮기기: 왼쪽 끌기 = 옮기기 · Ctrl+왼쪽 끌기 = 돌리기 · Esc 끝', 'Move scan: left drag = move · Ctrl+left drag = rotate · Esc to stop'); }
-  else if (TOOL === 'probe') { tk.style.display = 'block'; tk.textContent = T('스캔 위를 찍으면 그 자리 편차가 나옵니다 · Esc 끝', 'Click on the scan to show the deviation there · Esc to stop'); }
+  if (TOOL === 'pairs') { const n = PAIRS.filter(p => p.s && p.r).length + 1; tk.style.display = 'block'; taskText(tk).textContent = PAIRNEXT === 's' ? T(n + '번 점: 스캔(주황) 위를 찍으십시오 · Esc 끝', 'Pair ' + n + ': click on the SCAN (orange) · Esc to stop') : T(n + '번 점: 기준(회색) 위 같은 자리를 찍으십시오', 'Pair ' + n + ': click the same spot on the REFERENCE (gray)'); }
+  else if (TOOL === 'datum' && DT) { tk.style.display = 'block'; taskText(tk).textContent = T('데이텀 ' + DT.k + ': ' + (DT.side === 's' ? '스캔(주황)' : '기준(회색)') + ' 의 평평한 면을 찍으십시오 · Esc 끝', 'Datum ' + DT.k + ': click a flat face on the ' + (DT.side === 's' ? 'SCAN (orange)' : 'REFERENCE (gray)') + ' · Esc to stop'); }
+  else if (TOOL === 'move') { tk.style.display = 'block'; taskText(tk).textContent = T('스캔 옮기기: 왼쪽 끌기 = 옮기기 · Ctrl+왼쪽 끌기 = 돌리기 · Esc 끝', 'Move scan: left drag = move · Ctrl+left drag = rotate · Esc to stop'); }
+  else if (TOOL === 'probe') { tk.style.display = 'block'; taskText(tk).textContent = T('스캔 위를 찍으면 그 자리 편차가 나옵니다 · Esc 끝', 'Click on the scan to show the deviation there · Esc to stop'); }
   else tk.style.display = 'none';
 }
 function placeLabels() {
@@ -544,6 +555,7 @@ async function swap() {
 /* 지금 CAD 문서의 형상을 기준으로 (엔진 robot op mesh 창구를 빌림 — STL b64) */
 let cadWait = null;
 function fromCad() {
+  if (cadWait) return;
   if (!(window.SW && SW.send)) return tell(T('CAD 엔진이 아직 준비되지 않았습니다', 'The CAD engine is not ready yet'));
   const o = window.nativeRobotMesh;
   if (!fromCad.hooked) { fromCad.hooked = true; window.nativeRobotMesh = m => { if (cadWait) { const w = cadWait; cadWait = null; clearTimeout(w.t); w.f(m); return; } return (o0 => o0 && o0(m))(fromCad.orig); }; fromCad.orig = o; }
@@ -664,11 +676,18 @@ async function swapRoles() { if (RC == null && SCC == null) return; const a = RC
 function meshOf(id) {
   const c = compOf(id); if (!c) return Promise.resolve(null);
   if (c.grp) return groupMesh(c);
+  const p = MESHQ.then(() => meshOf1(id)); MESHQ = p.then(() => { }, () => { }); return p;
+}
+/* V233.92: 엔진 메쉬 요청은 한 번에 하나씩. 겹치면 앞 요청이 답을 영영 못 받아 "부품 형상을 받는 중·편차 계산 중…" 알림이 안 지워졌음 */
+let MESHQ = Promise.resolve();
+function meshOf1(id) {
   return new Promise(res => { const seq = ++MSEQ; const t = setTimeout(() => { if (MESHW && MESHW.seq === seq) { MESHW = null; res(null); } }, 30000);
     MESHW = { seq, f: m => { clearTimeout(t); if (!m || m.err || !m.b64) return res(null); const bin = atob(m.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); res({ name: (m.name || 'part') + '.stl', u8 }); } };
     try { SW.send({ t: 'scan', op: 'mesh', comp: id, seq }); } catch (e) { clearTimeout(t); MESHW = null; res(null); } });
 }
-async function loadRoles() {
+let ROLEQ = Promise.resolve();
+function loadRoles() { const p = ROLEQ.then(loadRoles1); ROLEQ = p.then(() => { }, () => { }); return p; }   // 단추를 이어 눌러도 차례로
+async function loadRoles1() {
   for (const [slot, id] of [[0, RC], [1, SCC]]) {
     if (id == null) { if (M[slot]) clearRole(slot), slot ? (SCC = null) : (RC = null); continue; }
     if (LOADED[slot] === id && M[slot]) continue;
@@ -985,7 +1004,8 @@ async function computeDev(user) {
   busy(true, T('편차 계산 중… (스캔 점 ', 'Computing deviation… (scan points ') + M[1].nv.toLocaleString() + ')');
   await tick();
   try {
-    const r = await call('dev', { maxd: G.maxd });
+    const m0 = M[0], m1 = M[1], r = await call('dev', { maxd: G.maxd });
+    if (M[0] !== m0 || M[1] !== m1) return;   // 계산하는 동안 모델이 바뀜 — 바꾼 쪽이 다시 계산
     if (!r || !r.ok) return tell(T('편차 계산 실패', 'Deviation failed'));
     DEV = r.dev; DEVX = X.slice(); stats();
     if (user || !G.init) { autoRange(); G.init = true; }
@@ -1203,7 +1223,7 @@ function nodeMenu(id, x, y) {
 function cycleRef() { if (RC == null) return tell(T('기준 부품을 먼저 고르십시오', 'Pick the reference component first')); REFVIS = REFVIS ? 0 : 1; setVis(RC, !!REFVIS); refreshUI(); draw(); if (inScan()) markBars(); tell(T('기준 모델: ', 'Reference: ') + (REFVIS ? T('보임', 'shown') : T('숨김', 'hidden'))); }
 
 /* ───── 창(정렬) ───── */
-const WINS = { align: { open: false, el: null, x: 370, y: 10 }, datum: { open: false, el: null, x: 370, y: 10 }, move: { open: false, el: null, x: 370, y: 10 }, inspect: { open: false, el: null, x: 390, y: 24 }, compare: { open: false, el: null, x: 370, y: 10 } };
+const WINS = { align: { open: false, el: null, x: 370, y: 46 }, datum: { open: false, el: null, x: 370, y: 46 }, move: { open: false, el: null, x: 370, y: 46 }, inspect: { open: false, el: null, x: 390, y: 60 }, compare: { open: false, el: null, x: 370, y: 46 } };   // V233.92: 위쪽 주황 안내(y 8~38)를 가리지 않는 자리
 let WZ = 10;
 function toggleWin(k) { WINS[k].open ? closeWin(k) : openWin(k); }
 function openWin(k) {
@@ -1287,7 +1307,7 @@ function pickTask() {
   const tk = $id('sctask'); if (!tk) return;
   if (!PICK) { if (!TOOL) tk.style.display = 'none'; return; }
   tk.style.display = 'block';
-  tk.textContent = PICK.step === 'ref' ? T('① 기준 모델을 트리나 3D 에서 찍으십시오 (예: 전체 모델) · Esc 끝', '① Pick the REFERENCE model in the tree or 3D (e.g. the full model) · Esc to stop')
+  taskText(tk).textContent = PICK.step === 'ref' ? T('① 기준 모델을 트리나 3D 에서 찍으십시오 (예: 전체 모델) · Esc 끝', '① Pick the REFERENCE model in the tree or 3D (e.g. the full model) · Esc to stop')
     : T('② 비교할 모델을 찍으십시오 (예: 조각들을 모은 하위 조립) · Esc 끝', '② Pick the model to COMPARE (e.g. the sub-assembly of pieces) · Esc to stop');
 }
 const covers = (a, b) => { const A = compOf(a), B = compOf(b); if (!A || !B) return false; const la = A.grp ? A.leaves : [A.id], lb = B.grp ? B.leaves : [B.id]; return la.some(x => lb.includes(x)); };
@@ -1313,11 +1333,12 @@ function pollPick() {
   if (RC == null) { PICK.step = 'ref'; pickTask(); buildWin('compare'); return; }
   runCompare();
 }
+let RUNSEQ = 0;
 async function runCompare() {
-  stopPick();
+  const seq = ++RUNSEQ; stopPick(); if (!CMP.length) onEngineState(false);
   if (RC == null || SCC == null) { tell(T('기준 모델과 비교 모델을 찍으십시오', 'Pick the reference and the compared model')); startPick(RC == null ? 'ref' : 'scan'); return; }
   if (covers(RC, SCC)) return tell(T('기준과 비교 모델이 겹칩니다 — 다시 찍으십시오', 'The reference and compared models overlap — pick again'));
-  await loadRoles();
+  await loadRoles(); if (seq !== RUNSEQ) return;   // 그새 다시 누름 — 마지막 것만
   if (!(M[0] && M[1])) { buildWin('compare'); return; }
   if (CMPOPT.align === 'fit') { if (!aligned()) await autoAlign(); }
   else { onEngineState(true); if (!XLAST) XLAST = { kind: 'place', rms: NaN }; await call('setx', { x: X }); }
