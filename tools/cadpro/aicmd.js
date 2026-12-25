@@ -32,10 +32,11 @@
   // ---------------------------------------------------------------- 글 해석
   // "pad Sketch.1 length=20 reverse" → {verb:'pad', pos:['Sketch.1'], kv:{length:'20', reverse:true}}
   // key=value 와 key:value 둘 다 받음 (12/16: 크롬 Claude 확장이 = 가 많은 글을 [BLOCKED] 로 막아서 AI 안내는 : 로 씀)
+  // 12/25: 값 이름에 숫자도(l1·a2·c1·t1·dir1·angle2) — 전에는 l1:1000 이 값으로 안 읽히고 조용히 버려져 기본값(20)으로 만들고 OK 라고 답함
   const parse = line => {
     const toks = line.trim().match(/"[^"]*"|\S+/g) || [];
     const verb = (toks.shift() || '').toLowerCase(), pos = [], kv = {};
-    toks.forEach(t => { t = t.replace(/^"|"$/g, ''); const m = /^([A-Za-z_가-힣]+)(?:=|:(?![\\/]))(.*)$/.exec(t); if (m) kv[m[1].toLowerCase()] = m[2]; else pos.push(t); });
+    toks.forEach(t => { t = t.replace(/^"|"$/g, ''); const m = /^([A-Za-z_가-힣][A-Za-z0-9_가-힣]*)(?:=|:(?![\\/]))(.*)$/.exec(t); if (m) kv[m[1].toLowerCase()] = m[2]; else pos.push(t); });
     return { verb, pos, kv };
   };
   const num = (v, what) => { const x = Number(String(v).replace(/mm$|°$|deg$/i, '')); if (!isFinite(x)) throw new Error(T(`${what}: 숫자가 아닙니다 (${v})`, `${what}: not a number (${v})`)); return x; };
@@ -358,7 +359,7 @@
     if (sub === 'solver' || sub === '솔버' || sub === 'run') { const w = String(o.pos[1] || '').toLowerCase(), W = { web: 'web', browser: 'web', '브라우저': 'web', cloud: 'cloud', '클라우드': 'cloud', pc: 'pc', vscode: 'pc', ai: 'ai' };
       if (w && !W[w]) throw new Error(T('analysis solver web | pc | cloud [inp=swx|ccx] — 모두 같은 Rust 솔버', 'analysis solver web | pc | cloud [inp=swx|ccx] — same Rust solver')); if (W[w]) localStorage.setItem('swcad.fem.run', W[w]); if (o.kv && o.kv.inp) { const v = String(o.kv.inp).toLowerCase(); if (v !== 'ccx' && v !== 'swx') throw new Error('inp=ccx|swx'); F.model().solver = v; }
       return { text: T('실행 위치 ', 'solve on ') + (localStorage.getItem('swcad.fem.run') || 'web') + ' · .inp ' + (F.model().solver || 'ccx') }; }
-    if (SWFem.phys && SWFem.phys() === 'flow' && window.SWFlow && SWFlow.cmd && !['fix', 'disp', 'force', 'pressure', 'material'].includes(sub)) return SWFlow.cmd(String(o.raw || o.pos.join(' ')).replace(/^analysis\s*/i, ''));   // 유동이면 유동 명령으로 넘김 (유동 스레드 창구)
+    if (SWFem.phys && SWFem.phys() === 'flow' && window.SWFlow && SWFlow.cmd && !['fix', 'disp', 'force', 'pressure', 'material'].includes(sub)) return Object.values(o.kv), SWFlow.cmd(String(o.raw || o.pos.join(' ')).replace(/^analysis\s*/i, ''));   // 유동이면 유동 명령으로 넘김 (유동 스레드 창구)
     return femRun(o);
   });
   const rbLoad = async id => { if (!window.SWRobotWB) throw new Error(T('Robot 작업대가 아직 안 켜졌습니다', 'Robot workbench not loaded')); if (!SWRobotWB.shown()) SWRobotWB.enter(); for (let k = 0; k < 150 && !SWRobotWB.ready(); k++) await sleep(100); await SWRobotWB.ready(); return RB({ cmd: 'robot.load', id }); };
@@ -488,6 +489,10 @@
   const runOne = async line => {
     line = NL(line);
     const o = parse(line); o.raw = line.trim();
+    // 12/25: 명령이 읽지 않은 값 이름은 조용히 넘기지 않고 ERR (오타·없는 값 이름 = 기본값으로 만들고 OK 라고 답하던 문제)
+    const used = new Set(), kv0 = o.kv; o.kv = {};
+    Object.keys(kv0).forEach(k => { let v = kv0[k]; Object.defineProperty(o.kv, k, { enumerable: true, configurable: true, get() { used.add(k); return v; }, set(x) { used.add(k); v = x; } }); });
+    const unused = () => Object.keys(kv0).filter(k => !used.has(k));
     if (!o.verb) return null;
     const c0 = byName[o.verb];
     if (!(c0 && c0.read) || o.verb === 'measure') { const w = await engineWait(); if (w) return { ok: false, msg: `${o.verb}: ${w}`, line }; }
@@ -500,6 +505,10 @@
     const lim = /\b(solve|modal|harmonic|video|mesh|play|example|export|run|load|scan)\b/i.test(line) ? 900000 : 60000;
     let tm; const to = new Promise((_, no) => { tm = setTimeout(() => no(new Error(T(`${lim / 1000}초 안에 끝나지 않아 기다림을 멈췄습니다 — 작업은 뒤에서 계속될 수 있습니다. state 로 확인하세요`, `did not finish within ${lim / 1000} s — stopped waiting (it may still be running); check with state`))), lim); });
     try { r = await Promise.race([c.run(o), to]); clearTimeout(tm); } catch (e) { clearTimeout(tm); const m = String(e.message || e); return { ok: false, msg: m.startsWith(o.verb + ':') ? m : `${o.verb}: ${m}`, line }; }
+    const un = c.loose || c.name === 'cmd' || c.name === 'ipc' ? [] : unused();
+    if (un.length) { await settle(150, 3000); const did = [...names()].filter(n => !before.has(n) && !/^(연속선|Chain)/.test(n));
+      return { ok: false, msg: T(`${o.verb}: 모르는 값 이름 ${un.map(k => '"' + k + '"').join(', ')} — 쓰지 않았습니다${did.length ? ' (그 값 없이 ' + did.join(', ') + ' 을(를) 만들었으니 undo 후 고쳐서 다시)' : ''}. 값 이름은 help ${o.verb}`,
+        `${o.verb}: unknown value name ${un.map(k => '"' + k + '"').join(', ')} — not used${did.length ? ' (' + did.join(', ') + ' was made without it: undo, fix and run again)' : ''}. See help ${o.verb}`), created: did, line }; }
     if (r && r.text !== undefined) return { ok: true, msg: r.text, line, read: !r.keep };   // keep: 글을 돌려주지만 모델을 바꾼 명령(asm move 등) → 매크로·.swcad 에 기록
     await settle(150, 3000);
     const created = [...names()].filter(n => !before.has(n) && !/^(연속선|Chain)/.test(n));

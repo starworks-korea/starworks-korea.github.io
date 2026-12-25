@@ -1,5 +1,5 @@
 ### Modeling — Sketch, Part Design and GSD by text (module: modeling, owner: sketch/part/GSD command thread)
-Everything the Sketch, Part Design and GSD toolbars do has a command here — do not fill dialogs with the mouse. Sketch elements are named by a point ON them (x,y in sketch mm); `skinfo` lists every element (G#), curve (K#) and dimension (D#) with coordinates. Tree names (Sketch.1, Pad.1, Point.2 …) come from `tree`; put names with spaces in quotes.
+Everything the Sketch, Part Design and GSD toolbars do has a command here — do not fill dialogs with the mouse. Sketch elements are named by a point ON them (x,y in sketch mm); `skinfo` lists every element (G#), curve (K#) and dimension (D#) with coordinates. Tree names (Sketch.1, Pad.1, Point.2 …) come from `tree`; put names with spaces in quotes. Value names may hold digits (l1:1000, a1:90, t1, dir1). A value name the command does not use is an ERR, not a silent default: fix the name (see `help <cmd>` / `gsd fields <name>`), `undo` anything the ERR says was made, run again.
 ```
 sketch xy                      # or yz | zx | Plane.1
 rect 0,0 80,40                 # line, circle 20,20 r:5, profile 0,0 60,0 60,30 close
