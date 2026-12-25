@@ -1,6 +1,6 @@
 name: 오프라인 설치 파일
 
-# 홈페이지 프로그램 전체를 묶어 윈도우·맥 설치 파일을 만들고, 실제로 설치해 시험합니다.
+# 홈페이지 프로그램 전체를 묶은 윈도우·맥 설치 파일과, 프로그램마다 하나씩 까는 설치 파일(_offline/programs.json)을 만들고, 실제로 설치해 시험합니다.
 # 수동 실행에서 publish 를 켜면 시험을 통과한 파일을 Releases 에 올립니다(홈페이지의 받기 버튼이 최신 판을 가리킴).
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
   bundle:
     name: 화면 파일 묶기, 윈도우 설치 파일
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
@@ -38,6 +38,7 @@ jobs:
         run: echo "version=$(TZ=Asia/Seoul date +%Y.%-m.%-d)" >> "$GITHUB_OUTPUT"
       - run: node _offline/bundle.mjs stage "$VERSION"
         env: { VERSION: "${{ steps.v.outputs.version }}", CAD2D_REPO: "${{ github.workspace }}/.cad2d" }
+      - run: node _offline/programs.mjs stage
       - name: 도구 설치
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q nsis gcc-mingw-w64-x86-64
@@ -58,10 +59,21 @@ jobs:
             -DNODE="$PWD/node-v24.24.0-win-x64" -DOUT="$PWD/StarWorks-Offline-Windows.exe" _offline/win/setup.nsi
           ls -l StarWorks-Offline-Windows.exe
           tar -cf stage.tar stage
+      - name: 프로그램별 윈도우 설치 파일
+        run: |
+          mkdir -p programs
+          while IFS=$'\t' read -r key file name url; do
+            makensis -V2 -DVERSION="${{ steps.v.outputs.version }}" -DSTAGE="$PWD/stage" \
+              -DEXE="$PWD/_offline/launcher/target/x86_64-pc-windows-gnu/release/starworks.exe" \
+              -DKEY="$key" -DTITLE="$name" -DURL="$url" -DOUT="$PWD/programs/$file-Windows.exe" _offline/win/program.nsi
+          done < stage/prog/list.tsv
+          ls -l programs
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: StarWorks-Offline-Windows.exe, compression-level: 0, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         with: { name: stage, path: stage.tar, compression-level: 1, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-programs, path: programs/*.exe, compression-level: 0, retention-days: 7 }
 
   windows:
     name: 윈도우 설치 시험
@@ -73,6 +85,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@v4
         with: { name: windows }
+      - uses: actions/download-artifact@v4
+        with: { name: windows-programs, path: programs }
       - name: 설치
         run: |
           Start-Process .\StarWorks-Offline-Windows.exe -ArgumentList '/S' -Wait
@@ -102,6 +116,66 @@ jobs:
           Start-Process "$d\uninstall.exe" -ArgumentList '/S',"_?=$d" -Wait
           Get-ChildItem $d -ErrorAction SilentlyContinue
           if (Test-Path "$d\www") { throw '제거 뒤 파일이 남음' }
+      - name: 프로그램별 설치 (CAD, 뷰어, 오피스 뷰어) — 바로가기, 같이 쓰기
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
+          Start-Process .\programs\StarCAD-CAD-Windows.exe -ArgumentList '/S' -Wait
+          Start-Process .\programs\StarCAD-Viewer-Windows.exe -ArgumentList '/S' -Wait
+          Start-Process .\programs\StarCAD-Office-Viewer-Windows.exe -ArgumentList '/S' -Wait
+          foreach ($n in '스타캐드 크래프트 CAD','스타캐드 크래프트 뷰어','스타캐드 크래프트 오피스 뷰어') { if (!(Test-Path "$desk\$n.lnk")) { throw "바로가기 없음: $n" } }
+          if (Test-Path "$desk\스타웍스 프로그램.lnk") { throw '전체 묶음 바로가기가 생김' }
+          if (!(Test-Path "$d\www\__installed\cad") -or !(Test-Path "$d\www\__installed\viewer") -or !(Test-Path "$d\www\__installed\docview")) { throw '표시 파일 없음' }
+          if (Test-Path "$d\www\tools\hwp") { throw '다른 프로그램 파일이 들어감' }
+          $b = [IO.File]::ReadAllBytes("$desk\스타캐드 크래프트 CAD.lnk"); $t = [Text.Encoding]::Unicode.GetString($b) + [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1); if (-not $t.Contains('open /tools/cadpro/index.html')) { throw "바로가기에 'open /tools/cadpro/index.html' 가 없음" }   # .lnk 안 인자는 UTF-16 글자로 들어 있음
+          Start-Process "$desk\스타캐드 크래프트 CAD.lnk"; Start-Sleep 8
+          Invoke-RestMethod http://127.0.0.1:47620/__sw/ping
+          if (!(Get-Process chrome -ErrorAction SilentlyContinue)) { throw '크롬이 열리지 않음' }
+          Stop-Process -Name chrome -Force
+      - name: 프로그램별 — 외부 연결을 끊고 시험
+        run: |
+          cd _offline
+          $env:ONLY = '3D_CAD,CAD_뷰어,오피스_뷰어'
+          node check.mjs http://127.0.0.1:47620 "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" ../shots-programs
+          if ($LASTEXITCODE) { throw '깐 프로그램 시험 실패' }
+          $r = Invoke-WebRequest http://127.0.0.1:47620/tools/hwp/ -SkipHttpErrorCheck; if ($r.StatusCode -eq 200) { throw '안 깐 프로그램이 열림' }
+      - name: 프로그램별 — 하나씩 지우기
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"
+          Start-Process "$d\uninstall-cad.exe" -ArgumentList '/S',"_?=$d" -Wait
+          if (Test-Path "$d\www\__installed\cad") { throw 'CAD 표시 파일이 남음' }
+          if (Test-Path "$([Environment]::GetFolderPath('Desktop'))\스타캐드 크래프트 CAD.lnk") { throw 'CAD 바로가기가 남음' }
+          if (!(Test-Path "$d\www\tools\sw_viewer.html")) { throw 'CAD 를 지웠는데 뷰어 파일이 사라짐' }
+          Start-Process "$d\uninstall-docview.exe" -ArgumentList '/S',"_?=$d" -Wait
+          if (Test-Path "$d\www\__installed\docview") { throw '오피스 뷰어 표시 파일이 남음' }
+          if (Test-Path "$([Environment]::GetFolderPath('Desktop'))\스타캐드 크래프트 오피스 뷰어.lnk") { throw '오피스 뷰어 바로가기가 남음' }
+          if (!(Test-Path "$d\www\tools\sw_viewer.html")) { throw '오피스 뷰어를 지웠는데 CAD 뷰어 파일이 사라짐' }
+          Start-Process "$d\uninstall-viewer.exe" -ArgumentList '/S',"_?=$d" -Wait
+          Remove-Item "$d\uninstall-viewer.exe" -ErrorAction SilentlyContinue   # _?= 로 실행하면 제거 프로그램 자신은 남음
+          Get-ChildItem $d -ErrorAction SilentlyContinue
+          if (Test-Path "$d\www") { throw '마지막 프로그램을 지웠는데 파일이 남음' }
+          if (Get-Process starworks -ErrorAction SilentlyContinue) { throw '서버가 남음' }
+      - name: 2D CAD 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
+          Start-Process .\programs\StarCAD-2D-CAD-Windows.exe -ArgumentList '/S' -Wait
+          $b = [IO.File]::ReadAllBytes("$desk\스타캐드 크래프트 2D CAD.lnk"); $t = [Text.Encoding]::Unicode.GetString($b) + [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1); if (-not $t.Contains('open /starworks-2dcad/')) { throw "바로가기에 'open /starworks-2dcad/' 가 없음" }   # .lnk 안 인자는 UTF-16 글자로 들어 있음
+          if (!(Test-Path "$d\www\starworks-2dcad\index.html") -or !(Test-Path "$d\www\tools\cam\index.html")) { throw '2D CAD 또는 CAM 탭 파일 없음' }
+          foreach ($x in 'coupon-tool','tools\cadpro','tools\sw_viewer.html','bin') { if (Test-Path "$d\www\$x") { throw "2D CAD 에 다른 것이 들어감: $x" } }
+          if (Test-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\starcam.cmd") { throw 'starcam 이 깔림' }
+          Start-Process "$desk\스타캐드 크래프트 2D CAD.lnk"; Start-Sleep 8
+          Invoke-RestMethod http://127.0.0.1:47620/__sw/ping
+          if (!(Get-Process chrome -ErrorAction SilentlyContinue)) { throw '크롬이 열리지 않음' }
+          Stop-Process -Name chrome -Force
+          cd _offline; $env:ONLY = '2D_CAD,CAM'
+          node check.mjs http://127.0.0.1:47620 "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" ../shots-programs
+          if ($LASTEXITCODE) { throw '2D CAD 시험 실패' }
+          Start-Process "$d\uninstall-cad2d.exe" -ArgumentList '/S',"_?=$d" -Wait
+          Remove-Item "$d\uninstall-cad2d.exe" -ErrorAction SilentlyContinue
+          if (Test-Path "$d\www") { throw '2D CAD 를 지웠는데 파일이 남음' }
+          if (Test-Path "$desk\스타캐드 크래프트 2D CAD.lnk") { throw '바로가기가 남음' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-windows-programs, path: shots-programs, if-no-files-found: ignore, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots-windows, path: shots, if-no-files-found: ignore, retention-days: 7 }
@@ -110,7 +184,7 @@ jobs:
     name: 맥 설치 파일과 시험
     needs: bundle
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@v4
@@ -165,8 +239,60 @@ jobs:
           "/Library/Application Support/StarWorksOffline/uninstall.command"
           [ ! -e "/Applications/스타웍스 프로그램.app" ] && [ ! -e "/Library/Application Support/StarWorksOffline" ] && [ ! -e /usr/local/bin/starcam ]
           ! curl -fsS -m 2 http://127.0.0.1:47620/__sw/ping
+      - name: 프로그램별 맥 설치 파일
+        run: |
+          mkdir -p programs
+          while IFS=$'\t' read -r key file name url; do
+            _offline/mac/program.sh stage starworks "$key" "${{ needs.bundle.outputs.version }}" "programs/$file-Mac.pkg"
+          done < stage/prog/list.tsv
+      - name: 프로그램별 설치 (CAD, 뷰어) — 앱, 같이 쓰기
+        run: |
+          SHARE="/Library/Application Support/StarWorksOffline"
+          sudo installer -pkg programs/StarCAD-CAD-Mac.pkg -target /
+          sudo installer -pkg programs/StarCAD-Viewer-Mac.pkg -target /
+          sudo installer -pkg programs/StarCAD-Office-Viewer-Mac.pkg -target /
+          codesign --verify --strict "/Applications/스타캐드 크래프트 오피스 뷰어.app"
+          [ -f "$SHARE/www/__installed/docview" ] && [ -f "$SHARE/www/tools/office/doc_viewer.html" ]
+          APP="/Applications/스타캐드 크래프트 CAD.app"
+          codesign --verify --strict "$APP" && codesign --verify --strict "/Applications/스타캐드 크래프트 뷰어.app"
+          [ "$(cat "$APP/Contents/Resources/start.txt")" = /tools/cadpro/index.html ]
+          [ -f "$SHARE/www/__installed/cad" ] && [ -f "$SHARE/www/__installed/viewer" ] && [ ! -e "$SHARE/www/tools/hwp" ]
+          [ ! -e "/Applications/스타웍스 프로그램.app" ]
+          open "$APP"; for i in $(seq 30); do pgrep -x "Google Chrome" >/dev/null && break; sleep 1; done
+          pgrep -x "Google Chrome" >/dev/null || { echo "크롬이 열리지 않음"; exit 1; }
+          curl -fsS http://127.0.0.1:47620/__sw/ping
+          pkill -x "Google Chrome" || true
+      - name: 프로그램별 — 외부 연결을 끊고 시험
+        run: |
+          cd _offline
+          ONLY="3D_CAD,CAD_뷰어,오피스_뷰어" node check.mjs http://127.0.0.1:47620 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ../shots-programs
+      - name: 프로그램별 — 지우기
+        run: |
+          "/Library/Application Support/StarWorksOffline/uninstall.command"
+          [ ! -e "/Applications/스타캐드 크래프트 CAD.app" ] && [ ! -e "/Applications/스타캐드 크래프트 뷰어.app" ] && [ ! -e "/Applications/스타캐드 크래프트 오피스 뷰어.app" ] && [ ! -e "/Library/Application Support/StarWorksOffline" ]
+      - name: 2D CAD 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
+        run: |
+          SHARE="/Library/Application Support/StarWorksOffline"; APP="/Applications/스타캐드 크래프트 2D CAD.app"
+          sudo installer -pkg programs/StarCAD-2D-CAD-Mac.pkg -target /
+          codesign --verify --strict "$APP"
+          [ "$(cat "$APP/Contents/Resources/start.txt")" = /starworks-2dcad/ ]
+          [ -f "$SHARE/www/starworks-2dcad/index.html" ] && [ -f "$SHARE/www/tools/cam/index.html" ] && [ -f "$SHARE/www/__installed/cad2d" ]
+          for x in coupon-tool tools/cadpro tools/sw_viewer.html; do [ ! -e "$SHARE/www/$x" ] || { echo "2D CAD 에 다른 것이 들어감: $x"; exit 1; }; done
+          [ ! -e /usr/local/bin/starcam ]
+          open "$APP"; for i in $(seq 30); do pgrep -x "Google Chrome" >/dev/null && break; sleep 1; done
+          pgrep -x "Google Chrome" >/dev/null || { echo "크롬이 열리지 않음"; exit 1; }
+          curl -fsS http://127.0.0.1:47620/__sw/ping
+          pkill -x "Google Chrome" || true
+          cd _offline; ONLY="2D_CAD,CAM" node check.mjs http://127.0.0.1:47620 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ../shots-programs
+          "$SHARE/uninstall.command"
+          [ ! -e "$APP" ] && [ ! -e "$SHARE" ]
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: StarWorks-Offline-Mac.pkg, compression-level: 0, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: mac-programs, path: programs/*.pkg, compression-level: 0, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-mac-programs, path: shots-programs, if-no-files-found: ignore, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots-mac, path: shots, if-no-files-found: ignore, retention-days: 7 }
@@ -180,20 +306,22 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
-        with: { pattern: "{windows,mac}", merge-multiple: true }
+        with: { pattern: "{windows,mac,windows-programs,mac-programs}", merge-multiple: true }
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: offline-${{ needs.bundle.outputs.version }}
           VERSION: ${{ needs.bundle.outputs.version }}
         run: |
-          sha256sum StarWorks-Offline-* | tee SHA256SUMS.txt
+          sha256sum StarWorks-Offline-* StarCAD-* | tee SHA256SUMS.txt
           cat > notes.md <<N
           홈페이지 프로그램(2D CAD, CAM, 3D CAD, 한글·워드·엑셀·파워포인트 편집기, 뷰어, 워드→한글 변환)을 인터넷 없이 쓰는 설치 파일입니다.
 
           - 윈도우 10·11: StarWorks-Offline-Windows.exe
           - 맥(애플 실리콘·인텔): StarWorks-Offline-Mac.pkg
 
+          프로그램 하나만 까는 파일: StarCAD-<프로그램>-Windows.exe / StarCAD-<프로그램>-Mac.pkg (홈페이지 툴 페이지의 프로그램마다 받기 단추)
+
           라이선스와 소스 주소는 설치한 프로그램 첫 화면의 「라이선스와 소스」에 있습니다.
           N
           gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "오프라인 설치판 $VERSION" --notes-file notes.md --latest StarWorks-Offline-* SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "오프라인 설치판 $VERSION" --notes-file notes.md --latest StarWorks-Offline-* StarCAD-* SHA256SUMS.txt

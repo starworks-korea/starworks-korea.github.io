@@ -1,6 +1,10 @@
 #!/bin/sh
-# 이미 설치된 판이면 끄고 옛 화면 파일을 지움
+# 이미 설치된 판이면 끄고 옛 화면 파일을 지움.
+# 프로그램별 설치판(www/__installed/<key>)이 함께 깔려 있으면 www 는 통째로 지우지 않고 덮어씀
+WWW="/Library/Application Support/StarWorksOffline/www"
 OLD="/Applications/스타웍스 프로그램.app/Contents/MacOS/starworks"
 [ -x "$OLD" ] && "$OLD" quit
-rm -rf "/Library/Application Support/StarWorksOffline/www" "/Library/Application Support/StarWorksOffline/bin"
+pkill -f "MacOS/starworks serve" 2>/dev/null
+if ! ls "$WWW/__installed" 2>/dev/null | grep -qv '^all$'; then rm -rf "$WWW"; fi
+rm -rf "/Library/Application Support/StarWorksOffline/bin"
 exit 0

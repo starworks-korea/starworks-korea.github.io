@@ -2,6 +2,7 @@
 // 내 컴퓨터 밖으로 나가는 요청을 모두 끊고, 프로그램마다 화면이 열리는지와 대표 작업을 확인합니다.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const [site, exe, shots = 'offline-shots'] = process.argv.slice(2);
@@ -25,7 +26,7 @@ async function visit(name, url, act) {
     note = await act(page) ?? '';
   } catch (e) { ok = false; note = String(e).split('\n')[0].slice(0, 200); }
   await page.screenshot({ path: path.join(shots, name + '.png') }).catch(() => {});
-  for (const p of missing) if (/(sw|_sw|coi-serviceworker)\.js$/.test(p)) missing.delete(p);
+  for (const p of missing) if (/(sw|_sw|coi-serviceworker)\.js$/.test(p) || p.startsWith('/__installed/')) missing.delete(p);   // 첫 화면이 깐 프로그램 표시 파일을 물어봄(없으면 404 가 정상)
   if (missing.size) ok = false;
   say(ok, name, [note, missing.size && '없는 파일 ' + [...missing].slice(0, 5), outside.size && '끊은 외부 요청 ' + [...outside].slice(0, 5), errors.length && '화면 오류 ' + errors.slice(0, 3).join(' | ')].filter(Boolean).join(' / '));
   await context.close();
@@ -47,6 +48,8 @@ const tests = {
     const dwg = path.join(shots, '시험.dwg');
     fs.writeFileSync(dwg, Buffer.from(r, 'base64'));
     if (fs.readFileSync(dwg).subarray(0, 6).toString() !== 'AC1032') throw new Error('DWG 저장 결과가 다름');
+    // 2D CAD 만 깐 설치판에는 뷰어가 없음: 그때는 저장까지만 확인
+    if (!(await p.request.head(origin + '/tools/sw_viewer.html')).ok()) return 'DWG 저장 (뷰어 없음)';
     await p.goto(origin + '/tools/sw_viewer.html');
     await p.locator('input[type=file]').first().setInputFiles(dwg);
     await p.getByText('DWG 2018').first().waitFor({ timeout: 60000 });
@@ -55,11 +58,26 @@ const tests = {
 };
 const pages = { CAM: '/tools/cam/', 조각기_CAM: '/coupon-tool/cam.html', '3D_CAD': '/tools/cadpro/index.html', 로봇_A0509: '/tools/robot/a0509.html', 로봇_T6: '/tools/robot/t6b602s.html', 한글_편집기: '/tools/hwp/', 워드: '/tools/office-editor/?app=word&lang=ko', 엑셀: '/tools/office-editor/?app=excel&lang=ko', 파워포인트: '/tools/office-editor/?app=ppt&lang=ko', CAD_뷰어: '/tools/sw_viewer.html', 오피스_뷰어: '/tools/office/doc_viewer.html', 라이선스: '/licenses/' };
 const special = {
+  // 뷰어만 깔아도 DXF·PDF(pdf.js)·STL 이 열리는지 (홈페이지로 새지 않는지는 visit 이 봄)
+  CAD_뷰어: async (p) => {
+    const maker = await browser.newPage(), pdf = path.join(shots, 'viewer-test.pdf'), stl = path.join(shots, 'viewer-test.stl');
+    await maker.setContent('<h1>PDF 시험</h1>'); await maker.pdf({ path: pdf }); await maker.close();
+    fs.writeFileSync(stl, 'solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid t\n');
+    const file = p.locator('input[type=file]').first();
+    const shown = (...words) => p.waitForFunction((w) => w.every((s) => document.body.innerText.includes(s)), words, { timeout: 30000, polling: 500 });
+    await file.setInputFiles(fileURLToPath(new URL('sample/plate.dxf', import.meta.url)));
+    await shown('plate.dxf', '474');
+    await p.goto(origin + '/tools/sw_viewer.html', { waitUntil: 'load' }); await wait(1500); await file.setInputFiles(pdf);
+    await p.waitForFunction(() => window.pdfjsLib, null, { timeout: 30000, polling: 500 }); await shown('viewer-test.pdf', 'PDF');
+    await p.goto(origin + '/tools/sw_viewer.html', { waitUntil: 'load' }); await wait(1500); await file.setInputFiles(stl);
+    await shown('viewer-test.stl', 'ASCII STL');
+    return 'DXF·PDF·STL 열기';
+  },
   오피스_뷰어: async (p) => {
-    const maker = await browser.newPage(), pdf = path.join(shots, '시험.pdf');
+    const maker = await browser.newPage(), pdf = path.join(shots, 'office-test.pdf');
     await maker.setContent('<h1>PDF 시험</h1>'); await maker.pdf({ path: pdf }); await maker.close();
     await p.locator('input[type=file]').first().setInputFiles(pdf);
-    await p.waitForFunction(() => window.pdfjsLib, null, { timeout: 30000 }); await wait(2000);
+    await p.waitForFunction(() => window.pdfjsLib, null, { timeout: 30000, polling: 500 }); await wait(2000);
     return 'PDF 열기';
   },
   한글_편집기: async (p) => { await wait(8000); await p.mouse.click(560, 420); await p.keyboard.type('오프라인 한글 편집 시험 ABC', { delay: 20 }); await wait(1500); return '글 입력 (화면으로 확인)'; },

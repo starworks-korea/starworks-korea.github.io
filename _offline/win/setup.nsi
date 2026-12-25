@@ -9,6 +9,22 @@ SetCompressorDictSize 64
 !include FileFunc.nsh
 !include x64.nsh
 
+; 프로그램별 설치판(program.nsi)이 깔려 있으면 www 를 통째로 지우지 않음 (www\__installed 에 그 표시 파일이 있음)
+!macro OTHERS out
+  FindFirst $8 $9 "$INSTDIR\www\__installed\*"
+  StrCpy ${out} ""
+  ${DoWhile} $9 != ""
+    ${If} $9 != "."
+    ${AndIf} $9 != ".."
+    ${AndIf} $9 != "all"
+      StrCpy ${out} $9
+      ${Break}
+    ${EndIf}
+    FindNext $8 $9
+  ${Loop}
+  FindClose $8
+!macroend
+
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\StarWorksOffline"
 !define HOMEDIR "$LOCALAPPDATA\Programs\StarWorksOffline"
 !define STARCAM "$LOCALAPPDATA\Microsoft\WindowsApps\starcam.cmd"
@@ -57,7 +73,13 @@ Section "-base"
   ${If} ${FileExists} "$INSTDIR\starworks.exe"
     ExecWait '"$INSTDIR\starworks.exe" quit'
     Sleep 500
-    RMDir /r "$INSTDIR\www"
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM starworks.exe'   ; 화면 서버가 아직 남아 있으면 끔 (실행 파일을 지우거나 덮어쓰려면 필요)
+    Pop $0
+    Sleep 300
+    !insertmacro OTHERS $7
+    ${If} $7 == ""
+      RMDir /r "$INSTDIR\www"
+    ${EndIf}
     RMDir /r "$INSTDIR\bin"
     Delete "${STARCAM}"
   ${EndIf}
@@ -66,6 +88,11 @@ Section "-base"
   File "/oname=app.ico" "${ICON}"
   SetOutPath "$INSTDIR\www"
   File /r "${STAGE}/base/*.*"
+  CreateDirectory "$INSTDIR\www\__installed"
+  FileOpen $0 "$INSTDIR\www\__installed\all" w
+  FileWrite $0 "${VERSION}"
+  FileClose $0
+  WriteRegStr HKCU "Software\StarWorks\Offline" "Dir" "$INSTDIR"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortCut "$DESKTOP\스타웍스 프로그램.lnk" "$INSTDIR\starworks.exe" "" "$INSTDIR\app.ico"
@@ -113,11 +140,19 @@ Section "-size"
 SectionEnd
 
 Section "Uninstall"
-  ExecWait '"$INSTDIR\starworks.exe" quit'
-  Sleep 500
-  RMDir /r "$INSTDIR\www"
+  Delete "$INSTDIR\www\__installed\all"
+  !insertmacro OTHERS $7
+  ${If} $7 == ""
+    ExecWait '"$INSTDIR\starworks.exe" quit'
+    Sleep 500
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM starworks.exe'   ; 화면 서버가 아직 남아 있으면 끔 (실행 파일을 지우거나 덮어쓰려면 필요)
+    Pop $0
+    Sleep 300
+    RMDir /r "$INSTDIR\www"
+    Delete "$INSTDIR\starworks.exe"
+    DeleteRegKey HKCU "Software\StarWorks\Offline"
+  ${EndIf}
   RMDir /r "$INSTDIR\bin"
-  Delete "$INSTDIR\starworks.exe"
   Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
