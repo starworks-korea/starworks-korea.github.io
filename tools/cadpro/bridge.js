@@ -401,28 +401,42 @@
     if (Array.isArray(it.children)) {
       const kids = window.swPrepMenu(it.children);
       const nonSep = kids.filter(c => c && !c.sep);
+      const live = kids.filter(c => c && !c.sep && !c.gone);
       const allDis = !!it.dis || (nonSep.length > 0 && nonSep.every(c => c.dis || c.soonGrp));
-      return Object.assign({}, it, { children: kids, soonGrp: allDis });
+      return Object.assign({}, it, { children: kids, soonGrp: allDis, gone: nonSep.length > 0 && live.length === 0 });
     }
     if (it.keepOn) return Object.assign({}, it, { dis: false });
-    if (typeof it.fn === 'function') return Object.assign({}, it, { dis: !!(it.dis || it.fn._unready || isUnreadyLabel(raw)) });
+    if (typeof it.fn === 'function') { const un = !!(it.fn._unready || isUnreadyLabel(raw)); return Object.assign({}, it, { dis: !!(it.dis || un), gone: un }); }
     if (it.wb) return Object.assign({}, it, { dis: !!it.dis });
-    if (isUnreadyLabel(raw)) return Object.assign({}, it, { dis: true });
+    if (isUnreadyLabel(raw)) return Object.assign({}, it, { dis: true, gone: true });
     if (hasMenuEntry(raw) || (window.SWKeys && SWKeys.hasHook && SWKeys.hasHook(raw))) return Object.assign({}, it, { dis: false });
-    if (it.dis) return it;
+    if (it.dis) return it.keepDim ? it : Object.assign({}, it, { gone: true });   // 메뉴 자료(dialogs.json)에 dis 로 적힌 줄 = 기능 없음 → 뺌. 안내 글 줄은 keepDim
     if (it.cmd) return Object.assign({}, it, { dis: false });
     if (it.act && ACT[it.act] && !ACT[it.act]._unready) return Object.assign({}, it, { dis: false });
     if (it.dialog && window.swDialogReady(it.dialog, raw)) return Object.assign({}, it, { dis: false });
-    return Object.assign({}, it, { dis: true });
+    return Object.assign({}, it, { dis: true, gone: true });
   });
+  /* V233.106 대표님 12/25 "안 쓰는 흐린 기능은 이제 없애도 됨": 기능이 없어 늘 흐리던 줄(gone)은 메뉴에서 뺀다.
+     고른 것이 없어 잠깐 흐린 줄(fn 이 있는 줄·keepDim)은 그대로 흐리게 둔다. 빠진 뒤 겹치거나 끝에 남은 구분선도 정리 */
+  window.swTidyMenu = list => {
+    const out = [];
+    (list || []).forEach(it => {
+      if (!it) return;
+      if (it.sep) { if (out.length && !out[out.length - 1].sep) out.push(it); return; }
+      if (it.gone) return;
+      out.push(Array.isArray(it.children) ? Object.assign({}, it, { children: window.swTidyMenu(it.children) }) : it);
+    });
+    while (out.length && out[out.length - 1].sep) out.pop();
+    return out;
+  };
   // Edit 메뉴의 "○○ object": 메뉴 자료에는 'Pad.1 object' 로 고정되어 있어 고른 것의 이름과 명령으로 바꾼다 (12/02 코디네이터 요청)
   window.swObjectItem = it => {
     const id = N && N.sel, f = id != null && findNode(id);
     const name = f ? String(f.n.label || '') : '';
-    if (id == null || !name) return Object.assign({}, it, { label: 'Selected object', children: null, dis: true });
+    if (id == null || !name) return Object.assign({}, it, { label: 'Selected object', children: null, dis: true, keepDim: true });
     const def = () => { const g = N.ext && N.ext.gsd && N.ext.gsd.items, gi = g && g.find(i => i.id === id && i.def && i.t !== 'sketch');
       if (gi && window.GSD && GSD.open) return GSD.open(gi.def.k, gi); cmd('EditFeature', id); };
-    return { label: name + ' object', children: [{ label: 'Definition...', key: 'E', fn: def }, { label: 'Deactivate', dis: true }, { label: 'Parent/Children...', dis: true }] };
+    return { label: name + ' object', children: [{ label: 'Definition...', key: 'E', fn: def }] };
   };
   window.menuCmd = it => {
     const raw = String((it && (it.en || it.label)) || ''), base = raw.replace(/ ✓$/, ''), clean = base.replace(/\.\.\.$/, '');
@@ -529,9 +543,9 @@
         popMenu([{ label: 'Center graph', fn: () => r.scrollIntoView({ block: 'center' }) },
           { label: 'Reframe On', key: 'R', fn: () => cmd('FitAll') },
           { label: 'Hide/Show', key: 'H', fn: hideIt },
-          { label: 'Properties', shortcut: 'Alt+Enter', dis: !gpOk(), fn: () => gpProps({ id: n.id, k: n.k }) }, { label: 'Open Sub-Tree', dis: true }, { label: 'Selection Sets...', dis: true },
+          { label: 'Properties', shortcut: 'Alt+Enter', dis: !gpOk(), fn: () => gpProps({ id: n.id, k: n.k }) },
           { label: 'Define In Work Object', key: 'W', fn: () => cmd('DefineInWorkObject', n.id) },
-          { sep: true }, { label: 'Cut', shortcut: 'Ctrl+X', dis: true }, { label: 'Copy', shortcut: 'Ctrl+C', dis: true }, { label: 'Paste', shortcut: 'Ctrl+V', dis: true }, { label: 'Paste Special...', dis: true },
+          { sep: true },
           { label: 'Delete', key: 'D', shortcut: 'Del', fn: () => cmd('DeleteFeature', n.id) },
           ...(n.k === 'body' && window.PartDesign && PartDesign.moveBody ? [{ sep: true }, { label: 'Move Up in Tree', shortcut: '↑', fn: () => send({ t: 'part', op: 'moveBody', body: typeof n.id === 'number' ? n.id : 0, dir: -1, end: false }) }, { label: 'Move Down in Tree', shortcut: '↓', fn: () => send({ t: 'part', op: 'moveBody', body: typeof n.id === 'number' ? n.id : 0, dir: 1, end: false }) }] : []),
           ...(window.SWMaterial && SWMaterial.dialog ? [{ sep: true }, { label: 'Apply Material...', fn: () => SWMaterial.dialog(n.k === 'body' && typeof n.id === 'number' ? 'body:' + n.id : 'doc') }] : []),   // V233 소재 적용: 바디 줄이면 그 바디, 아니면 문서
@@ -542,7 +556,7 @@
             const gIt = gItems && gItems.find(i => i.id === n.id && i.def && i.t !== 'sketch');
             if (gIt && window.GSD && GSD.open) return GSD.open(gIt.def.k, gIt);
             cmd('EditFeature', n.id);
-          } }, { label: 'Deactivate', dis: true }, { label: 'Parent/Children...', dis: true }, { label: 'Reset Properties', dis: !gpOk(), fn: () => PartDesign.graphicReset({ id: n.id, k: n.k }) }]
+          } }, { label: 'Reset Properties', dis: !gpOk(), fn: () => PartDesign.graphicReset({ id: n.id, k: n.k }) }]
             .concat(n.k === 'body' && !n.used ? [{ sep: true }].concat(['Assemble', 'Add', 'Remove', 'Intersect'].map(op => ({ label: op + '...', fn: () => (window.PartDesign && PartDesign.boolean ? PartDesign.boolean(op, n.id) : cmd('ApplyBoolean', { op, target: 0, tool: n.id, snap: null })) }))) : []) },], e.clientX, e.clientY);
       };
       li.append(r);
@@ -737,7 +751,7 @@
     const ops = ['Assemble', 'Add', 'Remove', 'Intersect'].map(op => ({ label: op, children: pair(op) }));
     closeMenus();
     const hs = MULTI.length > 1 ? [{ label: 'Hide/Show', key: 'H', fn: () => send({ t: 'hide', ids: MULTI.map(m => m.id) }) }, { sep: true }] : [];
-    popMenu(hs.concat(window.PartDesign && PartDesign.boolean ? [{ label: 'Boolean Operations...', fn: () => PartDesign.boolean(null, bid(B), bid(A)) }, { sep: true }] : [{ label: 'Boolean Operations', dis: true }, { sep: true }]).concat(ops), e.clientX, e.clientY);
+    popMenu(hs.concat(window.PartDesign && PartDesign.boolean ? [{ label: 'Boolean Operations...', fn: () => PartDesign.boolean(null, bid(B), bid(A)) }, { sep: true }] : [{ label: 'Boolean Operations', dis: true, keepDim: true }, { sep: true }]).concat(ops), e.clientX, e.clientY);
   };
   // 다른 모듈이 그리는 트리(조립 트리 등)의 줄에도 같은 여러 개 고르기를 붙인다: 줄을 만든 뒤 SW.rowHook(r, n)
   const rowHook = (r, n) => {

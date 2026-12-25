@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.105</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.106</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -311,13 +311,9 @@ function fit(){S.zoom=1;S.px=0;S.py=0;draw()}
 
 /* ───── 메뉴바 ───── */
 function startMenu(){
-  const w=k=>({label:WB[k].name,wb:k,icon:WB[k].icon}), d=l=>({label:l,dis:true});
-  return [w('pd'),w('asm'),w('sk'),w('gsd'),w('drw'),{sep:true},
-   {label:'Infrastructure',children:['Product Structure','Material Library','Catalog Editor','Real Time Rendering','Photo Studio'].map(d)},
-   {label:'Mechanical Design',children:[w('pd'),w('asm'),w('sk'),...['Product Functional Tolerancing & Annotation','Weld Design','Mold Tool Design','Structure Design','2D Layout for 3D Design'].map(d),w('drw'),...['Core & Cavity Design','Wireframe and Surface Design','Sheet Metal Design','Generative Sheetmetal Design'].map(d)]},
-   {label:'Shape',children:[d('FreeStyle'),w('gsd'),...['Digitized Shape Editor','Quick Surface Reconstruction','Imagine & Shape'].map(d)]},
-   ...['Analysis & Simulation','AEC Plant','Machining','Digital Mockup','Equipment & Systems','Ergonomics Design & Analysis','Knowledgeware'].map(l=>({label:l,children:[d('준비 중')]})),
-   {sep:true},{label:'1 '+WB[S.wb].doc,info:'지금 열린 문서입니다',keepOn:true},{sep:true},{label:'Exit',dis:!!window.SWWEB,info:'프로그램을 끝냅니다 (검토판에서는 동작하지 않습니다)'}];
+  /* V233.106 대표님 12/25 "안 쓰는 흐린 기능은 없애도 됨": CATIA 이름만 있던 작업대(Infrastructure·Mechanical Design·Shape·Analysis & Simulation 등)와 웹에서 안 되는 Exit 를 뺌 */
+  const w=k=>({label:WB[k].name,wb:k,icon:WB[k].icon});
+  return [w('pd'),w('asm'),w('sk'),w('gsd'),w('drw'),{sep:true},{label:'1 '+WB[S.wb].doc,info:'지금 열린 문서입니다',keepOn:true}];
 }
 function menuNames(){return ['Start','File','Edit','View','Insert','Tools',...(S.wb==='asm'?['Analyze']:[]),'Window','Help']}
 function menuItems(n){
@@ -330,7 +326,8 @@ function menuItems(n){
 function mn(l,k){const t=esc(l);if(!k)return t;const i=t.toLowerCase().indexOf(String(k).toLowerCase());return i<0?t:t.slice(0,i)+'<u>'+t[i]+'</u>'+t.slice(i+1)}
 function bars(){
   const mb=$('#menubar');mb.innerHTML='';
-  menuNames().forEach(n=>{const b=el('button','mbtn',n);b.dataset.m=n;b.onclick=e=>{e.stopPropagation();const o=b.classList.contains('open');closeMenus();if(!o){b.classList.add('open');popMenu(menuItems(n),b.getBoundingClientRect().left,b.getBoundingClientRect().bottom)}};mb.append(b)});
+  const mEmpty=n=>{try{return n!=='Start'&&Object.keys(CAT.menus||{}).length>0&&!!window.swTidyMenu&&!!window.swPrepMenu&&!swTidyMenu(swPrepMenu(menuItems(n))).length}catch(e){return false}};   /* V233.106: 줄이 다 빠진 메뉴(예: 로봇의 Insert)는 메뉴 막대에서도 뺌 */
+  menuNames().filter(n=>!mEmpty(n)).forEach(n=>{const b=el('button','mbtn',n);b.dataset.m=n;b.onclick=e=>{e.stopPropagation();const o=b.classList.contains('open');closeMenus();if(!o){b.classList.add('open');popMenu(menuItems(n),b.getBoundingClientRect().left,b.getBoundingClientRect().bottom)}};mb.append(b)});
   mb.append(el('span','spacer'));
   const a=el('button','mbtn tool','대화상자 목록');a.onclick=catalogDlg;const c=el('button','mbtn tool','단축키');c.onclick=keysDlg;
   const rz=el('button','mbtn tool','초기화');rz.title='도구 막대와 트리를 기본 자리·기본 크기로 되돌립니다';rz.onclick=resetLayout;
@@ -421,7 +418,7 @@ function layoutBars(){
   groups.map(g=>({g,p:TB[g.id]||{d:g.def,o:g.o}})).filter(x=>!x.p.h).sort((a,b)=>(a.p.o??0)-(b.p.o??0)).forEach(({g,p})=>{
     const box=el('div','tg');box.dataset.id=g.id;const grip=el('div','grip');grip.title=g.name+' — 끌어서 옮기기 (두 번 누르면 기본 자리)';
     box.append(grip);const cx=el('span','tgx');cx.textContent='×';cx.title='Hide this toolbar (View > Toolbars 에서 다시 켬)';cx.onpointerdown=e=>e.stopPropagation();cx.onclick=e=>{e.stopPropagation();tbShow(g.id,false)};box.append(cx);if(WB[S.wb].caps&&!g.id.startsWith('std:')){const c=el('div','cap');c.textContent=g.name;box.append(c)}
-    const soon=(' '+(WB[S.wb].soon||'')+' ');g.items.forEach(n=>{const b=mkBtn(n),cur=b.dataset.n||n;if(soon.includes(' '+n+' ')||(window.swIconReady&&!window.swIconReady(cur))){b.classList.add('soon');b.dataset.soon='1';b.title=(b.getAttribute('aria-label')||cur)+' — 준비 중'}box.append(b)});
+    const soon=(' '+(WB[S.wb].soon||'')+' ');g.items.forEach(n=>{const b=mkBtn(n),cur=b.dataset.n||n;if(soon.includes(' '+n+' ')||(window.swIconReady&&!window.swIconReady(cur)))return;box.append(b)});   /* V233.106: 준비 안 된 단추는 흐리게 두지 않고 아예 뺌 */
     if(p.d==='f'){box.classList.add('float');if(p.v)box.classList.add('v');grip.textContent=g.name;$('#layer').append(box);
       box.style.left=Math.max(0,Math.min(innerWidth-40,p.x||80))+'px';box.style.top=Math.max(0,Math.min(innerHeight-30,p.y||120))+'px'}
     else $(DOCK[p.d]||DOCK[g.def]).append(box);
@@ -513,7 +510,7 @@ function flyOpen(parent,btn){
     const fn=ACT[l]&&!ACT[l]._unready?ACT[l]:undefined;
     const dlgOk=!!(d&&CAT.dialogs[d]&&(!window.swDialogReady||window.swDialogReady(d,l)));
     const menuOk=!fn&&!dlgOk&&!!(window.swLabelReady&&window.swLabelReady(l));
-    return {label:l,dialog:d&&CAT.dialogs[d]?d:undefined,dis:!(fn||dlgOk||menuOk),fn};});
+    return {label:l,dialog:d&&CAT.dialogs[d]?d:undefined,dis:!(fn||dlgOk||menuOk),fn};}).filter(it=>!it.dis);   /* V233.106: 준비 안 된 줄은 뺌 */
   const r=btn.getBoundingClientRect(),inRight=!!btn.closest('#rtb');
   popMenu(items,inRight?r.left-4:r.left,inRight?r.top:r.bottom);
   const m=document.querySelector('.menu.root');if(!m)return;m.classList.add('fly');
@@ -529,7 +526,7 @@ function popMenu(items,x,y,parent){
       if(e==='Paste Special...')return Object.assign({},it,{dis:false,dialog:null,fn:()=>PartDesign.pasteSpecial()});}
     return it;});
   items=items.map(it=>it&&!it.sep&&/^Pad\.1 object$/.test(it.en||it.label||'')&&window.swObjectItem&&window.SWWEB&&SWWEB.ready?swObjectItem(it):it);
-  const list=window.swPrepMenu?window.swPrepMenu(items):items;
+  const list=window.swTidyMenu?window.swTidyMenu(window.swPrepMenu?window.swPrepMenu(items):items):(window.swPrepMenu?window.swPrepMenu(items):items);   /* V233.106: 준비 안 된 줄(gone)은 빼고 남는 구분선 정리 */
   const m=el('div','menu');
   list.forEach(it=>{
     if(it.sep)return m.append(el('div','msep'));
@@ -603,7 +600,7 @@ function ctxView(x,y){
   closeMenus();
   const hs=window.SW&&SW.hideSelection?()=>SW.hideSelection():undefined;
   const gp=window.swGraphic&&swGraphic.ok()?swGraphic:null,gt=gp&&gp.target();
-  popMenu([{label:'Reframe On (Fit All)',key:'R',fn:()=>ACT.view_fit_all()},{label:'Hide/Show',key:'H',fn:hs,dialog:hs?undefined:'tools_show_hide'},{label:'Properties',shortcut:'Alt+Enter',dis:!gt,fn:gt?()=>gp.props():undefined},{label:'Reset Properties',dis:!gt,fn:gt?()=>gp.reset():undefined},{label:'Named Views...',dialog:'view_named_views'},
+  popMenu([{label:'Reframe On (Fit All)',key:'R',fn:()=>ACT.view_fit_all()},{label:'Hide/Show',key:'H',fn:hs,dialog:hs?undefined:'tools_show_hide'},{label:'Properties',shortcut:'Alt+Enter',dis:!gt,keepDim:true,fn:gt?()=>gp.props():undefined},{label:'Reset Properties',dis:!gt,fn:gt?()=>gp.reset():undefined},{label:'Named Views...',dialog:'view_named_views'},
    {label:'Render Style',children:[{label:'Shading',fn:()=>style('shade')},{label:'Shading with Edges',fn:()=>style('edges')},{label:'Wireframe',fn:()=>style('wire')},{label:'Customize View...',dialog:'view_customize_view'}]}],x,y);
 }
 
@@ -763,11 +760,11 @@ function openDlg(id){
 function catalogDlg(){
   const entries=Object.entries(CAT.dialogs),stOf=(id,D)=>window.swDialogStatus?window.swDialogStatus(id,D.status):D.status;
   const counts={done:0,partial:0,todo:0};entries.forEach(([id,D])=>{const k=stOf(id,D);counts[k]=(counts[k]||0)+1});
-  const d=win(`대화상자 목록 (${entries.length}종)`,true),body=el('div','db');let flt='all';
+  const d=win(`대화상자 목록 (${counts.done+counts.partial}종)`,true),body=el('div','db');let flt='all';
   body.innerHTML=`<input id="q" placeholder="이름이나 메뉴 경로로 찾기" aria-label="찾기"><div class="chips"></div><div class="cat"></div>`;d.append(body);
   const chips=body.querySelector('.chips'),cat=body.querySelector('.cat'),q=body.querySelector('#q');
-  const list=()=>{chips.innerHTML='';[['all','전체 '+entries.length],['done','구현됨 '+counts.done],['partial','일부 구현 '+counts.partial],['todo','미구현 '+counts.todo]].forEach(([k,t])=>{const b=el('button',k===flt?'on':'',t);b.onclick=()=>{flt=k;list()};chips.append(b)});
-    cat.innerHTML='';const by={};entries.forEach(([id,D])=>{const st=stOf(id,D);if(flt!=='all'&&st!==flt)return;const s=q.value.trim().toLowerCase();if(s&&!(D.title+D.menuPath).toLowerCase().includes(s))return;(by[D.workbench]=by[D.workbench]||[]).push([id,D,st])});
+  const list=()=>{chips.innerHTML='';[['all','전체 '+(counts.done+counts.partial)],['done','구현됨 '+counts.done],['partial','일부 구현 '+counts.partial]].forEach(([k,t])=>{const b=el('button',k===flt?'on':'',t);b.onclick=()=>{flt=k;list()};chips.append(b)});
+    cat.innerHTML='';const by={};entries.forEach(([id,D])=>{const st=stOf(id,D);if(st==='todo')return;if(flt!=='all'&&st!==flt)return;const s=q.value.trim().toLowerCase();if(s&&!(D.title+D.menuPath).toLowerCase().includes(s))return;(by[D.workbench]=by[D.workbench]||[]).push([id,D,st])});
     Object.entries(by).forEach(([w,a])=>{cat.append(el('h4','',esc(w)+' · '+a.length));a.forEach(([id,D,st])=>{const r=el('div','mi'+(st==='todo'?' dis':''),`<span class="st ${st}"></span><span class="lb">${esc(D.title)}${st==='todo'?' <small>(준비 중)</small>':''}<br><small>${esc(D.menuPath)}</small></span>`);r.style.cursor='pointer';r.onclick=()=>openDlg(id);cat.append(r)})});
     if(!cat.children.length)cat.innerHTML='<p>맞는 대화상자가 없습니다. 찾는 말을 줄여 보세요.</p>'};
   q.oninput=()=>{const c=cat;list()};list();
@@ -855,14 +852,14 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 
 <script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=233.85","fetch"],[m+".js?v=233.85","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
 <script src="engine.js?v=233.85"></script>
-<script src="bridge.js?v=233.100"></script>
+<script src="bridge.js?v=233.106"></script>
 <script src="lang.js?v=233.98"></script>
 <script src="keys.js?v=233.39"></script>
 <script src="sketch.js?v=233.87"></script>
 <script src="part.js?v=233.85"></script>
 <script src="gsd.js?v=233"></script>
-<script src="asm.js?v=233.79"></script>
-<script src="draft.js?v=233.87"></script>
+<script src="asm.js?v=233.106"></script>
+<script src="draft.js?v=233.106"></script>
 <script src="aicmd.js?v=233.103"></script>
 <script src="ext/asm/asmcmd.js?v=233.57"></script>
 <script src="ext/fem/femcmd.js?v=233.104"></script>

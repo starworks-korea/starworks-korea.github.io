@@ -139,20 +139,22 @@
   const pairMenu = (x, y) => {                      // 바디 둘을 고른 상태의 오른쪽 메뉴
     const mine = m => !A.ctx || m.inst === A.ctx.instance, P = window.PartDesign, ext = m => ({ part: partOf(m.inst) || m.label, instance: m.inst, body: m.whole ? null : m.bid, name: m.label });
     const [a, b] = msel(), done = () => { setSel([]); drawTree(); };
-    if (!(P && typeof P.boolean === 'function')) return popMenu([{ label: 'Boolean Operations', dis: true }], x, y);
+    if (!(P && typeof P.boolean === 'function')) return popMenu([{ label: 'Boolean Operations', dis: true, keepDim: true }], x, y);
     if (mine(a) && mine(b)) {                       // 같은 부품의 바디 둘 — 공용 트리와 같은 메뉴
       const run = (op, main, sub) => { cmd('ApplyBoolean', { op, target: main.bid, tool: sub.bid, snap: null }); done(); };
       const pair = op => [{ label: `메인: ${a.label}  ←  ${b.label}`, fn: () => run(op, a, b) }, { label: `메인: ${b.label}  ←  ${a.label}`, fn: () => run(op, b, a) }];
       return popMenu([{ label: 'Boolean Operations...', fn: () => { P.boolean(null, b.bid, a.bid); done(); } }, { sep: true }].concat(BOOL.map(op => ({ label: op, children: pair(op) }))), x, y);
     }
-    if (!mine(a) && !mine(b)) return popMenu([{ label: 'Boolean : 한쪽은 지금 고치는 부품의 바디여야 합니다', dis: true }], x, y);
+    if (!mine(a) && !mine(b)) return popMenu([{ label: 'Boolean : 한쪽은 지금 고치는 부품의 바디여야 합니다', dis: true, keepDim: true }], x, y);
     const main = mine(a) ? a : b, sub = mine(a) ? b : a;   // 메인 = 지금 고치는 부품의 바디, 서브 = 다른 부품에서 당겨 올 바디
     return popMenu([{ label: `Boolean Operations... (메인: ${main.label}  ←  ${sub.whole ? sub.label : (partOf(sub.inst) || '다른 부품') + ' / ' + sub.label})`, fn: () => { P.boolean(null, ext(sub), main.bid); done(); } }, { sep: true }]
       .concat(BOOL.map(op => ({ label: op, fn: () => { P.boolean(op, ext(sub), main.bid); done(); } }))), x, y);
   };
   // 오른쪽 단추 메뉴: CATIA V5 의 뼈대와 순서(36번 자료)를 따른다 (대표 11/30). 아직 없는 것은 회색으로 자리만 둔다
   //   Center graph · Reframe On · Hide/Show · Properties · Open Sub-Tree · Selection Sets… | Cut · Copy · Paste · Paste Special… · Delete | "X object ▸" · (종류별)
-  const off = (label, shortcut) => ({ label, dis: true, shortcut });
+  /* V233.106 대표님 12/25: 기능이 아예 없는 줄(NONE)은 흐리게 두지 않고 메뉴에서 뺌(gone). 지금 상태에서만 안 되는 줄은 흐리게 둠 */
+  const NONE = new Set(['Open Sub-Tree', 'Selection Sets...', 'Cut', 'Paste Special...', 'Generate Numbering', 'Product Init', 'Unload Components', 'Load Components', 'Manage Representations', 'Manage Representations...', 'Activate Node', 'Deactivate Node', 'Selective Load...', 'Product Data Filtering...', 'Deactivate']);
+  const off = (label, shortcut) => ({ label, dis: true, shortcut, gone: NONE.has(label), keepDim: !NONE.has(label) });
   // 그래픽 속성(Properties·Reset Properties): 조립 트리의 줄 id 를 그대로 파트 웹 창구에 넘김 (part.rs 가 c:N·pN:part·pN:PartBody·pN:번호 꼴을 받음)
   let dragComp = null;
   { const st = document.createElement('style'); st.textContent = '#tree .row.dropok{outline:2px dashed #facc15;outline-offset:-2px;background:rgba(250,204,21,.22)}'; document.head.append(st); }
@@ -204,7 +206,7 @@
     if (!inCtx() && isProd()) { const P2 = (SW.selection ? SW.selection() : []).map(m => nodeOf(m.id)).filter(q => q && q.k === 'inst');
       if (P2.length === 2 && (SW.selection() || []).length === 2 && P2.some(q => q.id === n.id)) { const [a, b] = P2, run = (op, main, sub) => boolAsk(op, main, sub);
         const pair = op => [{ label: `메인: ${a.label}  ←  ${b.label}`, fn: () => run(op, a, b) }, { label: `메인: ${b.label}  ←  ${a.label}`, fn: () => run(op, b, a) }];
-        return popMenu([{ label: 'Boolean Operations', dis: true }, { sep: true }].concat(BOOL.map(op => ({ label: op, children: pair(op) })), [{ sep: true }, { label: 'Fix Together', fn: RUN.asm_fix_together }]), x, y); } }
+        return popMenu([{ label: 'Boolean Operations', dis: true, keepDim: true }, { sep: true }].concat(BOOL.map(op => ({ label: op, children: pair(op) })), [{ sep: true }, { label: 'Fix Together', fn: RUN.asm_fix_together }]), x, y); } }
     { const M = msel(); if (M.length === 2 && M.every(m => m.body) && M.some(m => m.id === n.id)) return pairMenu(x, y); }
     if (n.k === 'prod') return show(inCtx()
       ? { object: [{ label: 'Edit', key: 'E', fn: () => cmd('AsmBack') }, off('Open in New Window')], more: tailMenu() }

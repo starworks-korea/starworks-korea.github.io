@@ -915,7 +915,7 @@
       { label: 'Title Block (표제란 놓기)', fn: tbTool },
       { label: 'Frame and Title Block (용지·틀·표제란 칸)...', fn: frameDlg },
       { label: 'New Sheet (새 시트)...', fn: () => newSheetDlg() },
-      { label: 'Layers (레이어)', children: d && d.layers.length ? [{ label: '모두 보이기', fn: () => allLayers(true) }, { sep: true }].concat(d.layers.map((l, i) => (l.n ? { label: (l.on ? '✓ ' : '　 ') + l.name + '  (' + l.n + ')', fn: () => toggleLayer(i) } : null)).filter(Boolean)) : [{ label: '레이어 없음', dis: true }] },
+      { label: 'Layers (레이어)', children: d && d.layers.length ? [{ label: '모두 보이기', fn: () => allLayers(true) }, { sep: true }].concat(d.layers.map((l, i) => (l.n ? { label: (l.on ? '✓ ' : '　 ') + l.name + '  (' + l.n + ')', fn: () => toggleLayer(i) } : null)).filter(Boolean)) : [{ label: '레이어 없음', dis: true, keepDim: true }] },
       { label: 'File / Options (파일·설정)', children: [{ label: 'Open drawing (Drawing_SW·DXF·DWG·SVG)...', fn: () => importFile(false) }, { label: 'Import into this drawing...', fn: () => importFile(true) }, { label: '2D Save (DXF·SVG·PDF)...', fn: saveAs }, { label: 'Print (PDF)...', fn: printDlg }, { sep: true },
         { label: (PREF.autoUpd === false ? '　 ' : '✓ ') + 'Automatic Update (자동 갱신)', fn: () => { keep({ autoUpd: PREF.autoUpd === false }); tell('자동 갱신 ' + (PREF.autoUpd === false ? '끔 — Update 를 눌러야 갱신' : '켬')); } },
         { label: (PREF.allSheets ? '✓ ' : '') + 'All Sheets Side by Side (시트 나란히 보기)', fn: () => allSheetsToggle() }, { label: 'Text / Dimension Size (글·치수 크기)...', fn: sizeDlg }] },
