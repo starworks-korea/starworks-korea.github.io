@@ -533,6 +533,11 @@ jobs:
           ls -l StarWorks-Offline-Linux.run StarCAD-*-Linux.run
           TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber StarWorks-Offline-Linux.run StarCAD-*-Linux.run
+          # 한 줄 설치(install.sh)가 SHA256SUMS.txt 로 확인하므로 리눅스 줄을 더함 (윈도우·맥 줄은 그대로)
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p SHA256SUMS.txt -O old.txt || : > old.txt
+          { grep -v -- '-Linux\.run$' old.txt || true; sha256sum StarWorks-Offline-Linux.run StarCAD-*-Linux.run; } > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS.txt
 
   release-apt:
     name: apt 저장소 올리기 (sudo apt install / upgrade)
