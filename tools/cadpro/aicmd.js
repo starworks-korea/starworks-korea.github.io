@@ -22,6 +22,8 @@
     waiters.push(on);
     timer = setInterval(() => { const now = performance.now(); if ((nState > start && now - last >= quiet) || (nState === start && now - t0 > 500) || now - t0 > max) done(); }, 20);
   });
+  // 상태가 조건에 맞을 때까지 (맞으면 true)
+  const until = async (ok, max) => { const t0 = performance.now(); while (!ok()) { if (performance.now() - t0 > max) return false; await new Promise(r => setTimeout(r, 30)); } return true; };
   const st = () => SW.state() || {};
   const msgNow = () => String(st().msg || ($('#msg') && $('#msg').textContent) || '');
   const flat = () => { const o = []; const k = n => { if (!n) return; o.push(n); (n.c || []).forEach(k); }; k(st().tree); return o; };
@@ -107,6 +109,8 @@
     if (inSketch()) { SW.cmd('ExitSketcher'); await settle(120, 2000); }
     skPts = [];
     if (named) { SW.cmd('SelectFeature', named.id); await settle(120, 1500); SW.cmd('SketchCommand'); } else SW.cmd('EnterSketcher', p);
+    // 느린 컴퓨터나 막 켠 화면에서는 엔진 답이 settle 의 0.5 초보다 늦다: 정말 들어갈 때까지 기다린다 (들어가기 전에 OK 하고 다음 명령이 ERR 나던 문제)
+    if (!await until(inSketch, 20000)) throw new Error(T('sketch: 스케치에 들어가지 못했습니다 — state 로 확인하세요', 'sketch: could not enter the sketch - check with state'));
   });
   def('line', '선', 'x,y x,y [x,y …]', ['스케치 선(점을 이어 그림)', 'Sketch line(s) through points'], o => {
     needSketch('line'); const ps = o.pos.map((v, i) => pt(v, T(`${i + 1}번째 점`, `point ${i + 1}`))); if (ps.length < 2) throw new Error(T('line: 점이 두 개 이상 필요합니다', 'line: needs 2+ points'));
@@ -122,7 +126,7 @@
     if (o.kv.d !== undefined) throw new Error(T('circle: 지름 대신 r=반지름 으로 쓰세요', 'circle: use r=radius'));
     sk('tool', { name: 'Circle', sticky: false }); skClick(c); sk('click', { x: c[0] + r, y: c[1], tol: 1e-3, ctrl: false, shift: true }); sk('tool', { name: 'Select' });
   }, { done: o => T(`원 중심 ${o.pos[0]}`, `circle at ${o.pos[0]}`) });
-  def('exit', '나가기', '', ['스케치에서 나가기', 'Exit sketch'], () => { if (!inSketch()) throw new Error(T('스케치 안이 아닙니다', 'Not in a sketch')); SW.cmd('ExitSketcher'); });
+  def('exit', '나가기', '', ['스케치에서 나가기', 'Exit sketch'], async () => { if (!inSketch()) throw new Error(T('스케치 안이 아닙니다', 'Not in a sketch')); SW.cmd('ExitSketcher'); await until(() => !inSketch(), 20000); });
 
   def('pad', '패드', 'length=mm [reverse] [mirrored]', ['마지막 스케치를 돌출', 'Extrude the last sketch'], async o => {
     if (inSketch()) { SW.cmd('ExitSketcher'); await settle(120, 2000); }

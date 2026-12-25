@@ -31,4 +31,14 @@ Commands:
 - `cdwrite [name]` — model to files: `<name>.inp` (CalculiX syntax: mesh, sets, conditions), `_nodes.csv`, `_elems.csv` → result store and the work folder `<name>_results/`; read back with `result read <name>.inp`
 - `cdread <name>.inp` — read an .inp (work folder, `<name>_results/`, then result store) as the analysis model; then `analysis solve`
 
+Steps, couplings, time functions, result files (164 part 2):
+- `set list|first|next|prev|last|<n>` — pick a result step / increment / mode (APDL SET); then `prnsol`, `get`, `path` read that step. Check every step of a nonlinear or multi-step run this way, not on screen.
+- strain and other value names for `prnsol`/`get`: `e` (exx…ezx), `peeq`, `comp` (sxx…szx), `sx sy sz`, `temp`; EM: `volt phi e_em emag h hmag d_em j b bmag`; `get summary` (or `get cap|res|energy|bmax`) for summary values when the solver gives them
+- `rp <NAME> x,y,z` · `rp <NAME> center <set>` — reference point (circle centre of the set, else centroid)
+- `cerig <RP> <set> [dof:1-6]` — rigid tie (*KINEMATIC) · `rbe3 <RP> <set> [dof:1-3]` — distributing tie; then `f <RP> fz=…` / `d <RP> …` load the RP (one node, no `total` needed)
+- `amp <NAME> t,v t,v …` · `amp list` — time function (*AMPLITUDE); attach with `amp:<NAME>` on `f`/`d`. Ramping to 0 removes a load during the step (e.g. `amp OFF 0,0 0.5,1 1,0`)
+- `d <set> volt=<V>` — electric potential on a node set for `analysis type em` (3D solid mesh only)
+- `post file <name.frd|SWRES|csv>` — read a result file (work folder, `<name>_results/`, result store) onto the current mesh, no dialog; then `set list`
+- Multi-step loads (`step`), energy / hourglass (`energy`), element kill and post-processing extras are added by other modules; use the same set names.
+
 Notes: face-based `fem fix xmin` / `fem force xmax` still work; set commands (`d`, `f`) are the precise way. Results stay in memory too: `result fem`, `result read <name>`. If `get`/`prnsol` says "no result", run `analysis solve` first.

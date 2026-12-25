@@ -27,7 +27,9 @@
       const k = m[1].toLowerCase(), op = m[2], c = +m[3]; fs.push(p => { const v = cv(p, k); return op === '<' ? v < c : op === '>' ? v > c : op === '<=' ? v <= c + tol : op === '>=' ? v >= c - tol : Math.abs(v - c) <= tol; }); }
     return p => fs.every(f => f(p)); }
   const cv = (p, k) => (k === 'x' ? p[0] : k === 'y' ? p[1] : k === 'z' ? p[2] : Math.hypot(p[0], p[1]));
-  const COLS = { u: ['ux', 'uy', 'uz', 'usum'], s: ['mises'], mises: ['mises'], ux: ['ux'], uy: ['uy'], uz: ['uz'], usum: ['usum'], rot: ['rx', 'ry', 'rz'] };
+  const COLS = { u: ['ux', 'uy', 'uz', 'usum'], s: ['mises'], mises: ['mises'], ux: ['ux'], uy: ['uy'], uz: ['uz'], usum: ['usum'], rot: ['rx', 'ry', 'rz'], e: ['exx', 'eyy', 'ezz', 'exy', 'eyz', 'ezx'], epto: ['exx', 'eyy', 'ezz', 'exy', 'eyz', 'ezx'], strain: ['exx', 'eyy', 'ezz', 'exy', 'eyz', 'ezx'], epel: ['exx', 'eyy', 'ezz', 'exy', 'eyz', 'ezx'], peeq: ['peeq'], eppl: ['peeq'], sx: ['sxx'], sy: ['syy'], sz: ['szz'], comp: ['sxx', 'syy', 'szz', 'sxy', 'syz', 'szx'], temp: ['temp'],
+    // 전자기(전자기장 스레드 열 이름과 맞춤): 전위·전기장·자기장·전속·전류·자속밀도
+    volt: ['volt', 'phi'], phi: ['phi', 'volt'], e_em: ['ex', 'ey', 'ez', 'emag'], emag: ['emag'], h: ['hx', 'hy', 'hz', 'hmag'], hmag: ['hmag'], d_em: ['dx', 'dy', 'dz'], j: ['jx', 'jy', 'jz', 'jmag'], b: ['bx', 'by', 'bz', 'bmag'], bmag: ['bmag'] };
   const resCols = (want) => { const R = A().res(); if (!R) throw ERR('결과가 없습니다 — analysis solve 먼저', 'no result — analysis solve first'); const have = R.cols.concat(R.cols.includes('ux') ? ['usum'] : []);
     if (!want) return have.filter(c => ['ux', 'uy', 'uz', 'usum', 'mises'].includes(c)).concat(have.includes('mises') || have.includes('ux') ? [] : have.slice(0, 4));
     const k = String(want).toLowerCase(), L = COLS[k] || [k]; const ok = L.filter(c => have.includes(c)); if (!ok.length) throw ERR(`결과에 ${want} 이(가) 없습니다 — 있는 값: ${have.join(', ')}`, `no ${want} in the result — available: ${have.join(', ')}`); return ok; };
@@ -101,25 +103,26 @@
 
   // 자유도 값 읽기: ux uy uz rotx roty rotz (APDL 이름) · all = 고정 1~3(쉘이면 1~6)
   const DOF = { ux: 1, uy: 2, uz: 3, rotx: 4, roty: 5, rotz: 6, rx: 4, ry: 5, rz: 6 };
-  D('d', '구속', '<세트> all | ux=0 uy=0 uz=0 [rotx= roty= rotz=] | delete', ['세트에 구속·강제 변위(APDL D). all = 전부 고정(쉘이면 회전도)', 'Constrain / prescribe displacement on a set (APDL D). all = fix all (rotations too for shells)'], o => {
+  D('d', '구속', '<세트> all | ux=0 uy=0 uz=0 [rotx= roty= rotz=] [amp:이름] | volt=V | delete', ['세트에 구속·강제 변위(APDL D). all = 전부 고정(쉘이면 회전도)', 'Constrain / prescribe displacement on a set (APDL D). all = fix all (rotations too for shells)'], o => {
     const P = A(), set = String(o.pos[0] || ''); if (!set) throw ERR('d <세트> all | ux= uy= uz=', 'd <set> all | ux= uy= uz=');
     if (/^(delete|del|지움)$/i.test(o.pos[1] || '')) { const n = P.delBc(set); return { text: T(`${set} 구속·하중 ${n}개 지움`, `${n} conditions on ${set} deleted`) }; }
+    if (o.kv.volt != null || o.kv.v != null) { const val = num(o.kv.volt != null ? o.kv.volt : o.kv.v, 'volt'); const c = P.setVolt(set, val); return { text: T(`${c.name}: ${set} 전위 ${val} V (전자기장 해석에서 씀 — analysis type em)`, `${c.name}: ${set} potential ${val} V (used by EM analysis)`) }; }
     const v = {}; let fixed = false; if (o.pos.slice(1).some(x => /^(all|전부)$/i.test(x))) { const sh = P.blocks().some(b => b.M && b.M.shell); [1, 2, 3].concat(sh ? [4, 5, 6] : []).forEach(k => { v[k] = 0; }); fixed = true; }
     Object.keys(DOF).forEach(k => { if (o.kv[k] != null) v[DOF[k]] = num(o.kv[k], k); });
     if (!Object.keys(v).length) throw ERR('d <세트> all 또는 ux= uy= uz= rotx= … 값', 'd <set> all or ux= uy= uz= rotx= …');
     if (!fixed && Object.values(v).every(x => x === 0)) fixed = true;
-    const c = P.setBc(set, fixed ? 'fixed' : 'disp', v); return { text: T(`${c.name}: ${set} ${fixed ? '고정' : '변위'} ${Object.entries(v).map(([k, x]) => ['', 'ux', 'uy', 'uz', 'rotx', 'roty', 'rotz'][k] + '=' + x).join(' ')}`, `${c.name}: ${set} ${fixed ? 'fixed' : 'displacement'} ${Object.entries(v).map(([k, x]) => ['', 'ux', 'uy', 'uz', 'rotx', 'roty', 'rotz'][k] + '=' + x).join(' ')}`) };
+    const amp = o.kv.amp != null ? String(o.kv.amp) : ''; const c = P.setBc(set, fixed ? 'fixed' : 'disp', v, null, amp); return { text: (amp ? T(`[시간 함수 ${c.amp}] `, `[amplitude ${c.amp}] `) : '') + T(`${c.name}: ${set} ${fixed ? '고정' : '변위'} ${Object.entries(v).map(([k, x]) => ['', 'ux', 'uy', 'uz', 'rotx', 'roty', 'rotz'][k] + '=' + x).join(' ')}`, `${c.name}: ${set} ${fixed ? 'fixed' : 'displacement'} ${Object.entries(v).map(([k, x]) => ['', 'ux', 'uy', 'uz', 'rotx', 'roty', 'rotz'][k] + '=' + x).join(' ')}`) };
   });
 
-  D('f', '절점힘', '<세트> fx= fy= fz= [mx= my= mz=] [total] | delete', ['세트 절점에 힘(APDL F) — 값은 절점마다, total 이면 합계를 절점 수로 나눔', 'Nodal force on a set (APDL F) — per node; total = divide the total by the node count'], o => {
+  D('f', '절점힘', '<세트|RP> fx= fy= fz= [mx= my= mz=] [total] [amp:이름] | delete', ['세트 절점에 힘(APDL F) — 값은 절점마다, total 이면 합계를 절점 수로 나눔', 'Nodal force on a set (APDL F) — per node; total = divide the total by the node count'], o => {
     const P = A(), set = String(o.pos[0] || ''); if (!set) throw ERR('f <세트> fx= fy= fz= [total]', 'f <set> fx= fy= fz= [total]');
     if (/^(delete|del|지움)$/i.test(o.pos[1] || '')) { const n = P.delBc(set); return { text: T(`${set} 구속·하중 ${n}개 지움`, `${n} conditions on ${set} deleted`) }; }
-    const st = P.sets().find(s => s.name.toUpperCase() === set.toUpperCase()); if (!st) throw ERR(`세트 없음: ${set} — cm 으로 먼저`, `no set: ${set} — cm first`);
-    const tot = o.pos.some(x => /^(total|합계)$/i.test(x)) || (o.kv.total != null && !/^(0|no|false)$/i.test(o.kv.total)); const n = Math.max(1, P.setN(st.name)), v = {};   // 2차 격자면 중간 절점까지 (.inp 에 나가는 수)
+    const isRp = P.rps().some(r => r.name.toUpperCase() === set.toUpperCase()); const st = isRp ? { name: set } : P.sets().find(s => s.name.toUpperCase() === set.toUpperCase()); if (!st) throw ERR(`세트 없음: ${set} — cm 또는 rp 로 먼저`, `no set: ${set} — cm or rp first`);
+    const tot = o.pos.some(x => /^(total|합계)$/i.test(x)) || (o.kv.total != null && !/^(0|no|false)$/i.test(o.kv.total)); const n = isRp ? 1 : Math.max(1, P.setN(st.name)), v = {};   // 2차 격자면 중간 절점까지 (.inp 에 나가는 수)
     [['fx', 1], ['fy', 2], ['fz', 3], ['mx', 4], ['my', 5], ['mz', 6]].forEach(([k, d]) => { if (o.kv[k] != null) v[d] = num(o.kv[k], k) / (tot ? n : 1); });
     if (!Object.keys(v).length) throw ERR('f <세트> fx= fy= fz= (N) 중 하나', 'f <set> give fx= fy= or fz= (N)');
-    const c = P.setBc(set, 'force', v); const w = Object.entries(v).map(([d, x]) => ['', 'fx', 'fy', 'fz', 'mx', 'my', 'mz'][d] + '=' + g6(x)).join(' ');
-    return { text: T(`${c.name}: ${set} 절점 ${n}개 × ${w} N${tot ? ' (합계를 나눔)' : ''} = 합계 ${Object.entries(v).map(([d, x]) => ['', 'Fx', 'Fy', 'Fz', 'Mx', 'My', 'Mz'][d] + ' ' + g6(x * n)).join(', ')}`, `${c.name}: ${set} ${n} nodes × ${w}${tot ? ' (total split)' : ''} = total ${Object.entries(v).map(([d, x]) => ['', 'Fx', 'Fy', 'Fz', 'Mx', 'My', 'Mz'][d] + ' ' + g6(x * n)).join(', ')}`) };
+    const amp = o.kv.amp != null ? String(o.kv.amp) : ''; const c = P.setBc(set, 'force', v, null, amp); const w = Object.entries(v).map(([d, x]) => ['', 'fx', 'fy', 'fz', 'mx', 'my', 'mz'][d] + '=' + g6(x)).join(' ');
+    return { text: (amp ? T(`[시간 함수 ${c.amp}] `, `[amplitude ${c.amp}] `) : '') + T(`${c.name}: ${set} 절점 ${n}개 × ${w} N${tot ? ' (합계를 나눔)' : ''} = 합계 ${Object.entries(v).map(([d, x]) => ['', 'Fx', 'Fy', 'Fz', 'Mx', 'My', 'Mz'][d] + ' ' + g6(x * n)).join(', ')}`, `${c.name}: ${set} ${n} nodes × ${w}${tot ? ' (total split)' : ''} = total ${Object.entries(v).map(([d, x]) => ['', 'Fx', 'Fy', 'Fz', 'Mx', 'My', 'Mz'][d] + ' ' + g6(x * n)).join(', ')}`) };
   });
 
   /* ── 후처리: 결과를 글로 ── */
@@ -132,10 +135,13 @@
     const R = P.res(); return { text: page(rows, o, `${R.name} · ${T('고른 절점', 'selected nodes')} ${S.length}${mx ? T(` · 최대 |${key}| ${g6(mx.r[key])} @ ${mx.id}`, ` · max |${key}| ${g6(mx.r[key])} @ ${mx.id}`) : ''}\n${T('절점', 'node')}\tx\ty\tz${cols.map(c => '\t' + c).join('')}`), count: L.length };
   }, { read: true });
 
-  D('get', '값', 'max|min <값> [sel] | node <번호> [값]', ['결과 한 값(APDL *GET): get max mises, get min uz sel, get node 125', 'One result value (APDL *GET): get max mises, get min uz sel, get node 125'], o => {
+  D('get', '값', 'max|min <값> [sel] | node <번호> [값] | summary', ['결과 한 값(APDL *GET): get max mises, get min uz sel, get node 125', 'One result value (APDL *GET): get max mises, get min uz sel, get node 125'], o => {
     const P = A(), k = String(o.pos[0] || 'max').toLowerCase();
     if (k === 'node' || k === '절점') { const id = +o.pos[1]; const n = P.nodeAt(id); if (!n) throw ERR(`절점 ${o.pos[1]} 없음`, `no node ${o.pos[1]}`); const r = P.res() ? P.resRow(id) : null; const cols = r ? resCols(o.pos[2]) : [];
       return { text: `${T('절점', 'node')} ${id} (${n.b.name}) [${n.p.map(f3).join(', ')}]` + (r ? ' · ' + cols.map(c => c + ' ' + g6(r[c])).join(' · ') : T(' · 결과 없음', ' · no result')), node: id, xyz: n.p, values: r }; }
+    if (/^(summary|요약|cap|res|energy|bmax)$/.test(k)) { const R = P.res(); if (!R) throw ERR('결과가 없습니다', 'no result'); const S = R.summary; if (!S) throw ERR('이 결과에는 요약 값이 없습니다(전자기장 등 요약을 내는 해석만)', 'this result has no summary values');
+      const keys = k === 'summary' || k === '요약' ? Object.keys(S) : Object.keys(S).filter(x => x.toLowerCase().startsWith(k)); if (!keys.length) throw ERR(`요약에 ${k} 가 없습니다 — 있는 값: ${Object.keys(S).join(', ')}`, `no ${k} in summary — available: ${Object.keys(S).join(', ')}`);
+      return { text: keys.map(x => `${x} = ${typeof S[x] === 'number' ? g6(S[x]) : JSON.stringify(S[x])}`).join('\n'), summary: S }; }
     if (k !== 'max' && k !== 'min' && k !== '최대' && k !== '최소') throw ERR('get max|min <값> [sel] | get node <번호>', 'get max|min <value> [sel] | get node <id>');
     const c = resCols(o.pos[1] || 'mises')[0], sel = o.pos.some(x => /^(sel|고른것)$/i.test(x)), S = sel ? P.nSel() : null, big = k === 'max' || k === '최대';
     let best = null; P.eachNode(id => { if (S && !S.has(id)) return; const r = P.resRow(id); if (!r || !isFinite(r[c])) return; if (!best || (big ? r[c] > best.v : r[c] < best.v)) best = { id, v: r[c] }; });
@@ -143,22 +149,62 @@
     return { text: `${big ? 'max' : 'min'} ${c} = ${g6(best.v)} @ ${T('절점', 'node')} ${best.id} [${n.p.map(f3).join(', ')}]${sel ? T(' (고른 절점 안)', ' (in selection)') : ''}`, value: best.v, node: best.id, xyz: n.p };
   }, { read: true });
 
-  D('path', '경로', 'x,y,z x,y,z [n:21] [값] [tol:mm]', ['두 점 사이 선 위의 결과(APDL PATH·PRPATH) — 점마다 가장 가까운 절점 값', 'Results along a line between two points (APDL PATH/PRPATH) — nearest node per point'], o => {
+  D('path', '경로', 'x,y,z x,y,z [n:21] [값] [tol:mm]', ['두 점 사이 선 위의 결과(APDL PATH·PRPATH) — 점마다 가장 가까운 절점 값', 'Results along a line between two points (APDL PATH/PRPATH) — nearest node per point'], async o => {
     const P = A(), p0 = xyz(o.pos[0], T('시작점', 'start')), p1 = xyz(o.pos[1], T('끝점', 'end')), cols = resCols(o.pos[2]), n = Math.max(2, Math.min(1000, +(o.kv.n || 21)));
     const tol = o.kv.tol != null ? num(o.kv.tol, 'tol') : null, L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]); const rows = []; let far = 0;
-    for (let i = 0; i < n; i++) { const t = i / (n - 1), q = [0, 1, 2].map(k => p0[k] + (p1[k] - p0[k]) * t); const nn = P.near(q, 1)[0]; if (!nn) break; far = Math.max(far, nn.d); if (tol != null && nn.d > tol) { rows.push(`${f3(t * L)}\t${q.map(f3).join('\t')}\t-\t(${T('절점 멂', 'no node')} ${f3(nn.d)})`); continue; } const r = P.resRow(nn.id); rows.push(`${f3(t * L)}\t${q.map(f3).join('\t')}\t${nn.id}\t${cols.map(c => g6(r ? r[c] : null)).join('\t')}`); }
+    const Q = []; for (let i = 0; i < n; i++) { const t = i / (n - 1); Q.push([0, 1, 2].map(k => p0[k] + (p1[k] - p0[k]) * t)); }
+    let SMP = null; if (window.SWPost && typeof SWPost.sample === 'function') { try { SMP = await SWPost.sample(Q, cols); } catch (e) { SMP = null; } }   // 결과 보기 스레드: 요소 형상함수 보간
+    for (let i = 0; i < n; i++) { const t = i / (n - 1), q = Q[i]; const sp = SMP && SMP[i]; if (sp && sp.v) { rows.push(`${f3(t * L)}\t${q.map(f3).join('\t')}\te${sp.elem}\t${cols.map(c => g6(sp.v[c])).join('\t')}`); continue; } const nn = P.near(q, 1)[0]; if (!nn) break; far = Math.max(far, nn.d); if (tol != null && nn.d > tol) { rows.push(`${f3(t * L)}\t${q.map(f3).join('\t')}\t-\t(${T('절점 멂', 'no node')} ${f3(nn.d)})`); continue; } const r = P.resRow(nn.id); rows.push(`${f3(t * L)}\t${q.map(f3).join('\t')}\t${nn.id}${SMP ? T('(절점)', '(node)') : ''}\t${cols.map(c => g6(r ? r[c] : null)).join('\t')}`); }
     return { text: `${T('경로', 'path')} ${T('길이', 'length')} ${f3(L)} mm · ${n} ${T('점', 'pts')} · ${T('가장 먼 절점 거리', 'max node distance')} ${f3(far)} mm\ns\tx\ty\tz\t${T('절점', 'node')}\t${cols.join('\t')}\n` + rows.join('\n') };
   }, { read: true });
 
-  D('post', '결과창', 'window|close|status', ['결과 창 열기·닫기(글 명령으로 풀면 창을 자동으로 열지 않음) · status = 결과·세트·구속 한눈에', 'Open/close the Results window (not opened automatically by text commands) · status = overview'], o => {
+  D('post', '결과창', 'window|close|status|file <이름.frd>', ['결과 창 열기·닫기(글 명령으로 풀면 창을 자동으로 열지 않음) · status = 결과·세트·구속 한눈에', 'Open/close the Results window (not opened automatically by text commands) · status = overview · file = read a result file (.frd etc.)'], async o => {
     const P = A(), k = String(o.pos[0] || 'status').toLowerCase();
     if (k === 'window' || k === 'open' || k === '열기') { P.resWin(true); return { text: T('결과 창 열림', 'Results window opened') }; }
     if (k === 'close' || k === '닫기') { P.resWin(false); return { text: T('결과 창 닫힘', 'Results window closed') }; }
+    if (k === 'file' || k === '파일') { const nm = String(o.pos[1] || ''); if (!nm) throw ERR('post file <이름.frd|SWRES|csv>', 'post file <name.frd|SWRES|csv>'); const r = await readAny(nm); const n = await P.loadResText(r.name, r.text); const S = P.steps();
+      return { text: T(`결과 읽음: ${r.from} · ${n || 1}단계 — 지금: ${(S.find(s => s.at) || {}).label || ''}\nset list 로 단계 목록, set N 으로 고르기, prnsol·get 으로 값`, `result read: ${r.from} · ${n || 1} steps — now: ${(S.find(s => s.at) || {}).label || ''}\nset list for steps, set N to pick, prnsol/get for values`), steps: S.length }; }
     const R = P.res(), B = P.blocks(); return { text: [T('격자: ', 'mesh: ') + (B.map(b => `${b.name} ${b.imp ? '(.inp)' : (b.ty + ' ' + b.ne + T('요소', ' el'))}${b.M && b.M.shell ? ' t ' + ((b.p && b.p.t) || 1) + ' mm' : ''}${b.M && b.M.edited ? T(' (절점 옮김)', ' (nodes moved)') : ''}`).join(', ') || T('없음', 'none')),
       T('고른 절점 ', 'selected nodes ') + P.nSel().size + ' / ' + P.nCount() + T(' · 고른 요소 ', ' · selected elements ') + P.eSel().size,
       T('세트: ', 'sets: ') + (P.sets().map(s => s.name + '(' + s.n + ')').join(', ') || '-'), T('세트 구속·하중: ', 'set conditions: ') + (P.bcs().map(c => `${c.name} ${c.type} ${c.set}`).join(', ') || '-'),
-      T('결과: ', 'result: ') + (R ? R.name + ' [' + R.cols.join(', ') + ']' : T('없음', 'none'))].join('\n') };
-  }, { read: true });
+      T('기준점: ', 'reference points: ') + (P.rps().map(r => r.name + '[' + r.p.map(f3).join(',') + ']').join(', ') || '-'), T('커플링: ', 'couplings: ') + (P.couplings().map(c => `${c.name} ${c.kind === 'dist' ? 'rbe3' : 'cerig'} ${c.rp}←${c.set}`).join(', ') || '-'),
+      T('시간 함수: ', 'amplitudes: ') + (P.amps().map(a => a.name + '(' + a.pts.length + T('점', ' pts') + ')').join(', ') || '-'),
+      T('결과: ', 'result: ') + (R ? R.name + ' [' + R.cols.join(', ') + ']' : T('없음', 'none')) + (P.steps().length > 1 ? T(` · 단계 ${P.steps().length}개 (set list)`, ` · ${P.steps().length} steps (set list)`) : '')].join('\n') };
+  });
+
+  // 작업 폴더 → <이름>_results/ → 결과 보관함 순서로 글 파일 읽기
+  async function readAny(nm) { let text = null, from = '';
+    if (window.SWCode && SWCode.readFile) { try { const r = await SWCode.readFile(nm); if (r) { text = r.text; from = r.path; } } catch (e) { } }
+    if (text == null && window.SWOut) { const e = SWOut.find(nm); if (e) { text = SWOut.text(e.name); from = T('결과 보관함 ', 'result store ') + e.name; } }
+    if (text == null) throw ERR(`${nm} 을(를) 못 찾았습니다 — 작업 폴더(workdir)를 연결했는지, result list 로 이름 확인`, `${nm} not found — connect a work folder (workdir) or check result list`);
+    return { name: nm.split(/[\\/]/).pop(), text, from }; }
+
+  /* ── 단계(스텝) 고르기 — APDL SET ── */
+  D('set', '단계', 'list | first | next | prev | last | <번호>', ['결과 단계 고르기(APDL SET) — 증분·스텝·모드마다. 고른 뒤 prnsol·get·path 가 그 단계 값', 'Pick a result step (APDL SET) — per increment/step/mode; prnsol/get/path then use it'], async o => {
+    const P = A(), k = String(o.pos[0] || 'list').toLowerCase();
+    if (k === 'list' || k === '목록') { const S = P.steps(); if (!S.length) throw ERR('결과가 없습니다 — analysis solve 또는 post file', 'no result — solve or post file first'); return { text: page(S.map(s => `${s.at ? '*' : ' '}${s.i}\t${s.label}`), o, T(`단계 ${S.length}개 (* = 지금)`, `${S.length} steps (* = current)`)), steps: S.length }; }
+    const r = await P.setStep(/^\d+$/.test(k) ? +k : k); return { text: T(`단계 ${r.i}/${r.n}: ${r.label}`, `step ${r.i}/${r.n}: ${r.label}`), step: r.i, of: r.n };
+  });
+
+  /* ── 기준점·커플링·시간 함수 ── */
+  D('rp', '기준점', '<이름> x,y,z | <이름> center <세트>', ['기준점 만들기(APDL 의 pilot 절점) — center <세트> = 세트 원 중심(원이 아니면 평균)', 'Reference point (APDL pilot node) — center <set> = circle centre of the set (else centroid)'], o => {
+    const P = A(), nm = String(o.pos[0] || ''); if (!nm) throw ERR('rp <이름> x,y,z | rp <이름> center <세트>', 'rp <name> x,y,z | rp <name> center <set>');
+    const r = /^(center|중심)$/i.test(o.pos[1] || '') ? P.rp(nm, null, String(o.pos[2] || '')) : P.rp(nm, xyz(o.pos[1], T('좌표', 'xyz')));
+    return { text: T(`기준점 ${r.name} [${r.p.map(f3).join(', ')}]${r.d ? ' · 원 지름 ' + f3(r.d) : ''} — cerig/rbe3 로 세트와 묶고 f·d 로 하중·구속`, `reference point ${r.name} [${r.p.map(f3).join(', ')}]${r.d ? ' · circle Ø ' + f3(r.d) : ''} — tie it with cerig/rbe3, load with f/d`), xyz: r.p };
+  });
+  const cpl = (kind) => o => { const P = A(), rp = String(o.pos[0] || ''), set = String(o.pos[1] || ''); if (!rp || !set) throw ERR(`${kind === 'kin' ? 'cerig' : 'rbe3'} <RP> <세트> [dof:1-6] [name:]`, `${kind === 'kin' ? 'cerig' : 'rbe3'} <RP> <set> [dof:1-6] [name:]`);
+    const dofs = String(o.kv.dof || o.kv.dofs || (kind === 'kin' ? '1-6' : '1-3')); if (!/^[1-6](-[1-6])?$/.test(dofs)) throw ERR('dof: 1-3 또는 1-6 꼴', 'dof: like 1-3 or 1-6');
+    const nm = String(o.kv.name || `CP_${rp}_${set}`); const c = P.couple(nm, set, rp, kind, dofs);
+    return { text: T(`커플링 ${c.name}: ${c.rp} ← ${set} (${kind === 'kin' ? '강체 KINEMATIC' : '분포 DISTRIBUTING'}, 자유도 ${dofs})`, `coupling ${c.name}: ${c.rp} ← ${set} (${kind === 'kin' ? 'rigid KINEMATIC' : 'distributing'}, dof ${dofs})`) }; };
+  D('cerig', '강체묶음', '<RP> <세트> [dof:1-6] [name:]', ['기준점과 세트를 강체로 묶기(APDL CERIG · CalculiX *KINEMATIC)', 'Tie a set rigidly to a reference point (APDL CERIG · *KINEMATIC)'], cpl('kin'));
+  D('rbe3', '분포묶음', '<RP> <세트> [dof:1-3] [name:]', ['기준점 하중을 세트에 나눠 주기(APDL RBE3 · CalculiX *DISTRIBUTING) — 세트는 굳지 않음', 'Distribute a reference-point load over a set (APDL RBE3 · *DISTRIBUTING) — set stays flexible'], cpl('dist'));
+  D('amp', '시간함수', '<이름> t,v t,v … | list', ['시간 함수(APDL 표 하중 · CalculiX *AMPLITUDE) — f·d 에 amp:이름 으로 걸면 하중이 시간에 따라 바뀜. 0 으로 내리면 하중 빼기', 'Time function (APDL table load · *AMPLITUDE) — attach with amp:name on f/d; ramp to 0 to remove a load'], o => {
+    const P = A(), nm = String(o.pos[0] || 'list');
+    if (/^(list|목록)$/i.test(nm)) return { text: P.amps().map(a => `${a.name}: ${a.pts.map(p => p.join(',')).join(' ')}`).join('\n') || T('시간 함수 없음', 'no amplitudes') };
+    const pts = o.pos.slice(1).map(s => { const q = String(s).split(',').map(Number); if (q.length !== 2 || q.some(x => !isFinite(x))) throw ERR(`점은 t,v 꼴: ${s}`, `points as t,v: ${s}`); return q; });
+    if (pts.length < 2) throw ERR('점이 둘 이상 필요: amp 이름 0,0 1,1', 'need at least two points: amp name 0,0 1,1'); for (let i = 1; i < pts.length; i++) if (!(pts[i][0] > pts[i - 1][0])) throw ERR('t 는 커져야 합니다', 't must increase');
+    const a = P.amp(nm, pts); return { text: T(`시간 함수 ${a.name}: ${pts.length}점 (t ${pts[0][0]}~${pts[pts.length - 1][0]}) — f·d 에 amp:${a.name}`, `amplitude ${a.name}: ${pts.length} pts — use amp:${a.name} on f/d`) };
+  });
 
   /* ── 파일로 뱉고 다시 읽기 ── */
   const enc = s => new TextEncoder().encode(s);
@@ -173,10 +219,7 @@
   });
 
   D('cdread', '모델읽기', '<이름.inp>', ['.inp 를 다시 읽어 해석 모델로(APDL CDREAD) — 작업 폴더·<이름>_results/·결과 보관함 순서로 찾음', 'Read an .inp back as the analysis model (APDL CDREAD) — looks in the work folder, <name>_results/, then the result store'], async o => {
-    const nm = String(o.pos[0] || ''); if (!nm) throw ERR('cdread <이름.inp>', 'cdread <name.inp>'); const want = /\.inp$/i.test(nm) ? nm : nm + '.inp'; let text = null, from = '';
-    if (window.SWCode && SWCode.readFile) { try { const r = await SWCode.readFile(want); if (r) { text = r.text; from = r.path; } } catch (e) { } }
-    if (text == null && window.SWOut) { const e = SWOut.find(want); if (e) { text = SWOut.text(e.name); from = T('결과 보관함 ', 'result store ') + e.name; } }
-    if (text == null) throw ERR(`${want} 을(를) 못 찾았습니다 — 작업 폴더(workdir)를 연결했는지, result list 로 이름 확인`, `${want} not found — connect a work folder (workdir) or check result list`);
+    const nm = String(o.pos[0] || ''); if (!nm) throw ERR('cdread <이름.inp>', 'cdread <name.inp>'); const want = /\.inp$/i.test(nm) ? nm : nm + '.inp'; const { text, from } = await readAny(want);
     await SWFem.importInp(want, text); const P = A(); P.nsel('all'); P.esel('all');
     return { text: T(`읽었음: ${from} · 절점 ${P.nCount()} — post status 로 확인, analysis solve 로 풀기`, `read: ${from} · ${P.nCount()} nodes — post status to check, analysis solve to run`) };
   });
