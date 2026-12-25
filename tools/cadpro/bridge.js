@@ -10,7 +10,7 @@
       if (/^%PDF-/.test(h)) return '.pdf'; if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(h)) return '.svg'; } catch (e) {} return ''; };
   const as2D = o => { if (!o || o.t !== 'file' || o.op !== 'open' || !o.b64) return null;
     const nm = String(o.name || 'file'); if (/\.(dxf|dwg|svg|ai|pdf)$/i.test(nm)) return nm;
-    if (/\.(drawing_sw|part_sw|product_sw|stp|step|igs|iges|stl|obj|ply|off|3mf|glb|catpart|catproduct|catdrawing|model|fcstd)$/i.test(nm)) return null;
+    if (/\.(drawing_sw|part_sw|product_sw|stp|step|stpz|igs|iges|stl|obj|ply|off|3mf|glb|catpart|catproduct|catdrawing|model|fcstd)$/i.test(nm)) return null;
     const x = head2D(o.b64); return x ? (nm.replace(/\.[A-Za-z0-9]{1,10}$/, '') || 'file') + x : null; };
   const send = o => { const n2 = as2D(o);
     if (n2) { if (/\.(ai|pdf)$/i.test(n2) && window.SW && window.SW.open2D) { const bin = atob(o.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); window.SW.open2D(n2, u8); return; }
@@ -167,7 +167,7 @@
   const writeTo = async (h, u8) => { if (h.queryPermission && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission'); const w = await h.createWritable(); await w.write(u8); await w.close(); };
   // V233: 저장 창의 "파일 형식" 칸에 형식 이름이 나오게 (대표 12/05 "stp 로 저장하는데 속성에 아무것도 안 나온다").
   //   확장자에 밑줄이 있으면(.Part_SW) 브라우저가 types 를 거절(TypeError) → 설명만 넣어 보고, 그것도 안 되면 형식 없이 연다
-  const FTYPES = { stp: ['STEP', 'model/step', ['.stp', '.step']], step: ['STEP', 'model/step', ['.stp', '.step']], igs: ['IGES', 'model/iges', ['.igs', '.iges']], iges: ['IGES', 'model/iges', ['.igs', '.iges']],
+  const FTYPES = { stp: ['STEP', 'model/step', ['.stp', '.step']], step: ['STEP', 'model/step', ['.stp', '.step']], stpz: ['STEP compressed', 'application/octet-stream', ['.stpZ']], igs: ['IGES', 'model/iges', ['.igs', '.iges']], iges: ['IGES', 'model/iges', ['.igs', '.iges']],
     stl: ['STL', 'model/stl', ['.stl']], '3mf': ['3MF (3D printing)', 'model/3mf', ['.3mf']], obj: ['Wavefront OBJ', 'model/obj', ['.obj']], dxf: ['AutoCAD DXF', 'image/vnd.dxf', ['.dxf']], dwg: ['AutoCAD DWG', 'image/vnd.dwg', ['.dwg']], svg: ['SVG', 'image/svg+xml', ['.svg']],
     pdf: ['PDF', 'application/pdf', ['.pdf']], png: ['PNG', 'image/png', ['.png']], json: ['JSON', 'application/json', ['.json']], csv: ['CSV', 'text/csv', ['.csv']], txt: ['Text', 'text/plain', ['.txt']],
     nc: ['NC program', 'text/plain', ['.nc']], catvbs: ['CATIA macro', 'text/plain', ['.catvbs']], fcstd: ['FreeCAD', 'application/octet-stream', ['.FCStd']],
@@ -190,7 +190,7 @@
       catch (e) { if (e && e.name === 'AbortError') return say(L2('저장을 취소했습니다', 'Save cancelled')); dlAnchor(name, mime, u8); } });
     return saveQ; };
   const saveAsk = () => { ASKNEXT = Date.now() + 15000; };   // 다음 저장 한 번은 자리·이름을 다시 묻는다 (Save As)
-  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.STP,.STEP,.Stp,.Step,.IGS,.IGES,.Igs,.Iges,.STL,.OBJ,.PLY,.OFF,.3MF,.GLB,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing,.CATPART,.CATPRODUCT,.CATDRAWING,.model';   // V233.3: 대소문자 변형(리눅스·맥 열기 창은 대소문자를 가림)
+  const CAD3D = '.Part_SW,.Product_SW,.Drawing_SW,.part_sw,.product_sw,.drawing_sw,.stp,.step,.stpz,.stpZ,.STPZ,.igs,.iges,.stl,.obj,.ply,.off,.3mf,.glb,.STP,.STEP,.Stp,.Step,.IGS,.IGES,.Igs,.Iges,.STL,.OBJ,.PLY,.OFF,.3MF,.GLB,.CATPart,.CATProduct,.CATDrawing,.catpart,.catproduct,.catdrawing,.CATPART,.CATPRODUCT,.CATDRAWING,.model';   // V233.3: 대소문자 변형(리눅스·맥 열기 창은 대소문자를 가림)
   // V233 대표님(12/10): 2D 파일(DXF·DWG·SVG·AI·PDF)은 어느 작업대에서 열든 자동으로 도면(드래프팅) 새 탭으로. AI·PDF 는 선만 꺼내 SVG 로 바꿔 엶
   const CAD2D = '.dxf,.dwg,.svg,.ai,.pdf,.DXF,.DWG,.SVG,.AI,.PDF';
   const is2D = n => /\.(dxf|dwg|svg|ai|pdf|drawing_sw)$/i.test(String(n || ''));
@@ -305,7 +305,7 @@
   const openFile = op => (op === 'component') ? pickInputMany(CAD3D).then(insertComponents) : pickFile((op || 'open') === 'open' ? OPENACC : CAD3D).then(async f => { if (f) { f.name = await sniff(f.name, f.u8); if ((op || 'open') === 'open') return openList([f]); say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(catiaFix(f.name, f.u8)) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
-  const saveFile = ext => { if (/^(stp|step|stl|3mf)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V233: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
+  const saveFile = ext => { if (/^(stp|step|stpz|stl|3mf)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V233: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
     say('저장하는 중…'); send({ t: 'save', ext: ext || 'stp' }); setTimeout(() => { if ($('#msg') && $('#msg').textContent === '저장하는 중…') say(lastMsg || '저장 끝'); }, 1500); };   // 엔진 안내가 지난번과 같아 다시 오지 않아도 멈춰 보이지 않게
   window.nativeFile = f => { download(f.name, 'application/octet-stream', f.b64); if (!FS_OK) say(/저장/.test(lastMsg) ? lastMsg : '저장: ' + f.name); };   // 두 번째 저장부터 엔진 안내가 같아도 '저장하는 중…'에 멈추지 않게
   // Product 를 한 파일로 저장할 때는 어셈블리의 저장 길로 넘긴다 — 분해 장면(scenes)이 같이 실리고, 장면을 켠 채여도 조립 자리로 저장된다
@@ -315,7 +315,7 @@
     saveFile('native'); };
   // 방금 누른 메뉴 줄 바로 옆 (단축키로 불렀으면 File 메뉴 아래)
   const menuAt = () => { const a = window.SWMenuAt; if (a && Date.now() - a.t < 800) return [Math.max(4, Math.min(innerWidth - 330, a.x - 6)), Math.max(4, a.y)]; const f = document.querySelector('#menubar'); const r = f ? f.getBoundingClientRect() : { left: 20, bottom: 40 }; return [r.left + 40, r.bottom]; };
-  const saveAs = () => window.popMenu ? popMenu([{ label: 'Star CAD Craft (.Part_SW / .Product_SW)', fn: () => { saveAsk(); saveNative(); } }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => { saveAsk(); saveFile('stp'); } }, { label: 'STL (.stl)', fn: () => { saveAsk(); saveFile('stl'); } }, { label: '3MF (.3mf) — for 3D printing (colour, mm, parts)', fn: () => { saveAsk(); saveFile('3mf'); } }], ...menuAt()) : saveFile('native');
+  const saveAs = () => window.popMenu ? popMenu([{ label: 'Star CAD Craft (.Part_SW / .Product_SW)', fn: () => { saveAsk(); saveNative(); } }, { label: 'STEP (.stp) — for CATIA and other CAD', fn: () => { saveAsk(); saveFile('stp'); } }, { label: 'STEP compressed (.stpZ) — smaller file', fn: () => { saveAsk(); saveFile('stpz'); } }, { label: 'STL (.stl)', fn: () => { saveAsk(); saveFile('stl'); } }, { label: '3MF (.3mf) — for 3D printing (colour, mm, parts)', fn: () => { saveAsk(); saveFile('3mf'); } }], ...menuAt()) : saveFile('native');
   const SK_ACT = { 'Constraint': 'sk_constraint', 'Constraints Defined in Dialog Box': 'sk_con_dialog', 'Contact Constraint': 'Contact Constraint', 'Fix Together': 'sk_fix_together',
     'Auto Constraint': 'sk_auto_con', 'Animate Constraint': 'sk_animate_con', 'Edit Multi-Constraint': 'sk_edit_multi_con',
     'Profile': 'sk_profile', 'Rectangle': 'sk_rectangle', 'Oriented Rectangle': 'Oriented Rectangle',

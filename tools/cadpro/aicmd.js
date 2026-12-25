@@ -68,9 +68,9 @@
 
   /* 12/16 대표님 "3MF 파일 지원": 지금 문서를 파일로 — 3mf(3D 프린팅·슬라이서: 색·mm·조립 부품별 물체와 자리) | stl | stp | native(.Part_SW/.Product_SW).
      조립에서 부품 이름을 주면 그것만(하위 조립이면 그 안 모두), own 이면 고른 것 자리를 원점으로. 창 없이 바로 내려받음 */
-  def('export', '내보내기', '3mf|stl|stp|native [부품 …] [own]', ['지금 문서를 3MF·STL·STEP·자체 파일로 저장(조립은 부품 이름으로 골라서)', 'Save the document as 3MF / STL / STEP / native (in a Product, name components to save only those)'], async o => {
+  def('export', '내보내기', '3mf|stl|stp|stpz|native [부품 …] [own]', ['지금 문서를 3MF·STL·STEP·자체 파일로 저장(조립은 부품 이름으로 골라서)', 'Save the document as 3MF / STL / STEP / native (in a Product, name components to save only those)'], async o => {
     const f = String(o.pos[0] || '').toLowerCase().replace(/^\./, '').replace(/^step$/, 'stp');
-    if (!/^(3mf|stl|stp|native)$/.test(f)) throw new Error(T('export 3mf|stl|stp|native — 예: export 3mf, (조립) export 3mf Part2.1 own', 'export 3mf|stl|stp|native — e.g. export 3mf, (Product) export 3mf Part2.1 own'));
+    if (!/^(3mf|stl|stp|stpz|native)$/.test(f)) throw new Error(T('export 3mf|stl|stp|stpz|native — 예: export 3mf, (조립) export 3mf Part2.1 own', 'export 3mf|stl|stp|stpz|native — e.g. export 3mf, (Product) export 3mf Part2.1 own'));
     if (f === 'native') { SW.saveNative(); } else if (isProd()) {
       const names = o.pos.slice(1).filter(p => !/^own$/i.test(p)); const ids = names.map(compId);
       SW.send(Object.assign({ t: 'asm', op: 'exportSel', ext: f }, ids.length ? { ids, own: flag(o, 'own') } : {}));

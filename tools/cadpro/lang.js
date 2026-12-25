@@ -49,7 +49,7 @@
     // V161 그래픽 속성 막대·도구 막대 보이기 (공통 12/05)
     'Text Height': '글 높이', 'Visualization': '표시', 'Show All Toolbars': '모든 도구 막대 보이기', 'Restore Positions': '기본 자리로', 'Other Size': '다른 크기', 'Nothing selected': '고른 것 없음',
     'Hide this toolbar': '이 도구 막대 숨기기', 'Color': '색', 'Title Block': '표제란', 'Standard': '표준', 'View Mode': '뷰 모드', 'Measure': '측정',
-    'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', '3MF (.3mf) — for 3D printing (colour, mm, parts)': '3MF (.3mf) — 3D 프린팅용 (색·mm·부품별)', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
+    'STEP (.stp) — for CATIA and other CAD': 'STEP (.stp) — CATIA 등 다른 CAD용', 'STEP compressed (.stpZ) — smaller file': '압축 STEP (.stpZ) — 용량이 작음', '3MF (.3mf) — for 3D printing (colour, mm, parts)': '3MF (.3mf) — 3D 프린팅용 (색·mm·부품별)', 'CATIA Macro (.catvbs) — Test': 'CATIA 매크로 (.catvbs) — 시험',
     'Star CAD Craft (.Part_SW / .Product_SW)': '스타 CAD 크래프트 (.Part_SW / .Product_SW)',
     // V115 Graphic Properties 막대·Properties 메뉴 (12/03)
     'Sheet Title': '시트 제목', 'Numbering': '번호 매기기', 'Columns': '열', 'Notes': '주기', 'Rows': '행',
