@@ -360,7 +360,7 @@
     // 해석 유형(이상화) — 대표님 12/16 "평면 변형·평면 응력·1D 빔·2.5D 쉘 구분해야 정상 해석"
     if (sub === 'model' || sub === '유형' || sub === 'ideal') { const K = { auto: 'auto', '자동': 'auto', '3d': '3d', solid: '3d', '고체': '3d', plane_stress: 'plane_stress', pstress: 'plane_stress', '평면응력': 'plane_stress', plane_strain: 'plane_strain', pstrain: 'plane_strain', '평면변형': 'plane_strain', axisym: 'axisym', '축대칭': 'axisym', shell: 'shell', '쉘': 'shell', beam: 'beam', '빔': 'beam' };
       const k = o.pos[1] == null ? null : K[String(o.pos[1]).toLowerCase()]; if (o.pos[1] != null && !k) throw new Error('analysis model auto | 3d | plane_stress | plane_strain | axisym | shell | beam [t=두께]');
-      const r = SWFem.ideal(k, o.kv && o.kv.t); return { text: T('해석 유형: ', 'idealization: ') + r.name + (r.thick ? ' · t ' + r.thick + ' mm' : '') + (r.ideal === 'beam' ? T(' — 빔은 AI 가 라이브러리 MOD-005 로 풉니다', ' — beam: AI with library MOD-005') : '') }; }
+      const r = SWFem.ideal(k, o.kv && o.kv.t); return { text: T('해석 유형: ', 'idealization: ') + r.name + (r.thick ? ' · t ' + r.thick + ' mm' : '') + (r.ideal === 'beam' ? T(' — 빔은 AI 가 라이브러리 MOD-005 로 풉니다', ' — beam: AI with library MOD-005') : '') + ((r.warn || []).length ? '\n⚠ ' + r.warn.join('\n⚠ ') : '') }; }
     // 138번: 위 [해석] 단추 = 해석 작업대, 종류만 바뀜 (대표님 12/16 "유체·구조·전자기장·열전달·비선형, 해석 옵션·솔버 설정, 창은 모두 커맨드로")
     if (sub === 'on' || sub === 'bench' || sub === '켜기') { SWFem.bench('ana'); return { text: T('해석 작업대 — 종류 ', 'Analysis workbench — ') + SWFem.phys() }; }
     if (sub === 'type' || sub === '타입' || sub === '종류' || sub === 'physics') { if (o.pos[1] == null) return { text: SWFem.physList().map(p => (p.key === SWFem.phys() ? '● ' : '  ') + p.key + ' — ' + p.name + (p.browser ? '' : T(' (PC·AI 로 풂)', ' (PC / AI)'))).join('\n') };
