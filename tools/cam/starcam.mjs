@@ -35,7 +35,7 @@ async function build(E, job, dir) {
   const read = (f) => readFileSync(resolve(dir, f)), un = (s) => Uint8Array.from(Buffer.from(s, 'base64'));
   let D = null, model = null;
   if (job.app === 'starcad-cam') { // 화면에서 저장한 작업(.swcam)
-    const P = { ...J.fresh(), ...job.project };
+    const P = J.tidy({ ...J.fresh(), ...job.project });
     if (job.drawing) D = await E.call('open', job.drawing.name, un(job.drawing.data));
     if (job.model) { model = await E.call('open', job.model.name, un(job.model.data)); for (const [x, y] of job.model.turn || []) model = await E.call('place', x, y); }
     if (P.surfs?.length) model = await E.call('setSurfs', JSON.stringify(P.surfs));

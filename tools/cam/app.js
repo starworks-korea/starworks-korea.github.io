@@ -18,7 +18,7 @@ const guard = (f) => async (...a) => { try { return await f(...a); } catch (e) {
 
 // ───── 자료 ─────
 // 장비·공구 기본값과 작업 초깃값은 core/job.js 에 있다 (터미널과 같이 씀)
-const { MATS, TK, MACH, KN, SN, fresh, isHole, cref, byDia } = CamJob;
+const { MATS, TK, MACH, KN, SN, fresh, tidy, isHole, cref, byDia } = CamJob;
 const setOrg = (k) => CamJob.setOrg(P, k), advise = (o, all) => CamJob.advise(call, P, o, all);
 let P = fresh(), D = null, G = null, model = null, src = {}, res = {}, nc = null, ck = null, cur = null, tab = 'ops', sel = null, view, sim = null, undo = [], dirty = false, stale = {};
 window.cam = { get P() { return P; }, get res() { return res; }, get nc() { return nc; }, get ck() { return ck; }, get D() { return D; }, call };
@@ -48,11 +48,11 @@ async function openJob(j) {
   if (!j.project || j.app !== 'starcad-cam') throw new Error('CAM 작업 파일이 아닙니다.');
   if (CAD) {
     if (j.drawing) stash(); else mark();
-    P = { ...fresh(), ...j.project }; cur = null; src.m = j.model ? { ...j.model, bytes: unb64(j.model.data), data: undefined } : undefined;
+    P = tidy({ ...fresh(), ...j.project }); cur = null; src.m = j.model ? { ...j.model, bytes: unb64(j.model.data), data: undefined } : undefined;
     if (j.drawing) await cadLoad(j.drawing.name, unb64(j.drawing.data)); else await restore();
     dirty = false; return ui();
   }
-  P = { ...fresh(), ...j.project }; D = null; model = null; src = {}; res = {}; cur = null; undo = [];
+  P = tidy({ ...fresh(), ...j.project }); D = null; model = null; src = {}; res = {}; cur = null; undo = [];
   await call('clearModel');
   if (j.drawing) await loadD({ name: j.drawing.name, bytes: unb64(j.drawing.data) });
   if (j.model) src.m = { ...j.model, bytes: unb64(j.model.data), data: undefined };
