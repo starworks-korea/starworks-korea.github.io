@@ -388,7 +388,7 @@ jobs:
           EXEC=$(sed -n 's/^Exec=//p' /usr/share/applications/starworks-cad.desktop)
           xvfb-run -a sh -c "$EXEC; for i in \$(seq 30); do pgrep -x chrome >/dev/null && exit 0; sleep 1; done; echo '크롬이 열리지 않음'; exit 1"
           pkill -f google-chrome || true
-          cd _offline; ONLY="3D_CAD,오피스_뷰어" node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots-apt; cd ..
+          cd _offline; npm i --no-save --silent "$PW"; ONLY="3D_CAD,오피스_뷰어" node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots-apt; cd ..
           /opt/starworks/starworks quit
           sudo apt-get install -y -q starworks-all
           [ -f /opt/starworks/www/__installed/all ] && [ -x /usr/bin/starcam ] && starcad-mcp --help >/dev/null && [ -f /usr/share/applications/starworks-mcp.desktop ] && starcam run _offline/sample/job.json -o nc-apt
