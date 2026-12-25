@@ -7,7 +7,7 @@ const MATS = { al6061: '알루미늄 6061', s45c: 'S45C', ss400: 'SS400', sts304
 const TK = { flat: '평 엔드밀', ball: '볼 엔드밀', bull: '코너R 엔드밀', face: '페이스밀', chamfer: '챔퍼밀', spot: '스팟드릴', drill: '드릴', tap: '탭', thread: '나사 밀', tslot: 'T홈 커터', dove: '더브테일 커터' };
 const T = (no, kind, d, z, fl, o = {}) => ({ no, name: '', kind, d, r: 0, angle: kind === 'drill' ? 118 : 90, z, fl, pitch: 1, neck: 0, stick: 0, hold: 0, ...o });
 const MACH = {
-  fanuc: { label: '머시닝센터 (FANUC)', m: { post: 'fanuc', name: 'MCT', rpm_max: 8000, travel: [1350, 670, 650], rapid: 24000, tool_change: 6 }, safe: 50, retract: 5, cool: true, mat: 'al6061',
+  fanuc: { label: '머시닝센터 (두산 DNM 4500)', m: { post: 'fanuc', name: 'MCT', rpm_max: 8000, travel: [800, 450, 510], rapid: 30000, tool_change: 6, power: 11, rpm_base: 1500 }, safe: 50, retract: 5, cool: true, mat: 'al6061',
     tools: () => [T(1, 'face', 80, 6, 10), T(2, 'flat', 8, 4, 25), T(3, 'flat', 8, 4, 25), T(4, 'flat', 20, 4, 60), T(5, 'flat', 6, 4, 25), T(6, 'spot', 10, 2, 20), T(7, 'drill', 9, 2, 90), T(8, 'drill', 3.3, 2, 40), T(9, 'tap', 4, 1, 20, { pitch: 0.7 }), T(10, 'ball', 8, 2, 25), T(11, 'ball', 8, 4, 25), T(12, 'ball', 4, 4, 15), T(13, 'drill', 5, 2, 60), T(14, 'tap', 6, 1, 25, { pitch: 1 }), T(15, 'drill', 6.8, 2, 70), T(16, 'tap', 8, 1, 30, { pitch: 1.25 }), T(17, 'drill', 8, 2, 80), T(18, 'chamfer', 10, 4, 5)] },
   richauto: { label: '조각기 (RichAuto A11)', m: { post: 'richauto', name: 'ROUTER', rpm_max: 18000, travel: [590, 890, 100], rapid: 6000, tool_change: 120 }, safe: 20, retract: 5, cool: false, mat: 'gfrp',
     tools: () => [T(1, 'flat', 3, 2, 12), T(2, 'flat', 2, 2, 8), T(3, 'flat', 4, 2, 15), T(4, 'flat', 6, 2, 22), T(5, 'ball', 3, 2, 12), T(6, 'ball', 6, 2, 22), T(7, 'drill', 3, 2, 20), T(8, 'chamfer', 6, 2, 3), T(9, 'flat', 1, 2, 4)] },
@@ -103,6 +103,8 @@ async function nest(call, P, s, { sheet, qty = 1, gap = 0, edge = 5, rot = true 
   P.copies = r.copies; P.nest = { chains: ids, gap, sig: r.sig }; r.gap = gap; P.stock = [0, 0, sheet[0], sheet[1]]; P.auto = false; setOrg(P, P.org === 'draw' || P.org === 'xy' ? '00' : P.org); return r;
 }
 /** NC 에 넣을 작업만 켠 사본 */
+// 0.4 까지 저장한 작업은 다른 장비(이동 1350x670)로 적혀 있다
+const tidy = (P) => { if (P.machine?.post === 'fanuc' && P.machine.travel?.[0] === 1350) P.machine = { ...MACH.fanuc.m }; return P; };
 const ready = (P, res) => { const ok = P.ops.filter((o) => o.on && res[o.id] && !res[o.id].err); return ok.length ? { ...P, ops: P.ops.map((o) => ({ ...o, on: ok.includes(o) })) } : null; };
-return { MATS, TK, MACH, KN, SN, MTH, HOLES, NEEDS, SURF, threadOf, isHole, fresh, cref, join, setOrg, fitStock, toolFor, advise, draft, byDia, restOf, vise, nest, ready };
+return { MATS, TK, MACH, KN, SN, MTH, HOLES, NEEDS, SURF, threadOf, isHole, fresh, cref, join, setOrg, fitStock, toolFor, advise, draft, byDia, restOf, vise, nest, tidy, ready };
 })();
