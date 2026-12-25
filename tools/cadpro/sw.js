@@ -5,7 +5,7 @@
  * 새 판을 올릴 때: node _tools/make_swver.mjs 로 swver.json 을 다시 만들 것.
  */
 'use strict';
-const SWV = 'sw-2026-12-10a';               // 이 파일의 판(바꾸면 브라우저가 새 워커로 바꿈)
+const SWV = 'sw-2026-12-25a';               // 이 파일의 판(바꾸면 브라우저가 새 워커로 바꿈)
 const FILES = 'swcad-files';                 // 같은 출처 파일(경로 → 응답, 머리글 x-sw-h = 내용 해시)
 const META = 'swcad-meta';                   // 목록·설정
 const XO = 'swcad-xo';                       // 다른 출처(three.js·글꼴) — 오프라인용
@@ -13,6 +13,7 @@ const BASE = new URL('./', self.location).href;   // .../tools/cadpro/
 let CUR = null;          // 지금 쓰는 swver.json
 let TRUST = true;        // 목록과 실제 파일이 맞는지(첫 화면 해시로 판단)
 let COEP = null;         // 'credentialless' | 'require-corp'
+let CACHEFAIL = 0;      // 캐시에 못 적은 횟수(저장 공간 부족 등) — info 로 알림
 let BUSY = null;         // 진행 중인 업데이트(Promise)
 
 self.addEventListener('install', e => { e.waitUntil(self.skipWaiting()); });
@@ -27,7 +28,7 @@ self.addEventListener('activate', e => {
 const meta = async (k, v) => {
   const c = await caches.open(META), u = BASE + '__meta/' + k;
   if (v === undefined) { const r = await c.match(u); return r ? r.json() : null; }
-  await c.put(u, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } }));
+  try { await c.put(u, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json' } })); } catch (e) { CACHEFAIL++; }   // 못 적어도 멈추지 않음
 };
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha16 = async buf => hex(await crypto.subtle.digest('SHA-256', buf)).slice(0, 16);
@@ -59,7 +60,9 @@ async function store(key, resp, hash) {
   const body = await resp.arrayBuffer();
   h.set('x-sw-len', String(body.byteLength));
   const r = new Response(body, { status: resp.status, statusText: resp.statusText, headers: h });
-  await (await caches.open(FILES)).put(BASE + key, r.clone());
+  // 캐시에 못 적어도(저장 공간 꽉 참·사파리 개인 정보 보호 창 등) 받은 파일은 그대로 화면에 돌려줌.
+  // 전에는 여기서 오류가 나면 처음 받는 파일(예: 메쉬 작업대 아이콘)이 모두 깨진 그림으로 나왔음 (12/25 V233.92)
+  try { await (await caches.open(FILES)).put(BASE + key, r.clone()); } catch (e) { CACHEFAIL++; }
   return r;
 }
 
@@ -194,7 +197,7 @@ self.addEventListener('fetch', event => {
         return await iso(await getFile(key, req, nav));
       } catch (e) {
         if (nav) return iso(new Response('<!doctype html><meta charset=utf-8><title>오프라인</title><body style="font:16px sans-serif;padding:40px">인터넷 연결이 없고, 이 화면은 아직 이 컴퓨터에 받아 두지 않았습니다.<br>인터넷에 연결한 뒤 다시 열어 주세요.<br><br>You are offline and this page has not been saved on this computer yet.', { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } }));
-        return Response.error();
+        try { return await iso(await fetch(req)); } catch (e2) { return Response.error(); }   // 캐시 쪽이 탈 나도 서버에서 바로 받아 돌려줌
       }
     })());
     return;
@@ -230,7 +233,7 @@ self.addEventListener('message', event => {
     event.waitUntil((async () => {
       let M = await ensureCur(); if (!M) { M = await loadManifest(true, 4000); CUR = M; }
       const c = await caches.open(FILES); const n = (await c.keys()).length;
-      reply({ type: 'sw-info', sw: SWV, ver: M && M.ver, trust: TRUST, cached: n, total: M ? Object.keys(M.files).length : 0, coep: await getCoep() });
+      reply({ type: 'sw-info', sw: SWV, ver: M && M.ver, trust: TRUST, cached: n, total: M ? Object.keys(M.files).length : 0, coep: await getCoep(), cacheFail: CACHEFAIL });
     })());
   } else if (d.type === 'deregister') {
     event.waitUntil(self.registration.unregister());
