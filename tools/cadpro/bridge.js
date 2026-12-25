@@ -135,6 +135,7 @@
     std_new: () => cmd('NewDocument'), std_open: () => openFile('open'), std_save: () => saveFile('native'),
     std_undo: () => cmd('Undo'), std_redo: () => cmd('Redo'),
     view_fit_all: () => cmd('FitAll'), view_measure: () => cmd('MeasureSelected'),
+    view_mesh: () => send({ t: 'meshlines', on: !S.meshLines }),   // V233.92 메쉬 보기: 솔리드 화면 삼각형 선 켜고 끄기
     view_zebra: () => cmd('SetDisplayMode', 'ZebraStripes'), view_draft_analysis: () => cmd('SetDisplayMode', 'DraftAnalysis'),
     asm_component: () => cmd('AsmExistingComponent'),
     pd_pad: () => cmd('PadNew'),
@@ -757,6 +758,7 @@
     const mock2d = S.wb === 'bg';          // 화면에서만 도는 작업대는 엔진 상태로 덮지 않음
     if (!mock2d && s.wb && s.wb !== S.wb) { S.wb = s.wb; S.sel = null; }
     S.style = s.style;
+    S.meshLines = !!s.meshLines;
     bars(); tabs(); tree(); draw(); tell3d(); viewRect();
     if (add3d) { add3d = false; addSel(); tree(); setTimeout(multiSay, 60); syncSel(); }   // 엔진의 '선택됨' 글 다음에 몇 개 골랐는지 보인다
     syncDlg(s);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Mesh View">
+  <title>Mesh View</title>
+  <defs>
+    <filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+    <linearGradient id="mTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F2F7FF"/><stop offset="100%" stop-color="#C5DCFC"/></linearGradient>
+    <linearGradient id="mLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#6B9CE8"/></linearGradient>
+    <linearGradient id="mRight" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+  </defs>
+  <g filter="url(#sh)">
+    <polygon points="8.41,21 24,30 24,44 8.41,35" fill="url(#mLeft)"/><polygon points="24,30 39.59,21 39.59,35 24,44" fill="url(#mRight)"/><polygon points="8.41,21 24,12 39.59,21 24,30" fill="url(#mTop)"/>
+    <g stroke="#1E3A6E" stroke-width="0.9" stroke-opacity="0.8" stroke-linecap="round"><line x1="16.2" y1="16.5" x2="31.8" y2="25.5"/><line x1="16.2" y1="25.5" x2="31.8" y2="16.5"/><line x1="8.41" y1="21" x2="39.59" y2="21"/><line x1="16.2" y1="16.5" x2="31.8" y2="16.5"/><line x1="16.2" y1="25.5" x2="31.8" y2="25.5"/><line x1="16.2" y1="25.5" x2="16.2" y2="39.5"/><line x1="8.41" y1="28" x2="24" y2="37"/><line x1="8.41" y1="21" x2="24" y2="44"/><line x1="16.2" y1="25.5" x2="24" y2="37"/><line x1="8.41" y1="28" x2="16.2" y2="39.5"/></g>
+    <g stroke="#DBEAFE" stroke-width="0.9" stroke-opacity="0.85" stroke-linecap="round"><line x1="31.8" y1="25.5" x2="31.8" y2="39.5"/><line x1="24" y1="37" x2="39.59" y2="28"/><line x1="24" y1="30" x2="39.59" y2="35"/><line x1="31.8" y1="25.5" x2="39.59" y2="28"/><line x1="24" y1="37" x2="31.8" y2="39.5"/></g>
+    <g fill="none" stroke="#223047" stroke-width="1.8" stroke-linejoin="round"><polygon points="8.41,21 24,30 24,44 8.41,35"/><polygon points="24,30 39.59,21 39.59,35 24,44"/><polygon points="8.41,21 24,12 39.59,21 24,30"/></g>
+  </g></svg>
