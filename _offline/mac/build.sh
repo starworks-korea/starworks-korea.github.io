@@ -21,6 +21,7 @@ iconutil -c icns "$W/icon.iconset" -o "$APP/Contents/Resources/app.icns"
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"          # 애플 실리콘은 서명 없는 실행 파일을 돌리지 않음(임시 서명)
 cp -R "$STAGE/base/." "$W/base/$SHARE/www/"
+mkdir -p "$W/base/$SHARE/www/__installed"; printf %s "$VERSION" > "$W/base/$SHARE/www/__installed/all"   # 전체 묶음 표시 (첫 화면·프로그램별 설치판이 봄)
 install -m 755 "$HERE/uninstall.command" "$W/base/$SHARE/uninstall.command"
 install -m 755 "$HERE/preinstall" "$W/scripts/preinstall"
 pkgbuild --analyze --root "$W/base" "$W/base.plist" >/dev/null
