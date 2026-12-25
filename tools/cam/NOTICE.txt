@@ -1,7 +1,7 @@
 스타캐드 크래프트 2D CAD CAM 에 들어 있는 공개 소스
 
 1. Oficina CAM (MIT)
-   쓰는 곳: 동적 포켓의 경로 계산(고치지 않은 원본). 구멍 넓히기와 나사 밀링은 이 코드를 참고해 Rust 로 다시 썼습니다.
+   쓰는 곳: 동적 포켓과 V카브의 경로 계산(고치지 않은 원본). T홈·더브테일의 진입 조건도 참고했습니다. 구멍 넓히기와 나사 밀링은 이 코드를 참고해 Rust 로 다시 썼습니다.
    https://github.com/gitalexcampos/oficina-cam 0.99.0 65a3a3f67afaa49079349f25a8798672528e4c29
 
 MIT License
@@ -29,3 +29,8 @@ THE SOFTWARE.
 2. cavalier_contours (MIT 또는 Apache-2.0)
    쓰는 곳: 선 띄우기(오프셋)
    https://github.com/jbuckmccready/cavalier_contours
+
+3. PureCutCNC (Apache License 2.0), Copyright 2026 Franja (Frank) Povazanj
+   쓰는 곳: 포켓 잔삭에서 남은 곳을 찾는 방법을 참고해 Rust 로 다시 썼습니다. 원본 코드는 들어 있지 않습니다.
+   https://github.com/PureCutCNC/purecutcnc
+   https://www.apache.org/licenses/LICENSE-2.0

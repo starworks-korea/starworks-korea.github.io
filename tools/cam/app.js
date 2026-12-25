@@ -80,7 +80,7 @@ function autoStock(to) {
 
 // ───── 계산 ─────
 async function surfs() { try { model = await call('setSurfs', JSON.stringify(P.surfs)); if (!model.tris) model = null; surfErr = ''; } catch (e) { surfErr = e.message; toast(e.message); } }
-let surfErr = '';
+let surfErr = '', ncErr = '';
 async function recalc(ids) {
   nc = ck = null; sim = null; $('play').hidden = true; view.drop('hm'); view.drop('tool');
   for (const o of P.ops) {
@@ -92,12 +92,12 @@ async function recalc(ids) {
   await makeNC();
 }
 async function makeNC() {
-  nc = ck = null; view.drop('path');
+  nc = ck = null; ncErr = ''; view.drop('path');
   const q = CamJob.ready(P, res);
   if (q) {
     try {
       nc = await call('post', JSON.stringify(q)); nc.p = q; const g = await call('path'); nc.info = g.info; pathDraw(g);
-    } catch (e) { toast(e.message); }
+    } catch (e) { ncErr = e.message; toast(e.message); }
   }
   shown();
 }
@@ -150,6 +150,12 @@ function overlay(g) {
   }
   if (D && (!sim || sim.path)) for (const e of D.ents) if (e.t && D.on[e.l] && view.pitch < 1.2) { const h = e.t[2] * view.s; if (h < 5 || h > 300) continue; const p = S([e.t[0], e.t[1], 0]); g.save(); g.translate(...p); g.rotate(-e.t[3] - 0); g.font = `${h * 1.2}px sans-serif`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#9fb0bcaa'; g.fillText(e.t[4], 0, 0); g.restore(); }
   const cs = sel ? sel.chains : [];
+  for (const f of P.fixtures || []) if (f.on) { const c = (z) => [[f.b[0], f.b[1], z], [f.b[2], f.b[1], z], [f.b[2], f.b[3], z], [f.b[0], f.b[3], z]], t = c(f.z), u = c(-P.thick); g.strokeStyle = '#e8b04a'; g.fillStyle = '#e8b04a2e'; g.beginPath(); t.forEach((p, i) => { const q = S(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.fill(); g.stroke(); if (view.pitch > .05) { g.beginPath(); for (let i = 0; i < 4; i++) { ln(u[i], u[(i + 1) % 4]); ln(t[i], u[i]); } g.stroke(); } }
+  if (P.copies?.length && P.nest) { // 배치한 부품의 외곽
+    g.strokeStyle = '#cdd5dc'; g.lineWidth = 1.2; g.beginPath();
+    for (const [dx, dy, a] of P.copies) { const s = Math.sin(a * Math.PI / 180), k = Math.cos(a * Math.PI / 180), t = (x, y) => [x * k - y * s + dx, x * s + y * k + dy, 0]; for (const c of P.nest.chains) for (const h of c.ids) { const i = D?.byH.get(h); if (i !== undefined) for (let j = G.index[i]; j < G.index[i + 1]; j++) ln(t(G.lines[j * 4], G.lines[j * 4 + 1]), t(G.lines[j * 4 + 2], G.lines[j * 4 + 3])); } }
+    g.stroke();
+  }
   g.fillStyle = '#ffb27a'; cs.forEach((c) => { const p = c.rev ? c.e : c.s, t = c.rev ? c.et.map((v) => -v) : c.st, a = S([...p, 0]), b = S([p[0] + t[0] / view.s, p[1] + t[1] / view.s, 0]), d = [b[0] - a[0], b[1] - a[1]]; g.beginPath(); g.moveTo(a[0] + d[0] * 24, a[1] + d[1] * 24); g.lineTo(a[0] + d[0] * 10 - d[1] * 6, a[1] + d[1] * 10 + d[0] * 6); g.lineTo(a[0] + d[0] * 10 + d[1] * 6, a[1] + d[1] * 10 - d[0] * 6); g.fill(); g.beginPath(); g.arc(...a, 4, 0, 7); g.fill(); });
   const ps = sel?.points || (tab === 'par' && P.ops.find((o) => o.id === cur)?.points) || []; g.strokeStyle = '#ff9a4d'; g.lineWidth = 2; ps.forEach((p) => { const a = S([...p, 0]); g.beginPath(); g.moveTo(a[0] - 7, a[1]); g.lineTo(a[0] + 7, a[1]); g.moveTo(a[0], a[1] - 7); g.lineTo(a[0], a[1] + 7); g.stroke(); });
   if (box) { const cr = box[2] < box[0]; g.strokeStyle = cr ? '#6fd08c' : '#6aa8ff'; g.fillStyle = cr ? '#6fd08c22' : '#6aa8ff22'; g.setLineDash(cr ? [6, 4] : []); const r = [box[0], box[1], box[2] - box[0], box[3] - box[1]]; g.fillRect(...r); g.strokeRect(...r); }
@@ -227,7 +233,7 @@ async function addOp(kind, s, over = {}) {
   if (kind === 'contour' && P.auto && !P.fitTo && s.chains.every((c) => c.closed)) { P.fitTo = true; autoStock(CamJob.join(s.chains)); if (P.ops.length) await recalc(); }
   P.ops.push(o); bindPts(o); cur = o.id; tab = 'par'; await recalc([o.id]); ui(); return o;
 }
-const CH = { contour: '가공할 윤곽을 누르십시오. 이어진 선이 한꺼번에 골라집니다.', dyn: '포켓 둘레를 누르십시오. 안에 남길 섬이 있으면 섬 둘레도 누르십시오.', chamfer: '모따기할 모서리 선을 누르십시오.', pocket: '포켓 둘레를 누르십시오. 안에 남길 섬이 있으면 섬 둘레도 누르십시오.', taper: '구배 벽의 윗면 선을 누르십시오.', engrave: '공구 중심이 지나갈 선을 누르십시오.' };
+const CH = { slot: '커터 중심이 지나갈 선을 누르십시오. 양 끝이 소재 가장자리에 닿는 열린 선이어야 합니다.', contour: '가공할 윤곽을 누르십시오. 이어진 선이 한꺼번에 골라집니다.', vcarve: '새길 글자나 무늬의 닫힌 선을 모두 누르십시오. 글자 안쪽 구멍 선도 누릅니다.', prest: '잔삭할 포켓의 둘레를 누르십시오. 섬이 있으면 섬 둘레도 누르십시오.', dyn: '포켓 둘레를 누르십시오. 안에 남길 섬이 있으면 섬 둘레도 누르십시오.', chamfer: '모따기할 모서리 선을 누르십시오.', pocket: '포켓 둘레를 누르십시오. 안에 남길 섬이 있으면 섬 둘레도 누르십시오.', taper: '구배 벽의 윗면 선을 누르십시오.', engrave: '공구 중심이 지나갈 선을 누르십시오.' };
 async function newOp(kind) {
   if (['rough', 'finish', 'waterline', 'rest'].includes(kind)) {
     if (!model) throw new Error('입체가 없습니다. STEP·STL 을 열거나 「선으로 입체」에서 면을 먼저 만들어 주십시오.');
@@ -243,7 +249,7 @@ async function newOp(kind) {
     const v = byDia(D.ents, s.points); if (!v.length) throw new Error('지름을 알 수 있도록 원을 골라 주십시오.');
     let o; for (const g of v) o = await addOp(kind, g); return o;
   }
-  const s = got || await pick({ mode: 'chain', text: CH[kind] }); if (s) return addOp(kind, s);
+  const s = got || await pick({ mode: 'chain', text: CH[kind] }); if (s && kind === 'prest') return addOp('pocket', s, CamJob.restOf(P, s)); if (s) return addOp(kind, s);
 }
 async function repick(o) {
   const dr = isHole(o.kind), s = await pick(dr ? { mode: 'point', text: '구멍을 다시 고르십시오.', points: [...o.points] } : { mode: 'chain', text: CH[o.kind] || '가공 범위가 될 닫힌 선을 누르십시오. 고르지 않으면 입체 전체를 깎습니다.', min: CH[o.kind] ? 1 : 0 });
@@ -266,15 +272,16 @@ async function newSurf(kind) {
 const MENU = {
   '주 메뉴': [['파일', '도면·모델·작업 열기', '>파일'], ['소재·원점', '장비, 소재 크기, Z0', () => { tab = 'job'; ui(); }], ['가공', '윤곽 포켓 드릴 면삭', '>가공'], ['선으로 입체', '2D 선으로 면 만들기', '>선으로 입체'], ['면 가공', 'STEP·STL·만든 면', '>면 가공'], ['확인', '경로, 깎아 보기, 검사', '>확인'], ['NC 내기', '', () => { tab = 'nc'; ui(); }]],
   '파일': [['열기', 'DXF DWG STEP STL 작업', () => $('file').click()], ['작업 저장', '도면까지 한 파일로', () => saveJob()], ['새 작업', '', () => fresh2()], ['레이어', '', () => { tab = 'layer'; ui(); }], ['오픈소스 정보', '함께 쓰는 공개 소스와 저작권', () => { tab = 'about'; ui(); }], ['예제 판재', '', () => sample('plate')], ['예제 인장 시편', '조각기', () => sample('dogbone')], ['예제 입체 홈', '선으로 입체', () => sample('groove')]],
-  '가공': [['윤곽', '바깥·안쪽 따라 깎기', () => newOp('contour')], ['포켓', '안쪽 비우기, 섬', () => newOp('pocket')], ['드릴', '구멍, 펙, 탭', () => newOp('drill')], ['동적 포켓', '공구 부하를 일정하게 비우기 (시험 기능)', () => newOp('dyn')], ['구멍 넓히기', '엔드밀로 나선 가공', () => newOp('bore')], ['나사 밀링', '나사 밀로 암나사 (시험 기능)', () => newOp('thread')], ['면삭', '윗면 고르기', () => newOp('face')], ['모따기', '', () => newOp('chamfer')], ['구배 벽', '비스듬한 벽 포켓·보스', () => newOp('taper')], ['선 위 가공', '글자·홈 새기기', () => newOp('engrave')]],
+  '가공': [['윤곽', '바깥·안쪽 따라 깎기', () => newOp('contour')], ['포켓', '안쪽 비우기, 섬', () => newOp('pocket')], ['드릴', '구멍, 펙, 탭', () => newOp('drill')], ['포켓 잔삭', '큰 공구가 못 들어간 모서리와 좁은 곳만', () => newOp('prest')], ['V카브', 'V 커터로 글자·무늬 새기기', () => newOp('vcarve')], ['동적 포켓', '공구 부하를 일정하게 비우기 (시험 기능)', () => newOp('dyn')], ['구멍 넓히기', '엔드밀로 나선 가공', () => newOp('bore')], ['나사 밀링', '나사 밀로 암나사 (시험 기능)', () => newOp('thread')], ['T홈·더브테일', '소재를 가로지르는 홈의 아래를 넓히기', () => newOp('slot')], ['면삭', '윗면 고르기', () => newOp('face')], ['모따기', '', () => newOp('chamfer')], ['구배 벽', '비스듬한 벽 포켓·보스', () => newOp('taper')], ['선 위 가공', '글자·홈 새기기', () => newOp('engrave')]],
   '선으로 입체': [['이어 붙이기', '높이가 다른 선 둘 이상', () => newSurf('loft')], ['눕힌 회전', '반원 홈, 축이 도면에 누움', () => newSurf('revolve')], ['세운 회전', '접시, 돔', () => newSurf('dome')], ['따라가기', '단면이 선을 따라감', () => newSurf('sweep')]],
   '면 가공': [['황삭', '층층이 비우기', () => newOp('rough')], ['평행 정삭', '', () => newOp('finish')], ['등고선 정삭', '가파른 벽', () => newOp('waterline')], ['잔삭', '작은 볼로 남은 곳만', () => newOp('rest')]],
+  '소재': [['고정구', '바이스·클램프 자리를 넣어 충돌 검사', () => { tab = 'fix'; ui(); }], ['판재 배치', '부품 여러 개를 판 한 장에 채우기', () => { tab = 'nest'; ui(); }]],
   '확인': [['경로 보기', '', () => { sim = null; $('play').hidden = true; view.drop('tool'); shown(); }], ['깎아 보기', '소재가 깎이는 모습', () => startSim()], ['검사', '과삭·충돌', async () => { if (!nc) throw new Error('검사할 작업이 없습니다.'); tab = 'nc'; await runCheck(); }]],
 };
 const label = (n, key) => { const k = key || keyOf(n); return k ? [n + '(', el('u', {}, k), ')'] : [n]; };
 function menu() {
   const top = MENU['주 메뉴'], pickM = (g, ...n) => MENU[g].filter((x) => n.includes(x[0]));
-  const G4 = [['파일', pickM('파일', '새 작업', '레이어', '오픈소스 정보')], ['가공', MENU['가공']], ['면 가공', MENU['면 가공']], ['선으로 입체', MENU['선으로 입체']], ['확인', [top[1], ...MENU['확인'], top[6]]]];
+  const G4 = [['파일', pickM('파일', '새 작업', '레이어', '오픈소스 정보')], ['가공', MENU['가공']], ['면 가공', MENU['면 가공']], ['선으로 입체', MENU['선으로 입체']], ['확인', [top[1], ...MENU['소재'], ...MENU['확인'], top[6]]]];
   $('mn').replaceChildren(...G4.map(([t, v]) => el('div', { className: 'g' }, el('div', {}, ...v.map(([n, s, a]) => el('button', { title: s || n, onclick: guard(async () => { if (sel) endPick(false); await a(); }) }, ...label(n)))), el('b', {}, t))));
 }
 async function fresh2() { if (CAD) { mark(); const m = P.machine, t = P.tools; P = { ...fresh(), machine: m, tools: t, material: P.material }; if (D) autoStock(); cur = null; tab = 'ops'; await surfs(); await showModel(); await recalc(); return ui(); } if (dirty && !confirmOnce('fresh', '저장하지 않은 작업이 지워집니다. 한 번 더 누르면 새 작업을 시작합니다.')) return; P = fresh(); D = G = model = null; src = {}; res = {}; nc = ck = sim = cur = null; undo = []; cadSel = []; await call('clearModel'); for (const k of Object.keys(view.items)) view.drop(k); $('play').hidden = true; $('drop').hidden = false; tab = 'ops'; dirty = false; menu(); ui(); }
@@ -284,7 +291,7 @@ function status() { const t = P.tools.find((t) => t.no === P.ops.find((o) => o.i
 // ───── 오른쪽 ─────
 function ui() {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.t === tab);
-  const p = $('panel'), y = p.scrollTop, k = p.dataset.k; p.replaceChildren(...{ ops: pOps, par: pPar, tools: pTools, nc: pNC, job: pJob, layer: pLayer, about: pAbout }[tab]()); p.dataset.k = tab + cur; if (k === p.dataset.k) p.scrollTop = y; hilite(); status(); view.need = true;
+  const p = $('panel'), y = p.scrollTop, k = p.dataset.k; p.replaceChildren(...{ ops: pOps, par: pPar, tools: pTools, nc: pNC, job: pJob, layer: pLayer, about: pAbout, fix: pFix, nest: pNest }[tab]()); p.dataset.k = tab + cur; if (k === p.dataset.k) p.scrollTop = y; hilite(); status(); view.need = true;
 }
 const num = (l, o, k, u, f, a = {}) => [el('label', {}, l + ' ', u ? el('small', {}, u) : null), el('input', { type: 'number', step: 'any', value: +(+o[k]).toFixed(4), 'aria-label': l, ...a, onchange: (e) => { const v = parseFloat(e.target.value); if (!Number.isFinite(v)) { e.target.value = o[k]; return; } mark(); o[k] = v; f(k); } })];
 const pickS = (l, o, k, m, f) => [el('label', {}, l), el('select', { 'aria-label': l, onchange: (e) => { mark(); o[k] = typeof o[k] === 'number' ? +e.target.value : e.target.value; f(k); } }, ...Object.entries(m).map(([v, t]) => el('option', { value: v, selected: String(o[k]) === v }, t)))];
@@ -313,13 +320,15 @@ function pPar() {
   const tools = Object.fromEntries(P.tools.map((x) => [x.no, `T${x.no} ${TK[x.kind]} Ø${fx(x.d)}`]));
   const out = [el('h3', {}, `${o.id}. ${KN[k]}`), el('div', { id: 'omsg', className: 'op', style: 'display:block' }),
     el('div', { className: 'row' }, is('face') ? null : el('button', { onclick: guard(() => repick(o)) }, isHole(k) ? `구멍 다시 고르기 (${o.points.length})` : surf ? (o.chains.length ? '가공 범위 다시 고르기' : '가공 범위 고르기') : `선 다시 고르기 (${o.chains.length})`), el('button', { onclick: guard(async () => { mark(); await advise(o); re(); }) }, '조건 다시 제안')),
-    ...grp('공구와 조건', pickS('공구', o, 'tool', tools, guard(async () => { await advise(o); o.lead = Math.min(o.lead, P.tools.find((x) => x.no === o.tool).d / 2); re(); })), num('회전수', o, 's', 'rpm', ch), num('이송', o, 'f', 'mm/분', ch), k === 'drill' ? null : num('내려가는 이송', o, 'fp', 'mm/분', ch), P.machine.post === 'fanuc' ? chk('절삭유', o, 'coolant', ch) : null),
-    el('p', { className: 'note' }, (o.note || '')),
-    ...grp('높이 (소재 윗면이 Z0)', num('안전 높이', o, 'safe', 'Z', ch), num('후퇴 높이', o, 'retract', '윗면에서', ch), num('가공 윗면', o, 'top', 'Z', ch), k === 'chamfer' ? null : num(isHole(k) ? '구멍 바닥' : '바닥', o, 'depth', 'Z', ch), is('drill', 'thread', 'chamfer', 'finish') ? null : num(k === 'waterline' ? '층 간격' : '한 번에 깊이', o, 'step', 'mm', ch))];
+    ...grp('공구와 조건', pickS('공구', o, 'tool', tools, guard(async () => { await advise(o); o.lead = Math.min(o.lead, P.tools.find((x) => x.no === o.tool).d / 2); re(); })), num('회전수', o, 's', 'rpm', ch), num('이송', o, 'f', 'mm/분', ch), ...cutSpeed(o, t, ch), k === 'drill' ? null : num('내려가는 이송', o, 'fp', 'mm/분', ch), P.machine.post === 'fanuc' ? chk('절삭유', o, 'coolant', ch) : null),
+    el('p', { className: 'note' }, (o.note || '')), t && t.kind !== 'tap' ? el('div', { className: 'row' }, el('button', { title: '다음부터 이 공구와 재질에는 이 조건을 제안합니다', onclick: () => { mark(); (t.cut ||= {})[P.material] = [Math.PI * t.d * o.s / 1000, o.f / o.s / Math.max(1, t.z), o.step, o.over]; ui(); toast(`T${t.no} 에 ${MATS[P.material]} 조건을 저장했습니다. 작업 파일에 함께 저장됩니다.`); } }, '이 조건을 공구에 저장'), t.cut?.[P.material] ? el('button', { onclick: () => { mark(); delete t.cut[P.material]; ui(); toast('저장한 조건을 지웠습니다.'); } }, '저장한 조건 지우기') : null) : null,
+    ...grp('높이 (소재 윗면이 Z0)', num('안전 높이', o, 'safe', 'Z', ch), num('후퇴 높이', o, 'retract', '윗면에서', ch), num('가공 윗면', o, 'top', 'Z', ch), k === 'chamfer' ? null : num(isHole(k) ? '구멍 바닥' : '바닥', o, 'depth', 'Z', ch), is('drill', 'thread', 'chamfer', 'finish', 'slot') ? null : num(k === 'waterline' ? '층 간격' : '한 번에 깊이', o, 'step', 'mm', ch))];
   if (is('contour', 'chamfer')) out.push(...grp('옆', pickS('깎는 쪽', o, 'side', k === 'contour' ? { out: '바깥쪽', in: '안쪽', left: '진행 왼쪽', right: '진행 오른쪽', on: '선 위' } : { out: '바깥 모서리', in: '안쪽 모서리', left: '진행 왼쪽', right: '진행 오른쪽' }, ch), k === 'chamfer' ? [num('모따기 폭', o, 'width', 'mm', ch), num('날 끝 내림', o, 'tip', 'mm', ch)].flat() : [num('남길 살', o, 'leave', 'mm', ch), num('정삭 여유', o, 'finish', 'mm, 0=정삭 없음', ch), num('옆으로 횟수', o, 'passes', '번', ch), num('옆 간격', o, 'over', 'mm', ch)].flat(), chk('하향 절삭', o, 'climb', ch)));
   if (is('contour')) out.push(...grp('들어가기와 탭', pickS('내려가기', o, 'entry', { ramp: '비스듬히', plunge: '수직으로' }, ch), num('비스듬한 각', o, 'angle', '도', ch), num('원호로 붙는 반지름', o, 'lead', 'mm, 0=없음', ch), num('탭 개수', o, 'tabs', '떨어지지 않게', ch), num('탭 폭', o, 'tab_w', 'mm', ch), num('탭 높이', o, 'tab_h', 'mm', ch)));
-  if (is('pocket')) out.push(...grp('비우는 방법', pickS('방법', o, 'method', { offset: '둘레 따라', zigzag: '왕복' }, ch), num('옆 간격', o, 'over', 'mm', ch), num('벽 정삭 여유', o, 'finish', 'mm', ch), num('벽에 남길 살', o, 'leave', 'mm', ch), num('바닥에 남길 살', o, 'leave_z', 'mm', ch), pickS('내려가기', o, 'entry', { ramp: '비스듬히', plunge: '수직으로' }, ch), num('비스듬한 각', o, 'angle', '도', ch), chk('하향 절삭', o, 'climb', ch)));
+  if (is('pocket')) out.push(...grp('비우는 방법', o.rest ? num('앞 공구 지름', o, 'rest', '잔삭용, 0=전체', ch) : pickS('방법', o, 'method', { offset: '둘레 따라', zigzag: '왕복' }, ch), num('옆 간격', o, 'over', 'mm', ch), num('벽 정삭 여유', o, 'finish', 'mm', ch), num('벽에 남길 살', o, 'leave', 'mm', ch), num('바닥에 남길 살', o, 'leave_z', 'mm', ch), pickS('내려가기', o, 'entry', { ramp: '비스듬히', plunge: '수직으로' }, ch), num('비스듬한 각', o, 'angle', '도', ch), chk('하향 절삭', o, 'climb', ch)));
   if (is('dyn')) out.push(el('p', { className: 'note' }, '시험 기능입니다. 공구에 물리는 폭을 옆 간격 아래로 지키며 깊게 깎습니다. 여유가 있는 곳은 나선으로, 좁은 곳은 원을 그리며 갑니다. 계산: Oficina CAM.'), ...grp('비우는 방법', pickS('방법', o, 'method', { engagement: '물림 일정', trochoidal: '트로코이달', auto: '빠른 쪽 자동' }, ch), num('옆 간격', o, 'over', 'mm', ch), num('벽 정삭 여유', o, 'finish', 'mm', ch), num('벽에 남길 살', o, 'leave', 'mm', ch), num('나선 진입 각', o, 'angle', '도', ch)));
+  if (is('vcarve')) out.push(el('p', { className: 'note' }, '선 사이가 좁으면 얕게, 넓으면 깊게 새깁니다. 바닥 깊이에 닿는 넓은 곳은 바닥에 결이 남으니 포켓으로 먼저 비워 주십시오. 공구표의 끝각과 코너R(끝 폭의 반)을 실제 커터에 맞춰 주십시오. 계산: Oficina CAM.'));
+  if (is('slot')) out.push(el('p', { className: 'note' }, '소재 밖에서 내려가 옆으로 들어가고 옆으로 나옵니다. T홈은 목이 지나갈 곧은 홈을 「선 위 가공」 등으로 먼저 파 주십시오. 완성 너비는 아래 안내로 확인합니다. 깎은 속은 위에서 보이지 않아 과삭 검사에 나오지 않습니다.'), ...grp('홈', num('바닥 너비', o, 'bore', 'mm', ch)));
   if (is('taper')) out.push(...grp('구배', pickS('모양', o, 'side', { in: '포켓 (안쪽)', out: '보스 (바깥)' }, ch), num('구배 각', o, 'taper', '도', ch), num('황삭 옆 간격', o, 'over', 'mm', ch), num('황삭 때 남길 살', o, 'leave', 'mm', ch), num('벽 정삭 층 간격', o, 'peck', 'mm, 0=없음', ch)));
   if (is('face')) out.push(...grp('왕복', num('옆 간격', o, 'over', 'mm', ch), pickS('방향', o, 'dir', { 0: 'X 방향', 90: 'Y 방향' }, ch)));
   if (is('drill')) out.push(...grp('구멍', pickS('방법', o, 'cycle', { drill: '한 번에 (G81)', peck: '펙 (G83)', chip: '칩 끊기 (G73)', tap: '탭 (G84)' }, ch), num('펙 깊이', o, 'peck', 'mm', ch), chk('관통 (끝 각만큼 더)', o, 'through', ch), num('바닥에서 머묾', o, 'dwell', '초', ch)));
@@ -328,13 +337,40 @@ function pPar() {
   if (surf) out.push(...grp('면', is('rough', 'finish') ? num('옆 간격', o, 'over', 'mm', ch) : null, num('남길 살', o, 'leave', 'mm', ch), k === 'finish' ? [num('방향', o, 'dir', '도', ch), chk('직각으로 한 번 더', o, 'cross', ch), num('앞 공구 볼 지름', o, 'rest', '잔삭용, 0=전체', ch)].flat() : null, num('범위 넓히기', o, 'margin', 'mm', ch), k === 'rough' ? num('비스듬한 각', o, 'angle', '도', ch) : null, k === 'finish' ? null : chk('하향 절삭', o, 'climb', ch), k === 'rough' ? null : num('허용 오차', o, 'tol', 'mm', ch)));
   queueMicrotask(msgs); return out;
 }
+/** 절삭속도(vc)와 날당 이송(fz). 고치면 회전수와 이송이 따라간다 */
+function cutSpeed(o, t, ch) {
+  if (!t || !(t.d > 0)) return []; const z = Math.max(1, t.z), v = { vc: Math.PI * t.d * o.s / 1000, fz: o.f / o.s / z };
+  const set = (f) => () => { f(); ch(); ui(); };
+  return [num('절삭속도', v, 'vc', 'm/분', set(() => { const fz = v.fz; o.s = Math.max(1, Math.min(P.machine.rpm_max, Math.round(v.vc * 1000 / Math.PI / t.d))); o.f = Math.round(o.s * z * fz); })), t.kind === 'tap' ? null : num('날당 이송', v, 'fz', 'mm', set(() => { o.f = Math.max(1, Math.round(o.s * z * v.fz)); }))].filter(Boolean);
+}
 function pSurf() {
   const i = +cur.slice(1), w = P.surfs[i]; if (!w) return []; const ch = guard(async () => { await surfs(); await showModel(); await recalc(P.ops.filter((o) => ['rough', 'finish', 'waterline'].includes(o.kind)).map((o) => o.id)); ui(); });
   return [el('h3', {}, w.name), surfErr ? el('div', { className: 'box bad' }, surfErr) : null, el('div', { className: 'f' }, ...(w.kind === 'loft' ? w.chains.flatMap((c, k) => num(`${k + 1}번째 선 높이`, c, 'z', 'Z', ch)) : num(w.kind === 'sweep' ? '단면 윗부분 높이' : w.kind === 'dome' ? '꼭대기 높이' : '회전축 높이', w, 'z', 'Z', ch)), ...(w.kind === 'revolve' || w.kind === 'loft' ? chk('볼록하게 (위로)', w, 'convex', ch) : []), ...chk('둘레 윗면은 깎지 않음', w, 'cap', ch), ...(w.kind === 'dome' ? [...num('가운데 X', w.center, 0, '도면', ch), ...num('가운데 Y', w.center, 1, '도면', ch)] : [])), el('p', { className: 'note' }, '면을 만든 뒤 위쪽 「면 가공」에서 황삭과 정삭을 넣습니다. 소재 윗면(Z0)보다 높아질 수 없습니다.')].filter(Boolean);
 }
 function pTools() {
   const c = (o, k, w) => el('td', {}, el('input', { type: 'number', step: 'any', value: o[k], 'aria-label': `T${o.no} ${k}`, onchange: (e) => { const v = +e.target.value; if (!(v >= 0)) return; mark(); const old = o[k]; if (k === 'no') { if (P.tools.some((t) => t !== o && t.no === v) || !(v >= 1) || v % 1) { toast('공구 번호가 겹치거나 맞지 않습니다.'); e.target.value = old; return; } P.ops.forEach((x) => { if (x.tool === old) x.tool = v; }); } o[k] = v; later(P.ops.filter((x) => x.tool === o.no).map((x) => x.id)); } }));
-  return [el('h3', {}, '공구표'), el('div', { className: 'scroll' }, el('table', { className: 't' }, el('tr', {}, ...['T', '종류', '지름', '코너R', '끝각', '날수', '날길이', '피치', ''].map((h) => el('th', {}, h))), ...P.tools.map((t, i) => el('tr', {}, c(t, 'no'), el('td', {}, el('select', { 'aria-label': `T${t.no} 종류`, onchange: (e) => { mark(); t.kind = e.target.value; later(P.ops.filter((x) => x.tool === t.no).map((x) => x.id)); } }, ...Object.entries(TK).map(([k, n]) => el('option', { value: k, selected: k === t.kind }, n)))), c(t, 'd'), c(t, 'r'), c(t, 'angle'), c(t, 'z'), c(t, 'fl'), c(t, 'pitch'), el('td', {}, el('button', { title: '지우기', onclick: () => { if (P.ops.some((o) => o.tool === t.no)) return toast('작업에서 쓰고 있는 공구는 지울 수 없습니다.'); mark(); P.tools.splice(i, 1); ui(); } }, '✕')))))), el('div', { className: 'row' }, el('button', { onclick: () => { mark(); P.tools.push(T(Math.max(0, ...P.tools.map((t) => t.no)) + 1, 'flat', 10, 4, 30)); ui(); } }, '공구 더하기')), el('p', { className: 'note' }, '머시닝센터 공구표는 스타웍스 기본 번호입니다. 실제 매거진과 맞는지 확인해 주십시오.')];
+  return [el('h3', {}, '공구표'), el('div', { className: 'scroll' }, el('table', { className: 't' }, el('tr', {}, ...['T', '종류', '지름', '코너R', '끝각', '날수', '날길이', '피치', '목', '돌출', '홀더', ''].map((h) => el('th', {}, h))), ...P.tools.map((t, i) => el('tr', {}, c(t, 'no'), el('td', {}, el('select', { 'aria-label': `T${t.no} 종류`, onchange: (e) => { mark(); t.kind = e.target.value; if (t.kind === 'dove') Object.assign(t, { angle: 60, neck: t.neck || t.d * .4 }); if (t.kind === 'tslot') t.neck ||= t.d * .5; ui(); later(P.ops.filter((x) => x.tool === t.no).map((x) => x.id)); } }, ...Object.entries(TK).map(([k, n]) => el('option', { value: k, selected: k === t.kind }, n)))), c(t, 'd'), c(t, 'r'), c(t, 'angle'), c(t, 'z'), c(t, 'fl'), c(t, 'pitch'), c(t, 'neck'), c(t, 'stick'), c(t, 'hold'), el('td', {}, el('button', { title: '지우기', onclick: () => { if (P.ops.some((o) => o.tool === t.no)) return toast('작업에서 쓰고 있는 공구는 지울 수 없습니다.'); mark(); P.tools.splice(i, 1); ui(); } }, '✕')))))), el('div', { className: 'row' }, el('button', { onclick: () => { mark(); P.tools.push(T(Math.max(0, ...P.tools.map((t) => t.no)) + 1, 'flat', 10, 4, 30)); ui(); } }, '공구 더하기')), el('p', { className: 'note' }, '머시닝센터 공구표는 스타웍스 기본 번호입니다. 실제 매거진과 맞는지 확인해 주십시오.'), el('p', { className: 'note' }, '목: T홈·더브테일 커터의 목 지름(날길이는 머리 높이). 돌출·홀더: 홀더 아래로 나온 길이와 홀더 지름이며, 둘 다 넣은 공구만 홀더 충돌을 검사합니다.')];
+}
+function pFix() {
+  const ch = () => { ck = null; view.need = true; later([]); }, add = (...f) => { mark(); P.fixtures.push(...f); ch(); ui(); }, s = P.stock;
+  return [el('h3', {}, '고정구 (바이스·클램프)'), el('p', { className: 'note' }, '상자로 놓은 고정구에 공구와 홀더가 닿는지 「검사」에서 봅니다. 자리는 도면 좌표, 높이는 소재 윗면이 Z0 입니다.'),
+    el('div', { className: 'row' }, el('button', { onclick: () => add(...CamJob.vise(P)) }, '바이스 조 넣기'), el('button', { onclick: () => add({ name: '클램프 ' + (P.fixtures.length + 1), on: true, b: [s[0] - 20, s[1] - 10, s[0] + 10, s[1] + 20], z: 15 }) }, '클램프 넣기')),
+    ...P.fixtures.flatMap((f, i) => [...grp(f.name, chk('검사에 넣기', f, 'on', ch), num('왼쪽 X', f.b, 0, 'mm', ch), num('앞쪽 Y', f.b, 1, 'mm', ch), num('오른쪽 X', f.b, 2, 'mm', ch), num('뒤쪽 Y', f.b, 3, 'mm', ch), num('윗면 높이', f, 'z', 'Z', ch)), el('div', { className: 'row' }, el('button', { onclick: () => { mark(); P.fixtures.splice(i, 1); ch(); ui(); } }, '지우기'))])];
+}
+let NQ = { w: 600, h: 400, qty: 10, gap: 0, edge: 5, rot: true, msg: '' };
+function pNest() {
+  const no = () => {}, un = guard(async () => { mark(); P.copies = []; P.nest = null; NQ.msg = ''; P.auto = false; autoStock(); await recalc(); ui(); view.fit(bbox()); });
+  const go = guard(async () => {
+    if (!D) throw new Error('도면을 먼저 열어 주십시오.');
+    if (!P.ops.some((o) => res[o.id] && !res[o.id].err)) throw new Error('부품 하나를 깎는 작업을 먼저 만들어 주십시오.');
+    const s = await cadPicked('chain') || await pick({ mode: 'chain', text: '부품의 바깥 외곽을 누르십시오.' }); tab = 'nest'; if (!s) return ui();
+    mark(); const r = await busy('판에 채우고 있습니다', () => CamJob.nest(call, P, s, { sheet: [NQ.w, NQ.h], qty: NQ.qty, gap: NQ.gap, edge: NQ.edge, rot: NQ.rot }));
+    NQ.msg = `${NQ.qty}개 가운데 ${r.copies.length}개를 놓았습니다. 틈 ${fx(r.gap)} mm, 판 사용률 ${(r.used * 100).toFixed(0)} %.`; await recalc(); ui(); view.fit(bbox());
+  });
+  return [el('h3', {}, '판재 배치'), el('p', { className: 'note' }, '부품 하나를 깎는 작업을 먼저 만든 뒤, 바깥 외곽을 골라 판 한 장에 여러 개를 놓습니다. 같은 공구로 모든 부품을 깎고 다음 공구로 넘어갑니다. 입체 면 가공에는 쓸 수 없습니다.'),
+    ...grp('판과 수량', num('판 가로 X', NQ, 'w', 'mm', no), num('판 세로 Y', NQ, 'h', 'mm', no), num('수량', NQ, 'qty', '개', no), num('부품 사이 틈', NQ, 'gap', 'mm, 0=자동', no), num('판 가장자리 여유', NQ, 'edge', 'mm', no), chk('90°씩 돌려 놓기', NQ, 'rot', no)),
+    NQ.msg && P.copies.length ? el('div', { className: 'box ok' }, NQ.msg) : null, ncErr ? el('div', { className: 'box bad' }, ncErr) : null,
+    el('div', { className: 'row' }, el('button', { className: 'pri', onclick: go }, P.copies.length ? '외곽 골라 다시 배치' : '외곽 골라 배치'), P.copies.length ? el('button', { onclick: un }, '배치 지우기') : null)].filter(Boolean);
 }
 function pJob() {
   const ch = (k) => { if (P.org !== 'xy') setOrg(P.org); ui(); later(); }, S = P.stock, w = { w: S[2] - S[0], h: S[3] - S[1] }, sz = (k) => { P.auto = false; S[k === 'w' ? 2 : 3] = S[k === 'w' ? 0 : 1] + w[k]; ch(); };
@@ -346,7 +382,7 @@ function pJob() {
 }
 function pLayer() { return [el('h3', {}, '레이어'), D ? el('div', { className: 'f' }, ...D.layers.flatMap((l) => [el('label', {}, l[0]), el('input', { type: 'checkbox', checked: D.on[l[0]], 'aria-label': l[0], onchange: (e) => { D.on[l[0]] = e.target.checked; call('setLayer', l[0], e.target.checked); drawScene(); } })])) : el('p', { className: 'note' }, '도면을 먼저 열어 주십시오.')]; }
 function pNC() {
-  if (!nc) return [el('p', { className: 'note' }, '계산된 작업이 없습니다.')];
+  if (!nc) return [ncErr ? el('div', { className: 'box bad' }, el('b', {}, 'NC 를 만들지 못했습니다'), ncErr) : el('p', { className: 'note' }, '계산된 작업이 없습니다.')];
   const c = ck?.check, bad = P.ops.filter((o) => o.on && res[o.id]?.err).length;
   const box = !ck ? el('div', { className: 'box warn' }, el('b', {}, '아직 검사하지 않았습니다'), 'NC 를 저장하기 전에 다시 읽어 깎아 보고 도면과 비교합니다.') : el('div', { className: 'box ' + (ck.ok && !nc.warn.length ? 'ok' : 'bad') }, el('b', {}, ck.ok && !nc.warn.length ? '검사 통과' : '그대로 가공하면 안 됩니다'), `과삭 최대 ${c.gouge.toFixed(3)} mm (기준 0.03) `, el('br'), `소재 안 급속 이동 ${ck.crash_n}건`, el('br'), `검사 간격 ${c.cell.toFixed(2)} mm`, ...(c.left_area > 1 ? [el('br'), `바닥까지 못 깎은 넓이 ${c.left_area.toFixed(0)} mm² (공구가 못 들어간 모서리 포함)`] : []), ...(c.surf_area ? [el('br'), `면에 남은 살: 95 % 지점 ${c.surf_p95.toFixed(3)} mm, 0.1 mm 넘게 남은 넓이 ${c.surf_left.toFixed(0)} mm² (공구 R 보다 작은 모서리 포함)`] : []));
   return [el('h3', {}, 'NC 내기'), bad ? el('div', { className: 'box bad' }, el('b', {}, `계산되지 않은 작업 ${bad}개가 빠져 있습니다`), '작업 목록에서 빨간 글을 확인해 주십시오.') : null, box, ...[...nc.warn, ...(ck?.crash || [])].map((w) => el('div', { className: 'box bad' }, w)),
