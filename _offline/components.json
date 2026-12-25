@@ -1,8 +1,7 @@
 [
   {"id": "cad2d", "name": "2D CAD", "en": "2D CAD", "paths": [], "apps": [
-    {"url": "/starworks-2dcad/", "name": "스타캐드 크래프트 2D CAD", "en": "StarCAD Craft 2D CAD", "icon": "tools/icons/cad2d-192.png", "note": "DWG · DXF 작성, 편집, 저장", "noteEn": "Create, edit and save DWG · DXF"}]},
+    {"url": "/starworks-2dcad/?cam=split", "name": "스타캐드 크래프트 2D CAD CAM", "en": "StarCAD Craft 2D CAD CAM", "icon": "tools/icons/cam2d-192.png", "note": "DWG · DXF 도면 작성·편집·저장, 가공 경로와 NC", "noteEn": "Draw and edit DWG · DXF, toolpaths and NC"}]},
   {"id": "cam2d", "name": "2D CAD CAM, 조각기 CAM", "en": "2D CAD CAM, engraver CAM", "paths": ["tools/cam", "coupon-tool"], "apps": [
-    {"url": "/tools/cam/", "name": "스타캐드 크래프트 2D CAD CAM", "en": "StarCAD Craft 2D CAD CAM", "icon": "tools/icons/cam2d-192.png", "note": "도면으로 가공 경로와 NC 작성", "noteEn": "Toolpaths and NC code from drawings"},
     {"url": "/coupon-tool/cam.html", "name": "스타캐드 크래프트 CAM (조각기)", "en": "StarCAD Craft CAM (engraver)", "icon": "tools/icons/cam-192.png", "note": "RichAuto 시편 가공 NC", "noteEn": "RichAuto coupon machining NC"}]},
   {"id": "cad3d", "name": "3D CAD, 로봇 시뮬레이터", "en": "3D CAD, robot simulators", "paths": ["tools/cadpro", "tools/robot"], "skip": ["tools/cadpro/vscode"], "apps": [
     {"url": "/tools/cadpro/index.html", "name": "스타캐드 크래프트 CAD", "en": "StarCAD Craft CAD", "icon": "tools/icons/cadpro-192.png", "note": "3D 모델링, 해석. AI 대화만 인터넷이 필요합니다", "noteEn": "3D modelling and analysis. Only AI chat needs internet"},

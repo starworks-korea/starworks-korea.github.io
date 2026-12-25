@@ -188,15 +188,15 @@ jobs:
           Get-ChildItem $d -ErrorAction SilentlyContinue
           if (Test-Path "$d\www") { throw '마지막 프로그램을 지웠는데 파일이 남음' }
           if (Get-Process starworks -ErrorAction SilentlyContinue) { throw '서버가 남음' }
-      - name: 2D CAD 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
+      - name: 2D CAD CAM 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
         run: |
           $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
-          Start-Process .\programs\StarCAD-2D-CAD-Windows.exe -ArgumentList '/S' -Wait
-          $b = [IO.File]::ReadAllBytes("$desk\스타캐드 크래프트 2D CAD.lnk"); $t = [Text.Encoding]::Unicode.GetString($b) + [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1); if (-not $t.Contains('open /starworks-2dcad/')) { throw "바로가기에 'open /starworks-2dcad/' 가 없음" }   # .lnk 안 인자는 UTF-16 글자로 들어 있음
+          Start-Process .\programs\StarCAD-2D-CAM-Windows.exe -ArgumentList '/S' -Wait
+          $b = [IO.File]::ReadAllBytes("$desk\스타캐드 크래프트 2D CAD CAM.lnk"); $t = [Text.Encoding]::Unicode.GetString($b) + [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1); if (-not $t.Contains('open /starworks-2dcad/?cam=split')) { throw "바로가기에 'open /starworks-2dcad/' 가 없음" }   # .lnk 안 인자는 UTF-16 글자로 들어 있음
           if (!(Test-Path "$d\www\starworks-2dcad\index.html") -or !(Test-Path "$d\www\tools\cam\index.html")) { throw '2D CAD 또는 CAM 탭 파일 없음' }
           foreach ($x in 'coupon-tool','tools\cadpro','tools\sw_viewer.html','bin') { if (Test-Path "$d\www\$x") { throw "2D CAD 에 다른 것이 들어감: $x" } }
           if (Test-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\starcam.cmd") { throw 'starcam 이 깔림' }
-          Start-Process "$desk\스타캐드 크래프트 2D CAD.lnk"; Start-Sleep 8
+          Start-Process "$desk\스타캐드 크래프트 2D CAD CAM.lnk"; Start-Sleep 8
           Invoke-RestMethod http://127.0.0.1:47620/__sw/ping
           if (!(Get-Process chrome -ErrorAction SilentlyContinue)) { throw '크롬이 열리지 않음' }
           Stop-Process -Name chrome -Force
@@ -206,7 +206,7 @@ jobs:
           Start-Process "$d\uninstall-cad2d.exe" -ArgumentList '/S',"_?=$d" -Wait
           Remove-Item "$d\uninstall-cad2d.exe" -ErrorAction SilentlyContinue
           if (Test-Path "$d\www") { throw '2D CAD 를 지웠는데 파일이 남음' }
-          if (Test-Path "$desk\스타캐드 크래프트 2D CAD.lnk") { throw '바로가기가 남음' }
+          if (Test-Path "$desk\스타캐드 크래프트 2D CAD CAM.lnk") { throw '바로가기가 남음' }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots-windows-programs, path: shots-programs, if-no-files-found: ignore, retention-days: 7 }
@@ -304,12 +304,12 @@ jobs:
         run: |
           "/Library/Application Support/StarWorksOffline/uninstall.command"
           [ ! -e "/Applications/스타캐드 크래프트 CAD.app" ] && [ ! -e "/Applications/스타캐드 크래프트 뷰어.app" ] && [ ! -e "/Applications/스타캐드 크래프트 오피스 뷰어.app" ] && [ ! -e "/Library/Application Support/StarWorksOffline" ]
-      - name: 2D CAD 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
+      - name: 2D CAD CAM 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
         run: |
-          SHARE="/Library/Application Support/StarWorksOffline"; APP="/Applications/스타캐드 크래프트 2D CAD.app"
-          sudo installer -pkg programs/StarCAD-2D-CAD-Mac.pkg -target /
+          SHARE="/Library/Application Support/StarWorksOffline"; APP="/Applications/스타캐드 크래프트 2D CAD CAM.app"
+          sudo installer -pkg programs/StarCAD-2D-CAM-Mac.pkg -target /
           codesign --verify --strict "$APP"
-          [ "$(cat "$APP/Contents/Resources/start.txt")" = /starworks-2dcad/ ]
+          [ "$(cat "$APP/Contents/Resources/start.txt")" = '/starworks-2dcad/?cam=split' ]
           [ -f "$SHARE/www/starworks-2dcad/index.html" ] && [ -f "$SHARE/www/tools/cam/index.html" ] && [ -f "$SHARE/www/__installed/cad2d" ]
           for x in coupon-tool tools/cadpro tools/sw_viewer.html; do [ ! -e "$SHARE/www/$x" ] || { echo "2D CAD 에 다른 것이 들어감: $x"; exit 1; }; done
           [ ! -e /usr/local/bin/starcam ]
