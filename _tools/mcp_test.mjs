@@ -26,6 +26,15 @@ if (win) { const f = join(work, 'starcad-mcp.exe'); copyFileSync(join(root, 'too
 else { const r = await run('sh', ['-c', `curl -fsSL ${base}/tools/starcad-mcp/install.sh | sh`]); exe = join(home, '.local', 'bin', 'starcad-mcp'); test('설치', r.code === 0 && existsSync(exe), r.o); }
 const conf = JSON.parse(readFileSync(join(desk, 'claude_desktop_config.json'), 'utf8'));
 test('Claude 데스크톱에 등록, 원래 설정 유지', conf.mcpServers.starcad?.command === exe && conf.mcpServers.other?.command === 'x', JSON.stringify(conf));
+{ // 0.3: 미리 보기는 바꾸지 않음 · 빼기는 우리 줄만 빼고 사본을 남김 · 다시 넣기
+  const d = await run(exe, ['setup', '--dry-run', '--json']); let j = {}; try { j = JSON.parse(d.o.trim().split('\n').pop()); } catch {}
+  test('미리 보기(--dry-run --json)', d.code === 0 && Array.isArray(j.apps) && j.apps.some((a) => a.app === 'claude-desktop' && a.action === 'unchanged'), d.o);
+  const u = await run(exe, ['uninstall', '--yes', '--only', 'claude-desktop', '--json']); let k = {}; try { k = JSON.parse(u.o.trim().split('\n').pop()); } catch {}
+  const c2 = JSON.parse(readFileSync(join(desk, 'claude_desktop_config.json'), 'utf8'));
+  test('빼기: 우리 줄만 빠지고 사본 남음', u.code === 0 && !c2.mcpServers.starcad && c2.mcpServers.other?.command === 'x' && k.backup_dir && existsSync(k.backup_dir), u.o);
+  const r2 = await run(exe, ['setup', '--yes', '--only', 'claude-desktop']);
+  test('다시 넣기(--yes --only)', r2.code === 0 && JSON.parse(readFileSync(join(desk, 'claude_desktop_config.json'), 'utf8')).mcpServers.starcad?.command === exe, r2.o);
+}
 
 // 2. AI 앱처럼 말 걸기
 const mcp = spawn(exe, ['--no-open'], { env, stdio: ['pipe', 'pipe', 'inherit'] }); let buf = '', n = 0; const wait = new Map();
