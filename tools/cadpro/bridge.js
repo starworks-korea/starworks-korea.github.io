@@ -1067,6 +1067,7 @@
     if (typeof win !== 'function') return;
     const cur = load() || { tol: 0, mult: 1, ask: true };
     const d = win(en() ? 'Modeling Precision' : '모델링 정밀도 (Precision)', false);
+    d.classList.add('swprec');
     const rows = OPTS.map(([t, k, e, h, he], i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;cursor:pointer"><input type="radio" name="swprec" value="${t}" ${(+cur.tol || 0) === t ? 'checked' : ''}><span><b>${en() ? e : k}</b><br><small style="color:var(--ink-2)">${en() ? he : h}</small></span></label>`).join('');
     const kr = k => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;cursor:pointer"><input type="radio" name="swkern" value="${k}" ${((window.SWWEB && SWWEB.kernel) || kernel()) === k ? 'checked' : ''}><span><b>${en() ? KTXT[k][1] : KTXT[k][0]}</b><br><small style="color:var(--ink-2)">${en() ? KTXT[k][3] : KTXT[k][2]}</small></span></label>`;
     const body = el('div', 'db', `<fieldset><legend>${en() ? 'Kernel' : '커널'}</legend>${kr('mesh')}${kr('brep')}<small style="display:block;margin-top:4px;color:var(--ink-2)">${en() ? 'Changing the kernel reopens the page. Save your work first.' : '커널을 바꾸면 페이지를 다시 엽니다. 하던 작업은 먼저 저장하세요.'}</small></fieldset>
@@ -1115,7 +1116,19 @@
   };
   const od0 = window.openDlg;
   if (typeof od0 === 'function') window.openDlg = (id, ...a) => id === 'help_about' ? about() : od0(id, ...a);
-  window.SWPrecision = { dialog: () => dlg(false), get: load, kernel, about };
+  // 12/25 대표님 "작업 폴더·모델링 기준도 그냥 커맨드로 다 돼야지": 글 명령 precision 이 쓰는 창구 — 창과 같은 값·같은 저장, 열린 정밀도 창은 닫음
+  let cmdSet = false;
+  const setV = o => {
+    const cur = load() || { tol: 0, mult: 1, ask: true };
+    const v = { tol: o.tol != null ? +o.tol : (+cur.tol || 0), mult: o.mult != null ? Math.min(500, Math.max(0.25, +o.mult || 1)) : (+cur.mult || 1), ask: o.ask != null ? !!o.ask : cur.ask !== false };
+    if (![0, 0.1, 0.01].includes(v.tol)) throw new Error(en() ? 'precision: fast | 0.1 | 0.01 (mesh kernel limit 0.01 mm)' : 'precision: fast | 0.1 | 0.01 (메쉬 커널 한계 0.01 mm)');
+    save(v); cmdSet = true; document.querySelectorAll('.dlg.swprec').forEach(x => x.remove());
+    if (v.tol !== (+cur.tol || 0) || v.mult !== (+cur.mult || 1) || o.force) apply(v);
+    let reload = false; const now = (window.SWWEB && SWWEB.kernel) || kernel();
+    if (o.kernel && o.kernel !== now) { try { localStorage.setItem(KKEY, o.kernel); sessionStorage.removeItem('swcad.brepfail'); sessionStorage.setItem('swcad.kswitch', '1'); } catch (e) {} reload = true; setTimeout(() => { try { location.reload(); } catch (e) {} }, 900); }
+    return { tol: v.tol, mult: v.mult, ask: v.ask, kernel: o.kernel || now, reload };
+  };
+  window.SWPrecision = { dialog: () => dlg(false), get: load, kernel, about, set: setV, setByCmd: () => cmdSet, open: () => !!document.querySelector('.dlg.swprec') };
   // Tools 메뉴에 'Precision (정밀도)...' 를 Options 바로 아래에
   const mi0 = window.menuItems;
   if (typeof mi0 === 'function') window.menuItems = n => {
@@ -1149,7 +1162,7 @@
     if (v && ((+v.tol || 0) !== 0 || (+v.mult || 1) !== 1)) apply(v);
     let sw = false; try { sw = sessionStorage.getItem('swcad.kswitch') === '1'; sessionStorage.removeItem('swcad.kswitch'); } catch (e) {}
     // 12/25 대표님: 시작하면 작업 폴더부터 → 작업 폴더 창(ext/common/workdir.js)이 끝난 뒤에 정밀도 창
-    const go = () => { if (!sw && !navigator.webdriver && !(v && v.ask === false)) dlg(true); };
+    const go = () => { if (!sw && !cmdSet && !navigator.webdriver && !(v && v.ask === false)) dlg(true); };   // 글 명령 precision 으로 이미 정했으면 창을 띄우지 않음
     if (window.SWWorkDir && SWWorkDir.gate) SWWorkDir.gate.then(go, go); else go();
   };
   setTimeout(wait, 300);
