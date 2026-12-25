@@ -1478,8 +1478,8 @@ let CAMT = null; function camRetry() { if (CAMT) return; CAMT = setInterval(() =
 function viewDiag() { return !gl ? T('격자를 그릴 WebGL2 가 없습니다(브라우저 설정·그래픽 드라이버). 격자 자체는 만들어졌습니다', 'No WebGL2 to draw the mesh (the mesh itself exists)') : !ECAM ? T('3D 카메라를 아직 못 받았습니다 — 3D 를 한 번 돌려 주십시오', 'No 3D camera yet — rotate the view once') : ''; }
 /* 12/25 165번: SWPost 겹쳐 그림 — {key, ver, mode:'tri'|'line', pos, col} 를 VAO 로 (key·ver 가 같으면 다시 안 만듦) */
 const POSTGL = new Map();
-function postDraw(items) { const live = new Set();
-  for (const it of items) { live.add(it.key); let g = POSTGL.get(it.key);
+function postDraw(items, lines) { const live = new Set();
+  for (const it of items) { live.add(it.key); if ((it.mode === 'line') !== !!lines) continue; let g = POSTGL.get(it.key);
     if (!g || g.ver !== it.ver) { if (g) { gl.deleteVertexArray(g.vao); g.bufs.forEach(b => gl.deleteBuffer(b)); } const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const b1 = gl.createBuffer(), b2 = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, b1); gl.bufferData(gl.ARRAY_BUFFER, it.pos, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, b2); gl.bufferData(gl.ARRAY_BUFFER, it.col, gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
@@ -1499,7 +1499,7 @@ function drawNow() {
   /* 12/25 165번 결과 보기: SWPost(ext/common/swpost.js) 가 펼친 사본(대칭·주기·축대칭)과 겹쳐 그림(thresh·iso·slice)을 줌 */
   const XF = (window.SWPost && SWPost.xforms && SWPost.xforms()) || [null], PG = window.SWPost && SWPost.drawList ? SWPost.drawList() : null, fade = !!(PG && PG.fade);
   const setX = T4 => { gl.uniformMatrix4fv(LOC.uPV, false, T4 ? m4.mul(mt.PV, T4) : mt.PV); gl.uniformMatrix4fv(LOC.uV, false, T4 ? m4.mul(mt.V, T4) : mt.V); };
-  if (PG && PG.items.length) for (const T4 of XF) { setX(T4); postDraw(PG.items); }
+  if (PG && PG.items.length) for (const T4 of XF) { setX(T4); postDraw(PG.items, false); }
   for (const T4 of XF) { setX(T4);
   MESH.forEach((M, comp) => {
     if (!M.gl || M.gl.sig !== glSig(comp)) buildGL(comp);
@@ -1507,6 +1507,8 @@ function drawNow() {
     if (fade && SHOW !== 0 && SHOW !== 5) { gl.uniform1f(LOC.uLit, 1); gl.uniform1f(LOC.uA, 0.12); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(M.gl.tri.vao); gl.drawArrays(gl.TRIANGLES, 0, M.gl.n); gl.depthMask(true); gl.disable(gl.BLEND); }
     if ((SHOW === 1 || SHOW === 2 || SHOW === 4) && !fade) { gl.uniform1f(LOC.uLit, 0); gl.uniform1f(LOC.uA, SHOW === 2 ? 1 : 0.85); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(M.gl.lin.vao); gl.vertexAttrib3f(1, 0.08, 0.2, 0.14); gl.drawArrays(gl.LINES, 0, M.gl.nl); gl.disable(gl.BLEND); }
   }); }
+  /* 선(등치선·유선·입자·씨앗)은 격자 뒤에 깊이 무시로 — 먼저 그리면 깊이를 안 써서 격자에 덮임 */
+  if (PG && PG.items.length) for (const T4 of XF) { setX(T4); postDraw(PG.items, true); }
   setX(null);
   gl.bindVertexArray(null);
   // 커플링 거미줄·치수선·국부 영역: 덧 선 (깊이 무시)

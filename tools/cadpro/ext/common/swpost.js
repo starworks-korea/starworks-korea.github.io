@@ -2,7 +2,7 @@
    뷰어 보는 방법도 명령으로". Fluent TUI·CFD-Post·APDL·ParaView 조사 → docs/plans/165)
    - 계산은 Rust swpost.wasm(ext/common/, 소스 wasm-tools/swpost): 요소 안 보간·문턱·등치면·부피 적분.
    - 자료는 SWFem.apdl(절점·요소·결과 행)에서 읽음 → 구조·진동·유동·전자기장 결과가 같은 그릇이면 모두 동작.
-   - 명령: fields thresh iso slice vint sint expand postsave postread postout (APDL 명령 nsel·prnsol·get·path·post 와 겹치지 않음)
+   - 명령: fields thresh iso slice vint sint expand seed stream ptrack postsave postread postout (APDL 명령 nsel·prnsol·get·path·post 와 겹치지 않음)
    - 창구: window.SWPost.sample(points, cols) → path 가 요소 안 보간으로 값을 얻음(약속: APDL 스레드 12/25)
            SWPost.xforms() · SWPost.drawList() → fem.js 가 펼친 사본·겹쳐 그림을 그림
    규칙(46번): eval·동적 import 없음. 화면 창은 열지 않음 — 값은 늘 글로. */
@@ -103,7 +103,7 @@
   function drawList() { const items = [];
     OBJ.forEach(o => { if (o.hidden || !o.geo) return; items.push(o.geo); if (o.geo2) items.push(o.geo2); });
     if (SWEEP) items.push(SWEEP);
-    return { fade: [...OBJ.values()].some(o => !o.hidden && o.kind === 'thresh'), items, ver: VER }; }
+    return { fade: [...OBJ.values()].some(o => !o.hidden && (o.kind === 'thresh' || o.kind === 'stream' || o.kind === 'ptrack')), items, ver: VER }; }
 
   /* ── 공통: 명령 기록 (postsave) ── */
   const lineOf = (verb, o) => [verb, ...o.pos.map(x => /\s/.test(x) ? `"${x}"` : x), ...Object.entries(o.kv).map(([k, v]) => `${k}:${v}`)].join(' ');
@@ -206,6 +206,75 @@
     return { text: T(`펼침: ${expText()} · 사본 ${L.length}개${SWEEP ? ` · 돌린 겉면 경계 선 ${SWEEP.edges}개` : ''} · vint·thresh … full = ×${factor()}${axisExp() ? ' + 2πr' : ''} — 보기 전용, 값·격자는 그대로. 성분 색(ux 등)은 반사 쪽에서 부호가 바뀌지 않음`, `expand: ${expText()} · ${L.length} copies${SWEEP ? ` · ${SWEEP.edges} boundary edges revolved` : ''} · full = ×${factor()}${axisExp() ? ' + 2πr' : ''} — view only. Component colours (ux…) are not sign-flipped on mirrored copies`) };
   });
 
+
+  /* ── 2단계: 입자·유선 (ParaView StreamTracer·ParticleTracer, Fluent pathlines) ── */
+  const SEEDS = new Map();
+  const VECS = [['vx', 'vy', 'vz'], ['ux', 'uy', 'uz'], ['bx', 'by', 'bz'], ['ex', 'ey', 'ez'], ['hx', 'hy', 'hz'], ['jx', 'jy', 'jz']];
+  function vecOf(o) { const C = cols().map(c => c.toLowerCase());
+    if (o.kv.vec) { const v = String(o.kv.vec).toLowerCase().split(','); if (v.length === 1) { const b = v[0].replace(/_?(mag|sum)$/, ''); const c3 = ['x', 'y', 'z'].map(a => b + a); if (c3.every(c => C.includes(c))) return c3; if (b === 'u' || b === 'v') return [b + 'x', b + 'y', b + 'z'].filter(c => C.includes(c)).length === 3 ? [b + 'x', b + 'y', b + 'z'] : (() => { throw ERR(`${o.kv.vec}: 세 성분이 없습니다`, `${o.kv.vec}: no 3 components`); })(); }
+      if (v.length !== 3) throw ERR('vec:ux,uy,uz 꼴(또는 vec:b)', 'vec:ux,uy,uz (or vec:b)'); return v.map(c => resolve(c)); }
+    const f = VECS.find(t => t.every(c => C.includes(c))); if (!f) throw ERR(`벡터 값(vx vy vz·ux uy uz·bx by bz…)이 결과에 없습니다 — 있는 값: ${cols().join(', ')}`, `no vector field in the result — available: ${cols().join(', ')}`); return f.map(c => resolve(c)); }
+  function vecField(names) { const M = PM, F = names.map(field), u = new Float64Array(M.ids.length * 3); for (let i = 0; i < M.ids.length; i++) for (let k = 0; k < 3; k++) { const x = F[k][i]; u[i * 3 + k] = isFinite(x) ? x : 0; } return u; }
+  async function inside(pts) { if (!pts.length) return []; const [pp, np] = put(Float64Array.from(pts.flat())); const o = f64(W.pp_sample(pp, pts.length, 0), pts.length * 9); W.pp_free(pp, np); return pts.map((_, i) => o[i * 9] >= 0); }
+  D('seed', '씨앗', 'line x,y,z x,y,z [n:10] | point x,y,z [x,y,z…] | plane x=v|y=v|z=v [n:6] | nsel | list | off [이름]  [name:k1]', ['입자·유선 시작점 만들기(ParaView seed·Fluent rake): 선 위 n개, 점, 평면 격자 n×n(격자 안만), nsel = 지금 고른 절점. stream·ptrack 이 이름으로 씀', 'Seed points for stream/ptrack (ParaView seeds, Fluent rake): n on a line, points, an n×n grid on a plane (inside only), nsel = selected nodes'], async o => {
+    const k = String(o.pos[0] || 'list').toLowerCase();
+    if (k === 'list' || k === '목록') return { norec: true, text: [...SEEDS.values()].map(x => `${x.name}\t${x.desc}\t${x.pts.length}`).join('\n') || T('씨앗 없음 — seed line … 먼저', 'no seeds') };
+    if (k === 'off' || k === '끄기') { const nm = o.pos[1]; if (nm) SEEDS.delete(nm); else SEEDS.clear(); redraw(); return { norec: true, text: T('씨앗 지움', 'seeds removed') }; }
+    const M = await mesh(); let pts = [], desc;
+    if (k === 'line' || k === '선') { const a = xyz(o.pos[1], 'p1'), b = xyz(o.pos[2], 'p2'), n = Math.max(1, Math.min(10000, Math.round(num(o.kv.n || 10, 'n')))); for (let i = 0; i < n; i++) { const t = n === 1 ? 0.5 : i / (n - 1); pts.push([0, 1, 2].map(j => a[j] + (b[j] - a[j]) * t)); } desc = `line [${a.map(g6)}]→[${b.map(g6)}] n:${n}`; }
+    else if (k === 'point' || k === 'points' || k === '점') { pts = o.pos.slice(1).map(x => xyz(x, 'p')); if (!pts.length) throw ERR('seed point x,y,z [x,y,z…]', 'seed point x,y,z …'); desc = `point ×${pts.length}`; }
+    else if (k === 'plane' || k === '평면') { const ax = ['x', 'y', 'z'].find(a => o.kv[a] != null); if (!ax) throw ERR('seed plane x=값 [n:6]', 'seed plane x=value [n:6]'); const ai = 'xyz'.indexOf(ax), v = num(o.kv[ax], ax), n = Math.max(1, Math.min(200, Math.round(num(o.kv.n || 6, 'n')))), b = [0, 1, 2].filter(j => j !== ai);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const p = [0, 0, 0]; p[ai] = v; p[b[0]] = M.lo[b[0]] + (M.hi[b[0]] - M.lo[b[0]]) * (i + 0.5) / n; p[b[1]] = M.lo[b[1]] + (M.hi[b[1]] - M.lo[b[1]]) * (j + 0.5) / n; pts.push(p); } desc = `plane ${ax}=${g6(v)} ${n}×${n}`; }
+    else if (k === 'nsel' || k === '고른절점') { const P = A(); P.nSel().forEach(id => { const r = P.nodeAt(id); if (r) pts.push(r.p); }); if (pts.length > 20000) pts = pts.filter((_, i) => i % Math.ceil(pts.length / 20000) === 0); desc = `nsel ×${pts.length}`; }
+    else throw ERR('seed line|point|plane|nsel|list|off', 'seed line|point|plane|nsel|list|off');
+    const ins = await inside(pts), keep = pts.filter((_, i) => ins[i]); const out = pts.length - keep.length; if (!keep.length) throw ERR(`씨앗 ${pts.length}개가 모두 격자 밖입니다 — 범위 ${M.lo.map(f3)} ~ ${M.hi.map(f3)}`, `all ${pts.length} seeds are outside the mesh — bounds ${M.lo.map(f3)} ~ ${M.hi.map(f3)}`);
+    const nm = o.kv.name || nextName('k');
+    SEEDS.set(nm, { name: nm, desc, pts: keep }); OBJ.set(nm, { name: nm, kind: 'seed', desc, geo: crossGeo(nm, keep, (W.pp_hsize() || M.diag / 50) * 0.6), stats: [keep.length] }); redraw();
+    return { text: T(`${nm}: 씨앗 ${keep.length}개${out ? ` (격자 밖 ${out}개 뺌)` : ''} · ${desc} — stream ${nm} 또는 ptrack ${nm}`, `${nm}: ${keep.length} seeds${out ? ` (${out} outside dropped)` : ''} · ${desc} — stream ${nm} or ptrack ${nm}`), name: nm, count: keep.length };
+  });
+  // 씨앗 = 작은 십자(선 3개) — 점 그리기 없이 선 그림으로
+  function crossGeo(nm, pts, r) { const pos = new Float32Array(pts.length * 18); pts.forEach((p, i) => { for (let k = 0; k < 3; k++) { const a = p.slice(), b = p.slice(); a[k] -= r; b[k] += r; pos.set(a, i * 18 + k * 6); pos.set(b, i * 18 + k * 6 + 3); } }); const col = new Float32Array(pos.length); for (let i = 0; i < col.length; i += 3) { col[i] = 1; col[i + 1] = 0.85; col[i + 2] = 0.1; } return { key: nm, ver: ++VER, mode: 'line', pos, col }; }
+  const WHY = r => [T('나감', 'exit'), T('정체', 'stall'), T('길이·시간 끝', 'limit'), T('걸음 끝', 'steps'), T('시작점 밖', 'start outside')][r] || '?';
+  // 끝점이 상자 어느 면 가까이인지 (출구 나눔)
+  function sideOf(p, tol) { const M = PM; let best = null, bd = tol; for (let k = 0; k < 3; k++) { const d0 = Math.abs(p[k] - M.lo[k]), d1 = Math.abs(p[k] - M.hi[k]); if (d0 <= bd) { bd = d0; best = `${'xyz'[k]}-min`; } if (d1 <= bd) { bd = d1; best = `${'xyz'[k]}-max`; } } return best || T('안쪽 경계(벽·구멍)', 'inner boundary (wall/hole)'); }
+  function traces(n, kind) { const P = f64(W.pp_outf_ptr(), W.pp_outf_len()), S = f64(W.pp_outf2_ptr(), W.pp_outf2_len()), L = []; let off = 0;
+    for (let i = 0; i < n; i++) { const b = i * 8, np = S[b]; L.push({ pts: P.subarray(off * 5, (off + np) * 5), reason: S[b + 1], length: S[b + 2], time: S[b + 3], end: [S[b + 4], S[b + 5], S[b + 6]], elem: S[b + 7], kind }); off += np; } return L; }
+  function lineGeo(nm, L, colorBy) { const seg = [], val = []; let lo = Infinity, hi = -Infinity;
+    for (const t of L) { const p = t.pts, n = p.length / 5; for (let j = 0; j + 1 < n; j++) { seg.push(p[j * 5], p[j * 5 + 1], p[j * 5 + 2], p[j * 5 + 5], p[j * 5 + 6], p[j * 5 + 7]); const a = colorBy === 'time' ? p[j * 5 + 4] : p[j * 5 + 3], c = colorBy === 'time' ? p[j * 5 + 9] : p[j * 5 + 8]; val.push(a, c); lo = Math.min(lo, a, c); hi = Math.max(hi, a, c); } }
+    return { key: nm, ver: ++VER, mode: 'line', pos: new Float32Array(seg), col: colorize(Float64Array.from(val), lo, hi), lo, hi }; }
+  function traceText(nm, L, what, max) { const M = PM, tol = Math.max(1e-6 * M.diag, (W.pp_hsize() || 1) * 0.05), cnt = {}, side = {}; let nx = 0;
+    L.forEach(t => { cnt[t.reason] = (cnt[t.reason] || 0) + 1; if (t.reason === 0) { nx++; const s = sideOf(t.end, tol); side[s] = (side[s] || 0) + 1; } });
+    const tot = L.length, pc = x => g6(100 * x / (tot || 1)) + ' %';
+    const head = T(`${nm}: ${what} ${tot}개 — ` + Object.entries(cnt).map(([r, c]) => `${WHY(+r)} ${c} (${pc(c)})`).join(' · '), `${nm}: ${tot} ${what} — ` + Object.entries(cnt).map(([r, c]) => `${WHY(+r)} ${c} (${pc(c)})`).join(' · '));
+    const ex = nx ? '\n' + T('나간 곳: ', 'exits: ') + Object.entries(side).sort((a, b) => b[1] - a[1]).map(([s, c]) => `${s} ${c} (${pc(c)})`).join(' · ') : '';
+    const lens = L.map(t => t.length), tms = L.map(t => t.time), avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+    const st = '\n' + T(`길이 평균 ${g6(avg(lens))} · 최대 ${g6(Math.max(...lens))} mm · 걸린 시간 평균 ${g6(avg(tms))} · 최대 ${g6(Math.max(...tms))}`, `length avg ${g6(avg(lens))} · max ${g6(Math.max(...lens))} · time avg ${g6(avg(tms))} · max ${g6(Math.max(...tms))}`);
+    const rows = L.slice(0, max).map((t, i) => `${i + 1}\t[${Array.from(t.pts.subarray(0, 3)).map(f3).join(', ')}]\t[${t.end.map(f3).join(', ')}]\t${WHY(t.reason)}\t${g6(t.length)}\t${g6(t.time)}\te${t.elem}`);
+    return head + ex + st + '\n#\t' + T('시작\t끝\t이유\t길이\t시간\t끝 요소', 'start\tend\treason\tlength\ttime\tend elem') + '\n' + rows.join('\n') + (L.length > max ? T(`\n… ${L.length - max}개 더 (postout ${nm})`, `\n… ${L.length - max} more (postout ${nm})`) : ''); }
+  const seedOf = (o) => { const s = SEEDS.get(o.pos[0] || ''); if (!s) throw ERR(`씨앗 이름: ${[...SEEDS.keys()].join(', ') || '없음 — seed line … 먼저'}`, 'seed name (seed line … first)'); return s; };
+  D('stream', '유선', '<씨앗> [vec:ux,uy,uz|b] [dir:fwd|back|both] [h:걸음] [len:최대길이] [steps:] [color:speed|time] [list:20] [name:l1]', ['유선(ParaView StreamTracer, RK4) — 줄마다 시작·끝·멈춘 이유(나감·정체·한도)·길이·시간, 나간 면 비율을 글로. 벡터는 vx·ux·bx… 중 있는 것', 'Streamlines (ParaView StreamTracer, RK4) — start, end, stop reason, length, time per line and exit split as text'], async o => {
+    const M = await mesh(), sd = seedOf(o), vn = vecOf(o), u = vecField(vn), hs = W.pp_hsize() || M.diag / 50, h = o.kv.h ? num(o.kv.h, 'h') : hs * 0.25, len = o.kv.len ? num(o.kv.len, 'len') : M.diag * 20, steps = Math.round(num(o.kv.steps || 20000, 'steps'));
+    const dir = String(o.kv.dir || 'fwd').toLowerCase(), [pu, nu] = put(u), [ps, nps] = put(Float64Array.from(sd.pts.flat())); let vmax = 0; for (let i = 0; i < u.length; i += 3) vmax = Math.max(vmax, Math.hypot(u[i], u[i + 1], u[i + 2])); const vmin = vmax * 1e-9;
+    const run = d => traces(W.pp_stream(pu, ps, sd.pts.length, h, len, steps, d, vmin), 'stream');
+    let L; if (dir === 'back' || dir === '뒤') L = run(-1); else if (dir === 'both' || dir === '양쪽') { const B = run(-1), F = run(1); L = F.map((f, i) => { const b = B[i], n = b.pts.length / 5, r = new Float64Array(b.pts.length + f.pts.length - 5); for (let j = 0; j < n; j++) r.set(b.pts.subarray((n - 1 - j) * 5, (n - j) * 5), j * 5); r.set(f.pts.subarray(5), (n - 1) * 5); return { ...f, pts: r, length: f.length + b.length, time: f.time + b.time }; }); } else L = run(1);
+    W.pp_free(pu, nu); W.pp_free(ps, nps);
+    const nm = o.kv.name || nextName('l'), cb = String(o.kv.color || 'speed').toLowerCase(), geo = lineGeo(nm, L, cb);
+    OBJ.set(nm, { name: nm, kind: 'stream', desc: `${sd.name} ${vn.join(',')} ${dir}`, geo, traces: L, stats: [L.length] }); redraw();
+    return { text: traceText(nm, L, T('유선', 'lines'), Math.round(num(o.kv.list || 20, 'list'))) + '\n' + T(`벡터 ${vn.join(',')} · 걸음 ${g6(h)} mm · 색 ${cb === 'time' ? '시간' : '속력'} ${g6(geo.lo)}~${g6(geo.hi)}`, `vector ${vn.join(',')} · step ${g6(h)} · colour ${cb} ${g6(geo.lo)}~${g6(geo.hi)}`), name: nm, lines: L.map(t => ({ end: t.end, reason: WHY(t.reason), length: t.length, time: t.time })) };
+  });
+  D('ptrack', '입자', '<씨앗> [vec:] [dt:] [t:끝 시간] [tau:초 | d:지름mm rhop:kg/m3 mu:Pa·s] [g:0,0,-9810] [v0:fluid|0] [steps:] [list:20] [name:p1]', ['입자 궤적(Fluent pathlines·ParaView ParticleTracer, 정상 유동장) — 질량 없음(기본) 또는 Stokes 항력 τ = ρp d²/18μ + 중력. 입자마다 끝 위치·이유·시간, 나간 비율·남은(갇힌) 비율을 글로', 'Particle tracks in a steady field (Fluent pathlines, ParaView ParticleTracer) — massless by default, or Stokes drag τ = ρp d²/18μ plus gravity. End, reason, time per particle and escape split as text'], async o => {
+    const M = await mesh(), sd = seedOf(o), vn = vecOf(o), u = vecField(vn); let vmax = 0; for (let i = 0; i < u.length; i += 3) vmax = Math.max(vmax, Math.hypot(u[i], u[i + 1], u[i + 2]));
+    const hs = W.pp_hsize() || M.diag / 50, dt = o.kv.dt ? num(o.kv.dt, 'dt') : (vmax > 0 ? 0.25 * hs / vmax : 1), tmax = o.kv.t ? num(o.kv.t, 't') : dt * 20000, steps = Math.round(num(o.kv.steps || 20000, 'steps'));
+    let tau = o.kv.tau ? num(o.kv.tau, 'tau') : 0; if (o.kv.d) { const d = num(o.kv.d, 'd') * 1e-3, rp = num(o.kv.rhop || 1000, 'rhop'), mu = num(o.kv.mu || 1e-3, 'mu'); tau = rp * d * d / (18 * mu); }
+    const dtF = o.kv.dt ? dt : (tau > 0 ? Math.min(dt, tau / 4) : dt), stepsF = o.kv.steps ? steps : Math.min(200000, Math.max(steps, Math.ceil(tmax / dtF) + 1));
+    const g = o.kv.g ? xyz(o.kv.g, 'g') : [0, 0, 0]; if (tau === 0 && o.kv.g) throw ERR('중력은 질량 있는 입자에만 — tau: 또는 d: rhop: mu: 를 주십시오', 'gravity needs a massive particle — give tau: or d: rhop: mu:');
+    const v0z = String(o.kv.v0 || 'fluid') === '0'; const [pu, nu] = put(u), [ps, nps] = put(Float64Array.from(sd.pts.flat())); let pv = 0, nv = 0; if (v0z) [pv, nv] = put(new Float64Array(sd.pts.length * 3));
+    const L = traces(W.pp_ptrack(pu, ps, sd.pts.length, pv, dtF, tmax, tau, g[0], g[1], g[2], stepsF, vmax * 1e-9), 'ptrack'); W.pp_free(pu, nu); W.pp_free(ps, nps); if (nv) W.pp_free(pv, nv);
+    const nm = o.kv.name || nextName('p'), geo = lineGeo(nm, L, 'time');
+    OBJ.set(nm, { name: nm, kind: 'ptrack', desc: `${sd.name} ${tau ? 'tau ' + g6(tau) : T('질량 없음', 'massless')}`, geo, traces: L, stats: [L.length] }); redraw();
+    return { text: traceText(nm, L, T('입자', 'particles'), Math.round(num(o.kv.list || 20, 'list'))) + '\n' + T(`${tau ? `질량 있음 τ ${g6(tau)} s${o.kv.g ? ` · 중력 [${g.map(g6)}]` : ''}` : '질량 없음(유체와 같이)'} · dt ${g6(dtF)} · 끝 시간 ${g6(tmax)} · 색 = 시간 — 정상 유동장 기준(시간 따라 바뀌는 장은 아직)`, `${tau ? `massive τ ${g6(tau)} s` : 'massless'} · dt ${g6(dtF)} · t end ${g6(tmax)} · colour = time — steady field`), name: nm, particles: L.map(t => ({ end: t.end, reason: WHY(t.reason), time: t.time })) };
+  });
+
   /* ── 저장·다시 읽기 ── */
   D('postsave', '보기저장', '[이름]', ['이번 결과 보기 명령(thresh·iso·slice·expand 등)을 글 파일 <이름>.swpost 로(Fluent 저널·CFD-Post 세션과 같은 생각) → 결과 보관함·작업 폴더', 'Save this session\'s post commands to <name>.swpost (like a Fluent journal / CFD-Post session)'], async o => {
     if (!window.SWOut) throw ERR('결과 보관함이 없습니다', 'no result store'); const nm = String(o.pos[0] || 'view').replace(/\.swpost$/i, '').replace(/[\\/:*?"<>|\s]+/g, '_') + '.swpost';
@@ -225,6 +294,8 @@
   D('postout', '보기내보내기', '<이름> [csv]', ['만든 보기를 CSV 로 결과 보관함에: thresh = 요소 번호, iso·slice = 꼭짓점 x,y,z,값', 'Write a post object to CSV: thresh = element ids, iso/slice = vertices x,y,z,value'], async o => {
     const s = OBJ.get(o.pos[0] || ''); if (!s) throw ERR(`이름: ${[...OBJ.keys()].join(', ') || '없음'}`, 'post object name'); if (!window.SWOut) throw ERR('결과 보관함이 없습니다', 'no result store'); let txt;
     if (s.kind === 'thresh') { await mesh(); const [p, n] = put(field(s.field)); W.pp_thresh(p, s.lo, s.hi, 0); W.pp_free(p, n); LAST_T = s.name; const k = W.pp_keep_owners(); const ow = new Uint32Array(W.memory.buffer, W.pp_outu_ptr(), k); txt = 'elem\n' + Array.from(ow).join('\n'); }
+    else if (s.traces) { const L = ['line,x,y,z,speed,time']; s.traces.forEach((t, i) => { for (let j = 0; j < t.pts.length; j += 5) L.push(`${i + 1},${t.pts[j]},${t.pts[j + 1]},${t.pts[j + 2]},${t.pts[j + 3]},${t.pts[j + 4]}`); }); txt = L.join('\n'); }
+    else if (s.kind === 'seed') { txt = 'x,y,z\n' + SEEDS.get(s.name).pts.map(p => p.join(',')).join('\n'); }
     else { const L = ['x,y,z,' + s.color]; const t = s.raw.tri.length ? s.raw.tri : s.raw.seg; for (let i = 0; i < t.length; i += 4) L.push(`${t[i]},${t[i + 1]},${t[i + 2]},${t[i + 3]}`); txt = L.join('\n'); }
     const nm = s.name + '.csv', e = await SWOut.put(nm, txt, { kind: 'post', note: 'postout ' + s.kind }); return { norec: true, text: T(`${nm} (${txt.split('\n').length - 1}줄)${e && e.path ? ' → ' + e.path : ''} — result read ${nm}`, `${nm} (${txt.split('\n').length - 1} rows)${e && e.path ? ' → ' + e.path : ''} — result read ${nm}`) };
   });
@@ -233,5 +304,5 @@
   async function sample(points, cs) { const M = await mesh(); const want = (cs || []).map(c => resolve(c, true)); const F = want.map(field);
     const [pp, np] = put(Float64Array.from(points.flat())); const ptr = W.pp_sample(pp, points.length, 0); const o = f64(ptr, points.length * 9); W.pp_free(pp, np);
     return points.map((_, i) => { const b = i * 9; if (o[b] < 0) return null; const v = {}; want.forEach((c, j) => { let s = 0; for (let k = 0; k < 4; k++) { const q = o[b + 1 + k]; if (q >= 0) s += o[b + 5 + k] * F[j][q]; } v[(cs || [])[j]] = s; v[c] = s; }); return { v, elem: o[b] }; }); }
-  window.SWPost = { sample, xforms, drawList, factor, objects: () => [...OBJ.values()].map(o => ({ name: o.name, kind: o.kind, desc: o.desc, stats: Array.from(o.stats || []) })), expand: () => EXP.map(e => ({ ...e })), history: () => HIST.slice(), reset: () => { OBJ.clear(); EXP = []; SWEEP = null; HIST.length = 0; LAST_T = null; redraw(); } };
+  window.SWPost = { sample, xforms, drawList, factor, objects: () => [...OBJ.values()].map(o => ({ name: o.name, kind: o.kind, desc: o.desc, stats: Array.from(o.stats || []) })), expand: () => EXP.map(e => ({ ...e })), history: () => HIST.slice(), reset: () => { OBJ.clear(); SEEDS.clear(); EXP = []; SWEEP = null; HIST.length = 0; LAST_T = null; redraw(); } };
 })();

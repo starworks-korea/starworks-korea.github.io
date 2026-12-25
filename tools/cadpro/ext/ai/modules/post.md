@@ -22,4 +22,16 @@ postout t1                          # CSV: thresh = element ids, iso/slice = x,y
 - `path` (apdl module) uses the same in-element interpolation when this module is loaded.
 - Expansion is drawing only: values, mesh and `prnsol` stay those of the solved part. Component colours (ux…) are not sign-flipped on mirrored copies.
 - thresh keeps an element when the mean of its corner values is in range (no cutting); volume is therefore within one element layer of the exact iso-volume.
-- Not yet: particles/streamlines (`seed stream ptrack`, step 2), mirrored component sign flip, `expand auto`.
+
+### Particles and streamlines (step 2)
+```
+seed line 0,0,5 0,40,5 n:20         # seeds on a line (only those inside the mesh are kept). Also: seed point x,y,z …, seed plane x=10 n:6, seed nsel
+stream k1                           # streamlines (RK4, step = ¼ element). Vector = first of vx/ux/bx/ex/hx/jx found, or vec:b / vec:ux,uy,uz
+stream k1 dir:both h:0.5 len:500    # backward+forward, step, max length. color:time
+ptrack k1                           # massless particles (same path as a streamline in a steady field, with time)
+ptrack k1 d:0.05 rhop:2500 mu:1e-3 g:0,0,-9810 v0:0   # Stokes drag tau = rhop d^2/(18 mu) (d mm, rhop kg/m3, mu Pa.s) + gravity (mm/s2)
+postout l1                          # CSV line,x,y,z,speed,time
+```
+- Answer per line: start, end, stop reason (exit = left the mesh / stall = speed≈0 / limit / steps), length, time, end element; plus exit split by bounding-box side (x-min … z-max, else inner boundary).
+- Steady fields only (no time-varying field yet). The mesh is drawn faded while streamlines exist.
+- Not yet: mirrored component sign flip, `expand auto`, transient particle fields.
