@@ -72,7 +72,7 @@
     if (/^\s*\*SHELL SECTION/im.test(inp.text)) return Promise.resolve({ err: T('비선형 솔버(swnl)는 쉘을 아직 못 풉니다 — 고체(3D)·2D 격자로, 또는 「내 PC」 CalculiX 로', 'nonlinear solver (swnl) has no shells yet — use a solid / 2D mesh, or CalculiX on My PC') });
     const d = S(), rem = d.remesh && /^\s*\*\*SW REMESH/im.test(inp.text) ? { max: d.remesh.max || 5, h: d.remesh.h || 0 } : null;
     return new Promise(res => { let w; try { w = new Worker(new URL(BASE + 'swnl_worker.js' + VERQ, location.href).href); } catch (e) { return res({ err: T('이 브라우저는 일꾼(Worker)을 못 씁니다: ', 'Web Worker unavailable: ') + e.message }); }
-      w.onmessage = async e => { w.terminate(); const r = e.data; if (r.err) return res({ err: 'swnl: ' + r.err });
+      w.onmessage = async e => { w.terminate(); const r = e.data; if (r.err) return res({ err: 'swnl: ' + r.err + (/(CP[SE]8|CAX8|S[48]R?)\b/.test(r.err) ? ' — 비선형 솔버는 1차 사각형(CPS4·CPE4·CAX4)까지 풉니다: 요소 차수를 1차로 하거나 mesh elem tri 뒤 격자를 다시 만드십시오 / use 1st-order quads or mesh elem tri' : '') });
         const files = new Map(r.files); LAST = { code: r.code, files, segs: r.segs, log: r.log, ms: r.ms, at: new Date().toISOString(), name: inp.name };
         files.set('swnl_log.txt', r.log);
         if (window.SWOut && SWOut.put) { for (const [k, v] of files) { try { await SWOut.put('nl_' + k, v, { kind: 'result', note: T('비선형 swnl', 'nonlinear swnl') }); } catch (x) { } } }

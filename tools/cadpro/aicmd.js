@@ -285,7 +285,7 @@
   const nums = a => a.map(x => num(x, 'value'));
   // 12/16 대표님 137번: 「MESH 통합 제어」 = mesh …, 「해석 조건」 = analysis …  (옛 fem … 은 그대로 쓰임)
   const femRun = o => C.find(c => c.name === 'fem').run(o);
-  def('mesh', 'MESH 통합 제어', 'add|size|make|quality|view|mid — 스캔 메쉬: scan|check|holes|fill|clean|cut|cutball|keep|reduce|revert|apply|copy|export|planes|rebuild', ['격자·메쉬를 다루는 곳 하나(MESH 통합 제어): 해석 격자 mesh add → mesh size 4 → mesh make → mesh quality, 스캔 메쉬 고치기 mesh holes / mesh fill / mesh clean …', 'MESH Integrated Control: analysis mesh (mesh add, size, make, quality) and scan mesh repair (mesh holes, fill, clean …)'], async o => {
+  def('mesh', 'MESH 통합 제어', 'add|size|make|quality|view|elem [quad|tri]|elemview [on|off]|mid — 스캔 메쉬: scan|check|holes|fill|clean|cut|cutball|keep|reduce|revert|apply|copy|export|planes|rebuild', ['격자·메쉬를 다루는 곳 하나(MESH 통합 제어): 해석 격자 mesh add → mesh size 4 → mesh make → mesh quality, 스캔 메쉬 고치기 mesh holes / mesh fill / mesh clean …', 'MESH Integrated Control: analysis mesh (mesh add, size, make, quality) and scan mesh repair (mesh holes, fill, clean …)'], async o => {
     const sub = String(o.pos[0] || '').toLowerCase();
     if (window.SWScan && SWScan.meshSubs && SWScan.meshSubs.includes(sub)) return SWScan.meshCmd(o);   // 스캔 메쉬 고치기 (스캔 글 명령 스레드)
     // 아래 막대 [보기] 와 같은 일 (대표님 12/16 "메쉬 보기 쉽게, 아래에"): mesh view [both|faces|quality|edges|hidden] — 빈칸이면 다음 보기
@@ -305,8 +305,11 @@
       if (own === 'flow' && window.SWFlow && SWFlow.view) return { text: T('보기: ', 'View: ') + SWFlow.view(m) };
       if (own === 'scan' && window.SWScan && SWScan.view) return { text: T('보기: ', 'View: ') + SWScan.view(m) };
       if (!window.SWFem || !SWFem.view) throw new Error(T('FEM 이 아직 준비되지 않았습니다', 'FEM not ready')); return { text: T('보기: ', 'View: ') + SWFem.view(m) }; }
+    // 12/26 요소 모양: mesh elem [quad|tri] [파트|all] = 쉘을 사각형(S4·S8)·삼각형(S3·S6)으로 짬, mesh elemview [on|off] = 솔버 요소 그대로 ↔ 그림용 삼각형 분할 (아래 막대 단추·글쇠 Q)
+    if (sub === 'elem' || sub === 'element' || sub === '요소') { if (!window.SWFem || !SWFem.elem) throw new Error('FEM'); return { text: SWFem.elem(o.pos[1], o.pos[2]) }; }
+    if (sub === 'elemview' || sub === '요소보기') { if (!window.SWFem || !SWFem.elemView) throw new Error('FEM'); return { text: SWFem.elemView(o.pos[1]) }; }
     const MAP = { make: ['mesh'], generate: ['mesh'], '만들기': ['mesh'], '생성': ['mesh'], quality: ['mesh', 'quality'], q: ['mesh', 'quality'], '품질': ['mesh', 'quality'], add: ['add'], '넣기': ['add'], size: ['size'], '크기': ['size'] };
-    const m = MAP[sub || 'quality']; if (!m) throw new Error(T('mesh 하위 명령: add · size · make · quality · view (스캔 메쉬: ', 'mesh sub-commands: add · size · make · quality · view (scan mesh: ') + ((window.SWScan && SWScan.meshSubs) || []).join(' · ') + ')');
+    const m = MAP[sub || 'quality']; if (!m) throw new Error(T('mesh 하위 명령: add · size · make · quality · view · elem · elemview (스캔 메쉬: ', 'mesh sub-commands: add · size · make · quality · view · elem · elemview (scan mesh: ') + ((window.SWScan && SWScan.meshSubs) || []).join(' · ') + ')');
     return femRun(Object.assign({}, o, { pos: m.concat(o.pos.slice(1)) }));
   });
   // 「소재」 묶음 (대표님 12/16 "소재 정의를 따로 — 강성·마찰·감쇠 → 파트·메쉬에 적용", 137번)

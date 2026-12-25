@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.147</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.148</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -229,8 +229,8 @@ const WB={
  drw:{name:'Drafting',icon:'wb_drafting',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
    tb:'drw_front_view drw_projection_view drw_isometric_view drw_view_from_3d drw_section_view drw_detail_view drw_broken_view drw_auxiliary_view | sk_profile sk_rectangle sk_circle sk_tan_arc sk_line sk_axis sk_point | drw_translate drw_explode drw_rotate drw_scale drw_symmetry sk_corner sk_chamfer sk_quick_trim sk_offset | drw_dimension drw_dim_aligned drw_dim_angle drw_dim_chained drw_dim_stacked drw_dim_cumulated | drw_text drw_text_leader drw_balloon drw_datum_feature drw_gdt drw_roughness drw_table drw_notes drw_sheet_title | drw_center_line drw_arrow drw_area_fill | drw_hidden_toggle | drw_new_sheet drw_update drw_sheet_background drw_pdf_font | sk_constraint sk_con_dialog sk_auto_con sk_construction | drw_align_l drw_align_c drw_align_r drw_align_t drw_align_m drw_align_b drw_align_dh drw_align_dv',defs:'rrrtttbrrt',ord:{7:-1},caps:true},
 };
-const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso | view_shade view_mesh mesh_v_both | mat_apply mat_autocolor view_measure view_mass | gp_color gp_opacity gp_weight gp_type gp_text';
-const LABEL={view_mesh:'Mesh View',mesh_v_both:'Mesh Faces + Edges',mesh_v_faces:'Mesh Faces Only (Contour)',mesh_v_quality:'Mesh Quality Colour',mesh_v_edges:'Mesh Edges Only',mesh_v_hidden:'Mesh Hidden',sk_text:'Text',gsd_corner:'Corner',gsd_connect:'Connect Curve',asm_angle:'Angle Constraint',asm_snap:'Snap',asm_quick:'Quick Constraint',asm_fix_together:'Fix Together',drw_lt_phantom:'Phantom (Two-dot Chain) Line',drw_dim_stacked:'Stacked Dimensions',drw_dim_cumulated:'Cumulated Dimensions',drw_clipping_view:'Clipping View',drw_broken_view:'Broken View',drw_breakout_view:'Breakout View',drw_auxiliary_view:'Auxiliary View',drw_view_scale:'View Scale',drw_translate:'Translate',drw_rotate:'Rotate',drw_scale:'Scale',drw_offset:'Offset',drw_dim_chained:'Chained Dimensions',drw_gdt:'Geometrical Tolerance',drw_datum_feature:'Datum Feature',drw_text:'Text',drw_text_leader:'Text with Leader',drw_balloon:'Balloon',drw_roughness:'Roughness Symbol',drw_table:'Table',drw_arrow:'Arrow',drw_area_fill:'Area Fill',drw_lt_solid:'Thick Solid Line',drw_lt_thin:'Thin Solid Line',drw_lt_hidden:'Hidden (Dashed) Line',drw_lt_center:'Center (Chain) Line',drw_lt_ref:'Reference Line (not printed)',drw_line_color:'Line Color',drw_line_width:'Line Thickness',drw_arc:'Arc',drw_trim:'Trim',
+const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso | view_shade view_mesh mesh_v_both mesh_elemview | mat_apply mat_autocolor view_measure view_mass | gp_color gp_opacity gp_weight gp_type gp_text';
+const LABEL={view_mesh:'Mesh View',mesh_elemview:'Element Shape View (Q)',mesh_v_both:'Mesh Faces + Edges',mesh_v_faces:'Mesh Faces Only (Contour)',mesh_v_quality:'Mesh Quality Colour',mesh_v_edges:'Mesh Edges Only',mesh_v_hidden:'Mesh Hidden',sk_text:'Text',gsd_corner:'Corner',gsd_connect:'Connect Curve',asm_angle:'Angle Constraint',asm_snap:'Snap',asm_quick:'Quick Constraint',asm_fix_together:'Fix Together',drw_lt_phantom:'Phantom (Two-dot Chain) Line',drw_dim_stacked:'Stacked Dimensions',drw_dim_cumulated:'Cumulated Dimensions',drw_clipping_view:'Clipping View',drw_broken_view:'Broken View',drw_breakout_view:'Breakout View',drw_auxiliary_view:'Auxiliary View',drw_view_scale:'View Scale',drw_translate:'Translate',drw_rotate:'Rotate',drw_scale:'Scale',drw_offset:'Offset',drw_dim_chained:'Chained Dimensions',drw_gdt:'Geometrical Tolerance',drw_datum_feature:'Datum Feature',drw_text:'Text',drw_text_leader:'Text with Leader',drw_balloon:'Balloon',drw_roughness:'Roughness Symbol',drw_table:'Table',drw_arrow:'Arrow',drw_area_fill:'Area Fill',drw_lt_solid:'Thick Solid Line',drw_lt_thin:'Thin Solid Line',drw_lt_hidden:'Hidden (Dashed) Line',drw_lt_center:'Center (Chain) Line',drw_lt_ref:'Reference Line (not printed)',drw_line_color:'Line Color',drw_line_width:'Line Thickness',drw_arc:'Arc',drw_trim:'Trim',
  pd_multi_sections_solid:'Multi-Sections Solid',pd_rect_pattern:'Rectangular Pattern',pd_circ_pattern:'Circular Pattern',pd_draft_angle:'Draft Angle',
  gsd_circle_3d:'Circle',gsd_multi_sections:'Multi-Sections Surface',sk_arc3:'Three Point Arc',sk_tan_arc:'Tangent Arc',sk_centered_rect:'Centered Rectangle',sk_spline:'Spline',sk_ellipse:'Ellipse',sk_slot:'Elongated Hole',sk_offset:'Offset',pd_remove_face:'Remove Face',
  sk_con_dialog:'Constraints Defined in Dialog Box',sk_auto_con:'Auto Constraint',sk_construction:'Construction/Standard Element',sk_grid_snap:'Grid / Snap to Point',sk_exit:'Exit workbench',drw_hidden_toggle:'Hidden / Visible Line',drw_dim_aligned:'Aligned Dimension',drw_center_line:'Center Line',drw_dim_angle:'Angle Dimension',drw_pdf_font:'PDF Korean Font',sk_project3d:'Project 3D Elements',sk_intersect3d:'Intersect 3D Elements',sk_silhouette:'Project 3D Silhouette Edges',gsd_helix:'Helix',gsd_spiral:'Spiral',gsd_sphere:'Sphere',gsd_cylinder:'Cylinder',
@@ -243,7 +243,7 @@ const DLG={pd_draft_angle:'pd_draft',gsd_split:'gsd_split_trim',gsd_trim:'gsd_sp
 const SHORT={pd_pad:'Ctrl+Alt+P',pd_shaft:'Ctrl+Alt+S',pd_groove:'Ctrl+Alt+G',pd_pocket:'Ctrl+Alt+E',pd_hole:'Ctrl+Alt+H',pd_thickness:'Ctrl+Alt+T',pd_circ_pattern:'Ctrl+Alt+C',pd_rect_pattern:'Ctrl+Alt+L',
  pd_sketch:'Ctrl+Shift+S',sk_exit:'Ctrl+Shift+E',sk_con_dialog:'Ctrl+Shift+D',sk_constraint:'D / Ctrl+Shift+C',sk_profile:'Ctrl+Shift+P',sk_circle:'Ctrl+Shift+O',sk_line:'Ctrl+Shift+L',sk_construction:'Ctrl+Shift+H',sk_rectangle:'Ctrl+Shift+R',sk_point:'Ctrl+Shift+U / Ctrl+Shift+I',
  gsd_point:'Alt+Shift+P',gsd_line:'Alt+Shift+L',gsd_plane:'Alt+Shift+A',gsd_extrude:'Alt+Shift+E',gsd_split:'Alt+Shift+S',drw_projection_view:'Alt+Shift+J',drw_front_view:'Alt+Shift+F',drw_dimension:'D / Alt+Shift+D'};
-const ACT={view_mesh:()=>{S.meshLines=!S.meshLines;if(S.meshLines&&S.style==='shade')S.style='edges';bars();say('Mesh View: '+(S.meshLines?'On':'Off'))},mesh_v_both:()=>window.SWMeshBar&&SWMeshBar.view('both'),mesh_v_faces:()=>window.SWMeshBar&&SWMeshBar.view('faces'),mesh_v_quality:()=>window.SWMeshBar&&SWMeshBar.view('quality'),mesh_v_edges:()=>window.SWMeshBar&&SWMeshBar.view('edges'),mesh_v_hidden:()=>window.SWMeshBar&&SWMeshBar.view('hidden'),
+const ACT={view_mesh:()=>{S.meshLines=!S.meshLines;if(S.meshLines&&S.style==='shade')S.style='edges';bars();say('Mesh View: '+(S.meshLines?'On':'Off'))},mesh_elemview:()=>window.SWFem&&SWFem.elemView&&SWFem.elemView(),mesh_v_both:()=>window.SWMeshBar&&SWMeshBar.view('both'),mesh_v_faces:()=>window.SWMeshBar&&SWMeshBar.view('faces'),mesh_v_quality:()=>window.SWMeshBar&&SWMeshBar.view('quality'),mesh_v_edges:()=>window.SWMeshBar&&SWMeshBar.view('edges'),mesh_v_hidden:()=>window.SWMeshBar&&SWMeshBar.view('hidden'),
  pd_sketch:()=>setWB('sk','xy plane 에서 Sketcher 진입'), sk_exit:()=>setWB('pd','Exit workbench 완료. 3D 로 돌아왔습니다'),
  drw_sheet_background:()=>say('Frame and Title Block'),
  view_fit_all:()=>{fit();say('Fit All In')}, view_iso:()=>cam(.62,.52,'Isometric View'), view_front:()=>cam(0,0,'Front View'), view_top:()=>cam(0,Math.PI/2,'Top View'), view_right:()=>cam(-Math.PI/2,0,'Right View'),
@@ -858,21 +858,21 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 <script>/* 51번: 엔진 파일을 화면 스크립트와 함께 미리 받기 시작. engine.js 와 같은 규칙: glonly·navigator.gpu 없음·GPU 어댑터 없음이면 cadpro_gl */(function(){try{var go=function(m){[[m+"_bg.wasm?v=233.130","fetch"],[m+".js?v=233.130","script"]].forEach(function(a){var l=document.createElement("link");l.rel="preload";l.href=a[0];l.as=a[1];if(a[1]==="fetch")l.crossOrigin="anonymous";document.head.appendChild(l)})};if(localStorage.getItem("swcad.glonly")==="1"||!navigator.gpu)go("cadpro_gl");else navigator.gpu.requestAdapter().then(function(a){go(a?"cadpro":"cadpro_gl")},function(){go("cadpro_gl")})}catch(e){}})();</script>
 <script src="engine.js?v=233.130"></script>
 <script src="bridge.js?v=233.117"></script>
-<script src="lang.js?v=233.98"></script>
+<script src="lang.js?v=233.148"></script>
 <script src="keys.js?v=233.39"></script>
 <script src="sketch.js?v=233.108"></script>
 <script src="part.js?v=233.85"></script>
 <script src="gsd.js?v=233"></script>
 <script src="asm.js?v=233.130"></script>
 <script src="draft.js?v=233.106"></script>
-<script src="aicmd.js?v=233.146"></script>
+<script src="aicmd.js?v=233.148"></script>
 <script src="ext/asm/asmcmd.js?v=233.57"></script>
 <script src="ext/fem/femcmd.js?v=233.104"></script>
 <script src="ext/fem/femstep.js?v=233.107"></script>
 <script src="ext/fem/topocmd.js?v=233.131"></script>
 <script src="ext/fem/particle.js?v=233.137"></script>
 <script src="ext/fem/sphsolve.js?v=233.147"></script>
-<script src="ext/fem/femnl.js?v=233.136"></script>
+<script src="ext/fem/femnl.js?v=233.148"></script>
 <script src="ext/view/viewcmd.js?v=233.119"></script>
 <script src="ext/ai/airules.js?v=233.75"></script>
 <script src="aiclaude.js?v=233.119"></script>
@@ -885,10 +885,10 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 <script src="ext/scan/scan.js?v=233.89"></script>
 <script src="ext/common/swvideo.js?v=233.34"></script>
 <script src="ext/common/swanalysis.js?v=233.78"></script>
-<script src="ext/common/swmeshq.js?v=233.72"></script>
+<script src="ext/common/swmeshq.js?v=233.148"></script>
 <script src="ext/fem/femharm.js?v=233.83"></script>
 <script src="ext/fem/matlib.js?v=233.127"></script>
-<script src="ext/fem/fem.js?v=233.146"></script>
+<script src="ext/fem/fem.js?v=233.148"></script>
 <script src="ext/fem/swgif.js?v=233.79"></script>
 <script src="ext/fem/flow.js?v=233.140"></script>
 <script src="ext/fem/flowpipe.js?v=233.124"></script>

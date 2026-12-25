@@ -90,6 +90,7 @@ const BCT = { fixed: ['고정', 'Fixed', [0.18, 0.42, 0.95]], disp: ['변위', '
 const C_MESH = [0.56, 0.8, 0.64], C_CP = [0.62, 0.32, 0.9], C_PRE = [1, 0.75, 0.1];
 
 /* ───── 상태 ───── */
+let ELV = true;                   // 요소 모양 보기: true = 솔버가 푸는 요소 변만(사각형·육면체 그대로), false = 그림용 삼각형 분할까지 (대표님 12/26)
 let FEM_ON = false, SHOW = 1;     // SHOW: 1 면+선, 3 면만(컨투어), 2 선만, 0 숨김 — 대표님 12/15 "선 없이 면만"
 let MODEL = blank();              // FEM 정의 (저장 대상)
 const MESH = new Map();           // comp → {nodes F64, tets U32, btri U32, nodes2, tets10, st, adj, bn, gl}
@@ -103,7 +104,9 @@ function blank() {
 }
 let NID = 1; const nid = () => NID++;
 const nm = (k, n) => k + '.' + n;
-const etype = M => MODEL.order === 2 ? M.ty2 : M.ty1;
+/* 실제로 내보내는 차수: 비선형 솔버(swnl)는 사각형을 1차(CPS4·CPE4·CAX4)까지만 풀므로, 비선형 + 사각형 격자면 2차를 골라도 1차로 냄 (12/26) */
+const ORD2 = () => MODEL.order === 2 && !(phys() === 'nonlinear' && [...MESH.values()].some(M => M.quad));
+const etype = M => ORD2() ? M.ty2 : M.ty1;
 const SOLVERS = { ccx: ['CalculiX ccx (오픈 소스, GPL)', 'CalculiX ccx (open source, GPL)'], swx: ['자체 포트란 솔버 swx_fem (gfortran -O3)', 'Own Fortran solver swx_fem (gfortran -O3)'] };
 const nextNo = (arr, pre) => { let n = 1; while (arr.some(x => x.name === pre + '.' + n)) n++; return pre + '.' + n; };
 
@@ -151,7 +154,7 @@ async function meshPart(P) {
   const stl = await engineMesh(P.comp); if (!stl) throw new Error(T('엔진에서 부품 메쉬를 받지 못했습니다: ', 'No mesh from engine: ') + P.name);
   const E = await wasm();
   const loc = MODEL.locals.filter(l => l.comp == null || l.comp === P.comp);
-  const prm = [P.h, P.hmin, P.grow, MODEL.maxel, loc.length]; loc.forEach(l => prm.push(l.c[0], l.c[1], l.c[2], l.r, l.h)); prm.push(P.forceShell ? 1 : 0, P.meth === 'fill' ? 0 : 1);
+  const prm = [P.h, P.hmin, P.grow, MODEL.maxel, loc.length]; loc.forEach(l => prm.push(l.c[0], l.c[1], l.c[2], l.r, l.h)); prm.push(P.forceShell ? 1 : 0, P.meth === 'fill' ? 0 : 1, elemOf(P) === 'quad' ? 1 : 0);
   P.sig = stlSig(stl);
   const [ps, ns] = put(E, stl, Uint8Array), [pm] = put(E, c.m, Float64Array), [pp, np] = put(E, prm, Float64Array);
   const t0 = performance.now(); const rc = E.fm_mesh(ps, ns, pm, pp, prm.length); const ms = performance.now() - t0;
@@ -162,9 +165,10 @@ async function meshPart(P) {
   const shell = !!(E.fm_kind && E.fm_kind() === 1);
   const M = { nodes: cp(E.fm_nodes(), nn * 3, Float64Array), tets: cp(E.fm_tets(), ne * 4, Uint32Array), btri: cp(E.fm_btri(), nb * 3, Uint32Array),
     nodes2: shell ? null : cp(E.fm_nodes2(), nn2 * 3, Float64Array), tets10: shell ? null : cp(E.fm_tets10(), ne * 10, Uint32Array), st: Array.from(cp(E.fm_stats(), 16, Float64Array)), ms, m: c.m.slice(), shell, stale: false, meth: shell ? -1 : (E.fm_method ? E.fm_method() : 0) };
-  if (shell) shellQuad(M);
-  // 요소 배열(1차·2차) — 사면체: C3D4/C3D10, 쉘: S3/S6
-  Object.assign(M, shell ? { E1: M.btri, E2: M.tri6, per1: 3, per2: 6, ty1: 'S3', ty2: 'S6', mp: [[0, 1], [1, 2], [2, 0]] } : { E1: M.tets, E2: M.tets10, per1: 4, per2: 10, ty1: 'C3D4', ty2: 'C3D10', mp: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] });
+  const nq = shell && E.fm_nq ? E.fm_nq() : 0;
+  if (nq) { M.quads = cp(E.fm_quads(), nq * 4, Uint32Array); M.quad = true; quad8(M); } else if (shell) shellQuad(M);
+  // 요소 배열(1차·2차) — 사면체: C3D4/C3D10, 쉘: S3/S6, 사각형 쉘: S4/S8 (btri 는 그림·찍기용, 사각형 q = 삼각형 2q·2q+1)
+  Object.assign(M, M.quad ? { E1: M.quads, E2: M.quad8, per1: 4, per2: 8, ty1: 'S4', ty2: 'S8', mp: [[0, 1], [1, 2], [2, 3], [3, 0]] } : shell ? { E1: M.btri, E2: M.tri6, per1: 3, per2: 6, ty1: 'S3', ty2: 'S6', mp: [[0, 1], [1, 2], [2, 0]] } : { E1: M.tets, E2: M.tets10, per1: 4, per2: 10, ty1: 'C3D4', ty2: 'C3D10', mp: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] });
   prepMesh(M); await qualMesh(M); MESH.set(P.comp, M); return M;
 }
 /* 맞물린 격자 (기획 167번, 대표님 12/16 카드 "영구자석·엔코더, 흡착력 우선"): 파트 여러 개 + 공기 상자를 한 번에 들로네로 짜서 맞닿은 면 절점을 같은 좌표로.
@@ -210,7 +214,7 @@ async function qualMesh(M) {
       R = await SWMeshQ.compute(X, { conn, kinds });
       M.qn = Float32Array.from(M.ids, id => { const i = ix.get(id); return i == null ? 1 : R.nq[i]; }); M.qf = Uint8Array.from(M.ids, id => { const i = ix.get(id); return i == null ? 0 : R.nf[i]; });
     } else {
-      const E = M.E1, per = M.per1, ne = E.length / per, conn = new Uint32Array(ne * 8), kinds = new Uint32Array(ne).fill(per === 4 ? 10 : 3);
+      const E = M.E1, per = M.per1, ne = E.length / per, conn = new Uint32Array(ne * 8), kinds = new Uint32Array(ne).fill(M.shell ? per : 10);
       for (let e = 0; e < ne; e++) for (let i = 0; i < per; i++) conn[e * 8 + i] = E[e * per + i];
       R = await SWMeshQ.compute(M.nodes, { conn, kinds }); M.qn = R.nq; M.qf = R.nf;
     }
@@ -222,6 +226,16 @@ function qualWarn() { let bad = 0, inv = 0; MESH.forEach(M => { if (!M.q || (M.i
   return T(`격자 품질: 나쁜 요소 ${bad}개${inv ? ` (뒤집힘 ${inv})` : ''} — 답이 틀릴 수 있습니다. 아래 [격자 보기]를 눌러 품질 색으로 보고 격자를 고치십시오`, `Mesh quality: ${bad} bad element(s)${inv ? ` (${inv} inverted)` : ''} — results may be wrong; use the quality colour view and remesh`); }
 function qualList() { const L = []; MODEL.parts.forEach(p => { const M = MESH.get(p.comp); if (M && M.q) L.push({ name: p.name, ...M.q, verdict: SWMeshQ.verdict(M.q) }); }); const I = MESH.get(IKEY); if (I && I.q && IMP) L.push({ name: IMP.name, ...I.q, verdict: SWMeshQ.verdict(I.q) }); return L; }
 /* 쉘 2차(S6): 모서리 가운데 절점 (Abaqus/CalculiX 순서 1-2-3, 4(1-2) 5(2-3) 6(3-1)) */
+/* 요소 모양 (대표님 12/26 "실제 해석 알고리즘이랑 똑같은 격자"): 쉘은 사각형(S4/S8)이 기본, tri = 삼각형(S3/S6). 파트마다 p.elem, 없으면 MODEL.elem */
+const elemOf = p => { const k = (p && p.elem) || MODEL.elem; return k === 'tri' ? 'tri' : 'quad'; };
+/* 사각형 쉘 2차(S8): 꼭짓점 1~4, 가운데 5(1-2) 6(2-3) 7(3-4) 8(4-1) + 그림용 요소 변 */
+function quad8(M) {
+  const N = M.nodes, Q = M.quads, nq = Q.length / 4, X = Array.from(N), mid = new Map(), q8 = new Uint32Array(nq * 8), be = new Uint32Array(nq * 8);
+  for (let e = 0; e < nq; e++) { for (let k = 0; k < 4; k++) q8[e * 8 + k] = Q[e * 4 + k];
+    for (let k = 0; k < 4; k++) { const a = Q[e * 4 + k], b = Q[e * 4 + (k + 1) % 4], key = a < b ? a * 4194304 + b : b * 4194304 + a; let m = mid.get(key); be[e * 8 + k * 2] = a; be[e * 8 + k * 2 + 1] = b;
+      if (m == null) { m = X.length / 3; X.push((N[a * 3] + N[b * 3]) / 2, (N[a * 3 + 1] + N[b * 3 + 1]) / 2, (N[a * 3 + 2] + N[b * 3 + 2]) / 2); mid.set(key, m); } q8[e * 8 + 4 + k] = m; } }
+  M.nodes2 = new Float64Array(X); M.quad8 = q8; M.bedge = be;
+}
 function shellQuad(M) {
   const N = M.nodes, B = M.btri, nb = B.length / 3, X = Array.from(N), mid = new Map(), t6 = new Uint32Array(nb * 6);
   for (let f = 0; f < nb; f++) { for (let k = 0; k < 3; k++) t6[f * 6 + k] = B[f * 3 + k];
@@ -343,14 +357,27 @@ const SHOWNM = () => ({ 1: T("면+선", "faces+edges"), 3: T("면만", "faces on
 const SHOWKEY = { both: 1, faces: 3, face: 3, quality: 4, q: 4, edges: 2, edge: 2, lines: 2, hidden: 0, hide: 0, off: 0, "면+선": 1, "면만": 3, "품질": 4, "선만": 2, "숨김": 0 };
 function femBar() { if (!window.SWMeshBar) return; if (!FEM_ON) return SWMeshBar.clear("fem");
   const L = MESH.size ? qualList() : [], rank = { ok: 0, warn: 1, bad: 2, inverted: 3 }, w = L.reduce((g, q) => (rank[q.verdict] > rank[g] ? q.verdict : g), "ok");
-  SWMeshBar.set({ owner: "fem", label: SHOWNM()[SHOW], title: T("누를 때마다 면+선 → 면만 → 품질 색 → 선만 → 숨김 (글 명령: mesh view)", "Cycles faces+edges → faces only → quality colour → edges only → hidden (command: mesh view)"), onNext: () => ACT.fem_show(), cur: ({ 1: 'both', 3: 'faces', 4: 'quality', 2: 'edges', 0: 'hidden' })[SHOW], onSet: k => showSet(k),
+  SWMeshBar.set({ owner: "fem", elem: ELV, label: SHOWNM()[SHOW], title: T("누를 때마다 면+선 → 면만 → 품질 색 → 선만 → 숨김 (글 명령: mesh view)", "Cycles faces+edges → faces only → quality colour → edges only → hidden (command: mesh view)"), onNext: () => ACT.fem_show(), cur: ({ 1: 'both', 3: 'faces', 4: 'quality', 2: 'edges', 0: 'hidden' })[SHOW], onSet: k => showSet(k),
     grade: L.length ? w : "", info: L.length ? L.map(q => q.name + " " + SWMeshQ.short(q)).join(" · ") : (MESH.size ? "" : T("격자 생성 전", "not meshed")), infoTitle: L.map(q => q.name + ": " + SWMeshQ.text(q)).join("\n") }); }
+/* 요소 모양 보기 단추(mesh_elemview)·글쇠 Q·글 명령 mesh elemview: 솔버 요소 변 ↔ 그림용 삼각형 분할 */
+function elemKinds() { const s = new Set(); MESH.forEach((M, k) => { if (M.imported) { if (IMP && IMP.ty) s.add(String(IMP.ty)); } else s.add(M.quad ? 'S4' : M.shell ? 'S3' : 'C3D4'); }); return [...s]; }
+function elemView(v) { const k = String(v == null ? '' : v).toLowerCase(); ELV = /^(on|elem|element|quad|요소|켜기|1|true)$/.test(k) ? true : /^(off|tri|triangle|삼각형|끄기|0|false)$/.test(k) ? false : !ELV; markBars(); draw();
+  const tri = [...MESH.values()].some(M => !M.imported && !M.quad), ty = elemKinds().join(', ');
+  const msg = ELV ? T('요소 모양 보기: 솔버가 푸는 요소 그대로', 'Element view: elements as solved') + (ty ? ' (' + ty + ')' : '') + (tri ? T(' — 삼각형·사면체로 짠 격자는 솔버도 그대로 풉니다. 쉘을 사각형으로 풀려면 mesh elem quad 뒤 격자를 다시 만드십시오', ' — triangle/tet meshes are solved as such; for quad shells use mesh elem quad and remesh') : '') : T('삼각형 분할 보기: 화면에 그릴 때 쓰는 삼각형까지 보임 (솔버 요소 아님)', 'Triangle view: display triangulation (not the solver elements)');
+  tell(msg); return msg; }
+function elemSet(kind, nm) { const k = /^(tri|triangle|s3|삼각형)$/i.test(String(kind || '')) ? 'tri' : /^(quad|s4|사각형)$/i.test(String(kind || '')) ? 'quad' : null;
+  if (!k) return T('쉘 요소 모양: ', 'shell element shape: ') + (MODEL.parts.map(p => p.name + ' ' + elemOf(p)).join(', ') || elemOf(null));
+  const key = nm && String(nm).toLowerCase(), P = MODEL.parts.filter(p => !key || /^(all|전부)$/.test(key) || p.name.toLowerCase() === key || p.name.toLowerCase().split(' (')[0] === key);
+  if (key && !P.length) throw new Error(T('파트 없음: ', 'no part: ') + nm);
+  if (!key || /^(all|전부)$/.test(key)) MODEL.elem = k; P.forEach(p => { const o = elemOf(p); p.elem = k; const M = MESH.get(p.comp); if (o !== k && M && M.shell) M.stale = true; }); saveLS(); redrawTree();
+  return T(`쉘 요소 모양 = ${k === 'quad' ? '사각형(S4·S8)' : '삼각형(S3·S6)'} — mesh make 로 다시 격자`, `shell element shape = ${k} — remesh with mesh make`); }
 function showSet(m) { const k = typeof m === "number" ? m : SHOWKEY[String(m || "").toLowerCase()]; if (k == null || !(k in SHOWNX)) { SHOW = SHOWNX[SHOW]; } else SHOW = k; markBars(); draw(); return SHOWNM()[SHOW]; }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
     b.classList.toggle('on', (n === 'fem_show' && SHOW > 0) || TOOL === n || (n === 'fem_result' && !!RES));
     const ic = icName(n); b.setAttribute('aria-label', T(ic[0], ic[1])); b.title = T(ic[0], ic[1]) + (n === 'fem_def' ? ' — ' + physName() : '');
     if (n === 'fem_def') b.dataset.badge = FEM_ON && FEM_MODE === 'ana' ? T(...(PHYSBADGE[phys()] || PHYSBADGE.static)) : ''; });
+  document.querySelectorAll('.ib[data-n="mesh_elemview"]').forEach(b => b.classList.toggle('on', ELV));
   femBar();
 }
 function enterFem() {
@@ -413,7 +440,7 @@ function buildFemTree() {
     r.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('격자 크기...', 'Mesh Size...'), fn: () => sizeDlg(p) }, { label: T('이 파트만 격자 생성', 'Mesh This Part'), fn: () => doMesh([p]) }, { sep: true }, { label: T('FEM 에서 빼기', 'Remove from FEM'), fn: () => delPart(p) }], e.clientX, e.clientY); };
     return li; });
   group('mesh', 'Mesh', GL.grp, P.filter(p => MESH.has(p.comp)), p => { const M = MESH.get(p.comp), s = M.st;
-    const [li, r] = rowEl('k-femm' + (M.stale ? ' femstale' : ''), esc(p.name) + (M.shell ? ' Shell Mesh (' + T('두께 ', 't ') + (p.t || 1) + ' mm)' : ' Tetra Mesh'), GL.mesh, false, 'm:' + p.comp, (M.stale ? T('⚠ 파트가 바뀜 — 다시 생성 · ', '⚠ part changed — remesh · ') : '') + `${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])} · ${T('요소', 'elem')} ${fmtN(s[1])} · ${etype(M)}${M.shell ? ' t ' + (p.t || 1) + ' mm' : ''} · ${M.q ? SWMeshQ.short(M.q) : 'q ' + s[3].toFixed(2)}${M.shell ? '' : ' · ' + methShort(M.meth)}`); r.title = (M.shell ? '' : T('격자 방식: ', 'Meshing: ') + methName(M.meth) + '\n') + (M.q ? SWMeshQ.text(M.q) : '');
+    const [li, r] = rowEl('k-femm' + (M.stale ? ' femstale' : ''), esc(p.name) + (M.shell ? (M.quad ? ' Quad' : ' Tri') + ' Shell Mesh (' + T('두께 ', 't ') + (p.t || 1) + ' mm)' : ' Tetra Mesh'), GL.mesh, false, 'm:' + p.comp, (M.stale ? T('⚠ 파트가 바뀜 — 다시 생성 · ', '⚠ part changed — remesh · ') : '') + `${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])} · ${T('요소', 'elem')} ${fmtN(s[1])} · ${etype(M)}${M.shell ? ' t ' + (p.t || 1) + ' mm' : ''} · ${M.q ? SWMeshQ.short(M.q) : 'q ' + s[3].toFixed(2)}${M.shell ? '' : ' · ' + methShort(M.meth)}`); r.title = (M.shell ? '' : T('격자 방식: ', 'Meshing: ') + methName(M.meth) + '\n') + (M.q ? SWMeshQ.text(M.q) : '');
     r.onclick = e => { e.stopPropagation(); pick({ k: 'mesh', id: 'm:' + p.comp, comp: p.comp }); }; return li; }, MS.length ? null : T('격자 생성 전', 'not meshed'));
   group('loc', 'Local Sizes', GL.grp, MODEL.locals, l => item(l, GL.loc, `r ${l.r} · h ${l.h}`, () => localDlg(l)));
   // 읽은 .inp 의 구속·하중·결합도 같은 묶음에 (대표님 12/15 "위쪽 속성과 통합")
@@ -732,10 +759,11 @@ function sizeDlg(p) {
     + inp('h', T('요소 크기 h ', 'Element size h '), p.h || '', 'mm') + inp('hmin', T('최소 크기 ', 'Min size '), p.hmin || '', 'mm') + inp('grow', T('성장비 ', 'Growth '), p.grow, '')
     + `<hr><span class="u">${T('소재: ', 'Material: ')}${esc(p.matRef || p.mat || '–')} — ${T('[소재] 단추에서 정의·적용', 'define and apply with the [Material] button')}</span>`
     + `<hr>` + inp('t', T('쉘 두께 t ', 'Shell thickness t '), p.t || 1, T('mm (두께 없는 면일 때)', 'mm (surfaces only)')) + `<label><input type="checkbox" data-k="fs"${p.forceShell ? ' checked' : ''}> ${T('닫힌 형상도 겉면 쉘로', 'Mesh closed bodies as surface shell')}</label>`
+    + `<br><label>${T('쉘 요소 모양 ', 'Shell element shape ')}<select data-k="elem"><option value="quad"${elemOf(p) === 'quad' ? ' selected' : ''}>${T('사각형 S4·S8 (기본 — 성형·쉘 솔버와 같은 요소)', 'Quadrilateral S4/S8 (default)')}</option><option value="tri"${elemOf(p) === 'tri' ? ' selected' : ''}>${T('삼각형 S3·S6', 'Triangle S3/S6')}</option></select></label>`
     + `<hr><label>${T('격자 방식 ', 'Meshing method ')}<select data-k="meth"><option value="bf"${p.meth !== 'fill' ? ' selected' : ''}>${T('경계 우선 — 테두리·모서리를 그대로 따라감 (기본)', 'Boundary first — follows edges exactly (default)')}</option><option value="fill"${p.meth === 'fill' ? ' selected' : ''}>${T('안에서 채우기 — 빠름, 모서리가 조금 깎임', 'Fill from inside — fast, edges slightly chamfered')}</option></select></label><br>`
-    + `<label>${T('요소 차수 ', 'Order ')}<select data-k="order"><option value="2"${MODEL.order === 2 ? ' selected' : ''}>${T('2차', '2nd')} (C3D10 · ${T('쉘', 'shell')} S6)</option><option value="1"${MODEL.order === 1 ? ' selected' : ''}>${T('1차', '1st')} (C3D4 · ${T('쉘', 'shell')} S3)</option></select></label>`
+    + `<label>${T('요소 차수 ', 'Order ')}<select data-k="order"><option value="2"${MODEL.order === 2 ? ' selected' : ''}>${T('2차', '2nd')} (C3D10 · ${T('쉘', 'shell')} S8·S6)</option><option value="1"${MODEL.order === 1 ? ' selected' : ''}>${T('1차', '1st')} (C3D4 · ${T('쉘', 'shell')} S4·S3)</option></select></label>`
     + inp('maxel', T('요소 수 상한 ', 'Max elements '), MODEL.maxel, ''),
-    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked; const om = p.meth; p.meth = val(b, 'meth') === 'fill' ? 'fill' : 'bf'; if (om !== p.meth && MESH.get(p.comp)) MESH.get(p.comp).stale = true;
+    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked; const om = p.meth; p.meth = val(b, 'meth') === 'fill' ? 'fill' : 'bf'; if (om !== p.meth && MESH.get(p.comp)) MESH.get(p.comp).stale = true; { const oe = elemOf(p); p.elem = val(b, 'elem') === 'tri' ? 'tri' : 'quad'; const Mq = MESH.get(p.comp); if (oe !== p.elem && Mq && Mq.shell) Mq.stale = true; }
       MODEL.order = +val(b, 'order') === 1 ? 1 : 2; MODEL.maxel = Math.max(1000, num(val(b, 'maxel'), MODEL.maxel)); saveLS(); redrawTree(); });
 }
 ACT.fem_size = () => sizeDlg(MODEL.parts.find(x => x.comp === selComp()) || null);
@@ -850,7 +878,7 @@ async function doMesh(list) {
       const eStl = await engineMesh(p.comp); if (!eStl || eStl.length < 84 + 50) { log.push(p.name + T(': 형상이 없어 건너뜀', ': no geometry, skipped')); continue; }
       const M = await meshPart(p), s = M.st;
       if (M.meth === 2) log.push(p.name + T(': 경계 우선이 안 되어 안에서 채우기로 만들었습니다', ': boundary-first failed, used fill-from-inside'));
-      log.push(`${p.name} [${M.shell ? T('쉘', 'shell') : methName(M.meth)}]: ${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])}, ${T('요소', 'elements')} ${fmtN(s[1])}, ${M.q ? SWMeshQ.short(M.q) + ', AR ' + T('평균 ', 'avg ') + M.q.aravg.toFixed(2) : 'q_min ' + s[3].toFixed(3) + ' q_avg ' + s[4].toFixed(3)}, ${T('세분', 'refine')} ${s[8]}${T('회', 'x')}, ${(M.ms / 1000).toFixed(1)} s${s[9] ? T(' (요소 수 한도로 h 키움 → ', ' (h enlarged to ') + s[7].toPrecision(3) + ')' : ''}${s[10] ? T(' · 요소 수 상한 도달', ' · element cap reached') : ''}`);
+      log.push(`${p.name} [${M.shell ? T('쉘', 'shell') : methName(M.meth)}]: ${T('절점', 'nodes')} ${fmtN(ORD2() ? M.nodes2.length / 3 : s[0])}, ${T('요소', 'elements')} ${fmtN(s[1])}, ${M.q ? SWMeshQ.short(M.q) + ', AR ' + T('평균 ', 'avg ') + M.q.aravg.toFixed(2) : 'q_min ' + s[3].toFixed(3) + ' q_avg ' + s[4].toFixed(3)}, ${T('세분', 'refine')} ${s[8]}${T('회', 'x')}, ${(M.ms / 1000).toFixed(1)} s${s[9] ? T(' (요소 수 한도로 h 키움 → ', ' (h enlarged to ') + s[7].toPrecision(3) + ')' : ''}${s[10] ? T(' · 요소 수 상한 도달', ' · element cap reached') : ''}`);
     }
     if (CONF) await meshConformal(list, log);
     saveLS(); const dg = viewDiag(), qw = qualWarn(); tell(T('격자 생성 끝 — ', 'Mesh done — ') + log.join(' | ') + (qw ? ' ⚠ ' + qw : '') + (dg ? ' ⚠ ' + dg : '')); try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
@@ -899,7 +927,7 @@ function idealCheck(P) {
     if (id === 'axisym' && xmin < -1e-6) throw new Error(T('축대칭은 x ≥ 0 (x = 반지름) 이어야 합니다 — ', 'axisymmetric needs x ≥ 0 (x = radius) — ') + p.name); });
 }
 function buildInp() {
-  const L = [], o2 = MODEL.order === 2 && phys() !== 'em_static', D = MODEL.def, solver = MODEL.solver || 'ccx';
+  const L = [], o2 = ORD2() && phys() !== 'em_static', D = MODEL.def, solver = MODEL.solver || 'ccx';
   const P = MODEL.parts.filter(p => MESH.has(p.comp));
   if (!P.length) throw new Error(T('격자가 없습니다', 'No mesh'));
   const sname = s => String(s).replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'X';
@@ -913,6 +941,7 @@ function buildInp() {
   if (TH && anyShell && !is2) throw new Error(T('열전달은 고체(3D) 격자나 2D 면 격자만 됩니다 — 쉘 열전달은 AI 에게', 'heat transfer needs a solid or 2D mesh — shell heat transfer: ask the AI'));
   // CalculiX(ccx 2.21) 문법 — 자체 포트란 솔버 swx_fem 도 같은 글을 읽음(같은 키워드 부분 집합)
   L.push('*HEADING', `Starworks StarCAD Craft FEM export  ${new Date().toISOString()}  model ${MODEL.name}  product ${PROD}`);
+  if (MODEL.order === 2 && !ORD2() && phys() === 'nonlinear') L.push('** ' + T('비선형 + 사각형 격자: 솔버가 푸는 1차 사각형으로 냄 (2차 사각형은 아직 못 풂)', 'nonlinear + quad mesh: written as 1st-order quads (the solver has no 2nd-order quad yet)'));
   const IW = idealAdvice(P); IW.forEach(w => L.push('** ' + T('확인: ', 'check: ') + w));   // 12/25 2D 유형이 형상과 맞는지 (막지 않음)
   L.push('** 문법 / Syntax: CalculiX ccx 2.21 (.inp, Abaqus 계열). 단위 / Units: mm, N, MPa, t (tonne)');
   L.push(`** 해석 모듈 / Solver: ${SOLVERS[solver][0]}`);
@@ -934,9 +963,9 @@ function buildInp() {
     for (let i = 0; i < X.length / 3; i++) L.push(`${b + i + 1}, ${X[i * 3].toFixed(6)}, ${X[i * 3 + 1].toFixed(6)}, ${X[i * 3 + 2].toFixed(6)}`); });
   if (AIR) { const X = AIR.nodes, b = airB.n; L.push(`** air box: nodes ${b + 1} ~ ${b + X.length / 3}`); for (let i = 0; i < X.length / 3; i++) L.push(`${b + i + 1}, ${X[i * 3].toFixed(6)}, ${X[i * 3 + 1].toFixed(6)}, ${X[i * 3 + 2].toFixed(6)}`); }
   P.forEach(p => { const M = MESH.get(p.comp), bb = base.get(p.comp), es = 'E_' + sname(p.name);
-    L.push(`*ELEMENT, TYPE=${eTy(is2 ? ID2 + (o2 ? 6 : 3) : o2 ? M.ty2 : M.ty1)}, ELSET=${es}`);
+    L.push(`*ELEMENT, TYPE=${eTy(is2 ? ID2 + (M.quad ? (o2 ? 8 : 4) : (o2 ? 6 : 3)) : o2 ? M.ty2 : M.ty1)}, ELSET=${es}`);
     const per = o2 ? M.per2 : M.per1, A = o2 ? M.E2 : M.E1;
-    const X0 = o2 ? M.nodes2 : M.nodes, ord = is2 ? (per === 6 ? [0, 2, 1, 5, 4, 3] : [0, 2, 1]) : null;   // 2D 요소는 반시계 방향이어야 함 → 넓이가 음수면 뒤집음
+    const X0 = o2 ? M.nodes2 : M.nodes, ord = is2 ? (per === 8 ? [0, 3, 2, 1, 7, 6, 5, 4] : per === 4 ? [0, 3, 2, 1] : per === 6 ? [0, 2, 1, 5, 4, 3] : [0, 2, 1]) : null;   // 2D 요소는 반시계 방향이어야 함 → 넓이가 음수면 뒤집음
     for (let e = 0; e < A.length / per; e++) { const r = [bb.e + e + 1]; let idx = [...Array(per).keys()];
       if (ord) { const a0 = A[e * per], a1 = A[e * per + 1], a2 = A[e * per + 2]; const ar = (X0[a1 * 3] - X0[a0 * 3]) * (X0[a2 * 3 + 1] - X0[a0 * 3 + 1]) - (X0[a2 * 3] - X0[a0 * 3]) * (X0[a1 * 3 + 1] - X0[a0 * 3 + 1]); if (ar < 0) idx = ord; }
       idx.forEach(k => r.push(bb.n + A[e * per + k] + 1)); L.push(r.join(', ')); } });
@@ -991,7 +1020,7 @@ function buildInp() {
     if (!is2) presLines.push(`** ${b.name}: ${TH ? T('열유속', 'heat flux') : T('압력', 'pressure')}`);   // 165번: 스텝 명령이 압력 줄의 조건을 알아보게
     if (is2) { L.push(`** ${b.name}: ${TH ? T('2D 열전달에서는 열유속 대신 열량(절점 세트)을 쓰십시오', 'use heat (node set) in 2D') : T('2D 해석에서는 면 압력 대신 테두리 힘(절점 세트)을 쓰십시오', 'use edge forces (node set) in 2D')}`); return; }
     if (TH) { const fe = faceElems(M); faces.forEach(f => { const r = fe(f); if (r) presLines.push(`${eb + r[0] + 1}, S${r[1]}, ${(+b.qf || 0) * 1e-3}`); }); return; }   // W/m² → mW/mm²
-    if (M.shell) { faces.forEach(f => presLines.push(`${eb + f + 1}, P, ${b.p}`)); return; }
+    if (M.shell) { const es = new Set(); faces.forEach(f => es.add(M.quad ? f >> 1 : f)); [...es].sort((x, y) => x - y).forEach(f => presLines.push(`${eb + f + 1}, P, ${b.p}`)); return; }
     const fe = faceElems(M); faces.forEach(f => { const r = fe(f); if (r) presLines.push(`${eb + r[0] + 1}, P${r[1]}, ${b.p}`); }); });
   const SO = setLinesOut(s => { const bb = base.get(s.comp); if (!bb) return []; const M = MESH.get(s.comp), on = new Set(s.ids), out = new Set(s.ids.map(v => bb.n + v + 1)); if (o2) midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) out.add(bb.n + m + 1); }); return [...out].sort((x, y) => x - y); }, rp + 1, sname);
   L.push(...SO.pre);
@@ -1037,7 +1066,7 @@ function buildInp() {
 function midMap(M) { if (M._mid) return M._mid; const m = new Map(), A = M.E2, per = M.per2, pr = M.mp, nc = M.per1;
   for (let e = 0; e < A.length / per; e++) pr.forEach(([a, b], i) => { const p = A[e * per + a], q = A[e * per + b]; m.set(p < q ? p * 4194304 + q : q * 4194304 + p, A[e * per + nc + i]); }); M._mid = m; return m; }
 function faceElems(M) {   // 겉면 삼각형 → (요소, Abaqus/CalculiX 면 번호 S1~S4)
-  if (M.shell) return f => [f, 1];
+  if (M.shell) return f => [M.quad ? f >> 1 : f, 1];
   if (!M._fe) { const T4 = M.tets, map = new Map(), fl = [[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]];
     const onB = new Uint8Array(M.nodes.length / 3); for (const v of M.btri) onB[v] = 1;
     for (let e = 0; e < T4.length / 4; e++) { let c = 0; for (let k = 0; k < 4; k++) c += onB[T4[e * 4 + k]]; if (c < 3) continue;
@@ -1309,7 +1338,7 @@ function stgWire(box) {
   box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const k = b.dataset.st; if (k === 'folder') { pickResFolder(); return; } if (k === 'graph') { growDlg(); return; } if (k === 'auto' || k === 'p95') { if (!RES) return; if (k === 'auto') { RES.lo = RES.hi = null; } else { const v = []; MESH.forEach(M => { if (M.res) for (const x of M.res) if (isFinite(x)) v.push(x); }); v.sort((a, c) => a - c); RES.lo = null; RES.hi = v.length ? +v[Math.floor(v.length * 0.95)].toPrecision(4) : null; } MESH.forEach(M => { M.gl = null; }); draw(); redrawTree(); resDlg(); return; } if (!STG) return; go(k === 'first' ? 0 : k === 'last' ? STG.list.length - 1 : STG.at + (k === 'next' ? 1 : -1)); });
 }
 function applyRes() {
-  if (!RES) return; const o2 = MODEL.order === 2, ci = RES.cols.indexOf(RES.col), ui = ['ux', 'uy', 'uz'].map(k => RES.cols.indexOf(k));
+  if (!RES) return; const o2 = ORD2(), ci = RES.cols.indexOf(RES.col), ui = ['ux', 'uy', 'uz'].map(k => RES.cols.indexOf(k));
   const mag = RES.col === '|u|' || RES.col === 'umag'; let mn = 1e300, mx = -1e300, off = 0; const byN = new Map(); RES.rows.forEach(r => byN.set(r[0], r));
   const IM = MESH.get(IKEY); if (IM) { const nn = IM.nodes.length / 3, v = new Float32Array(nn).fill(NaN); for (let i = 0; i < nn; i++) { const r = byN.get(IM.ids[i]); if (!r) continue; const x = mag ? Math.hypot(...ui.map(k => (k >= 0 ? r[k] : 0))) : r[ci]; v[i] = x; if (isFinite(x)) { mn = Math.min(mn, x); mx = Math.max(mx, x); } } IM.res = v; IM.gl = null;
     IM.du = null; if (ui[0] >= 0 || ui[1] >= 0) { const du = new Float32Array(nn * 3); let um = 0; for (let i = 0; i < nn; i++) { const r = byN.get(IM.ids[i]); if (!r) continue; for (let k = 0; k < 3; k++) { const x = ui[k] >= 0 ? r[ui[k]] : 0; du[i * 3 + k] = isFinite(x) ? x : 0; } um = Math.max(um, Math.hypot(du[i * 3], du[i * 3 + 1], du[i * 3 + 2])); } IM.du = du; IM.umax = um; } }
@@ -1605,7 +1634,7 @@ function buildGL(comp) {
     let c = FC[f] || C_MESH; if (SHOW === 4 && M.qf) c = SWMeshQ.colorFlag(M.qf[v]); else if (R && !FC[f]) { const x = M.res[v]; c = isFinite(x) ? rainbow((x - rLo()) / ((rHi() - rLo()) || 1)) : [0.6, 0.62, 0.65]; } col[o] = c[0]; col[o + 1] = c[1]; col[o + 2] = c[2]; }
   const es = new Set(), ln = [];
   const addE = (a, b) => { const key = a < b ? a * 4194304 + b : b * 4194304 + a; if (es.has(key)) return; es.add(key); ln.push(N[a * 3], N[a * 3 + 1], N[a * 3 + 2], N[b * 3], N[b * 3 + 1], N[b * 3 + 2]); };
-  if (M.bedge) for (let i = 0; i < M.bedge.length; i += 2) addE(M.bedge[i], M.bedge[i + 1]);
+  if (M.bedge && ELV) for (let i = 0; i < M.bedge.length; i += 2) addE(M.bedge[i], M.bedge[i + 1]);
   else for (let f = 0; f < nb; f++) for (let k = 0; k < 3; k++) { const a = B[f * 3 + k], b = B[f * 3 + (k + 1) % 3], key = a < b ? a * 4194304 + b : b * 4194304 + a; if (es.has(key)) continue; es.add(key); ln.push(N[a * 3], N[a * 3 + 1], N[a * 3 + 2], N[b * 3], N[b * 3 + 1], N[b * 3 + 2]); }
   const mk = (p, c) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const b1 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b1); gl.bufferData(gl.ARRAY_BUFFER, p, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     if (c) { const b2 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b2); gl.bufferData(gl.ARRAY_BUFFER, c, gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0); } else gl.disableVertexAttribArray(1);
@@ -1613,7 +1642,7 @@ function buildGL(comp) {
   if (M.gl) { gl.deleteVertexArray(M.gl.tri.vao); gl.deleteVertexArray(M.gl.lin.vao); }
   M.gl = { tri: mk(pos, col), n: nb * 3, lin: mk(new Float32Array(ln), null), nl: ln.length / 3, sig: glSig(comp) };
 }
-const glSig = comp => JSON.stringify([MODEL.bcs.filter(b => b.comp === comp).map(b => [b.id, b.type, b.seeds]), MODEL.cps.filter(c => c.comp === comp).map(c => [c.id, c.seeds]), SEL && SEL.id, DEF, SHOW === 4 && !!M_Q(comp), PREV && PREV.comp === comp ? PREV.faces.size + ':' + [...PREV.faces].slice(0, 3) : 0, RES && RES.col]);
+const glSig = comp => JSON.stringify([MODEL.bcs.filter(b => b.comp === comp).map(b => [b.id, b.type, b.seeds]), MODEL.cps.filter(c => c.comp === comp).map(c => [c.id, c.seeds]), SEL && SEL.id, DEF, SHOW === 4 && !!M_Q(comp), PREV && PREV.comp === comp ? PREV.faces.size + ':' + [...PREV.faces].slice(0, 3) : 0, RES && RES.col, ELV]);
 const M_Q = comp => { const M = MESH.get(comp); return M && M.qf; };
 let rafQ = false;
 let CAMT = null; function camRetry() { if (CAMT) return; CAMT = setInterval(() => { if (!FEM_ON || ECAM) { clearInterval(CAMT); CAMT = null; if (FEM_ON) draw(); return; } try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { } }, 1000); }
@@ -1760,6 +1789,7 @@ function bindInput() {
   addEventListener('pointerup', e => { if (!dn || e.pointerId !== dn.id) return; const d = dn; dn = null; e.stopPropagation(); e.preventDefault(); if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) clickAt(e.clientX, e.clientY, e.shiftKey, e.ctrlKey || e.metaKey); else if (TOOL === 'fem_nset' && NSEDIT) nsBox(d.x, d.y, e.clientX, e.clientY, e.shiftKey, e.ctrlKey || e.metaKey); }, true);
   ['mousedown', 'mouseup', 'click'].forEach(k => addEventListener(k, e => { if (want(e)) { e.stopPropagation(); e.preventDefault(); } }, true));
   addEventListener('keydown', e => { if (!FEM_ON) return; const tg = e.target; if (tg && /INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return;
+    if ((e.key === 'q' || e.key === 'Q' || e.key === 'ㅂ') && !e.ctrlKey && !e.metaKey && !e.altKey && MESH.size) { e.preventDefault(); e.stopPropagation(); elemView(); return; }
     if (e.key === 'Escape' && TOOL) { e.preventDefault(); e.stopPropagation(); document.querySelector('.dlg')?.remove(); setTool(null); return; }
     if (e.key === 'Delete' && SEL && SEL.k === 'item') { e.preventDefault(); e.stopPropagation(); delItem(SEL.id); }
     else if (e.key === 'Delete' && SEL && SEL.k === 'imp') { e.preventDefault(); e.stopPropagation(); delImp(SEL.i); }
@@ -2428,13 +2458,13 @@ function harmChart(fs, ys, yl, log, marks, col, yfix) {
   return `<svg class="harmsvg" width="${W}" height="${H}" style="background:#fff;border:1px solid #ccd;display:block;margin:4px 0">${g}${mk}<polyline fill="none" stroke="${col}" stroke-width="1.6" points="${pts}"/><line x1="${L}" y1="${H - B}" x2="${W - 20}" y2="${H - B}" stroke="#555"/><line x1="${L}" y1="${Tp}" x2="${L}" y2="${H - B}" stroke="#555"/><text x="${(L + W) / 2}" y="${H - 2}" font-size="10.5" text-anchor="middle">${T('주파수 Hz', 'Frequency Hz')}</text><text x="4" y="11" font-size="10.5">${esc(yl)}</text></svg>`;
 }
 function harmNodeXYZ(id) { let off = 0, out = null; const IM = MESH.get(IKEY); if (IM && IM.ids) { const i = Array.prototype.indexOf.call(IM.ids, id); return i >= 0 ? [IM.nodes[i * 3], IM.nodes[i * 3 + 1], IM.nodes[i * 3 + 2]] : null; }
-  const o2 = MODEL.order === 2; MODEL.parts.filter(p => MESH.has(p.comp)).forEach(p => { const M = MESH.get(p.comp), nn = M.nodes.length / 3, cnt = (o2 ? M.nodes2.length : M.nodes.length) / 3; const i = id - off - 1; if (!out && i >= 0 && i < nn) out = [M.nodes[i * 3], M.nodes[i * 3 + 1], M.nodes[i * 3 + 2]]; off += cnt; }); return out; }
-function harmNodeNear(p) { let off = 0, best = null, bd = 1e300; const IM = MESH.get(IKEY), o2 = MODEL.order === 2;
+  const o2 = ORD2(); MODEL.parts.filter(p => MESH.has(p.comp)).forEach(p => { const M = MESH.get(p.comp), nn = M.nodes.length / 3, cnt = (o2 ? M.nodes2.length : M.nodes.length) / 3; const i = id - off - 1; if (!out && i >= 0 && i < nn) out = [M.nodes[i * 3], M.nodes[i * 3 + 1], M.nodes[i * 3 + 2]]; off += cnt; }); return out; }
+function harmNodeNear(p) { let off = 0, best = null, bd = 1e300; const IM = MESH.get(IKEY), o2 = ORD2();
   const scan = (M, idOf) => { const nn = M.nodes.length / 3; for (let i = 0; i < nn; i++) { const d = (M.nodes[i * 3] - p[0]) ** 2 + (M.nodes[i * 3 + 1] - p[1]) ** 2 + (M.nodes[i * 3 + 2] - p[2]) ** 2; if (d < bd) { bd = d; best = idOf(i); } } };
   if (IM && IM.ids) scan(IM, i => IM.ids[i]); else MODEL.parts.filter(q => MESH.has(q.comp)).forEach(q => { const M = MESH.get(q.comp), o = off; scan(M, i => o + i + 1); off += (o2 ? M.nodes2.length : M.nodes.length) / 3; });
   return best; }
 function harmPick(h, M) { if (!HARM) return; let id = null, bd = 1e300;
-  if (M && M.btri && h.f != null) { let off = 0; const IM = MESH.get(IKEY), o2 = MODEL.order === 2; if (!(IM && IM.ids)) for (const q of MODEL.parts.filter(q => MESH.has(q.comp))) { if (q.comp === h.comp) break; const m = MESH.get(q.comp); off += (o2 ? m.nodes2.length : m.nodes.length) / 3; }
+  if (M && M.btri && h.f != null) { let off = 0; const IM = MESH.get(IKEY), o2 = ORD2(); if (!(IM && IM.ids)) for (const q of MODEL.parts.filter(q => MESH.has(q.comp))) { if (q.comp === h.comp) break; const m = MESH.get(q.comp); off += (o2 ? m.nodes2.length : m.nodes.length) / 3; }
     for (let k = 0; k < 3; k++) { const v = M.btri[h.f * 3 + k], d = Math.hypot(M.nodes[v * 3] - h.p[0], M.nodes[v * 3 + 1] - h.p[1], M.nodes[v * 3 + 2] - h.p[2]); if (d < bd) { bd = d; id = M.ids ? M.ids[v] : off + v + 1; } } }
   if (id == null) id = harmNodeNear(h.p); if (id == null || !HARM.M.at.has(id)) return tell(T('이 자리의 절점은 결과에 없습니다', 'No result at this node'));
   HARM.node = id; if (MODEL.frf) MODEL.frf.out = id; harmDlg(); }
@@ -2492,7 +2522,7 @@ function harmResponse(o) { if (!HARM) throw new Error(T('하모닉 결과가 없
    ext/fem/femcmd.js 가 nsel·nlist·esel·elist·nmodif·cm·d·f·prnsol·get·path·post·cdwrite·cdread 로 씀. */
 const APDL = (() => {
   let NS = null, ES = null, SIG = '';                       // 고른 절점·요소 번호 Set (null = 전부)
-  const o2 = () => MODEL.order === 2 && phys() !== 'em_static';
+  const o2 = () => ORD2() && phys() !== 'em_static';
   function blocks() {
     if (MESH.has(IKEY) && IMP && IMP.all && !MODEL.parts.some(p => MESH.has(p.comp))) return [{ imp: true, comp: IKEY, name: (IMP.name || 'imported').split('/').pop(), M: MESH.get(IKEY) }];
     const L = []; let nb = 0, eb = 0;
@@ -2573,7 +2603,7 @@ const APDL = (() => {
   const resWin = on => { if (on) { if (!RES) throw new Error(T('결과가 없습니다 — analysis solve 먼저', 'no result — analysis solve first')); resDlg(); } else { const w = $id('femwin-res'); if (w) w.remove(); } };
   return { lastFrd: () => LASTFRD, setVolt, steps, setStep, loadResText, rp, couple, amp, couplings: () => { MX(); return MODEL.scps.map(c => ({ name: c.name, set: c.set, rp: c.rp, kind: c.kind, dofs: c.dofs })); }, amps: () => { MX(); return MODEL.amps.map(a => ({ name: a.name, pts: a.pts })); }, rps: () => { MX(); return MODEL.rps.map(r => ({ name: r.name, p: r.p })); }, blocks, eachNode, eachElem, nodeAt, nSel, eSel, nsel, esel, near, resRow, nmodif, cm, setBc, delBc, resWin, nCount, sets: () => setList().map(s => ({ name: s.name, n: s.rp ? 1 : s.ids.length, rp: !!s.rp, inp: !!s.inp })), setN: n => { const s = findSet(n); if (!s) return 0; if (s.rp) return 1; if (s.comp === IKEY || !(MODEL.order === 2 && phys() !== 'em_static')) return s.ids.length; const M = MESH.get(s.comp); if (!M) return s.ids.length; const on = new Set(s.ids); let k = on.size; midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) k++; }); return k; },   /* .inp 에 나가는 세트 절점 수(2차면 양 끝이 든 중간 절점 포함) */ setRaw: n => { const s = findSet(n); return s && !s.rp ? { name: s.name, comp: s.comp, ids: s.ids } : null; }, bcs: () => { MX(); return MODEL.nbcs.map(c => ({ name: c.name, set: c.set, type: c.type, v: c.v, amp: c.amp || '' })); }, res: () => RES && { name: RES.name, cols: RES.cols.filter(c => c !== 'node'), summary: RES.summary || null }, phys: () => phys(), rainbow, range: () => [rLo(), rHi()], resCol: () => RES && RES.col, redraw: () => draw(), isSel: () => (check(), NS != null), isESel: () => (check(), ES != null) };
 })();
-window.SWFem = { apdl: APDL, em: { solve: () => emSolve(), summary: () => EMSUM, last: () => LASTEM, save: w => emSave(w), text: () => (LASTEM ? emText(JSON.parse(LASTEM.files["result.json"] || "{}")) : "") }, harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; if (k === 'shell' && +MODEL.thick > 0) MODEL.parts.forEach(p => { if (p.t !== +MODEL.thick) { p.t = +MODEL.thick; const M = MESH.get(p.comp); if (M) M.stale = true; } }); saveLS(); redrawTree(); }   /* 12/25 164번: 쉘 두께는 파트 p.t 로 (전에는 MODEL.thick 만 바뀌어 1 mm 로 풀림) */ return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '', warn: idealAdvice() }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matFind: matLibFind, matSearch, matCard, matInfo, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+window.SWFem = { apdl: APDL, em: { solve: () => emSolve(), summary: () => EMSUM, last: () => LASTEM, save: w => emSave(w), text: () => (LASTEM ? emText(JSON.parse(LASTEM.files["result.json"] || "{}")) : "") }, harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; if (k === 'shell' && +MODEL.thick > 0) MODEL.parts.forEach(p => { if (p.t !== +MODEL.thick) { p.t = +MODEL.thick; const M = MESH.get(p.comp); if (M) M.stale = true; } }); saveLS(); redrawTree(); }   /* 12/25 164번: 쉘 두께는 파트 p.t 로 (전에는 MODEL.thick 만 바뀌어 1 mm 로 풀림) */ return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '', warn: idealAdvice() }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matFind: matLibFind, matSearch, matCard, matInfo, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), elemView: v => elemView(v), elem: (k, nm) => elemSet(k, nm), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: () => { redrawTree(); draw(); },

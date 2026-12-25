@@ -61,8 +61,9 @@
     // V233.116: 메쉬 보기 5개는 펼침 단추 하나(대표 = 지금 보기). 보기가 바뀌면 막대를 다시 그려 대표 아이콘을 바꿈
     const fb = document.querySelector('.ib.hasfly[data-n^="mesh_v_"]');
     if (fb && CUR && CUR.cur && fb.dataset.n !== 'mesh_v_' + CUR.cur && typeof window.bars === 'function') { window.bars(); return; }
-    document.querySelectorAll('.ib[data-n^="mesh_v_"]').forEach(b => b.classList.toggle('on', !!(CUR && CUR.cur && b.dataset.n === 'mesh_v_' + CUR.cur))); }
-  if (!document.getElementById('swmeshcss')) { const st = document.createElement('style'); st.id = 'swmeshcss'; st.textContent = 'body:not(.swmesh) .ib[data-n^="mesh_v_"]{display:none!important}'; document.head.append(st); }
+    document.querySelectorAll('.ib[data-n^="mesh_v_"]').forEach(b => b.classList.toggle('on', !!(CUR && CUR.cur && b.dataset.n === 'mesh_v_' + CUR.cur)));
+    document.querySelectorAll('.ib[data-n="mesh_elemview"]').forEach(b => b.classList.toggle('on', !!(CUR && CUR.elem))); }   // 12/26 요소 모양 보기(솔버 요소 그대로)가 켜져 있음
+  if (!document.getElementById('swmeshcss')) { const st = document.createElement('style'); st.id = 'swmeshcss'; st.textContent = 'body:not(.swmesh) .ib[data-n^="mesh_v_"],body:not(.swmesh) .ib[data-n="mesh_elemview"]{display:none!important}'; document.head.append(st); }
   let MO = null; const watch = () => { const t = document.getElementById('btb'); if (!t || MO) return; MO = new MutationObserver(() => { if (OWNER) requestAnimationFrame(paint); }); MO.observe(t, { childList: true, subtree: true }); };   // 막대를 다시 그려도 켜짐 유지
   function view(k) { if (!CUR || KEYS.indexOf(k) < 0) return false; if (CUR.onSet) { try { CUR.onSet(k); } catch (e) { } return true; }
     for (let i = 0; i < 6 && CUR && CUR.cur !== k && CUR.onNext; i++) { try { CUR.onNext(); } catch (e) { break; } } return true; }
