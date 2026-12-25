@@ -29,3 +29,5 @@ for (const line of src.split('\n')) {
 }
 fs.writeFileSync(path.join(root, 'install.ps1'), head + out.join('\n').replace(/^\n+/, ''));
 console.log('install.ps1', fs.statSync(path.join(root, 'install.ps1')).size, 'bytes');
+const { makeDocs } = await import('./docs.mjs');
+console.log('docs', makeDocs(root), 'programs');

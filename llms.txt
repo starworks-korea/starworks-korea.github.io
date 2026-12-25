@@ -1,0 +1,25 @@
+# STAR Works (Star CAD Craft)
+
+> Korean engineering company site. Free Star CAD Craft programs (3D CAD with analysis, 2D CAD CAM, robot simulators, viewers, HWP/Word/Excel/PowerPoint editors) that run in the browser or install for offline use on Windows, macOS and Linux.
+
+## Install
+
+- [Install guide for people and AI assistants](https://starworks-korea.github.io/install.md): program ids and one-line install, update, check and uninstall commands per OS
+- [Install list as JSON](https://starworks-korea.github.io/install.json): the same, machine-readable
+- [Connect AI apps to the CAD (MCP)](https://starworks-korea.github.io/tools/starcad-mcp/AI-INSTALL.md)
+
+## Programs
+
+- [Tools page](https://starworks-korea.github.io/tools.html): open each program in the browser or download installers
+- Star CAD Craft CAD: 3D modelling and analysis. Only AI chat needs internet (id `cad`)
+- Doosan A0509 robot simulator: Cobot practice and review (id `robot-a0509`)
+- EPSON T6-B602S robot simulator: SCARA practice and review (id `robot-t6b602s`)
+- Star CAD Craft 2D CAD CAM: Draw and edit DWG · DXF, toolpaths and NC (id `2d-cam`)
+- Star CAD Craft CAM (engraver): RichAuto coupon machining NC (id `cam-engraver`)
+- Star CAD Craft viewer: View DWG · DXF · STEP · STL (id `viewer`)
+- Star CAD Craft office viewer: View only: HWP · Word · Excel · PDF (id `office-viewer`)
+- Star CAD Craft converter (Word to HWPX): Convert DOCX to HWPX (id `word-to-hwpx`)
+- Star CAD Craft HWP editor: Create, edit and save HWP · HWPX (id `hwp-editor`)
+- Star CAD Craft Word editor: Create, edit and save DOCX (id `word-editor`)
+- Star CAD Craft Excel editor: Create, edit and save XLSX (id `excel-editor`)
+- Star CAD Craft PowerPoint editor: Create, edit and save PPTX (id `powerpoint-editor`)

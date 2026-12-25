@@ -1,0 +1,470 @@
+{
+  "schema": "starworks-install/1",
+  "about": "STAR Works / Star CAD Craft offline programs. Each runs on this computer (127.0.0.1) and opens in Chrome; files never leave the computer.",
+  "homepage": "https://starworks-korea.github.io/tools.html",
+  "guide": "https://starworks-korea.github.io/install.md",
+  "latestRelease": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest",
+  "checksums": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/SHA256SUMS.txt",
+  "updates": "Rebuilt automatically every day at 03:00 KST when a program changes. Running an install line again installs the newest edition over the old one; user files are kept.",
+  "aiConnection": {
+    "what": "Connects AI apps (Claude, Codex, Gemini CLI, Cursor) to Star CAD Craft CAD through MCP",
+    "guide": "https://starworks-korea.github.io/tools/starcad-mcp/AI-INSTALL.md",
+    "note": "After installing cad or all, the install line asks y/N. Add \"ai\" to connect without asking or \"noai\" to skip (Windows: & ([scriptblock]::Create((irm https://starworks-korea.github.io/install.ps1))) StarCAD-CAD ai)."
+  },
+  "programs": [
+    {
+      "id": "all",
+      "name": "All STAR Works programs",
+      "nameKo": "스타웍스 프로그램 전체",
+      "use": "Every program below, one install",
+      "useKo": "아래 프로그램 전부",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/all.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarWorks-Offline-Windows.exe",
+          "silentInstall": "\"StarWorks-Offline-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\all",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/all.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarWorks-Offline-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/all",
+          "uninstall": "sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/all.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starworks-all",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarWorks-Offline-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/all   (apt: /opt/starworks/www/__installed/all)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh --everything   (apt: sudo apt remove 'starcad-*' 'starworks-*')"
+        }
+      }
+    },
+    {
+      "id": "cad",
+      "name": "Star CAD Craft CAD",
+      "nameKo": "스타캐드 크래프트 CAD",
+      "use": "3D modelling and analysis. Only AI chat needs internet",
+      "useKo": "3D 모델링, 해석. AI 대화만 인터넷이 필요합니다",
+      "opens": "/tools/cadpro/index.html",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/cad.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAD-Windows.exe",
+          "silentInstall": "\"StarCAD-CAD-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\cad",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-cad.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/cad.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAD-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/cad",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/cad.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-cad",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAD-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/cad   (apt: /opt/starworks/www/__installed/cad)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh cad   (apt: sudo apt remove starcad-cad)"
+        }
+      }
+    },
+    {
+      "id": "robot-a0509",
+      "name": "Doosan A0509 robot simulator",
+      "nameKo": "두산 A0509 로봇 시뮬레이터",
+      "use": "Cobot practice and review",
+      "useKo": "협동 로봇 연습, 검토",
+      "opens": "/tools/robot/a0509.html",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/robot-a0509.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Robot-A0509-Windows.exe",
+          "silentInstall": "\"StarCAD-Robot-A0509-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\a0509",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-a0509.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/robot-a0509.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Robot-A0509-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/a0509",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/robot-a0509.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-robot-a0509",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Robot-A0509-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/a0509   (apt: /opt/starworks/www/__installed/a0509)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh a0509   (apt: sudo apt remove starcad-robot-a0509)"
+        }
+      }
+    },
+    {
+      "id": "robot-t6b602s",
+      "name": "EPSON T6-B602S robot simulator",
+      "nameKo": "엡손 T6-B602S 로봇 시뮬레이터",
+      "use": "SCARA practice and review",
+      "useKo": "스카라 로봇 연습, 검토",
+      "opens": "/tools/robot/t6b602s.html",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/robot-t6b602s.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Robot-T6B602S-Windows.exe",
+          "silentInstall": "\"StarCAD-Robot-T6B602S-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\t6b602s",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-t6b602s.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/robot-t6b602s.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Robot-T6B602S-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/t6b602s",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/robot-t6b602s.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-robot-t6b602s",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Robot-T6B602S-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/t6b602s   (apt: /opt/starworks/www/__installed/t6b602s)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh t6b602s   (apt: sudo apt remove starcad-robot-t6b602s)"
+        }
+      }
+    },
+    {
+      "id": "2d-cam",
+      "name": "Star CAD Craft 2D CAD CAM",
+      "nameKo": "스타캐드 크래프트 2D CAD CAM",
+      "use": "Draw and edit DWG · DXF, toolpaths and NC",
+      "useKo": "DWG · DXF 도면 작성·편집·저장, 가공 경로와 NC",
+      "opens": "/starworks-2dcad/?cam=split",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/2d-cam.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-2D-CAM-Windows.exe",
+          "silentInstall": "\"StarCAD-2D-CAM-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\cad2d",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-cad2d.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/2d-cam.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-2D-CAM-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/cad2d",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/2d-cam.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-2d-cam",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-2D-CAM-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/cad2d   (apt: /opt/starworks/www/__installed/cad2d)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh cad2d   (apt: sudo apt remove starcad-2d-cam)"
+        }
+      }
+    },
+    {
+      "id": "cam-engraver",
+      "name": "Star CAD Craft CAM (engraver)",
+      "nameKo": "스타캐드 크래프트 CAM (조각기)",
+      "use": "RichAuto coupon machining NC",
+      "useKo": "RichAuto 시편 가공 NC",
+      "opens": "/coupon-tool/cam.html",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/cam-engraver.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAM-Engraver-Windows.exe",
+          "silentInstall": "\"StarCAD-CAM-Engraver-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\cam",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-cam.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/cam-engraver.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAM-Engraver-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/cam",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/cam-engraver.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-cam-engraver",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAM-Engraver-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/cam   (apt: /opt/starworks/www/__installed/cam)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh cam   (apt: sudo apt remove starcad-cam-engraver)"
+        }
+      }
+    },
+    {
+      "id": "viewer",
+      "name": "Star CAD Craft viewer",
+      "nameKo": "스타캐드 크래프트 뷰어",
+      "use": "View DWG · DXF · STEP · STL",
+      "useKo": "DWG · DXF · STEP · STL 보기",
+      "opens": "/tools/sw_viewer.html",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/viewer.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Viewer-Windows.exe",
+          "silentInstall": "\"StarCAD-Viewer-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\viewer",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-viewer.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/viewer.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Viewer-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/viewer",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/viewer.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-viewer",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Viewer-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/viewer   (apt: /opt/starworks/www/__installed/viewer)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh viewer   (apt: sudo apt remove starcad-viewer)"
+        }
+      }
+    },
+    {
+      "id": "office-viewer",
+      "name": "Star CAD Craft office viewer",
+      "nameKo": "스타캐드 크래프트 오피스 뷰어",
+      "use": "View only: HWP · Word · Excel · PDF",
+      "useKo": "한글 · 워드 · 엑셀 · PDF 보기 전용",
+      "opens": "/tools/office/doc_viewer.html",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/office-viewer.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Office-Viewer-Windows.exe",
+          "silentInstall": "\"StarCAD-Office-Viewer-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\docview",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-docview.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/office-viewer.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Office-Viewer-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/docview",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/office-viewer.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-office-viewer",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Office-Viewer-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/docview   (apt: /opt/starworks/www/__installed/docview)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh docview   (apt: sudo apt remove starcad-office-viewer)"
+        }
+      }
+    },
+    {
+      "id": "word-to-hwpx",
+      "name": "Star CAD Craft converter (Word to HWPX)",
+      "nameKo": "스타캐드 크래프트 변환 (워드→한글)",
+      "use": "Convert DOCX to HWPX",
+      "useKo": "DOCX를 HWPX로 변환",
+      "opens": "/tools/convert/docx2hwpx.html",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/word-to-hwpx.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Word-to-HWPX-Windows.exe",
+          "silentInstall": "\"StarCAD-Word-to-HWPX-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\convert",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-convert.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/word-to-hwpx.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Word-to-HWPX-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/convert",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/word-to-hwpx.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-word-to-hwpx",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Word-to-HWPX-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/convert   (apt: /opt/starworks/www/__installed/convert)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh convert   (apt: sudo apt remove starcad-word-to-hwpx)"
+        }
+      }
+    },
+    {
+      "id": "hwp-editor",
+      "name": "Star CAD Craft HWP editor",
+      "nameKo": "스타캐드 크래프트 한글 편집기",
+      "use": "Create, edit and save HWP · HWPX",
+      "useKo": "HWP · HWPX 작성, 편집, 저장",
+      "opens": "/tools/hwp/",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/hwp-editor.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-HWP-Editor-Windows.exe",
+          "silentInstall": "\"StarCAD-HWP-Editor-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\hwp",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-hwp.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/hwp-editor.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-HWP-Editor-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/hwp",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/hwp-editor.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-hwp-editor",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-HWP-Editor-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/hwp   (apt: /opt/starworks/www/__installed/hwp)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh hwp   (apt: sudo apt remove starcad-hwp-editor)"
+        }
+      }
+    },
+    {
+      "id": "word-editor",
+      "name": "Star CAD Craft Word editor",
+      "nameKo": "스타캐드 크래프트 워드 편집기",
+      "use": "Create, edit and save DOCX",
+      "useKo": "DOCX 작성, 편집, 저장",
+      "opens": "/tools/office-editor/?app=word&lang=ko",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/word-editor.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Word-Editor-Windows.exe",
+          "silentInstall": "\"StarCAD-Word-Editor-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\word",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-word.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/word-editor.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Word-Editor-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/word",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/word-editor.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-word-editor",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Word-Editor-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/word   (apt: /opt/starworks/www/__installed/word)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh word   (apt: sudo apt remove starcad-word-editor)"
+        }
+      }
+    },
+    {
+      "id": "excel-editor",
+      "name": "Star CAD Craft Excel editor",
+      "nameKo": "스타캐드 크래프트 엑셀 편집기",
+      "use": "Create, edit and save XLSX",
+      "useKo": "XLSX 작성, 편집, 저장",
+      "opens": "/tools/office-editor/?app=excel&lang=ko",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/excel-editor.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Excel-Editor-Windows.exe",
+          "silentInstall": "\"StarCAD-Excel-Editor-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\excel",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-excel.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/excel-editor.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Excel-Editor-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/excel",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/excel-editor.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-excel-editor",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-Excel-Editor-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/excel   (apt: /opt/starworks/www/__installed/excel)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh excel   (apt: sudo apt remove starcad-excel-editor)"
+        }
+      }
+    },
+    {
+      "id": "powerpoint-editor",
+      "name": "Star CAD Craft PowerPoint editor",
+      "nameKo": "스타캐드 크래프트 파워포인트 편집기",
+      "use": "Create, edit and save PPTX",
+      "useKo": "PPTX 작성, 편집, 저장",
+      "opens": "/tools/office-editor/?app=ppt&lang=ko",
+      "commands": {
+        "windows": {
+          "install": "powershell -c \"irm https://starworks-korea.github.io/i/powerpoint-editor.ps1|iex\"",
+          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-PowerPoint-Editor-Windows.exe",
+          "silentInstall": "\"StarCAD-PowerPoint-Editor-Windows.exe\" /S",
+          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\ppt",
+          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-ppt.exe\" /S"
+        },
+        "macos": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/powerpoint-editor.sh | bash",
+          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-PowerPoint-Editor-Mac.pkg",
+          "silentInstall": "sudo installer -pkg <file> -target /",
+          "check": "/Library/Application Support/StarWorksOffline/www/__installed/ppt",
+          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
+        },
+        "linux": {
+          "install": "curl -fsSL https://starworks-korea.github.io/i/powerpoint-editor.sh | bash",
+          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
+          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-powerpoint-editor",
+          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
+          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-PowerPoint-Editor-Linux.run",
+          "check": "~/.local/share/StarWorksOffline/www/__installed/ppt   (apt: /opt/starworks/www/__installed/ppt)",
+          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh ppt   (apt: sudo apt remove starcad-powerpoint-editor)"
+        }
+      }
+    }
+  ]
+}

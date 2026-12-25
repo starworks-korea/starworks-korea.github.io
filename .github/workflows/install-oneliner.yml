@@ -1,66 +1,83 @@
 name: 한 줄 설치 시험
 
-# install.ps1(윈도우)·install.sh(맥)가 최신 설치판을 받아 SHA-256 확인 뒤 실제로 설치하는지 봅니다.
-# 작은 프로그램(뷰어)으로 설치 → 다시 넣어 덮어 설치 → 지우기, 그리고 틀린 이름은 설치 없이 멈추는지.
+# 홈페이지에 올라간 실제 주소(i/<id>.ps1·i/<id>.sh)로, 안내(install.md·install.json)에 적힌 그대로 설치되는지 봅니다.
+# 작은 프로그램(뷰어)으로 설치 → 다시 넣어 덮어 설치 → 지우기. 틀린 이름은 설치 없이 멈추는지도.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["install.ps1", "install.sh", ".github/workflows/install-oneliner.yml"]
-  pull_request:
-    paths: ["install.ps1", "install.sh", ".github/workflows/install-oneliner.yml"]
+    paths: ["install.ps1", "install.sh", "i/**", "install.json", "install.md", "_offline/oneline/**", "_offline/programs.json", ".github/workflows/install-oneliner.yml"]
 
 permissions:
   contents: read
 
+env:
+  H: https://starworks-korea.github.io
+
 jobs:
+  docs:
+    name: 안내·짧은 줄이 programs.json 과 맞는지
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: node _offline/oneline/make.mjs && git diff --exit-code -- install.ps1 i install.json install.md llms.txt
+      - name: 홈페이지에 올라갈 때까지 기다림
+        run: for n in $(seq 40); do curl -fsSL "$H/i/viewer.sh?$n" | cmp -s - i/viewer.sh && curl -fsSL "$H/install.ps1?$n" | cmp -s - install.ps1 && exit 0; sleep 15; done; exit 1
+
   windows:
-    name: 윈도우 한 줄 (PowerShell 5.1·명령 프롬프트)
+    name: 윈도우 (명령 프롬프트·PowerShell 5.1·PowerShell 7)
+    needs: docs
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      # 이 작업의 powershell 칸은 BOM 없는 UTF-8 로 저장돼 5.1 이 한글을 잘못 읽으므로, 칸 안에는 ASCII 만 씁니다.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # powershell 칸은 BOM 없는 UTF-8 로 저장돼 5.1 이 한글을 잘못 읽으므로, 칸 안에는 ASCII 만 씁니다.
       - name: 틀린 이름은 멈춤
         shell: powershell
         run: |
-          $env:STARCAD = 'StarCAD-Nothing'
-          try { Invoke-Expression (Get-Content -Raw install.ps1); throw 'ok-should-not' } catch { if ($_.Exception.Message -eq 'ok-should-not') { throw 'bad name did not stop' }; Write-Host "stopped: $($_.Exception.Message)" }
+          try { & ([scriptblock]::Create((irm "$env:H/install.ps1"))) StarCAD-Nothing; throw 'ok-should-not' } catch { if ($_.Exception.Message -eq 'ok-should-not') { throw 'bad name did not stop' }; Write-Host "stopped: $($_.Exception.Message)" }
           if (Test-Path "$env:LOCALAPPDATA\Programs\StarWorksOffline") { throw 'bad name installed something' }
-      - name: 뷰어 설치 — PowerShell 짧은 줄 (irm | iex 와 같은 방식, 관리자 아님)
-        shell: powershell
-        run: |
-          $env:STARCAD = 'StarCAD-Viewer'; Invoke-Expression (Get-Content -Raw install.ps1)
-          if ($env:STARCAD) { throw 'STARCAD left over' }
-          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('7Iqk7YOA7LqQ65OcIO2BrOuemO2UhO2KuCDrt7DslrQubG5r')))
-          if (!(Test-Path $lnk)) { throw 'no shortcut' }
-      - name: 다시 설치 — 명령 프롬프트(cmd) 한 줄, 프로그램 이름을 인자로
+      - name: 설치 — 명령 프롬프트에 안내 그대로
         shell: cmd
-        run: powershell -NoProfile -Command "& ([scriptblock]::Create((Get-Content -Raw install.ps1))) StarCAD-Viewer"
+        run: powershell -c "irm %H%/i/viewer.ps1|iex"
+      - name: 다시 설치 — PowerShell 7 에서 irm | iex
+        shell: pwsh
+        run: irm "$env:H/i/viewer.ps1" | iex
       - name: 설치 확인, 지우기
         shell: powershell
         run: |
           $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"
           $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('7Iqk7YOA7LqQ65OcIO2BrOuemO2UhO2KuCDrt7DslrQubG5r')))
-          if (!(Test-Path $lnk) -or !(Test-Path "$d\www\__installed\viewer")) { throw 'no shortcut or marker after reinstall' }
+          if (!(Test-Path $lnk) -or !(Test-Path "$d\www\__installed\viewer")) { throw 'no shortcut or marker' }
           if (Test-Path "$d\www\tools\cadpro") { throw 'other program got installed' }
           Start-Process "$d\uninstall-viewer.exe" -ArgumentList '/S',"_?=$d" -Wait
           if (Test-Path $lnk) { throw 'shortcut left after uninstall' }
 
   mac:
-    name: 맥 터미널 한 줄
+    name: 맥 터미널
+    needs: docs
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: 틀린 이름은 멈춤
         run: |
-          if bash install.sh StarCAD-Nothing; then echo '틀린 이름인데 멈추지 않음'; exit 1; fi
-          if bash install.sh 'x;y'; then echo '이상한 이름인데 멈추지 않음'; exit 1; fi
-      - name: 뷰어 설치, 다시 설치
+          if curl -fsSL "$H/install.sh" | bash -s StarCAD-Nothing; then echo 'bad name did not stop'; exit 1; fi
+      - name: 설치, 다시 설치 — 안내 그대로
         run: |
           for i in 1 2; do
-            bash install.sh StarCAD-Viewer < /dev/null
+            curl -fsSL "$H/i/viewer.sh" | bash
             [ -d "/Applications/스타캐드 크래프트 뷰어.app" ]
             [ -f "/Library/Application Support/StarWorksOffline/www/__installed/viewer" ]
           done
+
+  linux:
+    name: 리눅스 터미널 (root 없이)
+    needs: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 설치, 다시 설치, 지우기 — 안내 그대로
+        run: |
+          D="$HOME/.local/share/StarWorksOffline"
+          for i in 1 2; do curl -fsSL "$H/i/viewer.sh" | bash; [ -f "$D/www/__installed/viewer" ]; done
+          sh "$D/uninstall.sh" viewer
+          [ ! -f "$D/www/__installed/viewer" ]
