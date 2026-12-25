@@ -42,7 +42,11 @@
   - 원본(대표 PC): `D:\\Dropbox\\00-유투브제작\\doc_viewer\\` (`src/` 수정 → `node build.js` → `doc_viewer.html`을 `tools/office/`로 복사)
   - 2026-12-25 대표 지시: 편집기로 오해하지 않게 이름·설명에 「뷰어 (보기 전용)」 표시. 홈페이지 쪽 `doc_viewer.html`·`manifest.webmanifest`를 직접 고침 → 원본 `src/shell.html`에도 같은 문구를 넣은 뒤 다시 빌드할 것(그냥 덮어쓰면 표시가 사라짐)
   - 새 창으로 엶(`"launch": True`), 여는 화면 형식 줄은 `"fmt"`
-- OFFICE 선택 화면 구성(2026-12-25 대표 지시): 「뷰어」(오피스 뷰어 · 워드→한글 변환) / 「오피스 편집기」(한글 · 워드 · 엑셀 · 파워포인트). 워드·엑셀·파워포인트 편집기는 아직 없어 「준비 중」 칸(`.tcard.soon`) — 생기면 `<a class="tcard" href="#키">` 로 바꾸고 `PR`·`GR`·`tl-키`·`tp-키` 추가
+- OFFICE 선택 화면 구성(2026-12-25 대표 지시): 「뷰어」(오피스 뷰어 · 워드→한글 변환) / 「오피스 편집기」(한글 · 워드 · 엑셀 · 파워포인트). 워드·엑셀·파워포인트 칸은 2026-12-25 편집기로 연결(`#word`·`#excel`·`#ppt`)
+- OFFICE: 워드·엑셀·파워포인트 편집기(`tools/office-editor/`, `?app=word|excel|ppt&lang=ko|en`) — 2026-12-25 대표 결정: ibisOffice
+  - 엔진: 오픈소스 ibisOffice 웹판(Rust·WASM, AGPL-3.0)을 고치지 않고 `app/<판>/` 에 그대로 둠. 판 올리기: `python3 _tools/make_office_editor.py <판>`
+  - 엔진을 고쳐서 올리면 고친 소스를 공개해야 함(AGPL). 화면 위 줄의 「Powered by ibisOffice」 링크와 `LICENSE`·`NOTICE`·`license.md` 는 지우지 않음
+  - 새 문서 바탕은 `blank/` 의 빈 파일(맑은 고딕, 워드 A4, PPT 16:9). 문서는 기기 안에서만 처리, 저장은 내려받기
 - OFFICE: 한글 편집기(`tools/hwp/`) — 2026-12-25 대표 지시: 크롬에서 한글 문서를 바로 작성
   - 원본: 오픈소스 rhwp v0.9.3 의 `rhwp-studio`(MIT)를 고친 소스 저장소 `starworks-hwp-editor` — `scripts/build.sh` 결과(`rhwp-studio/dist`)로 `tools/hwp/` 를 통째로 바꿈
   - 문서는 기기 안에서만 처리(외부 글꼴 서버·AI 기능 뺌). 서비스 워커 범위는 `/tools/hwp/`
