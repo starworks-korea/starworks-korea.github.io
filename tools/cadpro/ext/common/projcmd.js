@@ -305,5 +305,5 @@ SW.defCommand('tree', '트리', TREE_USE.replace(/^tree /, ''), ['트리 구조�
 const flag = (o, k) => o.kv[k] !== undefined && !/^(0|false|no|off)$/i.test(o.kv[k]);
 const findOpt = w => { try { findRow(w); return true; } catch (e) { return false; } };
 
-window.SWProj = { cwd: () => CWD.slice(), cd: p => { CWD = resolve(p); }, docs, saveNative, saveOther, openFiles, saved: () => Object.fromEntries(SAVED) };
+window.SWProj = { stl: async () => { const prod = isProd(); const g = await capture(() => SW.send(prod ? { t: 'asm', op: 'exportSel', ext: 'stl' } : { t: 'save', ext: 'stl' }), 30000); return g.find(f => /\.stl$/i.test(f.name)) || g[0] || null; }, cwd: () => CWD.slice(), cd: p => { CWD = resolve(p); }, docs, saveNative, saveOther, openFiles, saved: () => Object.fromEntries(SAVED) };
 })();
