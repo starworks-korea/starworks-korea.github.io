@@ -125,5 +125,5 @@ if (SW.defCommand) SW.defCommand('result', '결과', '[fem] | list | read <이�
   throw new Error(T('result [fem] | list | read <이름> [page:N] | save [이름|all] | clear', 'result [fem] | list | read <name> [page:N] | save [name|all] | clear'));
 }, { read: true });
 
-window.SWOut = { put, list, read, find, summary, collectFem, femDetail, last: () => LAST, setSink: f => { SINK = f || null; }, sink: () => !!SINK, depth: () => DEPTH, clear: () => { OUT.length = 0; LAST = null; } };
+window.SWOut = { text: n => { const e = find(n); if (!e) return null; body(e); return e.text; },   /* 164번 cdread: 글 전체 */ put, list, read, find, summary, collectFem, femDetail, last: () => LAST, setSink: f => { SINK = f || null; }, sink: () => !!SINK, depth: () => DEPTH, clear: () => { OUT.length = 0; LAST = null; } };
 })();

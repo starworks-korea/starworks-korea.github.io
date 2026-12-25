@@ -81,6 +81,10 @@ const canFS = (() => { try { return typeof window.showDirectoryPicker === 'funct
 const idb = (mode, fn) => new Promise((ok, no) => { const r = indexedDB.open('swcode', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onerror = () => no(r.error);
   r.onsuccess = () => { try { const tx = r.result.transaction('h', mode); const q = fn(tx.objectStore('h')); tx.oncomplete = () => ok(q && q.result); tx.onerror = () => no(tx.error); } catch (e) { no(e); } }; });
 const writeFile = async (name, data) => { const h = await S.dir.getFileHandle(name, { create: true }); const w = await h.createWritable(); await w.write(data); await w.close(); };
+// 164번 cdread: 작업 폴더(또는 <이름>_results/) 의 글 파일 읽기 — 하위 폴더는 a/b.inp 꼴
+const readFile = async name => { if (!S.dir) return null; const tryAt = async (dir, parts) => { let d = dir; for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p); const f = await (await d.getFileHandle(parts[parts.length - 1])).getFile(); return f.text(); };
+  const parts = String(name).split(/[\\/]+/).filter(Boolean); try { return { text: await tryAt(S.dir, parts), path: S.dir.name + '/' + parts.join('/') }; } catch (e) { }
+  try { const od = outDir(); return { text: await tryAt(await S.dir.getDirectoryHandle(od), parts), path: S.dir.name + '/' + od + '/' + parts.join('/') }; } catch (e) { } return null; };
 const exists = async name => { try { await S.dir.getFileHandle(name); return true; } catch (e) { return false; } };
 const listSw = async () => { const o = []; for await (const [nm, h] of S.dir.entries()) if (h.kind === 'file' && EXT.test(nm)) { const f = await h.getFile(); o.push({ nm, t: f.lastModified, size: f.size, f }); } return o; };
 
@@ -469,5 +473,5 @@ if (EMB) {
   (async () => { for (let k = 0; k < 1200 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100); await sleep(800); post({ op: 'ready', ver: (document.getElementById('ver') || {}).textContent || '' }); })();
 }
 
-window.SWCode = { pcSolve, canPc: () => !!(S.emb && S.pcCap), canSave: () => !!(window.SWOut && SWOut.sink()), outDir, plan: () => S.prev && { file: S.prev.file, lines: S.prev.lines.length }, busy: () => !!(S.busy || S.running), modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: (t, o) => { S.manual = true; return runText(t, undefined, !!(o && o.full)).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
+window.SWCode = { readFile, pcSolve, canPc: () => !!(S.emb && S.pcCap), canSave: () => !!(window.SWOut && SWOut.sink()), outDir, plan: () => S.prev && { file: S.prev.file, lines: S.prev.lines.length }, busy: () => !!(S.busy || S.running), modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: (t, o) => { S.manual = true; return runText(t, undefined, !!(o && o.full)).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
 })();
