@@ -371,6 +371,30 @@ jobs:
             _offline/linux/make.sh program stage "$EXE" "$key" "$V" "programs/$file-Linux.run"
           done < stage/prog/list.tsv
           ls -l programs
+      - name: apt 꾸러미 (.deb) 와 저장소 목록
+        env: { DEB_REV: "${{ github.run_number }}" }
+        run: |
+          command -v dpkg-scanpackages >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q dpkg-dev; }
+          node _offline/linux/deb.mjs stage _offline/launcher/target/x86_64-unknown-linux-musl/release/starworks \
+            node-v24.24.0-linux-x64/bin/node node-v24.24.0-linux-x64/LICENSE "${{ needs.bundle.outputs.version }}" apt
+      - name: apt 로 설치·지우기 (sudo apt install, 내 컴퓨터 안 저장소로)
+        run: |
+          sudo cp -r apt /srv/swapt && sudo chmod -R a+rX /srv/swapt   # apt 의 _apt 사용자가 읽을 수 있는 곳
+          echo "deb [trusted=yes] file:/srv/swapt ./" | sudo tee /etc/apt/sources.list.d/starworks-test.list
+          sudo apt-get update -q -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/starworks-test.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+          sudo apt-get install -y -q starcad-cad starcad-office-viewer
+          [ -x /opt/starworks/starworks ] && [ -f /opt/starworks/www/__installed/cad ] && [ -f /opt/starworks/www/tools/office/doc_viewer.html ] && [ ! -e /opt/starworks/www/tools/hwp ]
+          grep -qx 'Exec="/opt/starworks/starworks" open "/tools/cadpro/index.html"' /usr/share/applications/starworks-cad.desktop
+          EXEC=$(sed -n 's/^Exec=//p' /usr/share/applications/starworks-cad.desktop)
+          xvfb-run -a sh -c "$EXEC; for i in \$(seq 30); do pgrep -x chrome >/dev/null && exit 0; sleep 1; done; echo '크롬이 열리지 않음'; exit 1"
+          pkill -f google-chrome || true
+          cd _offline; ONLY="3D_CAD,오피스_뷰어" node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots-apt; cd ..
+          /opt/starworks/starworks quit
+          sudo apt-get install -y -q starworks-all
+          [ -f /opt/starworks/www/__installed/all ] && [ -x /usr/bin/starcam ] && starcam run _offline/sample/job.json -o nc-apt
+          sudo apt-get purge -y -q 'starcad-*' 'starworks-*'
+          [ ! -e /opt/starworks ] || { ls -R /opt/starworks | head; echo '지운 뒤 파일이 남음'; exit 1; }
+          sudo rm /etc/apt/sources.list.d/starworks-test.list
       - name: 설치 (전체 묶음)
         run: |
           mkdir -p ~/Desktop
@@ -441,6 +465,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: linux-programs, path: programs/*.run, compression-level: 0, retention-days: 7 }
       - uses: actions/upload-artifact@v4
+        with: { name: apt, path: apt, compression-level: 0, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots-linux, path: "shots*", if-no-files-found: ignore, retention-days: 7 }
 
@@ -507,3 +533,50 @@ jobs:
           ls -l StarWorks-Offline-Linux.run StarCAD-*-Linux.run
           TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber StarWorks-Offline-Linux.run StarCAD-*-Linux.run
+
+  release-apt:
+    name: apt 저장소 올리기 (sudo apt install / upgrade)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.linux_first)))
+    needs: [bundle, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+      REPO_URL: https://github.com/${{ github.repository }}/releases/download/apt
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { sparse-checkout: _offline/linux }
+      - uses: actions/download-artifact@v4
+        with: { name: apt, path: apt }
+      - name: 서명 (열쇠는 Actions 비밀값 APT_SIGNING_KEY 에만 있음)
+        run: |
+          [ -n "$APT_SIGNING_KEY" ] || { echo "::warning::APT_SIGNING_KEY 비밀값이 없어 apt 저장소를 올리지 않습니다"; echo SKIP=1 >> "$GITHUB_ENV"; exit 0; }
+          export GNUPGHOME=$(mktemp -d)
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          cd apt
+          gpg --batch --yes --pinentry-mode loopback --passphrase '' -u "$FPR" --clearsign -o InRelease Release
+          gpg --batch --yes --pinentry-mode loopback --passphrase '' -u "$FPR" -abs -o Release.gpg Release
+          gpg --export "$FPR" > starworks.gpg
+          sed "s/@FPR@/$FPR/" ../_offline/linux/setup-apt.sh > setup.sh
+          rm -rf "$GNUPGHOME"
+      - name: Release 「apt」 에 올리기 (꾸러미 먼저, 목록은 나중, 옛 꾸러미 정리)
+        if: env.SKIP != '1'
+        run: |
+          gh release view apt --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create apt --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --title "리눅스 apt 저장소" --notes "curl -fsSL $REPO_URL/setup.sh | sudo sh 한 번 뒤 sudo apt install starworks-all (또는 starcad-cad 등 하나만). 새 판은 sudo apt upgrade."
+          cd apt
+          gh release upload apt --repo "$GITHUB_REPOSITORY" --clobber *.deb
+          gh release upload apt --repo "$GITHUB_REPOSITORY" --clobber Packages Packages.gz Release Release.gpg InRelease starworks.gpg setup.sh
+          gh release view apt --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep '\.deb$' | while read -r a; do
+            [ -e "$a" ] || gh release delete-asset apt "$a" --repo "$GITHUB_REPOSITORY" --yes
+          done
+      - name: 올린 저장소로 실제 설치 (setup.sh → apt install → 지우기)
+        if: env.SKIP != '1'
+        run: |
+          curl -fsSL "$REPO_URL/setup.sh" | sudo sh
+          sudo apt-get install -y -q starcad-viewer
+          [ -f /opt/starworks/www/tools/sw_viewer.html ]
+          sudo apt-get purge -y -q 'starcad-*' 'starworks-*'
