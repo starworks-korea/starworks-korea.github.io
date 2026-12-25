@@ -31,8 +31,9 @@ else
   while IFS= read -r part; do
     [ -n "$part" ] || continue
     comp=${part%%/*} rel=${part#*/}
-    mkdir -p "$P/www/$(dirname "$rel")"
-    cp -R "$STAGE/$comp/$rel" "$P/www/$rel"
+    # 첫 화면(base)에 이미 같은 폴더가 있을 수 있음(예: 오피스 뷰어 아이콘이 든 tools/office) → 폴더면 안으로 합침
+    if [ -d "$STAGE/$comp/$rel" ]; then mkdir -p "$P/www/$rel"; cp -R "$STAGE/$comp/$rel/." "$P/www/$rel/"
+    else mkdir -p "$P/www/$(dirname "$rel")"; cp "$STAGE/$comp/$rel" "$P/www/$rel"; fi
     printf '%s\n' "$rel" >> "$P/parts.txt"
   done < "$STAGE/prog/$KEY.parts"
   cp "$STAGE/prog/$KEY.png" "$P/icon.png"
