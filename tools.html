@@ -153,14 +153,16 @@ a.tcard:hover{border-color:#0EA5E9}
 </style>
 <!-- 다른 홈페이지(이랑산업 craft.html)에 끼워 쓸 때 ?embed=1 : 이 페이지 머리·바닥 숨김 (2026-12-14) -->
 <script>if(/[?&]embed=1(&|$)/.test(location.search))document.documentElement.className+=' emb'</script>
-<!-- ?brand=erang : 이랑산업 홈페이지에서 쓸 때 프로그램 이름을 "이랑 CAD 시스템"으로 보이게 (프로그램은 같은 것, 2026-12-15) -->
+<!-- ?brand=erang : 이랑산업 홈페이지에서 쓸 때 전체 이름은 "이랑 CAD 시스템", 프로그램마다는 짧은 이름으로 보이게 (프로그램은 같은 것, 2026-12-25) -->
 <script>(function(){if(!/[?&]brand=erang(&|$)/.test(location.search))return;
-var R=[[/스타캐드 크래프트 CAD/g,'이랑 CAD 시스템'],[/스타캐드 크래프트/g,'이랑 CAD 시스템'],[/Star CAD Craft CAD/g,'ERANG CAD System'],[/Star CAD Craft/g,'ERANG CAD System']];
+var R=[[/스타캐드 크래프트 (한글|워드|엑셀|파워포인트) 편집기/g,'$1 편집기'],[/스타캐드 크래프트 오피스 뷰어( \(보기 전용\))?/g,'한글·워드 뷰어'],[/스타캐드 크래프트 뷰어( \(2D·3D\))?/g,'CAD 뷰어'],[/스타캐드 크래프트 변환 \(워드→한글\)/g,'워드→한글 변환'],[/스타캐드 크래프트 CAM( \(조각기\))?/g,'CAM'],[/스타캐드 크래프트 2D CAD/g,'2D CAD'],[/스타캐드 크래프트 CAD/g,'CAD 시스템'],[/스타캐드 크래프트/g,'이랑 CAD 시스템'],
+ [/Star CAD Craft (HWP|Word|Excel|PowerPoint) Editor/g,'$1 Editor'],[/Star CAD Craft Office Viewer( \(view only\))?/g,'HWP·Word Viewer'],[/Star CAD Craft Viewer( \(2D·3D\))?/g,'CAD Viewer'],[/Star CAD Craft Convert \(Word → HWP\)/g,'Word → HWP'],[/Star CAD Craft CAM( \(Router\))?/g,'CAM'],[/Star CAD Craft 2D CAD/g,'2D CAD'],[/Star CAD Craft CAD/g,'CAD System'],[/Star CAD Craft/g,'ERANG CAD System']];
 function fx(t){for(var i=0;i<R.length;i++)t=t.replace(R[i][0],R[i][1]);return t}
 function run(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){var v=fx(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}
  document.querySelectorAll('[aria-label],[title]').forEach(function(e){['aria-label','title'].forEach(function(a){var v=e.getAttribute(a);if(v&&fx(v)!==v)e.setAttribute(a,fx(v))})});document.title=fx(document.title)}
 document.addEventListener('DOMContentLoaded',function(){run();window.addEventListener('hashchange',function(){setTimeout(run,0)});
- new MutationObserver(function(){var t=fx(document.title);if(t!==document.title)document.title=t}).observe(document.querySelector('title'),{childList:true})})})();</script>
+ new MutationObserver(function(){var t=fx(document.title);if(t!==document.title)document.title=t}).observe(document.querySelector('title'),{childList:true});
+ var h=document.getElementById('fbh');if(h)new MutationObserver(function(){var t=fx(h.textContent);if(t!==h.textContent)h.textContent=t}).observe(h,{childList:true})})})();</script>
 <style>.emb .hub>header,.emb body>div>footer{display:none!important}</style>
 </head>
 <body>
