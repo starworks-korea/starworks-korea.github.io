@@ -167,6 +167,34 @@ async function meshPart(P) {
   Object.assign(M, shell ? { E1: M.btri, E2: M.tri6, per1: 3, per2: 6, ty1: 'S3', ty2: 'S6', mp: [[0, 1], [1, 2], [2, 0]] } : { E1: M.tets, E2: M.tets10, per1: 4, per2: 10, ty1: 'C3D4', ty2: 'C3D10', mp: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] });
   prepMesh(M); await qualMesh(M); MESH.set(P.comp, M); return M;
 }
+/* 맞물린 격자 (기획 167번, 대표님 12/16 카드 "영구자석·엔코더, 흡착력 우선"): 파트 여러 개 + 공기 상자를 한 번에 들로네로 짜서 맞닿은 면 절점을 같은 좌표로.
+   파트마다 MESH 에 나눠 담음(맞닿은 면 절점은 파트마다 사본 → .inp 번호·nsel·결과 읽기는 그대로), 공기는 AIRM. 전자기 .inp 는 *EM MERGE 로 사본을 합쳐 풂 */
+let AIRM = null;
+async function meshConformal(list, log) {
+  const O = optGet(), E = await wasm(); if (!E.fm_mesh_multi) throw new Error(T('femmesh.wasm 이 옛 판입니다 (fm_mesh_multi 없음)', 'old femmesh.wasm (no fm_mesh_multi)'));
+  const stls = [], mats = [], hs = [], L0 = list; list = [];
+  for (const p of L0) { const c = compOf(p.comp); if (!c) throw new Error(T('조립에 없는 부품: ', 'Component not in assembly: ') + p.name); const s = await engineMesh(p.comp); if (!s || s.length < 134) { log.push(p.name + T(': 형상이 없어 건너뜀', ': no geometry, skipped')); continue; } p.sig = stlSig(s); stls.push(s); mats.push(...c.m); hs.push(+p.h); list.push(p); }
+  if (!list.length || (list.length < 2 && !(O.air > 0))) throw new Error(T('맞물린 격자: 형상 있는 파트가 둘 이상이거나 공기(air=여유 mm)가 있어야 합니다', 'conformal mesh: needs two or more solid parts, or air=<margin mm>'));
+  busy(true, T('맞물린 격자 생성 중: ', 'Conformal meshing: ') + list.map(p => p.name).join(' + ') + (O.air > 0 ? T(' + 공기', ' + air') : ''));
+  await new Promise(r => setTimeout(r, 30));
+  const all = new Uint8Array(stls.reduce((a, s) => a + s.length, 0)); let o = 0; stls.forEach(s => { all.set(s, o); o += s.length; });
+  const prm = [Math.min(...list.map(p => +p.hmin || +p.h / 10)), Math.max(...list.map(p => +p.grow || 1.3)), MODEL.maxel, +O.air || 0, +O.airh || 0];
+  const [ps, ns] = put(E, all, Uint8Array), [pl, nl] = put(E, stls.map(s => s.length), Float64Array), [pm, nm] = put(E, mats, Float64Array), [ph, nh] = put(E, hs, Float64Array), [pp, np] = put(E, prm, Float64Array);
+  const t0 = performance.now(); const rc = E.fm_mesh_multi(ps, ns, pl, list.length, pm, ph, pp, prm.length); const ms = performance.now() - t0;
+  E.fm_free(ps, ns); E.fm_free(pl, nl); E.fm_free(pm, nm); E.fm_free(ph, nh); E.fm_free(pp, np);
+  if (rc !== 0) throw new Error(T('맞물린 격자: ', 'conformal mesh: ') + new TextDecoder().decode(new Uint8Array(E.memory.buffer, E.fm_err_ptr(), E.fm_err_len())));
+  const nr = E.fm_multi_n(), tok = Math.random().toString(36).slice(2), cp = (ptr, n, Ty) => new Ty(E.memory.buffer, ptr, n).slice();
+  for (let r = 0; r < nr; r++) { E.fm_multi_pick(r); const nn = E.fm_nn(), ne = E.fm_ne(), nb = E.fm_nb(), nn2 = E.fm_nn2();
+    const M = { nodes: cp(E.fm_nodes(), nn * 3, Float64Array), tets: cp(E.fm_tets(), ne * 4, Uint32Array), btri: cp(E.fm_btri(), nb * 3, Uint32Array), nodes2: cp(E.fm_nodes2(), nn2 * 3, Float64Array), tets10: cp(E.fm_tets10(), ne * 10, Uint32Array), st: Array.from(cp(E.fm_stats(), 16, Float64Array)), ms, shell: false, stale: false, meth: 3, conf: tok };
+    if (r >= list.length) { const lo = [1e30, 1e30, 1e30], hi = [-1e30, -1e30, -1e30]; for (let i = 0; i < nn; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], M.nodes[i * 3 + k]); hi[k] = Math.max(hi[k], M.nodes[i * 3 + k]); } AIRM = Object.assign(M, { lo, hi });
+      log.push(T('공기', 'Air') + ` [${T('여유', 'margin')} ${O.air} mm]: ${T('절점', 'nodes')} ${fmtN(nn)}, ${T('요소', 'elements')} ${fmtN(ne)}, q_min ${M.st[3].toFixed(3)}`); continue; }
+    const p = list[r]; M.m = compOf(p.comp).m.slice();
+    Object.assign(M, { E1: M.tets, E2: M.tets10, per1: 4, per2: 10, ty1: 'C3D4', ty2: 'C3D10', mp: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] });
+    prepMesh(M); await qualMesh(M); MESH.set(p.comp, M);
+    log.push(`${p.name} [${methName(3)}]: ${T('절점', 'nodes')} ${fmtN(nn)}, ${T('요소', 'elements')} ${fmtN(ne)}, ${M.q ? SWMeshQ.short(M.q) : 'q_min ' + M.st[3].toFixed(3)}, ${(ms / 1000).toFixed(1)} s`); }
+  const fl = (AIRM || MESH.get(list[0].comp)).st; log.push(T(`맞닿은 면 대각선 뒤집기 ${fl[12]}, 남은 틈 ${fl[15]}`, `interface flips ${fl[12]}, gaps left ${fl[15]}`));
+}
+const confOK = P => { const t = P.length && MESH.get(P[0].comp) && MESH.get(P[0].comp).conf; return t && P.every(p => MESH.get(p.comp).conf === t) ? t : null; };
 /* 격자 품질 (공용 SWMeshQ = Rust meshq.wasm, 기획 136번) — 크기·가로세로 비·모양 품질 q·최소 각, 절점 색용 둘레 최악 q */
 const ekind = (ty, n) => { const t = String(ty).toUpperCase().replace(/H$/, ''); if (/^C3D/.test(t)) return n === 4 ? 10 : n === 8 ? 8 : n === 6 ? 6 : 0; return n === 3 ? 3 : n === 4 ? 4 : 0; };
 async function qualMesh(M) {
@@ -736,13 +764,14 @@ async function doMesh(list) {
   if (MESHING) return; list = list || MODEL.parts; if (!list.length) return tell(T('FEM 파트가 없습니다 — 부품 줄을 FEM.1 로 끌어 놓으십시오', 'No FEM parts — drag a component onto FEM.1'));
   dropImp(T('CAD 파트로 격자를 만들어', 'a CAD part was meshed'));
   MESHING = true; busy(true, T('격자 생성 중 (Rust)…', 'Meshing (Rust)…'));
-  const log = [];
+  const log = []; AIRM = null; const OC = optGet(), CONF = !!OC.conformal && (list.length > 1 || OC.air > 0);
   try {
     for (const p of list) {
       if (!(p.h > 0)) { // 기본 크기: 엔진 메쉬 상자 대각선/20 — 거친 격자로 상자를 먼저 앎
         const stl = await engineMesh(p.comp); const bb = stlBox(stl, (compOf(p.comp) || {}).m); if (bb) { p.h = +(Math.hypot(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2]) / 20).toPrecision(2); p.hmin = +(p.h / 10).toPrecision(2); }
       }
       if (!(p.hmin > 0)) p.hmin = +(p.h / 10).toPrecision(2);
+      if (CONF) continue;   // 맞물린 격자: 크기만 정하고 아래에서 한 번에
       busy(true, T('격자 생성 중: ', 'Meshing: ') + p.name);
       await new Promise(r => setTimeout(r, 30));
       // 12/18 성형해석: 형상이 없는 부품(예: 새 Product 의 빈 Part1)이 하나 있으면 전체가 실패하던 것 → 그 부품만 건너뜀
@@ -751,12 +780,13 @@ async function doMesh(list) {
       if (M.meth === 2) log.push(p.name + T(': 경계 우선이 안 되어 안에서 채우기로 만들었습니다', ': boundary-first failed, used fill-from-inside'));
       log.push(`${p.name} [${M.shell ? T('쉘', 'shell') : methName(M.meth)}]: ${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])}, ${T('요소', 'elements')} ${fmtN(s[1])}, ${M.q ? SWMeshQ.short(M.q) + ', AR ' + T('평균 ', 'avg ') + M.q.aravg.toFixed(2) : 'q_min ' + s[3].toFixed(3) + ' q_avg ' + s[4].toFixed(3)}, ${T('세분', 'refine')} ${s[8]}${T('회', 'x')}, ${(M.ms / 1000).toFixed(1)} s${s[9] ? T(' (요소 수 한도로 h 키움 → ', ' (h enlarged to ') + s[7].toPrecision(3) + ')' : ''}${s[10] ? T(' · 요소 수 상한 도달', ' · element cap reached') : ''}`);
     }
+    if (CONF) await meshConformal(list, log);
     saveLS(); const dg = viewDiag(), qw = qualWarn(); tell(T('격자 생성 끝 — ', 'Mesh done — ') + log.join(' | ') + (qw ? ' ⚠ ' + qw : '') + (dg ? ' ⚠ ' + dg : '')); try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
   } catch (e) { tell(T('격자 생성 실패: ', 'Meshing failed: ') + (e && e.message || e)); if (window.notice) notice(T('격자 생성', 'Mesh'), String(e && e.message || e)); }
   MESHING = false; busy(false); redrawTree(); draw();
 }
-function methShort(m) { return m === 1 ? T('경계', 'bnd') : T('채움', 'fill'); }
-function methName(m) { return m === 1 ? T('경계 우선', 'boundary first') : m === 2 ? T('안에서 채우기 — 경계 우선 실패', 'fill (boundary-first failed)') : T('안에서 채우기', 'fill from inside'); }
+function methShort(m) { return m === 3 ? T('맞물림', 'conf') : m === 1 ? T('경계', 'bnd') : T('채움', 'fill'); }
+function methName(m) { return m === 3 ? T('맞물린 격자 (파트끼리 절점 맞춤)', 'conformal (shared interface nodes)') : m === 1 ? T('경계 우선', 'boundary first') : m === 2 ? T('안에서 채우기 — 경계 우선 실패', 'fill (boundary-first failed)') : T('안에서 채우기', 'fill from inside'); }
 function stlBox(u8, m) { if (!u8 || u8.length < 84) return null; const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = dv.getUint32(80, true); if (84 + n * 50 !== u8.length) return null;
   const lo = [1e30, 1e30, 1e30], hi = [-1e30, -1e30, -1e30];
   for (let i = 0; i < n; i++) for (let v = 0; v < 3; v++) { const o = 84 + i * 50 + 12 + v * 12, x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
@@ -807,9 +837,15 @@ function buildInp() {
   if (EM) L.push('** 전자기장 / EM: 포트란 솔버 MOD-007 swx_em (starworks-cae-library). 풀기: swx_em <이 파일> <결과 폴더> → result.vtk·summary.csv', `*EM, TYPE=${({ electrostatic: 'ELECTROSTATIC', current: 'CURRENT', magnetostatic: 'MAGNETOSTATIC' })[O.emtype] || 'ELECTROSTATIC'}`);
   let nOff = 0, eOff = 0; const base = new Map();
   P.forEach(p => { const M = MESH.get(p.comp), nn = (o2 ? M.nodes2 : M.nodes).length / 3, ne = M.E1.length / M.per1; base.set(p.comp, { n: nOff, e: eOff }); nOff += nn; eOff += ne; });
+  // 맞물린 격자 (167번): 파트 사이 같은 좌표 절점을 솔버가 합침, 공기 상자는 맨 끝
+  const CF = EM && confOK(P), AIR = CF && AIRM && AIRM.conf === CF && O.emtype !== 'current' ? AIRM : null;
+  if (EM && P.some(p => MESH.get(p.comp).conf) && !CF) throw new Error(T('맞물린 격자가 일부 파트에만 있습니다 — fem mesh 를 다시 하십시오', 'conformal mesh covers only some parts — run fem mesh again'));
+  if (CF) L.push('*EM MERGE, TOL=1e-6   ** ' + T('맞물린 격자: 파트 사이 같은 좌표 절점을 하나로', 'conformal mesh: merge coincident nodes between parts'));
+  const airB = AIR ? { n: nOff, e: eOff } : null; if (AIR) { nOff += AIR.nodes.length / 3; eOff += AIR.tets.length / 4; }
   L.push('*NODE, NSET=NALL');
   P.forEach(p => { const M = MESH.get(p.comp), X = o2 ? M.nodes2 : M.nodes, b = base.get(p.comp).n; L.push(`** part ${p.name}: nodes ${b + 1} ~ ${b + X.length / 3}`);
     for (let i = 0; i < X.length / 3; i++) L.push(`${b + i + 1}, ${X[i * 3].toFixed(6)}, ${X[i * 3 + 1].toFixed(6)}, ${X[i * 3 + 2].toFixed(6)}`); });
+  if (AIR) { const X = AIR.nodes, b = airB.n; L.push(`** air box: nodes ${b + 1} ~ ${b + X.length / 3}`); for (let i = 0; i < X.length / 3; i++) L.push(`${b + i + 1}, ${X[i * 3].toFixed(6)}, ${X[i * 3 + 1].toFixed(6)}, ${X[i * 3 + 2].toFixed(6)}`); }
   P.forEach(p => { const M = MESH.get(p.comp), bb = base.get(p.comp), es = 'E_' + sname(p.name);
     L.push(`*ELEMENT, TYPE=${eTy(is2 ? ID2 + (o2 ? 6 : 3) : o2 ? M.ty2 : M.ty1)}, ELSET=${es}`);
     const per = o2 ? M.per2 : M.per1, A = o2 ? M.E2 : M.E1;
@@ -817,6 +853,8 @@ function buildInp() {
     for (let e = 0; e < A.length / per; e++) { const r = [bb.e + e + 1]; let idx = [...Array(per).keys()];
       if (ord) { const a0 = A[e * per], a1 = A[e * per + 1], a2 = A[e * per + 2]; const ar = (X0[a1 * 3] - X0[a0 * 3]) * (X0[a2 * 3 + 1] - X0[a0 * 3 + 1]) - (X0[a2 * 3] - X0[a0 * 3]) * (X0[a1 * 3 + 1] - X0[a0 * 3 + 1]); if (ar < 0) idx = ord; }
       idx.forEach(k => r.push(bb.n + A[e * per + k] + 1)); L.push(r.join(', ')); } });
+  if (AIR) { L.push('*ELEMENT, TYPE=C3D4, ELSET=E_AIR'); const A = AIR.tets, b = airB; for (let e = 0; e < A.length / 4; e++) L.push(`${b.e + e + 1}, ${b.n + A[e * 4] + 1}, ${b.n + A[e * 4 + 1] + 1}, ${b.n + A[e * 4 + 2] + 1}, ${b.n + A[e * 4 + 3] + 1}`);
+    L.push(`*EM MATERIAL, ELSET=E_AIR, ${O.emtype === 'magnetostatic' ? 'MUR=1' : 'EPSR=1'}   ** ${T('공기', 'air')}`); }
   P.forEach(p => { const M = MESH.get(p.comp), es = 'E_' + sname(p.name), mt = 'M_' + sname(p.name);
     const mm = matOf(p);
     if (EM) { const g = (k, d) => (mm && mm[k] != null && mm[k] !== '' ? +mm[k] : d), ty = O.emtype;
@@ -839,9 +877,11 @@ function buildInp() {
   [...MODEL.bcs, ...MODEL.cps].forEach(it => { if (!base.has(it.comp)) return; const ns = nsetOf(it); sets.set(it.id, ns); if (ns.length) L.push(`*NSET, NSET=N_${sname(it.name)}`, ...wrap(ns)); });
   if (EM) { const pl = []; MX(); MODEL.nbcs.filter(c => c.type === 'volt').forEach(c => { const s = MODEL.nsets.find(x => x.name.toUpperCase() === String(c.set).toUpperCase()); const bb = s && base.get(s.comp); if (!bb || !s.ids.length) return pl.push(`** ${c.name}: ${T('세트 없음', 'no set')} ${c.set}`); const nm = sname(c.name); pl.push(`*NSET, NSET=NV_${nm}`); const ids = s.ids.map(v => bb.n + v + 1).sort((x, y) => x - y); for (let i = 0; i < ids.length; i += 16) pl.push(ids.slice(i, i + 16).join(', ')); pl.push(`*POTENTIAL, NSET=NV_${nm}, VALUE=${+c.volt || 0}`); });
     MODEL.bcs.forEach(b => { if (!sets.has(b.id) || !sets.get(b.id).length) return; if (b.type === 'fixed') pl.push(`*POTENTIAL, NSET=N_${sname(b.name)}, VALUE=${+b.volt || 0}`); else pl.push(`** ${b.name}: ${T('전자기장에서 쓰지 않는 조건', 'not used in EM')}`); });
+    if (AIR && O.emtype === 'magnetostatic') { const X = AIR.nodes, ids = []; for (let i = 0; i < X.length / 3; i++) if ([0, 1, 2].some(k => Math.abs(X[i * 3 + k] - AIR.lo[k]) < 1e-9 || Math.abs(X[i * 3 + k] - AIR.hi[k]) < 1e-9)) ids.push(airB.n + i + 1);
+      pl.push('** ' + T('공기 상자 겉면 φ = 0 (먼 경계, 정자기)', 'air box faces φ = 0 (far boundary, magnetostatic)'), '*NSET, NSET=NV_AIRBOX', ...wrap(ids), '*POTENTIAL, NSET=NV_AIRBOX, VALUE=0'); }
     if (!pl.some(x => x[0] === '*')) throw new Error(T('전자기장: [전위 고정]이 하나도 없습니다 — 전극·접지 면을 찍으십시오', 'EM: no Fixed Potential — pick electrode / ground faces'));
     L.push(...pl);
-    if (P.length > 1 && O.emtype !== 'current') P.forEach(p => L.push(`*EM FORCE, ELSET=E_${sname(p.name)}   ** ${T('흡착력(Maxwell 응력) — 둘레에 공기 요소가 있어야 함', 'force (Maxwell stress) — needs air elements around')}`));   // swem 0.2.0 (포트란 0.1.0 은 이 줄을 건너뜀)
+    if ((P.length > 1 || AIR) && O.emtype !== 'current') P.forEach(p => L.push(`*EM FORCE, ELSET=E_${sname(p.name)}   ** ${T('흡착력(Maxwell 응력) — 둘레에 공기 요소가 있어야 함', 'force (Maxwell stress) — needs air elements around')}`));   // swem 0.2.0 (포트란 0.1.0 은 이 줄을 건너뜀)
     return { text: L.join('\n') + '\n', miss: defMissing(), nodes: nOff, elems: eOff, solver: 'swem' }; }
   // 커플링: 파일럿 노드(RP)
   let rp = nOff; const rpId = new Map(), warn = [];
@@ -1846,16 +1886,16 @@ function runDlg() {
 }
 ACT.fem_solver = () => (phys() === 'flow' && window.SWFlow ? (() => { try { return SWFlow.open('option'); } catch (e) { return SWFlow.open('step'); } })() : runDlg());
 /* 해석 옵션 (MODEL.opt) — 창·글 명령(analysis option …) 공통 */
-const OPT0 = { nlgeom: true, plastic: true, hard: 0, inc: 0.1, incmin: 1e-5, incmax: 0.25, nmax: 100, modes: 10, emtype: 'electrostatic', fmin: 0, fmax: 0, points: 200, zeta: 0.02, base: '', acc: 9810 };
+const OPT0 = { nlgeom: true, plastic: true, hard: 0, inc: 0.1, incmin: 1e-5, incmax: 0.25, nmax: 100, modes: 10, emtype: 'electrostatic', conformal: 0, air: 0, airh: 0, fmin: 0, fmax: 0, points: 200, zeta: 0.02, base: '', acc: 9810 };
 const EMTYPES = { electrostatic: ['정전기 (εr)', 'Electrostatic (εr)'], current: ['통전 — 직류 전류 (σe)', 'DC current (σe)'], magnetostatic: ['정자기 — 영구 자석 (μr, Br)', 'Magnetostatic (μr, Br)'] };
 function optGet() { const o = Object.assign({}, OPT0, MODEL.opt || {}); if (MODEL.modal && +MODEL.modal.n) o.modes = +MODEL.modal.n; return o; }
 function optSet(o) { const c = Object.assign({}, OPT0, MODEL.opt || {}), B = v => v === true || /^(1|on|yes|true|켬|예)$/i.test(String(v));
-  Object.keys(o || {}).forEach(k0 => { const v = o[k0], k = k0 === 'inc0' || k0 === 'first' ? 'inc' : k0; if (k === 'nlgeom' || k === 'plastic') c[k] = B(v);
+  Object.keys(o || {}).forEach(k0 => { const v = o[k0], k = k0 === 'inc0' || k0 === 'first' ? 'inc' : k0; if (k === 'nlgeom' || k === 'plastic') c[k] = B(v); else if (k === 'conformal' || k === '맞물림') c.conformal = B(v) ? 1 : 0;
     else if (k === 'emtype') { const e = String(v).toLowerCase(), m = { es: 'electrostatic', electro: 'electrostatic', '정전기': 'electrostatic', dc: 'current', '통전': 'current', mag: 'magnetostatic', magnet: 'magnetostatic', '정자기': 'magnetostatic' }[e] || e; if (!EMTYPES[m]) throw new Error('emtype = electrostatic | current | magnetostatic'); c.emtype = m; }
     else if (k === 'base') { const e = String(v).toLowerCase(); if (!/^(x|y|z|none|off|0|없음|)$/.test(e)) throw new Error('base = x | y | z | none'); c.base = /^[xyz]$/.test(e) ? e : ''; }
     else if (k === 'zeta') { let n = +v; if (!isFinite(n) || n < 0) throw new Error('zeta = ' + v); if (n >= 1) n /= 100; c.zeta = n; }
     else if (k in OPT0) { const n = +v; if (!isFinite(n) || n < 0) throw new Error(k + ' = ' + v); c[k] = k === 'nmax' || k === 'modes' ? Math.max(1, Math.round(n)) : k === 'points' ? Math.max(2, Math.min(5000, Math.round(n))) : n; }
-    else throw new Error(T('모르는 옵션: ', 'unknown option: ') + k + ' (nlgeom plastic hard inc incmin incmax nmax modes emtype fmin fmax points zeta base acc)'); });
+    else throw new Error(T('모르는 옵션: ', 'unknown option: ') + k + ' (nlgeom plastic hard inc incmin incmax nmax modes emtype conformal air airh fmin fmax points zeta base acc)'); });
   if (!(c.inc > 0 && c.incmax > 0 && c.inc <= 1 && c.incmax <= 1)) throw new Error(T('증분은 0 보다 크고 1 이하', 'increments must be in (0, 1]'));
   MODEL.opt = c; MODEL.modal = Object.assign({}, MODEL.modal || {}, { n: c.modes }); saveLS(); redrawTree(); return c; }
 const optText = () => { const o = optGet(), P = phys(); return P === 'nonlinear' ? `NLGEOM ${o.nlgeom ? 'on' : 'off'} · ${T('소성', 'plastic')} ${o.plastic ? 'on' : 'off'}${o.hard ? ' H ' + o.hard : ''} · inc ${o.inc}/${o.incmin}/${o.incmax} ×${o.nmax}` : P === 'modal' ? T('모드 ', 'modes ') + o.modes : P === 'frf' ? T('모드 ', 'modes ') + o.modes + ` · ${o.fmin || 0}~${o.fmax || T('자동', 'auto')} Hz · ζ ${o.zeta}${o.base ? ' · ' + T('바닥 가속 ', 'base ') + o.base.toUpperCase() : ''}` : P === 'em_static' ? T(...EMTYPES[o.emtype] || EMTYPES.electrostatic).replace(/ \(.*/, '') : ''; };   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
