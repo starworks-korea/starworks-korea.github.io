@@ -41,6 +41,10 @@
   - `tools/office/web/manifest.webmanifest` 경로는 모두 `/tools/office/…`, PDF 엔진은 `tools/pdfjs/` 함께 씀(뷰어가 주소로 찾아감)
   - 원본(대표 PC): `D:\\Dropbox\\00-유투브제작\\doc_viewer\\` (`src/` 수정 → `node build.js` → `doc_viewer.html`을 `tools/office/`로 복사)
   - 새 창으로 엶(`"launch": True`), 여는 화면 형식 줄은 `"fmt"`
+- OFFICE: 한글 편집기(`tools/hwp/`) — 2026-12-25 대표 지시: 크롬에서 한글 문서를 바로 작성
+  - 원본: 오픈소스 rhwp v0.9.3 의 `rhwp-studio`(MIT)를 고친 소스 저장소 `starworks-hwp-editor` — `scripts/build.sh` 결과(`rhwp-studio/dist`)로 `tools/hwp/` 를 통째로 바꿈
+  - 문서는 기기 안에서만 처리(외부 글꼴 서버·AI 기능 뺌). 서비스 워커 범위는 `/tools/hwp/`
+  - 주의: `tools.html`·`ko/tools.html` 은 지금 `make_tools.py` 보다 새 내용이라, 이 항목은 두 HTML 에 직접 넣음. `make_tools.py` 를 그대로 실행하면 최근 변경이 사라짐
 - OFFICE: 워드→한글 변환기(`tools/convert/docx2hwpx.html` + `docx_to_hwpx.py`) — 2026-11-28
   - 원본: 대표 PC `D:\\Dropbox\\00-유투브제작\\docx_hwpx_converter\\` — 변환 엔진 `docx_to_hwpx.py`만 공개(브라우저 안 Pyodide + lxml·Pillow)
   - 키 보관함(`secret_vault.py`)·AI 보정(`ai_surgeon.py`)·워드/한글 연동 분석기(`office_render`·`parity_analyzer`·`auto_calibrator`·`local_ui`)는 PC 전용, 올리지 않음
