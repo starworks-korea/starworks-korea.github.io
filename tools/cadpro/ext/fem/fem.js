@@ -512,7 +512,7 @@ function addPart(id) {
   const c = compOf(id); if (!c) return tell(T('부품(파트) 줄을 끌어 놓으십시오', 'Drop a component row'));
   if (MODEL.parts.some(p => p.comp === id)) return tell(c.name + T(' 은(는) 이미 FEM 에 있습니다', ' is already in FEM'));
   dropImp(T('새 파트를 넣어', 'a part was added'));
-  MODEL.parts.push({ comp: id, name: c.name, h: 0, hmin: 0, grow: 1.3, E: 210000, nu: 0.3, mat: 'Steel' });
+  MODEL.parts.push({ comp: id, name: c.name, h: 0, hmin: 0, grow: 1.3, E: 210000, nu: 0.3, mat: 'Steel', ...(MODEL.ideal === 'shell' && +MODEL.thick > 0 ? { t: +MODEL.thick } : {}) });   // 12/25 164번: analysis model shell t= 뒤에 넣는 파트도 그 두께
   const p = MODEL.parts[MODEL.parts.length - 1];
   // 기본 h: 외곽 대각선/20 (메쉬를 받아 상자를 알기 전에는 엔진 삼각형 수로 어림 못 하므로 첫 격자 때 정함)
   saveLS(); redrawTree(); tell(c.name + T(' → FEM 파트. 크기를 정하지 않으면 외곽 대각선/20 으로 짭니다', ' → FEM part. Default size = bounding diagonal / 20'));
@@ -1123,7 +1123,7 @@ async function loadFolder(list, quiet) {
   if (gp.length) loadResults(gp.map(f => ({ name: f.name, text: f.text })), true);
   STG = { list: st, at: st.length && st[0].modal ? 0 : st.length - 1 };  if (st.length) await loadStage(STG.at, true);   // 모드는 1번부터, 나머지는 마지막 단계
   if (GROW && GROW.grow) draw();
-  if (st.length) resDlg(); else if (GROW) growDlg();
+  if (!CMDQ()) { if (st.length) resDlg(); else if (GROW) growDlg(); }   // 164번: 글 명령 중에는 결과 창을 띄우지 않음(post window 로 엶)
   tell(T(`결과 ${st.length}단계를 읽었습니다 — 지금 보는 것: ${st.length ? stLabel(st[STG.at]) : '그래프'} (결과 창에서 단계 고르기)`, `${st.length} result steps read — showing ${st.length ? stLabel(st[STG.at]) : 'charts'} (pick a step in the Results window)`));
 }
 const stLabel = s => s.series.replace(/\/$/, '') + ' — ' + s.label;
@@ -1345,6 +1345,7 @@ function strainFromDisp(all) {
   sum.forEach((a, id) => { const o = all.get(id); if (o) { o.exx = a[0] / a[3]; o.eyy = a[1] / a[3]; o.exy = a[2] / a[3]; } });
   return ne;
 }
+const CMDQ = () => !!(window.SWOut && SWOut.depth && SWOut.depth() > 0);   // 글 명령(SW.run) 실행 중
 function loadResults(files, quiet) {
   const frd = files.filter(f => /\.frd$/i.test(f.name) || /^\s*1C/m.test(f.text.slice(0, 2000)));
   if (frd.length) { if (!MESH.size) return tell(T('격자를 먼저 만들거나 .inp 를 여십시오', 'Generate a mesh or open the .inp first')); const R = parseFrd(frd[0].text); RES = { name: frd[0].name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); if (!quiet) resDlg(); return; }
@@ -1360,7 +1361,7 @@ function loadResults(files, quiet) {
     const rows = [...all.entries()].map(([id, o]) => [id, ...cols.map(k => (o[k] == null ? NaN : o[k]))]);
     const pref = ['temp', 'seq', 'mises', 'eqp', 'syy'].find(k => cols.includes(k)) || cols[cols.length - 1];
     RES = enrich({ name: names.join(' + ') + (metas.length ? ' (' + metas[0] + ')' : ''), cols: ['node', ...cols], rows, col: pref });
-    applyRes(); if (!quiet) resDlg();
+    applyRes(); if (!quiet && !CMDQ()) resDlg();
   }
   if (GROW) redrawTree();
   if (quiet) return;
@@ -2278,7 +2279,78 @@ function harmResponse(o) { if (!HARM) throw new Error(T('하모닉 결과가 없
     peaks: SWHarm.peaks(R.f, ys).slice(0, 5).map(p => ({ f_Hz: +p.f.toPrecision(6), amp: +p.amp.toPrecision(5) })), natural_Hz: HARM.freq.map(f => +f.toPrecision(6)), csv: o.csv ? harmCsvText() : undefined };
 }
 
-window.SWFem = { harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; saveLS(); redrawTree(); } return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+/* ───── 164번 APDL 식 글 명령 창구 (대표님 12/25 "화면을 보지 않고 커맨드로 — ANSYS APDL 처럼, 격자를 찍어 옮기는 것까지") ─────
+   번호 = 풀이 .inp 번호(파트 순서대로 이어 붙임, 2차면 중간 절점 포함). 읽은 .inp 면 그 파일 번호. 좌표 = .inp 좌표(파트 좌표).
+   ext/fem/femcmd.js 가 nsel·nlist·esel·elist·nmodif·cm·d·f·prnsol·get·path·post·cdwrite·cdread 로 씀. */
+const APDL = (() => {
+  let NS = null, ES = null, SIG = '';                       // 고른 절점·요소 번호 Set (null = 전부)
+  const o2 = () => MODEL.order === 2 && phys() !== 'em_static';
+  function blocks() {
+    if (MESH.has(IKEY) && IMP && IMP.all && !MODEL.parts.some(p => MESH.has(p.comp))) return [{ imp: true, comp: IKEY, name: (IMP.name || 'imported').split('/').pop(), M: MESH.get(IKEY) }];
+    const L = []; let nb = 0, eb = 0;
+    MODEL.parts.filter(p => MESH.has(p.comp)).forEach(p => { const M = MESH.get(p.comp), q = o2(), X = q && M.nodes2 ? M.nodes2 : M.nodes, per = q && M.E2 ? M.per2 : M.per1, E = q && M.E2 ? M.E2 : M.E1;
+      const b = { comp: p.comp, name: p.name, p, M, X, nn: X.length / 3, nc: M.nodes.length / 3, nb, eb, E: E || new Uint32Array(0), per: per || 1, ty: (q && M.E2 ? M.ty2 : M.ty1) || (M.shell ? 'S3' : 'C3D4') };
+      b.ne = b.E.length / b.per; nb += b.nn; eb += b.ne; L.push(b); });
+    return L; }
+  // 읽은 .inp 요소: 원문 *ELEMENT 에서 (한 번만)
+  let IEL = null, IELT = null;
+  function impElems() { if (IEL && IELT === IMP.text) return IEL; IEL = []; IELT = IMP.text; let ty = null, cont = null;
+    for (const raw of String(IMP.text || '').split(/\r?\n/)) { const l = raw.trim(); if (!l || l.startsWith('**')) continue;
+      if (l[0] === '*') { const m = /^\*ELEMENT\b.*TYPE\s*=\s*([A-Z0-9]+)/i.exec(l); ty = m ? m[1].toUpperCase() : null; cont = null; continue; }
+      if (!ty) continue; const f = l.split(',').map(x => x.trim()).filter(x => x !== '').map(Number);
+      if (cont) { cont.n.push(...f); if (!raw.trim().endsWith(',')) cont = null; continue; }
+      const e = { id: f[0], ty, n: f.slice(1) }; IEL.push(e); if (raw.trim().endsWith(',')) cont = e; }
+    return IEL; }
+  const sig = () => blocks().map(b => b.comp + ':' + (b.imp ? IMP.nn : b.nn)).join('|') + '#' + (MODEL.order || 1);
+  const check = () => { const s = sig(); if (s !== SIG) { SIG = s; NS = null; ES = null; } };
+  function eachNode(f) { for (const b of blocks()) { if (b.imp) { for (const [id, p] of IMP.all) f(id, p, b, null); continue; } for (let i = 0; i < b.nn; i++) f(b.nb + i + 1, [b.X[i * 3], b.X[i * 3 + 1], b.X[i * 3 + 2]], b, i); } }
+  function eachElem(f) { for (const b of blocks()) { if (b.imp) { impElems().forEach(e => f(e.id, e.ty, e.n, b)); continue; } for (let e = 0; e < b.ne; e++) { const n = []; for (let k = 0; k < b.per; k++) n.push(b.nb + b.E[e * b.per + k] + 1); f(b.eb + e + 1, b.ty, n, b); } } }
+  function nodeAt(id) { id = +id; for (const b of blocks()) { if (b.imp) { const p = IMP.all.get(id); if (p) return { id, p: p.slice(), b, i: null }; continue; } if (id > b.nb && id <= b.nb + b.nn) { const i = id - b.nb - 1; return { id, p: [b.X[i * 3], b.X[i * 3 + 1], b.X[i * 3 + 2]], b, i }; } } return null; }
+  const nCount = () => { let n = 0; eachNode(() => n++); return n; };
+  const nSel = () => { check(); if (NS) return NS; const s = new Set(); eachNode(id => s.add(id)); return s; };
+  const eSel = () => { check(); if (ES) return ES; const s = new Set(); eachElem(id => s.add(id)); return s; };
+  // mode: s 새로 · r 좁히기 · a 더하기 · u 빼기 · all · none.  hit(id, p, b) → 참이면 해당
+  function nsel(mode, hit) { check(); if (!blocks().length) throw new Error(T('격자가 없습니다 — fem mesh(또는 cdread) 먼저', 'no mesh — fem mesh (or cdread) first'));
+    if (mode === 'all') { NS = null; return nSel().size; } if (mode === 'none') { NS = new Set(); return 0; }
+    const cur = nSel(), out = mode === 's' ? new Set() : new Set(cur);
+    eachNode((id, p, b) => { const h = hit(id, p, b); if (!h) return; if (mode === 's') out.add(id); else if (mode === 'a') out.add(id); else if (mode === 'u') out.delete(id); });
+    if (mode === 'r') { for (const id of [...out]) { const n = nodeAt(id); if (!n || !hit(id, n.p, n.b)) out.delete(id); } }
+    NS = out; return out.size; }
+  function esel(mode, hit) { check(); if (mode === 'all') { ES = null; return eSel().size; } if (mode === 'none') { ES = new Set(); return 0; }
+    const cur = eSel(), out = mode === 's' ? new Set() : new Set(cur), N = nSel();
+    eachElem((id, ty, n, b) => { const h = hit(id, ty, n, b, N); if (mode === 'r') { if (!h) out.delete(id); return; } if (!h) return; if (mode === 'u') out.delete(id); else out.add(id); });
+    ES = out; return out.size; }
+  // 가까운 절점 k 개
+  function near(p, k) { const L = []; eachNode((id, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (L.length < k || d < L[L.length - 1].d) { L.push({ id, d }); L.sort((a, c) => a.d - c.d); if (L.length > k) L.pop(); } }); return L; }
+  // 결과 행: 절점 번호 → {col: 값}
+  let RB = null, RBR = null;
+  function resRow(id) { if (!RES || !RES.rows) return null; if (RBR !== RES) { RB = new Map(); RES.rows.forEach(r => RB.set(r[0], r)); RBR = RES; } const r = RB.get(+id); if (!r) return null; const o = {}; RES.cols.forEach((c, i) => { if (c !== 'node') o[c] = r[i]; }); if (o.ux != null) o.usum = Math.hypot(o.ux || 0, o.uy || 0, o.uz || 0); return o; }
+  // 절점 옮기기 (CAD 격자만). to = [x,y,z] 절대 또는 d = [dx,dy,dz]
+  function nmodif(ids, to, d) { let n = 0; const touched = new Set();
+    for (const id of ids) { const a = nodeAt(id); if (!a) continue; if (a.b.imp) throw new Error(T('읽은 .inp 격자는 파일을 고쳐 cdread 로 다시 읽으십시오', 'imported .inp mesh: edit the file and cdread it again'));
+      const b = a.b, i = a.i, q = to ? to.slice() : [a.p[0] + d[0], a.p[1] + d[1], a.p[2] + d[2]];
+      const put = A => { if (A && i * 3 + 2 < A.length) { A[i * 3] = q[0]; A[i * 3 + 1] = q[1]; A[i * 3 + 2] = q[2]; } };
+      put(b.X); if (b.X !== b.M.nodes && i < b.nc) put(b.M.nodes); if (b.X === b.M.nodes && b.M.nodes2) put(b.M.nodes2);
+      b.M.gl = null; b.M.edited = true; touched.add(b.name); n++; }
+    if (n) { if (RES) { RES = null; MESH.forEach(M => { M.res = null; M.du = null; M.gl = null; }); markBars(); } redrawTree(); draw(); }
+    return { n, parts: [...touched] }; }
+  // 고른 절점 → 절점 세트 (파트마다 하나; 2차 중간 절점은 세트 기준이 꼭짓점이라 뺌)
+  function cm(name) { MX(); const by = new Map(); let mid = 0;
+    for (const id of nSel()) { const a = nodeAt(id); if (!a) continue; const key = a.b.comp; if (!by.has(key)) by.set(key, []); if (a.b.imp) by.get(key).push(id); else if (a.i < a.b.nc) by.get(key).push(a.i); else mid++; }
+    if (!by.size) throw new Error(T('고른 절점이 없습니다 — nsel 먼저', 'no nodes selected — nsel first'));
+    const made = []; let k = 0;
+    by.forEach((ids, comp) => { const nm = k++ ? name + '_' + (k) : name; let s = MODEL.nsets.find(x => x.name.toUpperCase() === nm.toUpperCase()); if (!s) { s = { id: nid(), name: nm, comp, ids: [], mode: 'code' }; MODEL.nsets.push(s); } s.comp = comp; s.ids = ids; made.push({ name: nm, n: ids.length }); });
+    saveLS(); redrawTree(); draw(); return { made, mid }; }
+  // 세트 구속·하중 (nbcs). type fixed|disp|force, v = {1..6: 값}
+  function setBc(set, type, v, nameIn) { MX(); if (!findSet(set)) throw new Error(T('세트 없음: ', 'no set: ') + set + T(' — cm 으로 먼저 만드십시오', ' — make it with cm'));
+    const pre = type === 'force' ? 'F' : type === 'fixed' ? 'D_fix' : 'D'; let c = nameIn && MODEL.nbcs.find(x => x.name === nameIn);
+    if (!c) { c = { id: nid(), name: nameIn || nextNo(MODEL.nbcs, pre + '_' + set), set, type, v: {}, amp: '' }; MODEL.nbcs.push(c); }
+    c.set = set; c.type = type; c.v = v; saveLS(); redrawTree(); draw(); return c; }
+  const delBc = set => { MX(); const n0 = MODEL.nbcs.length; MODEL.nbcs = MODEL.nbcs.filter(c => c.set.toUpperCase() !== String(set).toUpperCase()); saveLS(); redrawTree(); draw(); return n0 - MODEL.nbcs.length; };
+  const resWin = on => { if (on) { if (!RES) throw new Error(T('결과가 없습니다 — analysis solve 먼저', 'no result — analysis solve first')); resDlg(); } else { const w = $id('femwin-res'); if (w) w.remove(); } };
+  return { blocks, eachNode, eachElem, nodeAt, nSel, eSel, nsel, esel, near, resRow, nmodif, cm, setBc, delBc, resWin, nCount, sets: () => setList().map(s => ({ name: s.name, n: s.rp ? 1 : s.ids.length, rp: !!s.rp, inp: !!s.inp })), setN: n => { const s = findSet(n); if (!s) return 0; if (s.rp) return 1; if (s.comp === IKEY || !(MODEL.order === 2 && phys() !== 'em_static')) return s.ids.length; const M = MESH.get(s.comp); if (!M) return s.ids.length; const on = new Set(s.ids); let k = on.size; midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) k++; }); return k; },   /* .inp 에 나가는 세트 절점 수(2차면 양 끝이 든 중간 절점 포함) */ setRaw: n => { const s = findSet(n); return s && !s.rp ? { name: s.name, comp: s.comp, ids: s.ids } : null; }, bcs: () => { MX(); return MODEL.nbcs.map(c => ({ name: c.name, set: c.set, type: c.type, v: c.v })); }, res: () => RES && { name: RES.name, cols: RES.cols.filter(c => c !== 'node') }, isSel: () => (check(), NS != null), isESel: () => (check(), ES != null) };
+})();
+window.SWFem = { apdl: APDL, harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; if (k === 'shell' && +MODEL.thick > 0) MODEL.parts.forEach(p => { if (p.t !== +MODEL.thick) { p.t = +MODEL.thick; const M = MESH.get(p.comp); if (M) M.stale = true; } }); saveLS(); redrawTree(); }   /* 12/25 164번: 쉘 두께는 파트 p.t 로 (전에는 MODEL.thick 만 바뀌어 1 mm 로 풀림) */ return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '' }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: () => { redrawTree(); draw(); },

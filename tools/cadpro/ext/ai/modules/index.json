@@ -4,6 +4,7 @@
     "workdir",
     "modeling",
     "result",
+    "apdl",
     "mesh",
     "asm",
     "fem",
