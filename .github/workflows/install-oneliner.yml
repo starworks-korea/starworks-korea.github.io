@@ -15,34 +15,37 @@ permissions:
 
 jobs:
   windows:
-    name: 윈도우 PowerShell 한 줄
+    name: 윈도우 한 줄 (PowerShell 5.1·명령 프롬프트)
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
+      # 이 작업의 powershell 칸은 BOM 없는 UTF-8 로 저장돼 5.1 이 한글을 잘못 읽으므로, 칸 안에는 ASCII 만 씁니다.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: 틀린 이름은 멈춤
         shell: powershell
         run: |
           $env:STARCAD = 'StarCAD-Nothing'
-          try { Invoke-Expression (Get-Content -Raw install.ps1); throw 'ok-should-not' } catch { if ($_.Exception.Message -eq 'ok-should-not') { throw '틀린 이름인데 멈추지 않음' }; Write-Host "멈춤: $($_.Exception.Message)" }
-          if (Test-Path "$env:LOCALAPPDATA\Programs\StarWorksOffline") { throw '틀린 이름인데 무언가 깔림' }
-      - name: 뷰어 설치 — PowerShell 짧은 줄(irm | iex 와 같은 방식, Windows PowerShell 5.1, 관리자 아님)
+          try { Invoke-Expression (Get-Content -Raw install.ps1); throw 'ok-should-not' } catch { if ($_.Exception.Message -eq 'ok-should-not') { throw 'bad name did not stop' }; Write-Host "stopped: $($_.Exception.Message)" }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\StarWorksOffline") { throw 'bad name installed something' }
+      - name: 뷰어 설치 — PowerShell 짧은 줄 (irm | iex 와 같은 방식, 관리자 아님)
         shell: powershell
         run: |
           $env:STARCAD = 'StarCAD-Viewer'; Invoke-Expression (Get-Content -Raw install.ps1)
-          if ($env:STARCAD) { throw 'STARCAD 가 남음' }
-          if (!(Test-Path "$([Environment]::GetFolderPath('Desktop'))\스타캐드 크래프트 뷰어.lnk")) { throw '바로가기 없음' }
+          if ($env:STARCAD) { throw 'STARCAD left over' }
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('7Iqk7YOA7LqQ65OcIO2BrOuemO2UhO2KuCDrt7DslrQubG5r')))
+          if (!(Test-Path $lnk)) { throw 'no shortcut' }
       - name: 다시 설치 — 명령 프롬프트(cmd) 한 줄, 프로그램 이름을 인자로
         shell: cmd
         run: powershell -NoProfile -Command "& ([scriptblock]::Create((Get-Content -Raw install.ps1))) StarCAD-Viewer"
       - name: 설치 확인, 지우기
         shell: powershell
         run: |
-          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
-          if (!(Test-Path "$desk\스타캐드 크래프트 뷰어.lnk") -or !(Test-Path "$d\www\__installed\viewer")) { throw '다시 설치 뒤 바로가기·표시 없음' }
-          if (Test-Path "$d\www\tools\cadpro") { throw '하나만 설치했는데 다른 프로그램이 들어감' }
+          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('7Iqk7YOA7LqQ65OcIO2BrOuemO2UhO2KuCDrt7DslrQubG5r')))
+          if (!(Test-Path $lnk) -or !(Test-Path "$d\www\__installed\viewer")) { throw 'no shortcut or marker after reinstall' }
+          if (Test-Path "$d\www\tools\cadpro") { throw 'other program got installed' }
           Start-Process "$d\uninstall-viewer.exe" -ArgumentList '/S',"_?=$d" -Wait
-          if (Test-Path "$desk\스타캐드 크래프트 뷰어.lnk") { throw '지운 뒤 바로가기가 남음' }
+          if (Test-Path $lnk) { throw 'shortcut left after uninstall' }
 
   mac:
     name: 맥 터미널 한 줄
