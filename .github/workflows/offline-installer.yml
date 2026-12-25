@@ -391,7 +391,7 @@ jobs:
           cd _offline; ONLY="3D_CAD,오피스_뷰어" node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots-apt; cd ..
           /opt/starworks/starworks quit
           sudo apt-get install -y -q starworks-all
-          [ -f /opt/starworks/www/__installed/all ] && [ -x /usr/bin/starcam ] && starcam run _offline/sample/job.json -o nc-apt
+          [ -f /opt/starworks/www/__installed/all ] && [ -x /usr/bin/starcam ] && starcad-mcp --help >/dev/null && [ -f /usr/share/applications/starworks-mcp.desktop ] && starcam run _offline/sample/job.json -o nc-apt
           sudo apt-get purge -y -q 'starcad-*' 'starworks-*'
           [ ! -e /opt/starworks ] || { ls -R /opt/starworks | head; echo '지운 뒤 파일이 남음'; exit 1; }
           sudo rm /etc/apt/sources.list.d/starworks-test.list

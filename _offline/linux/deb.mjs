@@ -134,6 +134,24 @@ deb('starworks-starcam', {
   depends: camOwner ? [exact(pkgName(camOwner))] : [exact('starworks-base')],
   section: 'utils', desc: 'STAR Works CAM for the terminal (starcam)\nMakes NC code from a job file: starcam run job.json -o out',
 });
+// AI 앱 연결 (starcad-mcp): 홈페이지 tools/starcad-mcp 의 리눅스 파일을 SHA256SUMS.txt 로 맞춰 넣음.
+// 설정 파일이 사용자 홈에 있으므로 설치 때(root) setup 을 부르지 않고, 메뉴 「AI 앱 연결」(터미널)에서 사용자가 부름.
+const MCP = path.join(HERE, '..', '..', 'tools', 'starcad-mcp'), mcpBin = path.join(MCP, 'starcad-mcp-linux-x64');
+let mcpName = null;
+if (fs.existsSync(mcpBin)) {
+  const want = fs.readFileSync(path.join(MCP, 'SHA256SUMS.txt'), 'utf8').split('\n').find((l) => l.trim().endsWith(' starcad-mcp-linux-x64'))?.split(/\s+/)[0];
+  const got = createHash('sha256').update(fs.readFileSync(mcpBin)).digest('hex');
+  if (want !== got) throw new Error(`starcad-mcp-linux-x64 해시가 SHA256SUMS.txt 와 다릅니다 (${got})`);
+  mcpName = deb('starcad-mcp', {
+    extraFiles: [
+      ['usr/bin/starcad-mcp', '@' + mcpBin, 0o755],
+      ['usr/share/applications/starworks-mcp.desktop', ['[Desktop Entry]', 'Type=Application', 'Version=1.0', 'Name=스타캐드 AI 앱 연결', 'Name[en]=Star CAD AI app connection',
+        'Comment=Claude·Codex·Gemini·Cursor 에 스타캐드 CAD 를 연결 (starcad-mcp setup)', 'Exec=starcad-mcp setup', 'Icon=/usr/share/icons/hicolor/192x192/apps/starworks-cad.png',
+        'Terminal=true', 'Categories=Development;Engineering;', ''].join('\n')],
+    ],
+    section: 'utils', desc: 'Star CAD AI app connection (starcad-mcp)\nLets AI apps (Claude, Codex, Gemini, Cursor) drive Star CAD Craft through MCP.\nRun "starcad-mcp setup" as your own user (not root); undo with "starcad-mcp uninstall".',
+  });
+}
 const extraName = extra.length ? deb('starworks-all-extra', { files: extra, depends: [exact('starworks-base')], desc: 'STAR Works offline programs - extra files of the full bundle' }) : null;
 deb('starworks-all', {
   extraFiles: [
@@ -141,7 +159,7 @@ deb('starworks-all', {
     ['usr/share/applications/starworks-all.desktop', desktop('all', '스타웍스 프로그램', '/', '/usr/share/icons/hicolor/512x512/apps/starworks-all.png')],
     ['usr/share/icons/hicolor/512x512/apps/starworks-all.png', '@' + path.join(HERE, '..', '..', 'images', 'icons', 'icon-512.png')],
   ],
-  depends: [...programs.map((p) => exact(pkgName(p))), exact('starworks-starcam'), ...(extraName ? [exact(extraName)] : [])],
+  depends: [...programs.map((p) => exact(pkgName(p))), exact('starworks-starcam'), ...(extraName ? [exact(extraName)] : []), ...(mcpName ? [exact(mcpName)] : [])],
   desc: 'STAR Works offline programs - everything\nInstalls every STAR Works program (3D CAD, 2D CAD CAM, robot simulators,\nHWP / Word / Excel / PowerPoint editors, viewers, converter).',
 });
 
