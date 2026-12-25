@@ -73,6 +73,9 @@ Section "-base"
   ${If} ${FileExists} "$INSTDIR\starworks.exe"
     ExecWait '"$INSTDIR\starworks.exe" quit'
     Sleep 500
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM starworks.exe'   ; 화면 서버가 아직 남아 있으면 끔 (실행 파일을 지우거나 덮어쓰려면 필요)
+    Pop $0
+    Sleep 300
     !insertmacro OTHERS $7
     ${If} $7 == ""
       RMDir /r "$INSTDIR\www"
@@ -142,6 +145,9 @@ Section "Uninstall"
   ${If} $7 == ""
     ExecWait '"$INSTDIR\starworks.exe" quit'
     Sleep 500
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM starworks.exe'   ; 화면 서버가 아직 남아 있으면 끔 (실행 파일을 지우거나 덮어쓰려면 필요)
+    Pop $0
+    Sleep 300
     RMDir /r "$INSTDIR\www"
     Delete "$INSTDIR\starworks.exe"
     DeleteRegKey HKCU "Software\StarWorks\Offline"

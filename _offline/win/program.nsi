@@ -62,6 +62,9 @@ Section "-main"
   ${If} ${FileExists} "$INSTDIR\starworks.exe"
     ExecWait '"$INSTDIR\starworks.exe" quit'
     Sleep 500
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM starworks.exe'   ; 화면 서버가 아직 남아 있으면 끔 (실행 파일을 지우거나 덮어쓰려면 필요)
+    Pop $0
+    Sleep 300
   ${EndIf}
   SetOutPath "$INSTDIR"
   File "/oname=starworks.exe" "${EXE}"
@@ -115,6 +118,9 @@ Section "Uninstall"
   ${If} $2 == ""
     ExecWait '"$INSTDIR\starworks.exe" quit'
     Sleep 500
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM starworks.exe'   ; 화면 서버가 아직 남아 있으면 끔 (실행 파일을 지우거나 덮어쓰려면 필요)
+    Pop $0
+    Sleep 300
     RMDir /r "$INSTDIR\www"
     RMDir /r "$INSTDIR\icons"
     Delete "$INSTDIR\starworks.exe"
