@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.115</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.116</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -229,7 +229,7 @@ const WB={
  drw:{name:'Drafting',icon:'wb_drafting',ins:'Drafting',mode:'draft',doc:'Drawing1.CATDrawing',
    tb:'drw_front_view drw_projection_view drw_isometric_view drw_view_from_3d drw_section_view drw_detail_view drw_broken_view drw_auxiliary_view | sk_profile sk_rectangle sk_circle sk_tan_arc sk_line sk_axis sk_point | drw_translate drw_explode drw_rotate drw_scale drw_symmetry sk_corner sk_chamfer sk_quick_trim sk_offset | drw_dimension drw_dim_aligned drw_dim_angle drw_dim_chained drw_dim_stacked drw_dim_cumulated | drw_text drw_text_leader drw_balloon drw_datum_feature drw_gdt drw_roughness drw_table drw_notes drw_sheet_title | drw_center_line drw_arrow drw_area_fill | drw_hidden_toggle | drw_new_sheet drw_update drw_sheet_background drw_pdf_font | sk_constraint sk_con_dialog sk_auto_con sk_construction | drw_align_l drw_align_c drw_align_r drw_align_t drw_align_m drw_align_b drw_align_dh drw_align_dv',defs:'rrrtttbrrt',ord:{7:-1},caps:true},
 };
-const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso | view_shade view_shade_edges view_wireframe view_mesh mesh_v_both mesh_v_faces mesh_v_quality mesh_v_edges mesh_v_hidden | mat_apply mat_autocolor view_measure view_mass | gp_color gp_opacity gp_weight gp_type gp_text';
+const BOTTOM='std_new std_open std_save | std_undo std_redo | view_fit_all view_iso | view_shade view_mesh mesh_v_both | mat_apply mat_autocolor view_measure view_mass | gp_color gp_opacity gp_weight gp_type gp_text';
 const LABEL={view_mesh:'Mesh View',mesh_v_both:'Mesh Faces + Edges',mesh_v_faces:'Mesh Faces Only (Contour)',mesh_v_quality:'Mesh Quality Colour',mesh_v_edges:'Mesh Edges Only',mesh_v_hidden:'Mesh Hidden',sk_text:'Text',gsd_corner:'Corner',gsd_connect:'Connect Curve',asm_angle:'Angle Constraint',asm_snap:'Snap',asm_quick:'Quick Constraint',asm_fix_together:'Fix Together',drw_lt_phantom:'Phantom (Two-dot Chain) Line',drw_dim_stacked:'Stacked Dimensions',drw_dim_cumulated:'Cumulated Dimensions',drw_clipping_view:'Clipping View',drw_broken_view:'Broken View',drw_breakout_view:'Breakout View',drw_auxiliary_view:'Auxiliary View',drw_view_scale:'View Scale',drw_translate:'Translate',drw_rotate:'Rotate',drw_scale:'Scale',drw_offset:'Offset',drw_dim_chained:'Chained Dimensions',drw_gdt:'Geometrical Tolerance',drw_datum_feature:'Datum Feature',drw_text:'Text',drw_text_leader:'Text with Leader',drw_balloon:'Balloon',drw_roughness:'Roughness Symbol',drw_table:'Table',drw_arrow:'Arrow',drw_area_fill:'Area Fill',drw_lt_solid:'Thick Solid Line',drw_lt_thin:'Thin Solid Line',drw_lt_hidden:'Hidden (Dashed) Line',drw_lt_center:'Center (Chain) Line',drw_lt_ref:'Reference Line (not printed)',drw_line_color:'Line Color',drw_line_width:'Line Thickness',drw_arc:'Arc',drw_trim:'Trim',
  pd_multi_sections_solid:'Multi-Sections Solid',pd_rect_pattern:'Rectangular Pattern',pd_circ_pattern:'Circular Pattern',pd_draft_angle:'Draft Angle',
  gsd_circle_3d:'Circle',gsd_multi_sections:'Multi-Sections Surface',sk_arc3:'Three Point Arc',sk_tan_arc:'Tangent Arc',sk_centered_rect:'Centered Rectangle',sk_spline:'Spline',sk_ellipse:'Ellipse',sk_slot:'Elongated Hole',sk_offset:'Offset',pd_remove_face:'Remove Face',
@@ -345,8 +345,11 @@ function ibtn(n,fn,on,tt){
   b.onpointerleave=()=>$('#tip').hidden=true;return b;
 }
 function mkBtn(n){
-    const on=(n==='view_shade'&&S.style==='shade')||(n==='view_shade_edges'&&S.style==='edges')||(n==='view_wireframe'&&S.style==='wire')||(n==='view_mesh'&&S.meshLines&&S.style!=='shade')||(S.wb==='bg'&&n==='drw_sheet_background');
-    const cur=FLY[n]&&REP[n]||n,pos=cur==='pd_sketch'&&S.wb!=='sk'&&S.wb!=='drw',b=ibtn(cur,()=>pos&&posSketchOk()?posSketch():runIcon(cur),on,pos?'Positioned Sketch':undefined);
+    // V233.116 대표님 12/25 "보기 아이콘 줄여 묶어": 표시 방식(음영·모서리·선만)과 메쉬 보기 5개는 ◢ 펼침 하나씩 — 대표 자리에는 지금 켜진 보기가 올라옴
+    const vcur=n==='view_shade'?({shade:'view_shade',edges:'view_shade_edges',wire:'view_wireframe'}[S.style]||'view_shade'):n==='mesh_v_both'&&window.SWMeshBar&&SWMeshBar.cur()?'mesh_v_'+SWMeshBar.cur():'';
+    const cur=vcur||FLY[n]&&REP[n]||n;
+    const on=(cur==='view_shade'&&S.style==='shade')||(cur==='view_shade_edges'&&S.style==='edges')||(cur==='view_wireframe'&&S.style==='wire')||(n==='view_mesh'&&S.meshLines&&S.style!=='shade')||(S.wb==='bg'&&n==='drw_sheet_background');
+    const pos=cur==='pd_sketch'&&S.wb!=='sk'&&S.wb!=='drw',b=ibtn(cur,()=>pos&&posSketchOk()?posSketch():runIcon(cur),on,pos?'Positioned Sketch':undefined);
     if(FLY[n]){b.classList.add('hasfly');const t=el('i','flyt');t.title='하위 명령 보기';
       t.onpointerdown=e=>e.stopPropagation();t.onclick=e=>{e.stopPropagation();flyOpen(n,b)};b.append(t);
       b.oncontextmenu=e=>{e.preventDefault();flyOpen(n,b)};
@@ -494,6 +497,8 @@ const FLY={
  
  drw_section_view:['drw_section_view','drw_breakout_view','Aligned Section View','Offset Section Cut','Aligned Section Cut'],
  drw_detail_view:['drw_detail_view','Detail View Profile','Quick Detail View','Quick Detail View Profile'],
+ view_shade:['view_shade','view_shade_edges','view_wireframe'],   // V233.116 보기 묶음 접기
+ mesh_v_both:['mesh_v_both','mesh_v_faces','mesh_v_quality','mesh_v_edges','mesh_v_hidden'],
  view_iso:['view_iso','view_front','Back View','Left View','view_right','view_top','Bottom View']
 };
 /* V233.65 대표님 12/16 "위치 지정 스케치가 기본": Part Design·GSD 의 Sketch 대표 단추를 누르면 Positioned Sketch 창. 창을 못 열면 예전 그냥 Sketch.
