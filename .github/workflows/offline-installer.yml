@@ -92,7 +92,8 @@ jobs:
           node check.mjs http://127.0.0.1:47620 "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" ../shots
       - name: 터미널용 CAM
         run: |
-          & "$env:LOCALAPPDATA\Microsoft\WindowsApps\starcam.cmd" check; if ($LASTEXITCODE) { throw 'starcam 실패' }
+          & "$env:LOCALAPPDATA\Microsoft\WindowsApps\starcam.cmd" run _offline/sample/job.json -o nc; if ($LASTEXITCODE) { throw 'starcam 실패' }
+          Get-ChildItem nc
       - name: 덮어 설치와 제거
         run: |
           Start-Process .\StarWorks-Offline-Windows.exe -ArgumentList '/S' -Wait
@@ -154,7 +155,7 @@ jobs:
           cd _offline; npm i --no-save --silent "$PW"
           node check.mjs http://127.0.0.1:47620 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ../shots
       - name: 터미널용 CAM
-        run: /usr/local/bin/starcam check
+        run: /usr/local/bin/starcam run _offline/sample/job.json -o nc && ls -l nc
       - name: 덮어 설치와 제거
         run: |
           sudo installer -pkg StarWorks-Offline-Mac.pkg -target /
