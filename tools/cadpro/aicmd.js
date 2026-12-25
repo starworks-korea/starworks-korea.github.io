@@ -544,8 +544,10 @@
   document.head.append(css);
   const box = document.createElement('div'); box.id = 'swcmdlog'; box.hidden = true; box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'polite');
   box.setAttribute('aria-label', 'Command Terminal'); document.body.append(box);
-  let mini = true; try { mini = localStorage.getItem('swcmd.mini') !== '0'; } catch (e) {}
-  const setMini = v => { mini = !!v; box.classList.toggle('mini', mini); try { localStorage.setItem('swcmd.mini', mini ? '1' : '0'); } catch (e) {} const b = box.querySelector('[data-e]'); if (b) b.textContent = mini ? T('▴ 전체', '▴ Expand') : T('▾ 한 줄', '▾ One line'); box.scrollTop = box.scrollHeight; };
+  // 12/25 대표님 "커맨드 창이 너무 크다 — 한 줄을 기본으로": 켤 때마다 한 줄로 시작(펼침 상태를 기억하지 않음).
+  //   크게 보기는 「▴ 전체」·줄을 누를 때만. help 가 잠깐 펼친 것은 다음 명령에서 저절로 한 줄로 돌아감.
+  let mini = true, autoOpen = false; try { localStorage.removeItem('swcmd.mini'); } catch (e) {}
+  const setMini = v => { mini = !!v; autoOpen = false; box.classList.toggle('mini', mini); const b = box.querySelector('[data-e]'); if (b) b.textContent = mini ? T('▴ 전체', '▴ Expand') : T('▾ 한 줄', '▾ One line'); box.scrollTop = box.scrollHeight; };
   const head = () => `<div class="hd"><span>${T('커맨드 터미널 · help = 명령 목록', 'Command Terminal · help = list')}</span><span><button title="${T('한 줄 ↔ 전체 보기', 'One line ↔ full view')}" data-e>${mini ? T('▴ 전체', '▴ Expand') : T('▾ 한 줄', '▾ One line')}</button><button title="${T('고른 글(없으면 전체)을 복사', 'Copy selection (or all)')}" data-c>${T('복사', 'Copy')}</button><button title="${T('비우기', 'Clear')}" data-k>${T('비우기', 'Clear')}</button><button title="${T('닫기', 'Close')}" data-x>×</button></span></div>`;
   box.innerHTML = head(); box.classList.toggle('mini', mini);
   // 12/16 대표님 "커맨드 글 복사가 안 된다": 3D 화면의 마우스·글쇠 처리에 먹히지 않게 막고, 복사 단추·Ctrl+C 를 직접 처리(VS Code 창 안에서도)
@@ -573,7 +575,8 @@
     d.innerHTML = `<span class="in">&gt; ${esc(r.line)}</span>\n<span class="${r.ok ? 'ok' : 'er'}">${r.ok ? 'OK ' : 'ERR '}${esc(r.msg)}${r.created && r.created.length ? '  [+ ' + esc(r.created.join(', ')) + ']' : ''}</span>`;
     box.append(d); while (box.children.length > 41) box.children[1].remove();
     // help(목록)은 맨 위(작업별 첫 명령)가 보이게 그 줄의 처음으로, 나머지는 맨 아래로
-    if (/^\s*(help|도움말)\s*$/i.test(r.line || '')) { if (mini) setMini(false); box.scrollTop = d.offsetTop - 22; } else box.scrollTop = box.scrollHeight;
+    if (/^\s*(help|도움말)\s*$/i.test(r.line || '')) { if (mini) { setMini(false); autoOpen = true; } box.scrollTop = d.offsetTop - 22; }
+    else { if (autoOpen) setMini(true); box.scrollTop = box.scrollHeight; }
   };
   addEventListener('sw-lang', () => { const h = box.querySelector('.hd'); if (h) h.outerHTML = head(); });
 
