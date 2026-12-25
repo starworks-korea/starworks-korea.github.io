@@ -25,14 +25,16 @@ async function cadPicked(mode) {
 }
 
 // 구멍은 좌표로 저장되므로, 원이 옮겨지면 따라가도록 핸들을 함께 둔다
-const bindPts = (o) => { if (o.kind === 'drill' && D) o.ph = o.points.map((p) => D.ents.find((e) => e.cx && Math.hypot(e.cx[0] - p[0], e.cx[1] - p[1]) < 1e-4)?.h || null); };
-const needClosed = (o) => ['pocket', 'taper'].includes(o.kind) || (o.kind === 'contour' && ['in', 'out'].includes(o.side));
+const bindPts = (o) => { if (isHole(o.kind) && D) o.ph = o.points.map((p) => D.ents.find((e) => e.cx && Math.hypot(e.cx[0] - p[0], e.cx[1] - p[1]) < 1e-4)?.h || null); };
+const needClosed = (o) => ['pocket', 'dyn', 'taper'].includes(o.kind) || (o.kind === 'contour' && ['in', 'out'].includes(o.side));
 /** 선 묶음의 지금 모양. 이 값이 그대로면 경로를 다시 계산하지 않는다 */
 const shape = (cs) => JSON.stringify(cs.flatMap((c) => c.ids).map((h) => { const i = D?.byH.get(h); return i === undefined ? 0 : [...G.lines.slice(G.index[i] * 4, G.index[i + 1] * 4)]; }));
-const opShape = (o) => shape(o.chains) + JSON.stringify(o.points);
+const opShape = (o) => shape(o.chains) + JSON.stringify([o.points, o.bore]);
 /** 선이 지워지거나 잘려 바뀌었으면 남은 선에서 다시 이어 본다 */
 async function relink(o) {
-  if (o.ph) { const pts = [], ph = []; o.points.forEach((p, i) => { const h = o.ph[i]; if (!h) { pts.push(p); ph.push(h); return; } const e = D.ents[D.byH.get(h)]; if (e?.cx) { pts.push(e.cx); ph.push(h); } }); o.points = pts; o.ph = ph; }
+  if (o.ph) { const pts = [], ph = []; o.points.forEach((p, i) => { const h = o.ph[i]; if (!h) { pts.push(p); ph.push(h); return; } const e = D.ents[D.byH.get(h)]; if (e?.cx) { pts.push(e.cx); ph.push(h); } }); o.points = pts; o.ph = ph;
+    // 도면에서 원 지름을 바꾸면 넓힐 지름도 따라간다. 손으로 고친 지름은 그대로 둔다
+    const d = o.bd && ph.map((h) => h && D.ents[D.byH.get(h)]?.d).find(Boolean); if (d && Math.abs(d - o.bd) > 1e-6) { if (o.bore === o.bd) o.bore = d; o.bd = d; } }
   for (const c of o.chains) {
     const live = c.ids.filter((h) => D.byH.has(h)); if (!live.length) continue;
     const lost = live.length < c.ids.length;
@@ -110,7 +112,7 @@ let cadMode = 'cam'; const goMode = (m) => cadPost({ type: 'starcad-cam-mode', m
 // [키, 글자, 이름, 하는 일]. CAD 창에서는 Alt 와 함께 누른다
 const op = (k) => () => newOp(k);
 const HOT = [
-  ['KeyC', 'C', '윤곽', op('contour')], ['KeyP', 'P', '포켓', op('pocket')], ['KeyD', 'D', '드릴', op('drill')], ['KeyF', 'F', '면삭', op('face')], ['KeyM', 'M', '모따기', op('chamfer')], ['KeyT', 'T', '구배 벽', op('taper')], ['KeyE', 'E', '선 위 가공', op('engrave')],
+  ['KeyC', 'C', '윤곽', op('contour')], ['KeyP', 'P', '포켓', op('pocket')], ['KeyD', 'D', '드릴', op('drill')], ['Comma', ',', '동적 포켓', op('dyn')], ['Digit7', '7', '구멍 넓히기', op('bore')], ['Digit0', '0', '나사 밀링', op('thread')], ['KeyF', 'F', '면삭', op('face')], ['KeyM', 'M', '모따기', op('chamfer')], ['KeyT', 'T', '구배 벽', op('taper')], ['KeyE', 'E', '선 위 가공', op('engrave')],
   ['KeyR', 'R', '황삭', op('rough')], ['KeyS', 'S', '평행 정삭', op('finish')], ['KeyW', 'W', '등고선 정삭', op('waterline')], ['KeyG', 'G', '잔삭', op('rest')],
   ['KeyI', 'I', '이어 붙이기', () => newSurf('loft')], ['KeyY', 'Y', '눕힌 회전', () => newSurf('revolve')], ['KeyX', 'X', '세운 회전', () => newSurf('dome')], ['KeyO', 'O', '따라가기', () => newSurf('sweep')],
   ['KeyJ', 'J', '소재·원점', () => { tab = 'job'; ui(); }], ['KeyV', 'V', '깎아 보기', () => startSim()], ['Digit9', '9', '경로 보기', () => MENU['확인'][0][2]()], ['KeyK', 'K', '검사', () => MENU['확인'][2][2]()], ['KeyN', 'N', 'NC 내기', () => { tab = 'nc'; ui(); }],

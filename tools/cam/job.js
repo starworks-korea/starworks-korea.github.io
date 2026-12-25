@@ -1,0 +1,83 @@
+'use strict';
+// 작업 만들기의 핵심: 장비·공구 기본값, 소재 맞춤, 작업 초깃값, 계산·NC·검사 순서.
+// 화면(web/app.js)과 터미널(cli/starcam.mjs)이 똑같이 이것을 쓴다. 화면 코드는 넣지 않는다.
+// call(이름, ...값) 은 계산부(camcore)를 부르는 함수. 화면에서는 Worker, 터미널에서는 바로 부른다.
+globalThis.CamJob = (() => {
+const MATS = { al6061: '알루미늄 6061', s45c: 'S45C', ss400: 'SS400', sts304: '스테인리스 304', gfrp: 'GFRP', cfrp: 'CFRP', fr4: 'FR4', acryl: '아크릴', pc: 'PC·ABS', pp: 'PP·PE', mdf: 'MDF', wood: '합판·원목' };
+const TK = { flat: '평 엔드밀', ball: '볼 엔드밀', bull: '코너R 엔드밀', face: '페이스밀', chamfer: '챔퍼밀', spot: '스팟드릴', drill: '드릴', tap: '탭', thread: '나사 밀' };
+const T = (no, kind, d, z, fl, o = {}) => ({ no, name: '', kind, d, r: 0, angle: kind === 'drill' ? 118 : 90, z, fl, pitch: 1, ...o });
+const MACH = {
+  fanuc: { label: '머시닝센터 (FANUC)', m: { post: 'fanuc', name: 'MCT', rpm_max: 8000, travel: [1350, 670, 650], rapid: 24000, tool_change: 6 }, safe: 50, retract: 5, cool: true, mat: 'al6061',
+    tools: () => [T(1, 'face', 80, 6, 10), T(2, 'flat', 8, 4, 25), T(3, 'flat', 8, 4, 25), T(4, 'flat', 20, 4, 60), T(5, 'flat', 6, 4, 25), T(6, 'spot', 10, 2, 20), T(7, 'drill', 9, 2, 90), T(8, 'drill', 3.3, 2, 40), T(9, 'tap', 4, 1, 20, { pitch: 0.7 }), T(10, 'ball', 8, 2, 25), T(11, 'ball', 8, 4, 25), T(12, 'ball', 4, 4, 15), T(13, 'drill', 5, 2, 60), T(14, 'tap', 6, 1, 25, { pitch: 1 }), T(15, 'drill', 6.8, 2, 70), T(16, 'tap', 8, 1, 30, { pitch: 1.25 }), T(17, 'drill', 8, 2, 80), T(18, 'chamfer', 10, 4, 5)] },
+  richauto: { label: '조각기 (RichAuto A11)', m: { post: 'richauto', name: 'ROUTER', rpm_max: 18000, travel: [590, 890, 100], rapid: 6000, tool_change: 120 }, safe: 20, retract: 5, cool: false, mat: 'gfrp',
+    tools: () => [T(1, 'flat', 3, 2, 12), T(2, 'flat', 2, 2, 8), T(3, 'flat', 4, 2, 15), T(4, 'flat', 6, 2, 22), T(5, 'ball', 3, 2, 12), T(6, 'ball', 6, 2, 22), T(7, 'drill', 3, 2, 20), T(8, 'chamfer', 6, 2, 3), T(9, 'flat', 1, 2, 4)] },
+};
+const KN = { contour: '윤곽', chamfer: '모따기', pocket: '포켓', dyn: '동적 포켓', taper: '구배 벽', drill: '드릴', bore: '구멍 넓히기', thread: '나사 밀링', face: '면삭', engrave: '선 위 가공', rough: '면 황삭', finish: '평행 정삭', waterline: '등고선 정삭' };
+const SN = { loft: '이어 붙이기', revolve: '눕힌 회전', dome: '세운 회전', sweep: '따라가기' };
+// 미터 보통나사 [바깥지름, 피치]. 도면 원이 바깥지름이든 밑구멍이든 가까운 것을 고른다
+const MTH = [[3, .5], [4, .7], [5, .8], [6, 1], [8, 1.25], [10, 1.5], [12, 1.75], [14, 2], [16, 2], [18, 2.5], [20, 2.5], [22, 2.5], [24, 3], [27, 3], [30, 3.5], [36, 4]];
+const threadOf = (d) => { const e = ([m, p]) => Math.min(Math.abs(m - d), Math.abs(m - p - d)); return [...MTH].sort((a, b) => e(a) - e(b))[0]; };
+const isHole = (k) => ['drill', 'bore', 'thread'].includes(k);
+const HOLES = ['drill', 'bore', 'thread'], NEEDS = ['contour', 'chamfer', 'pocket', 'dyn', 'taper', 'engrave'], SURF = ['rough', 'finish', 'waterline'];
+const fresh = (m = 'fanuc') => ({ name: 'PART', prog: 1, material: 'al6061', stock: [0, 0, 100, 100], thick: 20, origin: [0, 0], org: 'draw', auto: true, machine: { ...MACH[m].m }, tools: MACH[m].tools(), ops: [], surfs: [] });
+const cref = (c, z = 0) => ({ ids: c.ids, rev: !!c.rev, z });
+const join = (cs) => cs.reduce((a, { bbox: b }) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])], [1e9, 1e9, -1e9, -1e9]);
+function setOrg(P, k) { P.org = k; const s = P.stock; P.origin = k === 'draw' ? [0, 0] : k === 'xy' ? P.origin : [s[0] + (s[2] - s[0]) * k[0] / 2, s[1] + (s[3] - s[1]) * k[1] / 2]; }
+/** 소재를 b(도면·모델 크기)에 맞춘다 */
+function fitStock(P, b) {
+  const g = P.machine.post === 'fanuc' ? 5 : 10;
+  P.stock = [b[0] - g, b[1] - g, b[2] + g, b[3] + g].map((v) => Math.round(v * 1000) / 1000); setOrg(P, P.org === 'draw' ? '00' : P.org);
+}
+function toolFor(P, kind, s) {
+  const f = (k) => P.tools.filter((t) => k.includes(t.kind)), big = (v, m) => v.filter((t) => t.d <= m).sort((a, b) => b.d - a.d)[0] || v.sort((a, b) => a.d - b.d)[0];
+  const w = s?.chains?.length ? Math.min(...s.chains.map((c) => Math.min(c.bbox[2] - c.bbox[0], c.bbox[3] - c.bbox[1]))) : 1e9, cap = P.machine.post === 'fanuc' ? 8 : 3;
+  if (kind === 'face') return big(f(['face']).length ? f(['face']) : f(['flat']), 1e9);
+  if (kind === 'chamfer') return f(['chamfer'])[0];
+  if (kind === 'drill') { const d = s?.dia; return f(['drill']).sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0]; }
+  if (kind === 'bore') return f(['flat']).filter((t) => t.d <= s.dia * .75).sort((a, b) => Math.min(b.d, cap) - Math.min(a.d, cap) || a.d - b.d)[0];
+  if (kind === 'thread') return f(['thread']).filter((t) => t.d < s.thread[0] - 1.0825 * s.thread[1] - .2).sort((a, b) => b.d - a.d)[0];
+  if (kind === 'pocket' || kind === 'taper') return big(f(['flat', 'bull']), Math.min(cap, w * .6));
+  if (kind === 'dyn') return big(f(['flat']), Math.min(cap, w * .4));
+  if (kind === 'finish' || kind === 'waterline') return big(f(['ball']), cap) || big(f(['flat']), cap);
+  if (kind === 'engrave') return f(['flat', 'ball']).sort((a, b) => a.d - b.d)[0];
+  return big(f(['flat']), cap);
+}
+/** 절삭 조건 제안을 받아 넣는다 */
+async function advise(call, P, o, all = true) {
+  const r = await call('suggest', JSON.stringify(P), JSON.stringify(o)); Object.assign(o, { s: r.s, f: r.f, fp: r.fp });
+  if (all) { if (r.step) o.step = r.step; if (r.over) o.over = r.over; if (r.peck && o.kind === 'drill') o.peck = r.peck; if (o.kind === 'waterline') o.step = Math.max(.1, r.over); }
+  o.note = r.note; return o;
+}
+/** 새 작업의 초깃값. s = { chains, points, dia, thread }, low = 입체 바닥 높이 */
+async function draft(call, P, kind, s, over = {}, low = null) {
+  if (!KN[kind]) throw new Error('모르는 가공: ' + kind);
+  const t = over.tool ? P.tools.find((x) => x.no === over.tool) : toolFor(P, kind, s);
+  if (!t && kind === 'thread') throw new Error(`M${s.thread[0]} 밑구멍에 들어갈 나사 밀이 공구표에 없습니다. 「공구표」에서 종류를 나사 밀로 넣어 주십시오.`);
+  if (!t) throw new Error(`공구표에 ${KN[kind]}에 쓸 공구가 없습니다. 공구표에 먼저 넣어 주십시오.`);
+  const lowest = -P.thick, M = MACH[P.machine.post], router = P.machine.post === 'richauto', id = Math.max(0, ...P.ops.map((o) => o.id)) + 1, face = P.ops.filter((o) => o.kind === 'face').reduce((a, o) => Math.min(a, o.depth), 0), half = Math.max(lowest, face - Math.min(5, P.thick / 2));
+  const o = { id, name: '', kind, on: true, tool: t.no, chains: (s?.chains || []).map((c) => cref(c)), points: s?.points || [], s: 1, f: 1, fp: 1, coolant: M.cool, safe: M.safe, retract: M.retract, top: kind === 'face' ? 0 : face, depth: router ? lowest - .2 : lowest, step: 1, side: 'out', climb: true, leave: 0, leave_z: 0, finish: 0, passes: 1, over: 1, entry: 'ramp', angle: 3, lead: Math.min(2, t.d / 2), tabs: 0, tab_w: 5, tab_h: 1, method: 'offset', width: .5, tip: .5, cycle: 'drill', peck: 1, through: false, dwell: 0, bore: 0, pitch: 1, taper: 3, dir: 0, cross: false, convex: false, margin: 0, rest: 0, tol: .005, center: null };
+  if (kind === 'contour') Object.assign(o, s.chains.some((c) => !c.closed) ? { side: 'left', entry: 'plunge' } : { finish: .2, tabs: router ? 4 : 0, tab_h: Math.min(1, P.thick / 3) });
+  if (kind === 'pocket') Object.assign(o, { side: 'in', depth: half, finish: .2 });
+  if (kind === 'dyn') Object.assign(o, { side: 'in', depth: half, finish: .2, method: 'engagement' });
+  if (kind === 'taper') Object.assign(o, { side: 'in', depth: half, leave: .2, peck: .3 });
+  if (kind === 'chamfer') Object.assign(o, { depth: face - 1, entry: 'plunge' });
+  if (kind === 'engrave') Object.assign(o, { depth: face - .3, side: 'on', entry: 'plunge' });
+  if (kind === 'face') o.depth = -.5;
+  if (kind === 'drill') Object.assign(o, { through: true, depth: lowest, cycle: (o.top - o.depth) > 3 * t.d ? 'peck' : 'drill' });
+  if (kind === 'bore') Object.assign(o, { through: true, depth: lowest, bore: s.dia, bd: s.dia, finish: .2 });
+  if (kind === 'thread') Object.assign(o, { through: true, depth: lowest, bore: s.thread[0], pitch: s.thread[1], side: 'right', passes: 3 });
+  if (SURF.includes(kind)) Object.assign(o, { depth: Math.max(lowest, low === null ? lowest : Math.floor(low * 1000) / 1000), leave: kind === 'rough' ? .3 : 0 });
+  Object.assign(o, over); await advise(call, P, o);
+  if (kind === 'chamfer') o.depth = o.top - 1;
+  return o;
+}
+/** 구멍을 지름마다 묶는다 */
+function byDia(ents, points) {
+  const by = new Map();
+  for (const p of points) { const d = ents.find((x) => x.d && Math.hypot(x.cx[0] - p[0], x.cx[1] - p[1]) < 1e-4)?.d; if (d) by.set(+d.toFixed(3), [...(by.get(+d.toFixed(3)) || []), p]); }
+  return [...by].map(([dia, points]) => ({ dia, points, thread: threadOf(dia), chains: [] }));
+}
+/** NC 에 넣을 작업만 켠 사본 */
+const ready = (P, res) => { const ok = P.ops.filter((o) => o.on && res[o.id] && !res[o.id].err); return ok.length ? { ...P, ops: P.ops.map((o) => ({ ...o, on: ok.includes(o) })) } : null; };
+return { MATS, TK, MACH, KN, SN, MTH, HOLES, NEEDS, SURF, threadOf, isHole, fresh, cref, join, setOrg, fitStock, toolFor, advise, draft, byDia, ready };
+})();

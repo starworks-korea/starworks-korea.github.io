@@ -1,8 +1,9 @@
-importScripts('camcore.js?v=0eda390c6c');
-self.CAM_WASM = 'camcore_bg.wasm?v=0eda390c6c';
+importScripts('camcore.js?v=ffe67b85b1', 'calc.js?v=ffe67b85b1');
+self.CAM_WASM = 'camcore_bg.wasm?v=ffe67b85b1'; self.CAM_OFC = 'ofc.js?v=ffe67b85b1';
 // 계산은 따로 도는 일꾼(Worker)에서 한다. 부탁 하나에 답 하나
 let cam = null;
 const ready = (async () => { await wasm_bindgen({ module_or_path: self.CAM_WASM }); cam = new wasm_bindgen.Cam(); })();
+const getOFC = () => { if (!self.OFC) importScripts(self.CAM_OFC); return self.OFC; };
 self.onmessage = async (ev) => {
   const { id, fn, args } = ev.data;
   try {
@@ -11,6 +12,7 @@ self.onmessage = async (ev) => {
     if (fn === 'geometry') r = { lines: cam.drawLines(), index: cam.drawIndex() };
     else if (fn === 'path') r = { lines: cam.pathLines(), info: cam.pathInfo() };
     else if (fn === 'sim') { const m = JSON.parse(cam.simTo(args[0], args[1])); r = { m, h: cam.simHeights(), who: cam.simWho() }; }
+    else if (fn === 'compute') r = CamCalc.compute(cam, getOFC, ...args);
     else r = cam[fn](...args);
     if (typeof r === 'string') r = JSON.parse(r);
     self.postMessage({ id, r });
