@@ -42,7 +42,7 @@
   - 원본(대표 PC): `D:\\Dropbox\\00-유투브제작\\doc_viewer\\` (`src/` 수정 → `node build.js` → `doc_viewer.html`을 `tools/office/`로 복사)
   - 2026-12-25 대표 지시: 편집기로 오해하지 않게 이름·설명에 「뷰어 (보기 전용)」 표시. 홈페이지 쪽 `doc_viewer.html`·`manifest.webmanifest`를 직접 고침 → 원본 `src/shell.html`에도 같은 문구를 넣은 뒤 다시 빌드할 것(그냥 덮어쓰면 표시가 사라짐)
   - 새 창으로 엶(`"launch": True`), 여는 화면 형식 줄은 `"fmt"`
-- 툴 페이지 분류(2026-12-25 대표 지시): 3D CAD(`g-cad`) · 2D CAD(`g-cad2d`) · 뷰어(`g-view`: CAD 뷰어 · 오피스 뷰어 · 워드→한글 변환) · 오피스 편집기(`g-office`: 한글 · 워드 · 엑셀 · 파워포인트) · 시편 주문
+- 툴 페이지 분류(2026-12-25 대표 지시): 3D CAD(`g-cad`) · 2D CAD(`g-cad2d`: 2D CAD · RichAuto CAM) · 뷰어(`g-view`: CAD 뷰어 · 오피스 뷰어 · 워드→한글 변환) · 오피스 편집기(`g-office`: 한글 · 워드 · 엑셀 · 파워포인트) · 시편 주문
   - 아직 없는 프로그램은 「준비 중」 칸(`.tcard.soon`)으로 표시
 - 2D CAD(`/starworks-2dcad/`, 툴 주소 `#draft2d`) — 2026-12-25 대표 결정: 오픈소스 Open CAD Studio(GPL-3.0) 기반
   - 본체가 233 MB라 이 저장소에 두지 않고, 공개 저장소 `starworks-korea/starworks-2dcad` 가 빌드 · 시험 · 게시함. 고칠 것은 모두 그 저장소에서 고침
