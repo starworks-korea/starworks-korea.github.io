@@ -27,6 +27,7 @@ const ICONS = {
   sc_show_ref: ['기준 모델 보기 (보임·반투명·숨김)', 'Reference Display (Shown · Transparent · Hidden)'],
   sc_datum: ['데이텀 A·B·C (면 맞춤 → 3-2-1 정렬)', 'Datums A·B·C (plane fit → 3-2-1 alignment)'], sc_move: ['스캔 옮기기 (Manipulation)', 'Move Scan (Manipulation)'],
   sc_inspect: ['검사 보고서 (편차 분포·합격 판정)', 'Inspection Report (distribution · pass/fail)'],
+  sc_compare: ['모델 비교 — 기준 찍기 → 비교 찍기 → 색 편차 (하위 조립 통째로도)', 'Compare Models — pick reference → pick compared → colour deviation (sub-assemblies too)'],
   sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL·점구름은 PLY)', 'Save Aligned Scan (STL, point cloud as PLY)'],
 };
 /* 대표님 12/10: 따로 화면을 띄우지 말고 어셈블리 창 안에서. Start > 3D Scan(=setWB('scan'))은 어셈블리 작업대로 가서 스캔 모드를 켠다.
@@ -36,14 +37,19 @@ const ICONS = {
    스캔 도구 묶음은 Assembly 작업대에 늘 붙어 있고(도구 막대 + Insert > 3D Scan 메뉴 + 트리 줄 메뉴 "스캔 기준/스캔으로"),
    스캔 겹 화면(편차 색·데이텀)은 스캔 명령을 처음 쓸 때 켜진다(SCAN_ON). 옛 setWB('scan')·SWScan.enter 는 어셈블리로 가는 별칭으로 남김. */
 const SCAN_DOC = 'Product1.CATProduct';
-const SCAN_TB = 'sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_deviation sc_probe sc_show_ref | sc_inspect sc_report sc_export';
-const SCAN_TBN = ['Scan Alignment', 'Deviation', 'Inspection'];
+/* 12/25 대표님 "간섭(편차) 비교·보고서 두 묶음을 하나로 줄이고, 기준 찍고 비교 찍으면 색이 나오게(어셈블리 하위 조립째로)":
+   편차·검사 두 묶음 → 「편차 비교」 한 묶음(모델 비교 · 찍어서 편차 값 · 검사 보고서). 자동 비교(sc_deviation)는 모델 비교 ◢ 펼침 안,
+   기준 보기(sc_show_ref)·CSV(sc_report)·정렬된 스캔 저장(sc_export)은 막대에서 빼고 비교 창·검사 창 단추와 메뉴로 */
+const SCAN_TB = 'sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_compare sc_probe sc_inspect';
+const SCAN_TBN = ['Scan Alignment', 'Deviation Compare'];
+if (typeof FLY !== 'undefined') FLY.sc_compare = ['sc_compare', 'sc_deviation'];
+if (typeof GNAME !== 'undefined') GNAME.sc_compare = 'Deviation Compare';
 let SCAN_ON = false;
 const inScan = () => SCAN_ON && typeof S !== 'undefined' && S.wb === 'asm';
 function applyTb() {   // 12/14: 스캔 묶음은 Assembly 도구 막대에 늘 붙임
   const a = WB.asm; if (!a) return; const base = String(a.tb || '').split(' | ' + SCAN_TB)[0];
   a.tb = base + ' | ' + SCAN_TB;
-  if (typeof TBNAME !== 'undefined' && TBNAME.asm) { const n0 = TBNAME.asm.filter(x => !SCAN_TBN.includes(x)); TBNAME.asm = n0.concat(SCAN_TBN); }
+  if (typeof TBNAME !== 'undefined' && TBNAME.asm) { const n0 = TBNAME.asm.filter(x => !SCAN_TBN.includes(x) && x !== 'Deviation' && x !== 'Inspection'); TBNAME.asm = n0.concat(SCAN_TBN); }
 }
 applyTb();
 if (typeof LABEL !== 'undefined') Object.keys(ICONS).forEach(k => { LABEL[k] = ICONS[k][1]; });
@@ -53,10 +59,11 @@ ACT.sc_align = () => { toggleWin('align'); if (WINS.align.open && !(M[0] && M[1]
 ACT.sc_deviation = async () => { if (DEV && DEVX && DEVX.every((v, i) => v === X[i]) && M[1] && DEV.length === M[1].nv) { DEVVIS = 1; showBar(!BARVIS); draw(); return; } await autoDev(); }; ACT.sc_probe = () => setTool(TOOL === 'probe' ? null : 'probe'); ACT.sc_show_ref = () => cycleRef();
 ACT.sc_datum = () => { toggleWin('datum'); if (WINS.datum.open) ensure2(); }; ACT.sc_move = () => { toggleWin('move'); if (WINS.move.open) ensure2(); }; ACT.sc_inspect = async () => { toggleWin('inspect'); if (WINS.inspect.open && !DEV) { await autoDev(); buildWin('inspect'); } };
 ACT.sc_report = () => saveReport(); ACT.sc_export = () => exportScan();
+ACT.sc_compare = () => { if (WINS.compare.open && PICK) { closeWin('compare'); return; } openWin('compare'); startPick(RC != null && SCC == null ? 'scan' : 'ref'); };
 /* Insert 메뉴(Assembly)에 3D Scan 줄 묶음 — 도구 막대와 같은 명령 */
 const MENU_SC = [null,
   ['sc_align', '정렬...', 'Alignment...'], ['sc_align_rough', '자동 대략 맞춤', 'Auto Rough Alignment'], ['sc_align_best', 'Best-fit 정렬', 'Best-fit Alignment'], ['sc_datum', '데이텀 A·B·C...', 'Datums A·B·C...'], ['sc_move', '스캔 옮기기', 'Move Scan'], ['sc_align_reset', '정렬 되돌리기', 'Undo Alignment Step'], null,
-  ['sc_deviation', '편차 계산 (색 지도)', 'Compute Deviation (Colour Map)'], ['sc_probe', '찍어서 편차 값', 'Probe Deviation'], ['sc_show_ref', '기준 모델 보기 바꾸기', 'Reference Display'], null,
+  ['sc_compare', '모델 비교 (기준 찍기 → 비교 찍기)...', 'Compare Models (pick reference → compared)...'], ['sc_deviation', '자동 비교 (이름으로 기준·스캔 찾기)', 'Auto Compare (find reference and scan by name)'], ['sc_probe', '찍어서 편차 값', 'Probe Deviation'], ['sc_show_ref', '기준 모델 보기 바꾸기', 'Reference Display'], null,
   ['sc_inspect', '검사 보고서...', 'Inspection Report...'], ['sc_report', '보고서 저장 (CSV)', 'Save Report (CSV)'], ['sc_export', '정렬된 스캔 저장', 'Save Aligned Scan']];
 const menuItems0 = window.menuItems;
 if (typeof menuItems0 === 'function') window.menuItems = n => { const m = menuItems0(n); if (n !== 'Insert' || typeof S === 'undefined' || S.wb !== 'asm') return m;
@@ -82,7 +89,7 @@ function scanOn() {
 function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('스캔 편차 표시를 껐습니다 (스캔 도구를 누르면 다시 켜집니다)', 'Scan overlay off (press any scan tool to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_compare' && WINS.compare.open));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -411,6 +418,7 @@ function bindInput() {
   addEventListener('pointerup', e => { if (!dn || e.pointerId !== dn.id) return; const d = dn; dn = null; e.stopPropagation(); e.preventDefault(); if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) clickAt(e.clientX, e.clientY); }, true);
   ['mousedown', 'mouseup', 'click'].forEach(k => addEventListener(k, e => { if (want(e)) { e.stopPropagation(); e.preventDefault(); } }, true));
   addEventListener('keydown', e => { if (!inScan() || !view || view.hidden) return; const tg = e.target; if (tg && /INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return;
+    if (e.key === 'Escape' && PICK) { e.preventDefault(); e.stopPropagation(); stopPick(true); return; }
     if (e.key === 'Escape' && TOOL) { e.preventDefault(); e.stopPropagation(); setTool(null); return; } }, true);
 }
 function pan(dx, dy) { const { V } = MAT || matrices(); const s = CAM.dist * Math.tan(CAM.fov / 2) * 2 / (cv.clientHeight || 1); const x = [V[0], V[4], V[8]], y = [V[1], V[5], V[9]]; const d = add3(mul3(x, -dx * s), mul3(y, dy * s)); CAM.tx += d[0]; CAM.ty += d[1]; CAM.tz += d[2]; }
@@ -564,7 +572,7 @@ function hookEngine() {
 function engState() { const s = window.SW && SW.state ? SW.state() : null; return s && s.ext ? s.ext : null; }
 function onEngineState(force) {
   const ex = engState(); const sc = ex && ex.scan; if (!sc) return;
-  CMP = sc.comps || [];
+  CMP = (sc.comps || []).slice(); addGroups();
   if (sc.mesh && MESHW && sc.mesh.seq === MESHW.seq) { const w = MESHW; MESHW = null; try { SW.send({ t: 'scan', op: 'meshAck', seq: sc.mesh.seq }); } catch (e) { } w.f(sc.mesh); }
   if (RC != null && !compOf(RC)) clearRole(0); if (SCC != null && !compOf(SCC)) clearRole(1);
   const rc = compOf(RC), scn = compOf(SCC);
@@ -586,8 +594,59 @@ function syncX(force) {
   if (DEV) { markStale(); clearTimeout(DEVT); DEVT = setTimeout(() => { if (DEV) computeDev(false); }, 700); }
   XLAST = { kind: 'move', rms: NaN }; draw(); ['align', 'move', 'datum'].forEach(k => buildWin(k));
 }
-function pushEngine() { const rc = compOf(RC); if (!rc || SCC == null || !(window.SW && SW.send)) return; const m = x34mul(x34of(rc.m), X); try { SW.send({ t: 'scan', op: 'set', comp: SCC, m: m16of(m) }); } catch (e) { } const scn = compOf(SCC); if (scn) scn.m = m16of(m); }
-function setVis(id, on) { if (id == null || !(window.SW && SW.send)) return; try { SW.send({ t: 'scan', op: 'vis', comp: id, on: !!on }); } catch (e) { } const c = compOf(id); if (c) c.vis = !!on; }
+function pushEngine() { const rc = compOf(RC), scn = compOf(SCC); if (!rc || !scn || !(window.SW && SW.send)) return; const m = x34mul(x34of(rc.m), X);
+  if (scn.grp) {   // 묶음: 안 부품 모두를 같은 만큼 (델타 = 새 틀 × 옛 틀⁻¹)
+    const D = x34mul(m, x34inv(x34of(scn.m)));
+    scn.leaves.forEach(id => { const c = compOf(id); if (!c) return; const nm = m16of(x34mul(D, x34of(c.m))); try { SW.send({ t: 'scan', op: 'set', comp: id, m: nm }); } catch (e) { } c.m = nm; });
+    scn.m = m16of(m); return;
+  }
+  try { SW.send({ t: 'scan', op: 'set', comp: SCC, m: m16of(m) }); } catch (e) { } scn.m = m16of(m); }
+function setVis(id, on) { if (id == null || !(window.SW && SW.send)) return; const c = compOf(id); if (c && c.grp) { c.leaves.forEach(l => setVis(l, on)); c.vis = !!on; return; } try { SW.send({ t: 'scan', op: 'vis', comp: id, on: !!on }); } catch (e) { } if (c) c.vis = !!on; }
+/* ───── 12/25 대표님: 하위 조립(묶음)째로 기준·비교 — "조각난 것을 쭉 다 땡겨 와서 어셈블리 한 것"과 전체 모델을 비교 ─────
+   엔진 scan 상태(comps)는 형상이 있는 부품만 주므로, 어셈블리 트리(ext.asm.tree)에서 묶음과 그 아래 부품을 읽어 묶음 하나를 부품처럼 CMP 에 더한다.
+   묶음의 자리(m) = 안 첫 부품의 자리(부품 자리는 조립 좌표라 묶음을 옮기면 같이 움직임), 메쉬 = 안 부품들을 그 틀로 합친 STL, 보이기·옮기기는 안 부품 모두에. */
+let GRPS = new Map(), LEAFG = new Map();
+function readGroups() {
+  GRPS = new Map(); LEAFG = new Map();
+  const ex = engState(), t = ex && ex.asm && ex.asm.tree; if (!t) return;
+  const walk = (n, pg) => {
+    if (!n) return;
+    if (n.k === 'grp' && n.comp != null) { const g = { id: +n.comp, name: String(n.label || ('Product ' + n.comp)), leaves: [], parent: pg }; GRPS.set(g.id, g); (n.c || []).forEach(q => walk(q, g.id)); return; }
+    if (n.k === 'inst' && n.comp != null) { LEAFG.set(+n.comp, pg); for (let p = pg; p != null; p = GRPS.get(p) ? GRPS.get(p).parent : null) GRPS.get(p).leaves.push(+n.comp); return; }
+    (n.c || []).forEach(q => walk(q, pg));
+  };
+  walk(t, null);
+}
+function addGroups() {
+  readGroups();
+  GRPS.forEach(g => {
+    const L = g.leaves.map(id => CMP.find(c => c.id === id && !c.grp)).filter(c => c && (c.nt || 0) > 0); if (!L.length) return;
+    CMP.push({ id: g.id, name: g.name, src: '', grp: true, leaves: L.map(c => c.id), m: L[0].m, vis: L.some(c => c.vis !== false), nt: L.reduce((a, c) => a + (c.nt || 0), 0), parent: g.parent });
+  });
+}
+/* 3D 에서 조각 하나를 찍어도 그 조각이 든 맨 위 묶음(Product 바로 아래)을 고름. 그 묶음이 다른 쪽(이미 고른 것)을 품고 있으면 한 겹 아래 묶음 */
+function promote(id, other) {
+  if (!CMPOPT.grp) return id;
+  let g = LEAFG.has(id) ? LEAFG.get(id) : (GRPS.has(id) ? id : null); if (g == null) return id;
+  const chain = []; for (let p = g; p != null; p = GRPS.get(p) ? GRPS.get(p).parent : null) chain.push(p);   // 아래 → 위
+  const holds = (gid, x) => { const G2 = GRPS.get(gid); if (!G2 || x == null) return false; if (x === gid) return true; const o = compOf(x); return o && o.grp ? o.leaves.some(l => G2.leaves.includes(l)) : G2.leaves.includes(x); };
+  for (let i = chain.length - 1; i >= 0; i--) { if (!holds(chain[i], other) && compOf(chain[i])) return chain[i]; }
+  return id;
+}
+/* 묶음 메쉬: 안 부품 STL(부품 자기 좌표)을 받아 틀(첫 부품 자리) 좌표로 옮겨 한 STL 로 */
+async function groupMesh(c) {
+  const F = x34inv(x34of(c.m)), parts = [];
+  for (const id of c.leaves) { const lc = compOf(id); const m = await meshOf(id); if (!m || !lc) continue; parts.push({ u8: m.u8, x: x34mul(F, x34of(lc.m)) }); }
+  if (!parts.length) return null;
+  let nt = 0; parts.forEach(p => { const dv = new DataView(p.u8.buffer, p.u8.byteOffset, p.u8.byteLength); p.n = p.u8.byteLength >= 84 ? Math.min(dv.getUint32(80, true), Math.floor((p.u8.byteLength - 84) / 50)) : 0; nt += p.n; });
+  const out = new Uint8Array(84 + nt * 50), ov = new DataView(out.buffer); out.set(new TextEncoder().encode('Starworks group mesh').slice(0, 80)); ov.setUint32(80, nt, true);
+  let o = 84;
+  for (const p of parts) { const dv = new DataView(p.u8.buffer, p.u8.byteOffset, p.u8.byteLength), R = rOf(p.x);
+    for (let t = 0; t < p.n; t++) { const b = 84 + t * 50; const rd = k => [dv.getFloat32(b + k, true), dv.getFloat32(b + k + 4, true), dv.getFloat32(b + k + 8, true)];
+      const w = (k, v) => { ov.setFloat32(o + k, v[0], true); ov.setFloat32(o + k + 4, v[1], true); ov.setFloat32(o + k + 8, v[2], true); };
+      w(0, mv3(R, rd(0))); w(12, xp(p.x, rd(12))); w(24, xp(p.x, rd(24))); w(36, xp(p.x, rd(36))); o += 50; } }
+  return { name: c.name + '.stl', u8: out };
+}
 function manipulate() { if (SCC != null) try { SW.send({ t: 'asm', op: 'pickInst', inst: SCC }); } catch (e) { } const f = ACT.asm_manipulation; if (f) f(); else if (window.SW && SW.cmd) SW.cmd('AsmOpenManipulation'); tell(T('어셈블리 Manipulation: 스캔 부품을 끌어 옮기십시오. 옮기면 편차가 다시 계산됩니다', 'Assembly Manipulation: drag the scan component. Deviation is recomputed after the move')); }
 function clearRole(slot) { if (slot) SCC = null; else RC = null; LOADED[slot] = null; if (M[slot]) { if (M[slot].gl && gl) { M[slot].gl.bufs.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(M[slot].gl.vao); } M[slot] = null; call('clear', { slot }); }
   DEV = null; DEVST = null; PROBES.length = 0; ['A', 'B', 'C'].forEach(q => { DATUM[q][slot ? 's' : 'r'] = null; }); buildBar(); refreshUI(); draw(); }
@@ -604,6 +663,7 @@ async function setRole(r, id) {
 async function swapRoles() { if (RC == null && SCC == null) return; const a = RC; RC = SCC; SCC = a; LOADED = [null, null]; await loadRoles(); }
 function meshOf(id) {
   const c = compOf(id); if (!c) return Promise.resolve(null);
+  if (c.grp) return groupMesh(c);
   return new Promise(res => { const seq = ++MSEQ; const t = setTimeout(() => { if (MESHW && MESHW.seq === seq) { MESHW = null; res(null); } }, 30000);
     MESHW = { seq, f: m => { clearTimeout(t); if (!m || m.err || !m.b64) return res(null); const bin = atob(m.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); res({ name: (m.name || 'part') + '.stl', u8 }); } };
     try { SW.send({ t: 'scan', op: 'mesh', comp: id, seq }); } catch (e) { clearTimeout(t); MESHW = null; res(null); } });
@@ -641,7 +701,7 @@ function selComps() {
 function guessRoles() {
   const ex = engState(); if (ex && ex.scan && ex.scan.comps) CMP = ex.scan.comps;
   const sel = selComps();
-  const has = c => (c.nt || 0) > 0;   // 빈 Part1 같은 부품은 뺌
+  const has = c => (c.nt || 0) > 0 && !c.grp;   // 빈 Part1 같은 부품·묶음(하위 조립)은 뺌 — 묶음은 모델 비교에서 찍어서
   let pool = sel.length >= 2 ? sel.map(compOf) : CMP.filter(c => c.vis !== false && has(c));
   if (pool.length < 2) pool = CMP.filter(has);
   if (pool.length < 2) return null;
@@ -795,7 +855,7 @@ function verdict() {
   VC = { dev: DEV, band: G.tolBand, mean: G.tolMean, v }; return v;
 }
 function alignText() { if (!XLAST) return XH.length ? T('직접 바꿈', 'changed by hand') : T('정렬 안 함', 'not aligned');
-  return ({ rough: T('자동 대략 맞춤', 'Auto rough'), feature: T('평면 특징 맞춤', 'Plane features'), best: T('Best-fit (점–면 ICP)', 'Best-fit (point-to-plane ICP)'), pairs: T('점 쌍 맞춤', 'Point pairs'), datum: T('데이텀 3-2-1 (', 'Datum 3-2-1 (') + XLAST.used + ')', move: T('직접 옮김', 'Moved by hand'), undo: T('되돌림', 'Undo'), reset: T('처음 자리', 'Reset') }[XLAST.kind] || XLAST.kind)
+  return ({ rough: T('자동 대략 맞춤', 'Auto rough'), feature: T('평면 특징 맞춤', 'Plane features'), best: T('Best-fit (점–면 ICP)', 'Best-fit (point-to-plane ICP)'), pairs: T('점 쌍 맞춤', 'Point pairs'), datum: T('데이텀 3-2-1 (', 'Datum 3-2-1 (') + XLAST.used + ')', move: T('직접 옮김', 'Moved by hand'), place: T('지금 자리 그대로 (어셈블리 배치)', 'As placed (assembly)'), undo: T('되돌림', 'Undo'), reset: T('처음 자리', 'Reset') }[XLAST.kind] || XLAST.kind)
     + (isFinite(XLAST.rms) ? ' · RMS ' + fx(XLAST.rms, 4) + ' mm' : ''); }
 /* 분포 그래프: 위 = 부호 있는 편차 히스토그램(색 = 편차 막대 색), 아래 = |편차| 누적 % */
 function drawDist(x, X0, Y0, W, H) {
@@ -885,9 +945,9 @@ function buildInspectWin(w) {
       : '<div class="res" style="font-size:14px;background:' + (v.pass ? '#dcfce7;border-color:#86efac' : '#fee2e2;border-color:#fca5a5') + '"><b style="font-size:16px;color:' + (v.pass ? '#15803d' : '#b91c1c') + '">' + (v.pass ? T('합격', 'PASS') : T('불합격', 'FAIL')) + '</b> — ' + T('|편차| 평균 ', '|dev.| mean ') + '<b>' + fx(v.absMean, 3) + ' mm</b> ' + (v.pass ? '≤' : '>') + ' ' + fx(G.tolMean, 2) + ' mm</div>'
         + '<canvas id="scdist" style="width:100%;height:300px;display:block;margin:6px 0;border:1px solid #cbd5e1;border-radius:3px"></canvas>'
         + '<table>' + statRows(v).map(r => '<tr><th style="text-align:left">' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '<tr><th style="text-align:left">' + T('정렬 방식', 'Alignment') + '</th><td>' + esc(alignText()) + '</td></tr></table>')
-    + '<button class="b" data-a="dev">' + T('편차 다시 계산', 'Recompute') + '</button><button class="b pri" data-a="png"' + (v.none ? ' disabled' : '') + '>' + T('보고서 그림 (PNG)', 'Report image (PNG)') + '</button><button class="b" data-a="csv">' + T('보고서 표 (CSV)', 'Report table (CSV)') + '</button>';
+    + '<button class="b" data-a="dev">' + T('편차 다시 계산', 'Recompute') + '</button><button class="b pri" data-a="png"' + (v.none ? ' disabled' : '') + '>' + T('보고서 그림 (PNG)', 'Report image (PNG)') + '</button><button class="b" data-a="csv">' + T('보고서 표 (CSV)', 'Report table (CSV)') + '</button><button class="b" data-a="exp"' + (M[1] ? '' : ' disabled') + '>' + T('정렬된 비교 모델 저장', 'Save aligned model') + '</button>';
   wireG(bd, k => { if (k === 'tolMean' || k === 'tolBand') { refreshUI(); buildWin('inspect'); } });
-  bd.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { const a = b.dataset.a; if (a === 'dev') computeDev(true); else if (a === 'png') savePng(); else if (a === 'csv') saveReport(); }; });
+  bd.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { const a = b.dataset.a; if (a === 'dev') computeDev(true); else if (a === 'png') savePng(); else if (a === 'csv') saveReport(); else if (a === 'exp') exportScan(); }; });
   const c = $id('scdist'); if (c) { const d = Math.min(devicePixelRatio || 1, 2), W = c.clientWidth || 420, H = c.clientHeight || 300; c.width = W * d; c.height = H * d; const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); drawDist(x, 0, 0, W, H); }
 }
 function reportCanvas() {
@@ -1143,7 +1203,7 @@ function nodeMenu(id, x, y) {
 function cycleRef() { if (RC == null) return tell(T('기준 부품을 먼저 고르십시오', 'Pick the reference component first')); REFVIS = REFVIS ? 0 : 1; setVis(RC, !!REFVIS); refreshUI(); draw(); if (inScan()) markBars(); tell(T('기준 모델: ', 'Reference: ') + (REFVIS ? T('보임', 'shown') : T('숨김', 'hidden'))); }
 
 /* ───── 창(정렬) ───── */
-const WINS = { align: { open: false, el: null, x: 370, y: 10 }, datum: { open: false, el: null, x: 370, y: 10 }, move: { open: false, el: null, x: 370, y: 10 }, inspect: { open: false, el: null, x: 390, y: 24 } };
+const WINS = { align: { open: false, el: null, x: 370, y: 10 }, datum: { open: false, el: null, x: 370, y: 10 }, move: { open: false, el: null, x: 370, y: 10 }, inspect: { open: false, el: null, x: 390, y: 24 }, compare: { open: false, el: null, x: 370, y: 10 } };
 let WZ = 10;
 function toggleWin(k) { WINS[k].open ? closeWin(k) : openWin(k); }
 function openWin(k) {
@@ -1156,13 +1216,13 @@ function openWin(k) {
   if (k === 'inspect' && !DEV && M[0] && M[1]) computeDev(true).then(() => buildWin('inspect'));
   buildWin(k); if (inScan()) markBars();
 }
-function closeWin(k) { const w = WINS[k]; w.open = false; if (w.el) w.el.hidden = true; if ((k === 'align' && TOOL === 'pairs') || (k === 'datum' && TOOL === 'datum') || (k === 'move' && TOOL === 'move')) setTool(null); if (k === 'datum') DT = null; if (inScan()) markBars(); }
+function closeWin(k) { const w = WINS[k]; w.open = false; if (w.el) w.el.hidden = true; if (k === 'compare') stopPick(); if ((k === 'align' && TOOL === 'pairs') || (k === 'datum' && TOOL === 'datum') || (k === 'move' && TOOL === 'move')) setTool(null); if (k === 'datum') DT = null; if (inScan()) markBars(); }
 function dragHead(w, hd) { hd.onpointerdown = e => { if (e.target.closest('button')) return; hd.setPointerCapture(e.pointerId); const r = w.el.getBoundingClientRect(), pr = w.el.offsetParent.getBoundingClientRect(); const ox = e.clientX - r.left, oy = e.clientY - r.top;
   hd.onpointermove = ev => { w.x = Math.max(0, Math.min(pr.width - 60, ev.clientX - pr.left - ox)); w.y = Math.max(0, Math.min(pr.height - 30, ev.clientY - pr.top - oy)); w.el.style.left = w.x + 'px'; w.el.style.top = w.y + 'px'; };
   hd.onpointerup = () => { hd.onpointermove = null; }; }; }
 function buildWin(k) {
   const w = WINS[k]; if (!w || !w.el || !w.open) return;
-  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w);
+  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'compare') return buildCompareWin(w);
   if (k !== 'align') return;
   G.icpIt = G.icpIt == null ? 50 : G.icpIt; G.icpN = G.icpN == null ? 30000 : G.icpN; G.icpKeep = G.icpKeep == null ? 90 : G.icpKeep; G.icpMax = G.icpMax == null ? 0 : G.icpMax;
   const full = PAIRS.filter(p => p.s && p.r).length;
@@ -1205,6 +1265,91 @@ function buildWin(k) {
     else if (a === 'rough') doRough(); else if (a === 'feat') doFeature(true); else if (a === 'best') doBest(); else if (a === 'undo') undoX(); else if (a === 'reset') resetX();
     else if (a === 'copy') { const t = [0, 1, 2].map(r => [0, 1, 2, 3].map(c => X[r * 4 + c].toFixed(9)).join('\t')).join('\n') + '\n0\t0\t0\t1'; try { navigator.clipboard.writeText(t).then(() => tell(T('행렬을 복사했습니다', 'Matrix copied'))); } catch (e) { } }
   }; });
+}
+
+/* ───── 모델 비교 (12/25 대표님): ① 기준 모델 찍기 → ② 비교할 모델 찍기 → 비교 모델 위에 색 편차 ─────
+   트리 줄이나 3D 에서 찍음(엔진이 고른 것을 상태로 읽음 — 어셈블리 고르기 그대로). 하위 조립(묶음)째로 고를 수 있음(3D 에서 조각 하나를 찍어도 그 묶음).
+   정렬은 기본 "지금 자리 그대로"(어셈블리에 놓인 대로 비교 — 이미 맞춰 놓은 조각을 움직이지 않음). 자동 맞춤을 고르면 Best-fit 까지 하고 비교 모델을 옮김. */
+const CMPOPT = { grp: true, align: 'place' };
+try { const o = JSON.parse(localStorage.getItem(LSKEY + '.cmp') || 'null'); if (o) Object.assign(CMPOPT, o); } catch (e) { }
+const saveCmp = () => { try { localStorage.setItem(LSKEY + '.cmp', JSON.stringify(CMPOPT)); } catch (e) { } };
+let PICK = null, PICKT = null;
+function curSel() { const ex = engState(), a = ex && ex.asm; return a && a.sel && a.sel.id != null ? +a.sel.id : null; }
+function startPick(step) {
+  if (!inScan()) scanOn(); if (TOOL) setTool(null);
+  onEngineState(false);
+  PICK = { step: step === 'scan' ? 'scan' : 'ref', base: curSel(), one: step === 'scan' };
+  clearInterval(PICKT); PICKT = setInterval(pollPick, 150);
+  pickTask(); buildWin('compare'); if (inScan()) markBars();
+}
+function stopPick(user) { if (!PICK) return; PICK = null; clearInterval(PICKT); PICKT = null; pickTask(); buildWin('compare'); if (user) tell(T('모델 찍기를 멈췄습니다', 'Model picking stopped')); }
+function pickTask() {
+  const tk = $id('sctask'); if (!tk) return;
+  if (!PICK) { if (!TOOL) tk.style.display = 'none'; return; }
+  tk.style.display = 'block';
+  tk.textContent = PICK.step === 'ref' ? T('① 기준 모델을 트리나 3D 에서 찍으십시오 (예: 전체 모델) · Esc 끝', '① Pick the REFERENCE model in the tree or 3D (e.g. the full model) · Esc to stop')
+    : T('② 비교할 모델을 찍으십시오 (예: 조각들을 모은 하위 조립) · Esc 끝', '② Pick the model to COMPARE (e.g. the sub-assembly of pieces) · Esc to stop');
+}
+const covers = (a, b) => { const A = compOf(a), B = compOf(b); if (!A || !B) return false; const la = A.grp ? A.leaves : [A.id], lb = B.grp ? B.leaves : [B.id]; return la.some(x => lb.includes(x)); };
+function pollPick() {
+  if (!PICK) return;
+  if (!inScan() || !WINS.compare.open) { stopPick(); return; }
+  const id = curSel(); if (id == null || id === PICK.base) return;
+  PICK.base = id;
+  if (!CMP.length || !compOf(id)) onEngineState(false);
+  if (!compOf(id)) { tell(T('형상이 있는 부품이나 하위 조립(묶음)을 찍으십시오', 'Pick a component or sub-assembly that has geometry')); return; }
+  const other = PICK.step === 'ref' ? SCC : RC;
+  const c = promote(id, other);
+  if (other != null && covers(c, other)) { tell(T('이미 고른 쪽과 겹치는 모델입니다 — 다른 모델을 찍으십시오 (묶음째 고르기를 끄면 부품 하나만 고릅니다)', 'This overlaps the model already picked — pick another one (turn off "whole sub-assembly" to pick one component)')); return; }
+  const cc = compOf(c), what = cc.name + (cc.grp ? T(' (하위 조립, 부품 ' + cc.leaves.length + '개)', ' (sub-assembly, ' + cc.leaves.length + ' components)') : '');
+  if (PICK.step === 'ref') {
+    if (RC !== c) { RC = c; LOADED[0] = null; XH.length = 0; XLAST = null; DEV = null; }
+    tell(T('기준: ', 'Reference: ') + what);
+    if (SCC != null && !covers(RC, SCC) && PICK.one) { runCompare(); return; }
+    PICK.step = 'scan'; pickTask(); buildWin('compare'); return;
+  }
+  if (SCC !== c) { SCC = c; LOADED[1] = null; XH.length = 0; XLAST = null; DEV = null; }
+  tell(T('비교: ', 'Compared: ') + what);
+  if (RC == null) { PICK.step = 'ref'; pickTask(); buildWin('compare'); return; }
+  runCompare();
+}
+async function runCompare() {
+  stopPick();
+  if (RC == null || SCC == null) { tell(T('기준 모델과 비교 모델을 찍으십시오', 'Pick the reference and the compared model')); startPick(RC == null ? 'ref' : 'scan'); return; }
+  if (covers(RC, SCC)) return tell(T('기준과 비교 모델이 겹칩니다 — 다시 찍으십시오', 'The reference and compared models overlap — pick again'));
+  await loadRoles();
+  if (!(M[0] && M[1])) { buildWin('compare'); return; }
+  if (CMPOPT.align === 'fit') { if (!aligned()) await autoAlign(); }
+  else { onEngineState(true); if (!XLAST) XLAST = { kind: 'place', rms: NaN }; await call('setx', { x: X }); }
+  BARVIS = true; DEVVIS = 1; await computeDev(true);
+  buildWin('compare');
+}
+function buildCompareWin(w) {
+  const bd = winHead(w, 'compare', T('모델 비교 — 기준 대 비교 편차 (색)', 'Compare models — reference vs compared (colour)'));
+  const row = (n, lab, id, step) => { const c = compOf(id), on = PICK && PICK.step === step;
+    return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0"><b style="width:18px">' + n + '</b><span style="width:64px">' + lab + '</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + (c ? '' : 'color:#94a3b8') + '" title="' + esc(c ? c.name : '') + '">'
+      + (c ? esc(c.name) + (c.grp ? ' <small style="color:#475569">(' + T('하위 조립 ', 'sub-assy ') + c.leaves.length + ')</small>' : '') : T('— 아직 안 고름', '— not picked')) + '</span><button class="b' + (on ? ' pri' : '') + '" data-a="pick-' + step + '">' + (on ? T('찍는 중…', 'Picking…') : T('찍기', 'Pick')) + '</button></div>'; };
+  const v = verdict();
+  bd.innerHTML = '<fieldset><legend>' + T('모델 고르기 (트리 줄이나 3D 를 찍음)', 'Pick models (tree row or 3D)') + '</legend>'
+    + row('①', T('기준', 'Reference'), RC, 'ref') + row('②', T('비교', 'Compared'), SCC, 'scan')
+    + '<label style="display:block;margin-top:4px"><input type="checkbox" data-o="grp"' + (CMPOPT.grp ? ' checked' : '') + '> ' + T('하위 조립(묶음)째로 고르기 — 3D 에서 조각 하나를 찍어도 그 묶음 전체', 'Whole sub-assembly — picking one piece in 3D takes its whole group') + '</label>'
+    + '<button class="b" data-a="swap"' + (RC != null && SCC != null ? '' : ' disabled') + '>' + T('기준 ⇄ 비교 바꾸기', 'Swap') + '</button></fieldset>'
+    + '<fieldset><legend>' + T('맞춤', 'Alignment') + '</legend>'
+    + '<label style="display:block"><input type="radio" name="scal" data-al="place"' + (CMPOPT.align !== 'fit' ? ' checked' : '') + '> ' + T('지금 자리 그대로 (어셈블리에 놓인 대로)', 'As placed in the assembly') + '</label>'
+    + '<label style="display:block"><input type="radio" name="scal" data-al="fit"' + (CMPOPT.align === 'fit' ? ' checked' : '') + '> ' + T('자동 맞춤 뒤 비교 (Best-fit, 비교 모델을 옮김)', 'Auto-align first (Best-fit, moves the compared model)') + '</label></fieldset>'
+    + '<button class="b pri" data-a="run"' + (RC != null && SCC != null ? '' : ' disabled') + '>' + T('비교 (색 편차)', 'Compare (colour deviation)') + '</button>'
+    + '<button class="b" data-a="ref"' + (RC != null ? '' : ' disabled') + '>' + (REFVIS ? T('기준 숨기기', 'Hide reference') : T('기준 보이기', 'Show reference')) + '</button>'
+    + (v.none ? '' : '<div class="res" style="margin-top:6px"><table>' + statRows(v).map(r => '<tr><th style="text-align:left">' + r[0] + '</th><td>' + r[1] + '</td></tr>').join('') + '<tr><th style="text-align:left">' + T('맞춤', 'Alignment') + '</th><td>' + esc(alignText()) + '</td></tr></table>'
+      + '<b style="color:' + (v.pass ? '#15803d' : '#b91c1c') + '">' + (v.pass ? T('합격', 'PASS') : T('불합격', 'FAIL')) + '</b> — ' + T('|편차| 평균 ', '|dev.| mean ') + fx(v.absMean, 3) + ' mm ' + (v.pass ? '≤' : '>') + ' ' + fx(G.tolMean, 2) + ' mm</div>'
+      + '<button class="b" data-a="insp">' + T('검사 보고서...', 'Inspection report...') + '</button><button class="b" data-a="png">PNG</button><button class="b" data-a="csv">CSV</button><button class="b" data-a="exp">' + T('비교 모델 저장', 'Save compared') + '</button>');
+  bd.querySelectorAll('[data-o]').forEach(i => { i.onchange = () => { CMPOPT[i.dataset.o] = i.checked; saveCmp(); }; });
+  bd.querySelectorAll('[data-al]').forEach(i => { i.onchange = () => { if (i.checked) { CMPOPT.align = i.dataset.al; saveCmp(); } }; });
+  bd.querySelectorAll('[data-a]').forEach(b => { b.onclick = () => { const a = b.dataset.a;
+    if (a === 'pick-ref') { PICK && PICK.step === 'ref' ? stopPick() : startPick('ref'); if (PICK) PICK.one = true; }
+    else if (a === 'pick-scan') PICK && PICK.step === 'scan' ? stopPick() : startPick('scan');
+    else if (a === 'swap') { const t = RC; RC = SCC; SCC = t; LOADED = [null, null]; XH.length = 0; XLAST = null; DEV = null; runCompare(); }
+    else if (a === 'run') runCompare(); else if (a === 'ref') { cycleRef(); buildWin('compare'); }
+    else if (a === 'insp') openWin('inspect'); else if (a === 'png') savePng(); else if (a === 'csv') saveReport(); else if (a === 'exp') exportScan(); }; });
 }
 
 /* ───── 저장 ───── */
@@ -1270,13 +1415,14 @@ window.SWScan = {
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
   rowItems: (id, n) => rowItems(id, n),
+  compare: { pick: step => { if (!WINS.compare.open) openWin('compare'); startPick(step); }, stop: () => stopPick(), run: () => runCompare(), set: (ref, scan) => { if (ref !== undefined) { RC = ref; LOADED[0] = null; } if (scan !== undefined) { SCC = scan; LOADED[1] = null; } XH.length = 0; XLAST = null; DEV = null; }, opt: o => Object.assign(CMPOPT, o || {}), picking: () => PICK && PICK.step, groups: () => [...GRPS.values()].map(g => Object.assign({}, g)), promote: (id, other) => promote(id, other) },
 };
 /* 12/14: 스캔 도구는 어디서 눌러도 먼저 Assembly·스캔 겹 화면을 켠다 (따로 된 3D Scan 작업대 없음) */
 Object.keys(ICONS).forEach(k => { const f = ACT[k]; if (typeof f !== 'function' || f.scWrap) return; const g = (...a) => { if (!inScan()) scanOn(); return f(...a); }; g.scWrap = 1; ACT[k] = g; });
 /* Assembly 트리 줄 메뉴(asm.js 가 부름): 이 부품을 스캔 기준/스캔으로 */
-function rowItems(id, n) { if (id == null || !n || n.k !== 'inst') return [];
-  const c = +id, on = r => async () => { if (!inScan()) scanOn(); if (!compOf(c)) await new Promise(r2 => setTimeout(r2, 400)); if (!compOf(c)) return tell(T('이 부품을 스캔 목록에서 찾지 못했습니다', 'This component is not in the scan list')); setRole(r, c); };
-  return [{ sep: true }, { label: T('3D 스캔', '3D Scan'), children: [{ label: (RC === c ? '✓ ' : '') + T('스캔 기준(레퍼런스)으로', 'Use as Scan Reference'), fn: on('ref') }, { label: (SCC === c ? '✓ ' : '') + T('스캔으로', 'Use as Scan'), fn: on('scan') }, { label: T('기준 ⇄ 스캔 바꾸기', 'Swap Reference and Scan'), dis: RC == null && SCC == null, fn: () => swapRoles() }] }]; }
+function rowItems(id, n) { if (id == null || !n || (n.k !== 'inst' && n.k !== 'grp')) return [];
+  const c = n.comp != null ? +n.comp : +id, on = r => async () => { if (!inScan()) scanOn(); if (!compOf(c)) await new Promise(r2 => setTimeout(r2, 400)); if (!compOf(c)) return tell(T('이 부품을 스캔 목록에서 찾지 못했습니다', 'This component is not in the scan list')); setRole(r, c); };
+  return [{ sep: true }, { label: T('3D 스캔', '3D Scan'), children: [{ label: (RC === c ? '✓ ' : '') + T('스캔 기준(레퍼런스)으로', 'Use as Scan Reference'), fn: on('ref') }, { label: (SCC === c ? '✓ ' : '') + T('스캔으로', 'Use as Scan'), fn: on('scan') }, { label: T('기준 ⇄ 스캔 바꾸기', 'Swap Reference and Scan'), dis: RC == null && SCC == null, fn: () => swapRoles() }, { sep: true }, { label: T('모델 비교 창...', 'Compare Models...'), fn: () => ACT.sc_compare() }] }]; }
 /* 12/14: 어셈블리 부품으로 바로 비교 창구 (시험·AI) */
 if (window.SWScan) Object.assign(SWScan, { guessRoles, ensure2, autoDev, autoAlign });
 /* 시험용: 원래 좌표 q 가까운 삼각형(nz: 1 = 수평면, 0 = 옆면, -1 = 아무거나) */

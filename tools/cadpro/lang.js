@@ -535,7 +535,7 @@
     'Close Polyline': '폴리라인 닫기', 'Reference Direction': '기준 방향', 'Extremum type': '극값 유형',
     'Min Radius': '최소 반지름', 'Max Radius': '최대 반지름', 'Min Angle': '최소 각도', 'Max Angle': '최대 각도',
     'Curve 1': '커브 1', 'Curve 2': '커브 2', 'Base Surface': '기준 서피스', 'Variation Direction': '변화 방향',
-    'Start Offset': '시작 오프셋', 'End Offset': '끝 오프셋', 'Deviation': '허용 편차',
+    'Start Offset': '시작 오프셋', 'End Offset': '끝 오프셋', 'Deviation': '허용 편차', 'Deviation Compare': '편차 비교',
     'Curve to smooth': '다듬을 커브', 'Maximum deviation': '최대 허용 편차', 'Smoothing passes': '다듬기 횟수',
     'Surface to untrim': '트림 해제할 서피스', 'Disassemble mode': '분해 방식',
     'Element to extract': '추출할 요소', 'Elements to extract': '추출할 요소 목록',

@@ -157,6 +157,11 @@
     let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
     i.onchange = () => { const f = i.files[0]; if (!f) return fin(null); f.arrayBuffer().then(b => fin({ name: f.name, u8: new Uint8Array(b) }), () => fin(null)); };
     i.addEventListener('cancel', () => fin(null)); window.swPickInput = i; i.click(); });   // swPickInput: 시험에서 파일을 넣을 수 있게
+  /* 12/25 대표님(맥) "여러 개 파일 한 번에 싹 땡겨 오고 싶어": Existing Component 열기 창에서 여러 파일 고르기(⌘A·Ctrl+A·Shift·⌘/Ctrl 클릭) */
+  const pickInputMany = accept => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; const ac = acceptFor(accept); if (ac) i.accept = ac; i.style.display = 'none'; document.body.append(i);
+    let done = false; const fin = v => { if (done) return; done = true; i.remove(); res(v); };
+    i.onchange = async () => { const out = []; for (const f of [...i.files]) { try { out.push({ name: f.name, u8: new Uint8Array(await f.arrayBuffer()) }); } catch (e) {} } fin(out); };
+    i.addEventListener('cancel', () => fin([])); window.swPickInput = i; i.click(); });
   const pickFile = async accept => pickInput(accept);   // V233.3: 연 파일 핸들은 없음 → 처음 Save 때 한 번 자리를 묻고 그 뒤로 같은 파일에 덮어씀
   const dlAnchor = (name, mime, u8) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: mime || 'application/octet-stream' })); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
   const writeTo = async (h, u8) => { if (h.queryPermission && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('permission'); const w = await h.createWritable(); await w.write(u8); await w.close(); };
@@ -293,7 +298,11 @@
   const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', e => { if (!hasFiles(e)) return; if (e.defaultPrevented) return; e.preventDefault(); openDropped([...e.dataTransfer.files]); });   // 도면 작업대는 draft.js 가 먼저 받음
-  const openFile = op => pickFile((op || 'open') === 'open' ? OPENACC : CAD3D).then(async f => { if (f) { f.name = await sniff(f.name, f.u8); if ((op || 'open') === 'open') return openList([f]); say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(catiaFix(f.name, f.u8)) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
+  // Existing Component: 고른 파일을 차례로 Product 에 넣음(각자 파일에 든 좌표 그대로). 하나씩 보내 엔진이 앞 것을 다 넣은 뒤 다음 것을 받게 함
+  const insertComponents = async list => { if (!list || !list.length) return; let k = 0;
+    for (const f of list) { k++; f.name = await sniff(f.name, f.u8); say(list.length > 1 ? `부품 넣는 중 ${k}/${list.length}: ${f.name}` : '읽는 중: ' + f.name); send({ t: 'file', op: 'component', name: f.name, b64: b64(catiaFix(f.name, f.u8)) }); await new Promise(z => setTimeout(z, 30)); }
+    if (list.length > 1) setTimeout(() => say(`부품 ${list.length}개를 넣었습니다 (각 파일 좌표 그대로)`), 60); };
+  const openFile = op => (op === 'component') ? pickInputMany(CAD3D).then(insertComponents) : pickFile((op || 'open') === 'open' ? OPENACC : CAD3D).then(async f => { if (f) { f.name = await sniff(f.name, f.u8); if ((op || 'open') === 'open') return openList([f]); say('읽는 중: ' + f.name); if ((op || 'open') === 'open' && is2D(f.name) && !/\.drawing_sw$/i.test(f.name)) return open2D(f.name, f.u8); const drw = /\.drawing_sw$/i.test(f.name) && (op || 'open') === 'open'; setTimeout(() => send(drw ? { t: 'draft', c: 'open', name: f.name, b64: b64(f.u8) } : { t: 'file', op: op || 'open', name: f.name, b64: b64(catiaFix(f.name, f.u8)) }), 30); } });   // 도면(.Drawing_SW)은 드래프팅 엔진이 새 Drawing 탭으로 엶
   // File > Save: 엔진이 파일을 만들어 nativeFile 로 돌려주면 내려받는다. Save As 는 형식을 고른다
   let lastMsg = '';
   const saveFile = ext => { if (/^(stp|step|stl|3mf)$/i.test(ext || 'stp') && N && (N.docKinds || [])[N.active] === 'prod') { try { const AF = window.swAsmFiles; if (AF && AF.exportSel && AF.exportSel(ext || 'stp') === true) return; } catch (e) {} }   // V233: 조립에서 STEP·STL 은 어셈블리 길(고른 것만/보이는 부품만)
@@ -464,7 +473,7 @@
     onState: fn => subs.push(fn),                    // 상태가 올 때마다 불림
     rowHook: (r, n) => rowHook(r, n),
     trailHas: n => trailHas(n), trail: () => TRAIL.slice(),   // V233.11 두 개 고르는 동안 찍은 것(마지막 둘) — 다른 모듈 트리도 불 켤 때
-    pickFile, download, b64, openFile, CAD3D, CAD2D, open2D, OPENACC, sniff, catiaFix, known, openList, acceptFor, saveAsk, saveFile, saveNative, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V233: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
+    pickFile, pickInputMany, insertComponents, download, b64, openFile, CAD3D, CAD2D, open2D, OPENACC, sniff, catiaFix, known, openList, acceptFor, saveAsk, saveFile, saveNative, fileHandles: HANDLES, fsOk: FS_OK, savePicker, fileTypes,   // V233: download 는 기억한 파일이면 덮어씀, saveAsk() 뒤 한 번은 다시 물음
          // 파일 고르기 Promise<{name,u8}|null>, 내려받기(name,mime,u8|b64), 3D 파일 열기 openFile('open'|'component')
     select: (n, add) => { if (!add) MULTI.length = 0; if (n && !MULTI.some(m => m.id === n.id)) MULTI.push({ id: n.id, label: n.label, k: n.k }); },   // 선택 목록에 넣기(다른 모듈의 트리용)
     selection: () => MULTI.map(m => Object.assign({}, m)),   // 트리 다중 선택 목록 [{id,label,k}] (PartBody 의 id 는 'g:PartBody')
