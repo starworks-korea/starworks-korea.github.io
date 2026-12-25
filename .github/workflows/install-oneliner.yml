@@ -1,0 +1,58 @@
+name: 한 줄 설치 시험
+
+# install.ps1(윈도우)·install.sh(맥)가 최신 설치판을 받아 SHA-256 확인 뒤 실제로 설치하는지 봅니다.
+# 작은 프로그램(뷰어)으로 설치 → 다시 넣어 덮어 설치 → 지우기, 그리고 틀린 이름은 설치 없이 멈추는지.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["install.ps1", "install.sh", ".github/workflows/install-oneliner.yml"]
+  pull_request:
+    paths: ["install.ps1", "install.sh", ".github/workflows/install-oneliner.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: 윈도우 PowerShell 한 줄
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: 틀린 이름은 멈춤
+        shell: powershell
+        run: |
+          $env:STARCAD = 'StarCAD-Nothing'
+          try { Invoke-Expression (Get-Content -Raw install.ps1); throw 'ok-should-not' } catch { if ($_.Exception.Message -eq 'ok-should-not') { throw '틀린 이름인데 멈추지 않음' }; Write-Host "멈춤: $($_.Exception.Message)" }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\StarWorksOffline") { throw '틀린 이름인데 무언가 깔림' }
+      - name: 뷰어 설치, 다시 설치, 지우기 (Windows PowerShell 5.1, 관리자 아님)
+        shell: powershell
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
+          foreach ($i in 1, 2) {
+            $env:STARCAD = 'StarCAD-Viewer'; Invoke-Expression (Get-Content -Raw install.ps1)
+            if (!(Test-Path "$desk\스타캐드 크래프트 뷰어.lnk")) { throw "바로가기 없음 ($i 번째)" }
+            if (!(Test-Path "$d\www\__installed\viewer")) { throw "설치 표시 없음 ($i 번째)" }
+          }
+          if ($env:STARCAD) { throw 'STARCAD 가 남음' }
+          Start-Process "$d\uninstall-viewer.exe" -ArgumentList '/S',"_?=$d" -Wait
+          if (Test-Path "$desk\스타캐드 크래프트 뷰어.lnk") { throw '지운 뒤 바로가기가 남음' }
+
+  mac:
+    name: 맥 터미널 한 줄
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: 틀린 이름은 멈춤
+        run: |
+          if bash install.sh StarCAD-Nothing; then echo '틀린 이름인데 멈추지 않음'; exit 1; fi
+          if bash install.sh 'x;y'; then echo '이상한 이름인데 멈추지 않음'; exit 1; fi
+      - name: 뷰어 설치, 다시 설치
+        run: |
+          for i in 1 2; do
+            bash install.sh StarCAD-Viewer < /dev/null
+            [ -d "/Applications/스타캐드 크래프트 뷰어.app" ]
+            [ -f "/Library/Application Support/StarWorksOffline/www/__installed/viewer" ]
+          done
