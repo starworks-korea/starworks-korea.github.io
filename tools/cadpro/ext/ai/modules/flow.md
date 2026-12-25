@@ -31,6 +31,19 @@ flow write frame t=0.03       # cell table csv (i,j,x,y,u,v,p,alpha,mu,celltype)
 result read <name>            # read a written file back to check it
 flow export                   # optional .flw/.fdom for the PC solver.  flow diag = self-check text (flow diag reset).  flow exit
 ```
+## 1D flow (no screen, solved in the browser by MOD-014 swpipe wasm). The model = solver input lines; each command adds or replaces one line
+```
+flow pipe new                                  # pipe network, water 20 °C.  flow pipe fluid oil | fluid rho=870 mu=0.087
+flow pipe node R h=50                          # fixed head m (or p=kPa with z=m).  flow pipe node A q=10 z=2   (q = demand OUT, L/s)
+flow pipe pipe P1 R A L=300 D=200 eps=0.0015 K=0   # L m, D mm, roughness mm, minor loss K.  flow pipe valve V1 A B D=50 K=2 · flow pipe pump PU S M h0=30 qmax=20
+flow pipe solve                                # → converged, node imbalance, loop head error + tables (head_m, p_kPa, Q_Ls, v_ms, Re, f, head_loss_m, regime)
+flow pipe get P1 · flow pipe list links · flow pipe text · flow pipe remove P1 · flow pipe write name=net · flow pipe read net.pipe
+flow gas new                                   # 1D Euler tube (SI), Sod shock tube by default
+flow gas state left rho=1 u=0 p=100000 · flow gas tube L=2 n=800 · flow gas bc left wall right open · flow gas tend 0.002
+flow gas solve                                 # → mass/energy conservation (+ L1 vs exact Riemann when both ends open)
+flow gas get x=0.7 · flow gas path n=21 · flow gas write
+```
+- Limits: steady networks only (no water hammer); no check/pressure valves; gas tube constant area, no friction/heat, 1st order at shocks. Nothing is drawn in 3D yet.
 - General order: add a part (its shape is where the fluid is) → flow new → flow add → flow sides → flow side n <kind> → flow inlet/moving → flow step add → flow quality → flow solve → show/line/chart/video.
 - Mesh quality (orthogonal grid): aspect ratio ≤5 good, ≤20 caution (cells stretched along the flow in a constant-height passage or thin film: ≤50, ≤100); neighbour size ratio ≤1.3, ≤2; cells across a narrow passage ≥4, ≥2; grade poor = over 5 % poor cells. A line starting with ⚠ in the `flow solve` answer is a mesh warning: tell the user and offer a smaller `flow set h=` before trusting numbers. The Solve button asks first when the grade is poor.
 - Check a solve with text, not the screen: flow hist (divmax) → flow balance (imbalance under ~1 %) → flow get / flow path at the places that matter.
