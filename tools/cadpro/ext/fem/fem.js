@@ -859,6 +859,7 @@ function buildInp() {
   // 압력: 사면체 = 요소 면(P1~P4), 쉘 = 요소 자체(P, 법선 쪽 +)
   const presLines = [];
   MODEL.bcs.filter(b => b.type === 'pressure' && base.has(b.comp)).forEach(b => { const M = MESH.get(b.comp), faces = facesOf(b), eb = base.get(b.comp).e; if (!faces) return;
+    if (!is2) presLines.push(`** ${b.name}: ${TH ? T('열유속', 'heat flux') : T('압력', 'pressure')}`);   // 165번: 스텝 명령이 압력 줄의 조건을 알아보게
     if (is2) { L.push(`** ${b.name}: ${TH ? T('2D 열전달에서는 열유속 대신 열량(절점 세트)을 쓰십시오', 'use heat (node set) in 2D') : T('2D 해석에서는 면 압력 대신 테두리 힘(절점 세트)을 쓰십시오', 'use edge forces (node set) in 2D')}`); return; }
     if (TH) { const fe = faceElems(M); faces.forEach(f => { const r = fe(f); if (r) presLines.push(`${eb + r[0] + 1}, S${r[1]}, ${(+b.qf || 0) * 1e-3}`); }); return; }   // W/m² → mW/mm²
     if (M.shell) { faces.forEach(f => presLines.push(`${eb + f + 1}, P, ${b.p}`)); return; }
@@ -1740,7 +1741,7 @@ async function solveWeb(run, opt) {
   if (PC) { const t0 = performance.now(); busy(true, T('내 PC Rust 솔버 …', 'PC Rust solver …'));
     let o; try { o = await SWCode.pcSolve(inp, t => tell(t)); } catch (e) { o = { err: String(e.message || e) }; } finally { busy(false); }
     if (o.err) { await dl(inp.name, inp.text); return sayBox(T('풀기 실패 — 내 PC', 'Solve failed — My PC'), o.err + T(`\n\n해석 입력을 내려받았습니다: ${inp.name}`, `\n\nThe input was downloaded: ${inp.name}`)); }
-    let J = {}; try { J = JSON.parse(o.json || '{}'); } catch (e) { }
+    let J = {}; try { J = JSON.parse(o.json || '{}'); } catch (e) { } LASTJ = J;
     const base = inp.name.replace(/\.inp$/i, ''); LASTFRD = o.frd; await loadFolder([{ name: base + '.frd', path: 'My_PC/' + base + '.frd', text: o.frd }], true);
     tell(T(`내 PC 에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved on my PC in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)}`, ` · ${fmtN(J.eq)} DOF`) : '') + (J.solver ? ' · ' + J.solver : '') + (qw ? ' · ⚠ ' + qw : ''));
     if (qw) J.meshWarn = qw; return J; }
@@ -1752,6 +1753,7 @@ async function solveWeb(run, opt) {
   let out; try { out = run === 'cloud' ? await solveCloud(inp) : await solveBrowser(inp); } catch (e) { out = { err: String(e.message || e) }; } finally { clearInterval(tick); busy(false); }
   if (out.err) return sayBox(T('풀기 실패', 'Solve failed'), out.err);
   let J = {}; try { J = JSON.parse(out.json || '{}'); } catch (e) { }
+  LASTJ = J;
   LASTFRD = out.frd; await loadFolder([{ name: base + '.frd', path: RUNS[run][1].replace(/\W+/g, '_') + '/' + base + '.frd', text: out.frd }], true);
   const rf = (J.rf || []).map(r => (r.node ? 'RP ' + r.node : r.set) + ' RF ' + r.rf.map(v => (+v).toFixed(1)).join(', ') + ' N').join(' · ');
   tell(T(`${RUNS[run][0]}에서 풀었습니다 — ${((performance.now() - t0) / 1000).toFixed(1)} 초`, `Solved ${RUNS[run][1].toLowerCase()} in ${((performance.now() - t0) / 1000).toFixed(1)} s`) + (J.eq ? T(` · 자유도 ${fmtN(J.eq)} · 반복 ${J.iter}회`, ` · ${fmtN(J.eq)} DOF · ${J.iter} iterations`) : '') + (out.mem ? ` · ${(out.mem / 1048576).toFixed(0)} MB` : '') + (qw ? ' · ⚠ ' + qw : '') + (rf ? ' · ' + rf : '') + ((J.warn || []).length ? ' · ' + T('주의: ', 'note: ') + J.warn.join(' / ') : '') + (J.freq ? ' · ' + T('고유 진동수 ', 'natural frequencies ') + J.freq.map(f => (+f).toPrecision(5)).join(', ') + ' Hz' + (J.sturm === 0 ? T(' (스텀 검사 불일치 — 모드 수를 늘리십시오)', ' (Sturm check mismatch — ask for more modes)') : '') : ''));
@@ -1812,7 +1814,9 @@ function optSet(o) { const c = Object.assign({}, OPT0, MODEL.opt || {}), B = v =
   if (!(c.inc > 0 && c.incmax > 0 && c.inc <= 1 && c.incmax <= 1)) throw new Error(T('증분은 0 보다 크고 1 이하', 'increments must be in (0, 1]'));
   MODEL.opt = c; MODEL.modal = Object.assign({}, MODEL.modal || {}, { n: c.modes }); saveLS(); redrawTree(); return c; }
 const optText = () => { const o = optGet(), P = phys(); return P === 'nonlinear' ? `NLGEOM ${o.nlgeom ? 'on' : 'off'} · ${T('소성', 'plastic')} ${o.plastic ? 'on' : 'off'}${o.hard ? ' H ' + o.hard : ''} · inc ${o.inc}/${o.incmin}/${o.incmax} ×${o.nmax}` : P === 'modal' ? T('모드 ', 'modes ') + o.modes : P === 'frf' ? T('모드 ', 'modes ') + o.modes + ` · ${o.fmin || 0}~${o.fmax || T('자동', 'auto')} Hz · ζ ${o.zeta}${o.base ? ' · ' + T('바닥 가속 ', 'base ') + o.base.toUpperCase() : ''}` : P === 'em_static' ? T(...EMTYPES[o.emtype] || EMTYPES.electrostatic).replace(/ \(.*/, '') : ''; };   // 해석 실행 위치 창 (예전 솔버 바꾸기는 창 안 「.inp 솔버」로)
-function solveInput() {   // → {name, text} (읽은 .inp 그대로 또는 고친 것, 아니면 CAD 정의로 만든 것)
+function solveInput() {   // 165번: 여러 스텝 계획(step 명령)이 있으면 정적·비선형 .inp 를 *STEP 여러 개로 펼침 (ext/fem/femstep.js)
+  const r = solveInput0(), P = phys(); if (window.SWFemStep && SWFemStep.active() && (P === 'static' || P === 'nonlinear')) return { name: r.name, text: SWFemStep.apply(r.text) }; return r; }
+function solveInput0() {   // → {name, text} (읽은 .inp 그대로 또는 고친 것, 아니면 CAD 정의로 만든 것)
   if (IMP && IMP.fmt === 'k' && !MODEL.parts.some(p => MESH.has(p.comp))) throw new Error(T('LS-DYNA .k 는 이 화면의 솔버(정적·진동·열)로 풀지 않습니다 — 성형 솔버(LS-DYNA·swform)로 푸십시오 (154번)', 'LS-DYNA .k is not solved by this solver — use LS-DYNA or swform'));
   if (IMP && IMP.text && !MODEL.parts.some(p => MESH.has(p.comp))) return { name: IMP.name.split('/').pop(), text: impChanged() ? impExportText() : (IMP.lines ? IMP.lines.join('\n') : IMP.text) };
   return { name: (PROD || 'Product1').replace(/\.[^.]*$/, '') + '_' + MODEL.name.replace(/\W+/g, '') + '.inp', text: buildInp().text };
@@ -2182,7 +2186,7 @@ ACT.fem_open_k = async () => { const L = await pickTexts('.k,.key,.dyn'); if (!L
 /* ───── 하모닉 응답 (141번 기획서) — ANSYS Harmonic Response 의 모드 중첩법과 같은 방식 ─────
    [풀기] = 고유 진동을 한 번 풀고(모드 φ·진동수·모드 힘 P_k = φᵀF), 응답은 화면에서 계산(femharm.js SWHarm) → 절점·주파수 범위·감쇠를 바꿔도 다시 풀지 않음.
    가진 = [힘]·[압력] 또는 바닥 가속(해석 옵션). 구속 = [고정](없으면 자유 물체). 결과 = 절점을 찍어 진폭·위상–주파수 그래프 */
-let LASTFRD = '', HARM = null;
+let LASTFRD = '', HARM = null, LASTJ = null;   // LASTJ = 마지막 풀이 json (165번 energy 명령: 스텝별 ie·we)
 const harmOpt = () => { const o = optGet(); return { n: o.modes, f1: +o.fmin || 0, f2: +o.fmax || 0, np: o.points, zeta: +o.zeta || 0, base: o.base || '', acc: +o.acc || 0 }; };
 async function harmRun(o) {
   if (!window.SWHarm) throw new Error(T('하모닉 계산 파일(femharm.js)이 없습니다', 'femharm.js is missing'));
@@ -2371,6 +2375,7 @@ window.SWFem = { apdl: APDL, harmonic: o => harmRun(o), response: o => harmRespo
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: () => { redrawTree(); draw(); },
   parseIds, impExport: () => impExportText(), impMarks: () => { const a = []; impLines((p, q) => a.push(p.slice(), q.slice())); return a; }, importInp, loadResults, setDef: k => { DEF = k; MESH.forEach(M => { M.gl = null; }); draw(); }, grow: () => GROW, imp: () => IMP, res: () => RES, nodesOf, fitHole: it => { const M = MESH.get(it.comp); const c = M && (M.shell ? circleFit(M, nodesOf(it)) : null); if (c) Object.assign(it, c); return c; }, checkStale };
+Object.assign(window.SWFem, { saveModel: () => saveLS(), lastSolve: () => LASTJ });   // 165번 step·energy 명령 (ext/fem/femstep.js)
 /* 해석 저장 공통 약속(127번, ext/common/swanalysis.js): Product 저장 때 <Product>.<FEM 이름>.Analysis_SW 로 함께, 열 때 되살림.
    type = MODEL.type(기본 static, 진동 modal/frf), 복합재 = extra.composite(SWComp.state), 읽은 .inp 는 이름만, 결과는 폴더·이름만 */
 function anaItems() {
