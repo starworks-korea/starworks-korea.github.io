@@ -12,6 +12,7 @@
 | `tools/cadpro/` | 3D CAD (Star CAD Craft) | 개발 저장소 (비공개) |
 | `tools/hwp/` | 한글 편집기 | 개발 저장소 (비공개), [rhwp](https://github.com/edwardkim/rhwp) 기반 |
 | 이 저장소에 없음 (주소 `/starworks-2dcad/`) | 2D CAD | [starworks-2dcad](https://github.com/starworks-korea/starworks-2dcad) (공개), [Open CAD Studio](https://github.com/HakanSeven12/OpenCADStudio) 기반. 그 저장소가 매주 원본을 합쳐 직접 게시 |
+| `tools/cam/` | CAM (도면·3D 모델) | 개발 저장소 (비공개) `wasm-tools/cam`. 여기서 직접 고치지 않고 `node build.mjs --web`으로 다시 냄 |
 | `tools/office-editor/` | 워드 · 엑셀 · 파워포인트 편집기 | ibisOffice 배포판 그대로. 갱신은 `_tools/make_office_editor.py` |
 | `tools/sw_viewer.html` | CAD 뷰어 (보기 전용) | 개발 PC |
 | `tools/office/` | 오피스 뷰어 (보기 전용) | 개발 PC |
