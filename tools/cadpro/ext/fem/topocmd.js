@@ -70,7 +70,7 @@
     CUT = null; save(); show(J);
     const H = t.hist, pick = H.filter((h, i) => i === 0 || h[0] % 10 === 0 || i === H.length - 1).slice(-12);
     return { text: [T(`위상 최적화 ${done}회 더 풂 (모두 ${t.it}회, ${((performance.now() - t0) / 1000).toFixed(1)} 초) — ${J.done ? '수렴 (밀도 변화 < tol)' : '아직 수렴 안 함: topo run 으로 이어서'}`, `${done} more iterations (total ${t.it}, ${((performance.now() - t0) / 1000).toFixed(1)} s) — ${J.done ? 'converged' : 'not converged: topo run again'}`),
-      T(`요소 ${J.elems} (바뀌는 것 ${J.free}, 하중·구속 닿아 남김 ${J.keepbc || 0}) · 필터 반경 ${g6(J.rmin)} mm`, `elements ${J.elems} (design ${J.free}, kept at loads/supports ${J.keepbc || 0}) · filter radius ${g6(J.rmin)} mm`),
+      T(`요소 ${J.elems} (바뀌는 것 ${J.free}, 하중·구속 닿아 남김 ${J.keepbc || 0}) · 필터 반경 ${g6(J.rmin)} mm`, `elements ${J.elems} (design ${J.free}, kept at loads/supports ${J.keepbc || 0}) · filter radius ${g6(J.rmin)} mm`) + (J.elems < 600 ? T(' · 요소가 적어 모양이 거칠게 나옵니다 — 육면체 격자는 같은 크기에서 사면체보다 요소가 1/6 이니 mesh size 를 반으로 줄이거나 mesh elem tet', ' · few elements, coarse shape — hex meshes have ~1/6 the elements of tets at the same size: halve mesh size or use mesh elem tet') : ''),
       T('반복\tc (N·mm)\t부피\t변화', 'it\tc (N·mm)\tvol\tchange'), ...pick.map(h => `${h[0]}\t${g6(h[1])}\t${g6(h[2])}\t${g6(h[3])}`),
       T(`회색(0.1~0.9) ${(J.gray * 100).toFixed(1)} % · 결과 색 = 밀도(dens) · 다음: topo cut 0.5 → topo check → topo export stl`, `gray ${(J.gray * 100).toFixed(1)} % · colour = density (dens) · next: topo cut 0.5 → topo check → topo export stl`),
       ...(J.warn || []).map(w => '⚠ ' + w)].join('\n'), c: J.c, vol: J.vol, it: t.it, done: J.done };

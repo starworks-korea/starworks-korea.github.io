@@ -105,7 +105,7 @@ function blank() {
 let NID = 1; const nid = () => NID++;
 const nm = (k, n) => k + '.' + n;
 /* 실제로 내보내는 차수: 비선형 솔버(swnl)는 사각형을 1차(CPS4·CPE4·CAX4)까지만 풀므로, 비선형 + 사각형 격자면 2차를 골라도 1차로 냄 (12/26) */
-const ORD2 = () => MODEL.order === 2 && !(phys() === 'nonlinear' && [...MESH.values()].some(M => M.quad));
+const ORD2 = () => MODEL.order === 2 && !(phys() === 'nonlinear' && [...MESH.values()].some(M => M.quad || M.hex));
 const etype = M => ORD2() ? M.ty2 : M.ty1;
 const SOLVERS = { ccx: ['CalculiX ccx (오픈 소스, GPL)', 'CalculiX ccx (open source, GPL)'], swx: ['자체 포트란 솔버 swx_fem (gfortran -O3)', 'Own Fortran solver swx_fem (gfortran -O3)'] };
 const nextNo = (arr, pre) => { let n = 1; while (arr.some(x => x.name === pre + '.' + n)) n++; return pre + '.' + n; };
@@ -117,8 +117,11 @@ const compOf = id => comps().find(c => c.id === id) || null;
 const isProd = () => { const s = st(), a = s && s.ext && s.ext.asm; return !!(a && a.kind === 'prod'); };
 const prodName = () => { const s = st(); return (s && s.ext && s.ext.scan && s.ext.scan.prod) || ''; };
 let MSEQ = 700000, MW = null;
-function engineMesh(comp) {
-  return new Promise(res => { const seq = ++MSEQ; const t = setTimeout(() => { if (MW && MW.seq === seq) { MW = null; res(null); } }, 30000);
+/* 엔진에 파트 메쉬를 청함. 기다리는 자리(MW)가 하나라 청이 겹치면 앞 청이 영영 안 끝나 「격자 생성」이 멈췄음(12/26) → 한 번에 하나씩 줄 세움, 30초 넘으면 꼭 끝냄 */
+let MQ = Promise.resolve();
+function engineMesh(comp) { const p = MQ.then(() => engineMesh1(comp), () => engineMesh1(comp)); MQ = p.catch(() => null); return p; }
+function engineMesh1(comp) {
+  return new Promise(res => { const seq = ++MSEQ; const t = setTimeout(() => { if (MW && MW.seq === seq) MW = null; res(null); }, 30000);
     MW = { seq, f: m => { clearTimeout(t); if (!m || m.err || !m.b64) return res(null); const b = atob(m.b64), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); res(u8); } };
     try { SW.send({ t: 'scan', op: 'mesh', comp, seq }); } catch (e) { clearTimeout(t); MW = null; res(null); } });
 }
@@ -154,7 +157,7 @@ async function meshPart(P) {
   const stl = await engineMesh(P.comp); if (!stl) throw new Error(T('엔진에서 부품 메쉬를 받지 못했습니다: ', 'No mesh from engine: ') + P.name);
   const E = await wasm();
   const loc = MODEL.locals.filter(l => l.comp == null || l.comp === P.comp);
-  const prm = [P.h, P.hmin, P.grow, MODEL.maxel, loc.length]; loc.forEach(l => prm.push(l.c[0], l.c[1], l.c[2], l.r, l.h)); prm.push(P.forceShell ? 1 : 0, P.meth === 'fill' ? 0 : 1, elemOf(P) === 'quad' ? 1 : 0);
+  const prm = [P.h, P.hmin, P.grow, MODEL.maxel, loc.length]; loc.forEach(l => prm.push(l.c[0], l.c[1], l.c[2], l.r, l.h)); prm.push(P.forceShell ? 1 : 0, P.meth === 'fill' ? 0 : 1, elemOf(P) === 'quad' ? 1 : 0, solidOf(P) === 'hex' ? 1 : 0);
   P.sig = stlSig(stl);
   const [ps, ns] = put(E, stl, Uint8Array), [pm] = put(E, c.m, Float64Array), [pp, np] = put(E, prm, Float64Array);
   const t0 = performance.now(); const rc = E.fm_mesh(ps, ns, pm, pp, prm.length); const ms = performance.now() - t0;
@@ -166,9 +169,11 @@ async function meshPart(P) {
   const M = { nodes: cp(E.fm_nodes(), nn * 3, Float64Array), tets: cp(E.fm_tets(), ne * 4, Uint32Array), btri: cp(E.fm_btri(), nb * 3, Uint32Array),
     nodes2: shell ? null : cp(E.fm_nodes2(), nn2 * 3, Float64Array), tets10: shell ? null : cp(E.fm_tets10(), ne * 10, Uint32Array), st: Array.from(cp(E.fm_stats(), 16, Float64Array)), ms, m: c.m.slice(), shell, stale: false, meth: shell ? -1 : (E.fm_method ? E.fm_method() : 0) };
   const nq = shell && E.fm_nq ? E.fm_nq() : 0;
+  const nh = !shell && E.fm_nh ? E.fm_nh() : 0;
+  if (nh) { M.hexes = cp(E.fm_hexes(), nh * 8, Uint32Array); const nbq = E.fm_nq(); M.bq = cp(E.fm_quads(), nbq * 4, Uint32Array); M.bfe = cp(E.fm_bfe(), nbq * 2, Uint32Array); M.hex = true; M.meth = 4; hex20(M); }
   if (nq) { M.quads = cp(E.fm_quads(), nq * 4, Uint32Array); M.quad = true; quad8(M); } else if (shell) shellQuad(M);
-  // 요소 배열(1차·2차) — 사면체: C3D4/C3D10, 쉘: S3/S6, 사각형 쉘: S4/S8 (btri 는 그림·찍기용, 사각형 q = 삼각형 2q·2q+1)
-  Object.assign(M, M.quad ? { E1: M.quads, E2: M.quad8, per1: 4, per2: 8, ty1: 'S4', ty2: 'S8', mp: [[0, 1], [1, 2], [2, 3], [3, 0]] } : shell ? { E1: M.btri, E2: M.tri6, per1: 3, per2: 6, ty1: 'S3', ty2: 'S6', mp: [[0, 1], [1, 2], [2, 0]] } : { E1: M.tets, E2: M.tets10, per1: 4, per2: 10, ty1: 'C3D4', ty2: 'C3D10', mp: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] });
+  // 요소 배열(1차·2차) — 육면체(밀어낸 형상): C3D8/C3D20, 사면체: C3D4/C3D10, 쉘: S3/S6, 사각형 쉘: S4/S8 (btri 는 그림·찍기용, 사각형 q = 삼각형 2q·2q+1)
+  Object.assign(M, M.hex ? { E1: M.hexes, E2: M.hex20, per1: 8, per2: 20, ty1: 'C3D8', ty2: 'C3D20', mp: HEXE } : M.quad ? { E1: M.quads, E2: M.quad8, per1: 4, per2: 8, ty1: 'S4', ty2: 'S8', mp: [[0, 1], [1, 2], [2, 3], [3, 0]] } : shell ? { E1: M.btri, E2: M.tri6, per1: 3, per2: 6, ty1: 'S3', ty2: 'S6', mp: [[0, 1], [1, 2], [2, 0]] } : { E1: M.tets, E2: M.tets10, per1: 4, per2: 10, ty1: 'C3D4', ty2: 'C3D10', mp: [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]] });
   prepMesh(M); await qualMesh(M); MESH.set(P.comp, M); return M;
 }
 /* 맞물린 격자 (기획 167번, 대표님 12/16 카드 "영구자석·엔코더, 흡착력 우선"): 파트 여러 개 + 공기 상자를 한 번에 들로네로 짜서 맞닿은 면 절점을 같은 좌표로.
@@ -214,7 +219,7 @@ async function qualMesh(M) {
       R = await SWMeshQ.compute(X, { conn, kinds });
       M.qn = Float32Array.from(M.ids, id => { const i = ix.get(id); return i == null ? 1 : R.nq[i]; }); M.qf = Uint8Array.from(M.ids, id => { const i = ix.get(id); return i == null ? 0 : R.nf[i]; });
     } else {
-      const E = M.E1, per = M.per1, ne = E.length / per, conn = new Uint32Array(ne * 8), kinds = new Uint32Array(ne).fill(M.shell ? per : 10);
+      const E = M.E1, per = M.per1, ne = E.length / per, conn = new Uint32Array(ne * 8), kinds = new Uint32Array(ne).fill(M.shell ? per : M.hex ? 8 : 10);
       for (let e = 0; e < ne; e++) for (let i = 0; i < per; i++) conn[e * 8 + i] = E[e * per + i];
       R = await SWMeshQ.compute(M.nodes, { conn, kinds }); M.qn = R.nq; M.qf = R.nf;
     }
@@ -228,6 +233,20 @@ function qualList() { const L = []; MODEL.parts.forEach(p => { const M = MESH.ge
 /* 쉘 2차(S6): 모서리 가운데 절점 (Abaqus/CalculiX 순서 1-2-3, 4(1-2) 5(2-3) 6(3-1)) */
 /* 요소 모양 (대표님 12/26 "실제 해석 알고리즘이랑 똑같은 격자"): 쉘은 사각형(S4/S8)이 기본, tri = 삼각형(S3/S6). 파트마다 p.elem, 없으면 MODEL.elem */
 const elemOf = p => { const k = (p && p.elem) || MODEL.elem; return k === 'tri' ? 'tri' : 'quad'; };
+/* 고체 요소 모양 (대표님 12/26 "솔리드도 육면체로", 기획 181번): hex = 밀어낸 형상이면 육면체(C3D8/C3D20)로 쓸어 짜고 아니면 사면체, tet = 늘 사면체.
+   정하지 않았으면(auto) 선형 구조·진동 해석에서만 육면체 — 비선형·전자기·열 솔버는 2차 육면체가 없어 사면체가 기본 */
+const solidOf = p => { const k = (p && p.selem) || MODEL.selem; return k === 'tet' ? 'tet' : k === 'hex' ? 'hex' : (/^(static|modal)$/.test(phys()) ? 'hex' : 'tet'); };
+const HEXE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+/* 육면체 2차(C3D20): 꼭짓점 1~8, 아래 변 9~12, 위 변 13~16, 세로 변 17~20 + 그림용 요소 변(겉면 사각형의 변) */
+function hex20(M) {
+  const N = M.nodes, H = M.hexes, nh = H.length / 8, X = Array.from(N), mid = new Map(), h20 = new Uint32Array(nh * 20);
+  for (let e = 0; e < nh; e++) { for (let k = 0; k < 8; k++) h20[e * 20 + k] = H[e * 8 + k];
+    for (let k = 0; k < 12; k++) { const a = H[e * 8 + HEXE[k][0]], b = H[e * 8 + HEXE[k][1]], key = a < b ? a * 4194304 + b : b * 4194304 + a; let m = mid.get(key);
+      if (m == null) { m = X.length / 3; X.push((N[a * 3] + N[b * 3]) / 2, (N[a * 3 + 1] + N[b * 3 + 1]) / 2, (N[a * 3 + 2] + N[b * 3 + 2]) / 2); mid.set(key, m); } h20[e * 20 + 8 + k] = m; } }
+  const Q = M.bq, nq = Q.length / 4, be = new Uint32Array(nq * 8);
+  for (let f = 0; f < nq; f++) for (let k = 0; k < 4; k++) { be[f * 8 + k * 2] = Q[f * 4 + k]; be[f * 8 + k * 2 + 1] = Q[f * 4 + (k + 1) % 4]; }
+  M.nodes2 = new Float64Array(X); M.hex20 = h20; M.bedge = be; M.tets = new Uint32Array(0); M.tets10 = null;
+}
 /* 사각형 쉘 2차(S8): 꼭짓점 1~4, 가운데 5(1-2) 6(2-3) 7(3-4) 8(4-1) + 그림용 요소 변 */
 function quad8(M) {
   const N = M.nodes, Q = M.quads, nq = Q.length / 4, X = Array.from(N), mid = new Map(), q8 = new Uint32Array(nq * 8), be = new Uint32Array(nq * 8);
@@ -360,13 +379,18 @@ function femBar() { if (!window.SWMeshBar) return; if (!FEM_ON) return SWMeshBar
   SWMeshBar.set({ owner: "fem", elem: ELV, label: SHOWNM()[SHOW], title: T("누를 때마다 면+선 → 면만 → 품질 색 → 선만 → 숨김 (글 명령: mesh view)", "Cycles faces+edges → faces only → quality colour → edges only → hidden (command: mesh view)"), onNext: () => ACT.fem_show(), cur: ({ 1: 'both', 3: 'faces', 4: 'quality', 2: 'edges', 0: 'hidden' })[SHOW], onSet: k => showSet(k),
     grade: L.length ? w : "", info: L.length ? L.map(q => q.name + " " + SWMeshQ.short(q)).join(" · ") : (MESH.size ? "" : T("격자 생성 전", "not meshed")), infoTitle: L.map(q => q.name + ": " + SWMeshQ.text(q)).join("\n") }); }
 /* 요소 모양 보기 단추(mesh_elemview)·글쇠 Q·글 명령 mesh elemview: 솔버 요소 변 ↔ 그림용 삼각형 분할 */
-function elemKinds() { const s = new Set(); MESH.forEach((M, k) => { if (M.imported) { if (IMP && IMP.ty) s.add(String(IMP.ty)); } else s.add(M.quad ? 'S4' : M.shell ? 'S3' : 'C3D4'); }); return [...s]; }
+function elemKinds() { const s = new Set(); MESH.forEach((M, k) => { if (M.imported) { if (IMP && IMP.ty) s.add(String(IMP.ty)); } else s.add(M.hex ? 'C3D8' : M.quad ? 'S4' : M.shell ? 'S3' : 'C3D4'); }); return [...s]; }
 function elemView(v) { const k = String(v == null ? '' : v).toLowerCase(); ELV = /^(on|elem|element|quad|요소|켜기|1|true)$/.test(k) ? true : /^(off|tri|triangle|삼각형|끄기|0|false)$/.test(k) ? false : !ELV; markBars(); draw();
-  const tri = [...MESH.values()].some(M => !M.imported && !M.quad), ty = elemKinds().join(', ');
-  const msg = ELV ? T('요소 모양 보기: 솔버가 푸는 요소 그대로', 'Element view: elements as solved') + (ty ? ' (' + ty + ')' : '') + (tri ? T(' — 삼각형·사면체로 짠 격자는 솔버도 그대로 풉니다. 쉘을 사각형으로 풀려면 mesh elem quad 뒤 격자를 다시 만드십시오', ' — triangle/tet meshes are solved as such; for quad shells use mesh elem quad and remesh') : '') : T('삼각형 분할 보기: 화면에 그릴 때 쓰는 삼각형까지 보임 (솔버 요소 아님)', 'Triangle view: display triangulation (not the solver elements)');
+  const tri = [...MESH.values()].some(M => !M.imported && !M.quad && !M.hex), ty = elemKinds().join(', ');
+  const msg = ELV ? T('요소 모양 보기: 솔버가 푸는 요소 그대로', 'Element view: elements as solved') + (ty ? ' (' + ty + ')' : '') + (tri ? T(' — 삼각형·사면체로 짠 격자는 솔버도 그대로 풉니다. 쉘을 사각형으로 풀려면 mesh elem quad, 밀어낸 고체를 육면체로 풀려면 mesh elem hex 뒤 격자를 다시 만드십시오', ' — triangle/tet meshes are solved as such; use mesh elem quad (shells) or mesh elem hex (extruded solids) and remesh') : '') : T('삼각형 분할 보기: 화면에 그릴 때 쓰는 삼각형까지 보임 (솔버 요소 아님)', 'Triangle view: display triangulation (not the solver elements)');
   tell(msg); return msg; }
-function elemSet(kind, nm) { const k = /^(tri|triangle|s3|삼각형)$/i.test(String(kind || '')) ? 'tri' : /^(quad|s4|사각형)$/i.test(String(kind || '')) ? 'quad' : null;
-  if (!k) return T('쉘 요소 모양: ', 'shell element shape: ') + (MODEL.parts.map(p => p.name + ' ' + elemOf(p)).join(', ') || elemOf(null));
+function elemSet(kind, nm) { const sk = /^(hex|hexa|c3d8|육면체)$/i.test(String(kind || '')) ? 'hex' : /^(tet|tetra|c3d4|사면체)$/i.test(String(kind || '')) ? 'tet' : null;
+  if (sk) { const key = nm && String(nm).toLowerCase(), all = !key || /^(all|전부)$/.test(key), P = MODEL.parts.filter(p => all || p.name.toLowerCase() === key || p.name.toLowerCase().split(' (')[0] === key);
+    if (key && !P.length) throw new Error(T('파트 없음: ', 'no part: ') + nm);
+    if (all) MODEL.selem = sk; P.forEach(p => { p.selem = sk; const M = MESH.get(p.comp); if (M && !M.shell && !M.imported && (!!M.hex) !== (sk === 'hex')) M.stale = true; }); saveLS(); redrawTree();
+    return sk === 'hex' ? T('고체 요소 모양 = 육면체(C3D8·C3D20) — 밀어낸 형상만 육면체로 쓸어 짜고, 그 밖의 형상은 사면체 그대로. mesh make 로 다시 격자', 'solid element shape = hexahedra (C3D8/C3D20) for extruded shapes, tetrahedra otherwise — remesh with mesh make') : T('고체 요소 모양 = 사면체(C3D4·C3D10) — mesh make 로 다시 격자', 'solid element shape = tetrahedra — remesh with mesh make'); }
+  const k = /^(tri|triangle|s3|삼각형)$/i.test(String(kind || '')) ? 'tri' : /^(quad|s4|사각형)$/i.test(String(kind || '')) ? 'quad' : null;
+  if (!k) return T('요소 모양(쉘 / 고체): ', 'element shape (shell / solid): ') + (MODEL.parts.map(p => { const M = MESH.get(p.comp); return p.name + ' ' + elemOf(p) + ' / ' + solidOf(p) + (M && !M.imported ? T(' → 지금 격자 ', ' → meshed ') + (M.hex ? 'C3D8' : M.quad ? 'S4' : M.shell ? 'S3' : 'C3D4') : ''); }).join(', ') || elemOf(null) + ' / ' + solidOf(null));
   const key = nm && String(nm).toLowerCase(), P = MODEL.parts.filter(p => !key || /^(all|전부)$/.test(key) || p.name.toLowerCase() === key || p.name.toLowerCase().split(' (')[0] === key);
   if (key && !P.length) throw new Error(T('파트 없음: ', 'no part: ') + nm);
   if (!key || /^(all|전부)$/.test(key)) MODEL.elem = k; P.forEach(p => { const o = elemOf(p); p.elem = k; const M = MESH.get(p.comp); if (o !== k && M && M.shell) M.stale = true; }); saveLS(); redrawTree();
@@ -440,7 +464,7 @@ function buildFemTree() {
     r.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); menu([{ label: T('격자 크기...', 'Mesh Size...'), fn: () => sizeDlg(p) }, { label: T('이 파트만 격자 생성', 'Mesh This Part'), fn: () => doMesh([p]) }, { sep: true }, { label: T('FEM 에서 빼기', 'Remove from FEM'), fn: () => delPart(p) }], e.clientX, e.clientY); };
     return li; });
   group('mesh', 'Mesh', GL.grp, P.filter(p => MESH.has(p.comp)), p => { const M = MESH.get(p.comp), s = M.st;
-    const [li, r] = rowEl('k-femm' + (M.stale ? ' femstale' : ''), esc(p.name) + (M.shell ? (M.quad ? ' Quad' : ' Tri') + ' Shell Mesh (' + T('두께 ', 't ') + (p.t || 1) + ' mm)' : ' Tetra Mesh'), GL.mesh, false, 'm:' + p.comp, (M.stale ? T('⚠ 파트가 바뀜 — 다시 생성 · ', '⚠ part changed — remesh · ') : '') + `${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])} · ${T('요소', 'elem')} ${fmtN(s[1])} · ${etype(M)}${M.shell ? ' t ' + (p.t || 1) + ' mm' : ''} · ${M.q ? SWMeshQ.short(M.q) : 'q ' + s[3].toFixed(2)}${M.shell ? '' : ' · ' + methShort(M.meth)}`); r.title = (M.shell ? '' : T('격자 방식: ', 'Meshing: ') + methName(M.meth) + '\n') + (M.q ? SWMeshQ.text(M.q) : '');
+    const [li, r] = rowEl('k-femm' + (M.stale ? ' femstale' : ''), esc(p.name) + (M.shell ? (M.quad ? ' Quad' : ' Tri') + ' Shell Mesh (' + T('두께 ', 't ') + (p.t || 1) + ' mm)' : M.hex ? ' Hexa Mesh' : ' Tetra Mesh'), GL.mesh, false, 'm:' + p.comp, (M.stale ? T('⚠ 파트가 바뀜 — 다시 생성 · ', '⚠ part changed — remesh · ') : '') + `${T('절점', 'nodes')} ${fmtN(MODEL.order === 2 ? M.nodes2.length / 3 : s[0])} · ${T('요소', 'elem')} ${fmtN(s[1])} · ${etype(M)}${M.shell ? ' t ' + (p.t || 1) + ' mm' : ''} · ${M.q ? SWMeshQ.short(M.q) : 'q ' + s[3].toFixed(2)}${M.shell ? '' : ' · ' + methShort(M.meth)}`); r.title = (M.shell ? '' : T('격자 방식: ', 'Meshing: ') + methName(M.meth) + '\n') + (M.q ? SWMeshQ.text(M.q) : '');
     r.onclick = e => { e.stopPropagation(); pick({ k: 'mesh', id: 'm:' + p.comp, comp: p.comp }); }; return li; }, MS.length ? null : T('격자 생성 전', 'not meshed'));
   group('loc', 'Local Sizes', GL.grp, MODEL.locals, l => item(l, GL.loc, `r ${l.r} · h ${l.h}`, () => localDlg(l)));
   // 읽은 .inp 의 구속·하중·결합도 같은 묶음에 (대표님 12/15 "위쪽 속성과 통합")
@@ -760,10 +784,11 @@ function sizeDlg(p) {
     + `<hr><span class="u">${T('소재: ', 'Material: ')}${esc(p.matRef || p.mat || '–')} — ${T('[소재] 단추에서 정의·적용', 'define and apply with the [Material] button')}</span>`
     + `<hr>` + inp('t', T('쉘 두께 t ', 'Shell thickness t '), p.t || 1, T('mm (두께 없는 면일 때)', 'mm (surfaces only)')) + `<label><input type="checkbox" data-k="fs"${p.forceShell ? ' checked' : ''}> ${T('닫힌 형상도 겉면 쉘로', 'Mesh closed bodies as surface shell')}</label>`
     + `<br><label>${T('쉘 요소 모양 ', 'Shell element shape ')}<select data-k="elem"><option value="quad"${elemOf(p) === 'quad' ? ' selected' : ''}>${T('사각형 S4·S8 (기본 — 성형·쉘 솔버와 같은 요소)', 'Quadrilateral S4/S8 (default)')}</option><option value="tri"${elemOf(p) === 'tri' ? ' selected' : ''}>${T('삼각형 S3·S6', 'Triangle S3/S6')}</option></select></label>`
+    + `<br><label>${T('고체 요소 모양 ', 'Solid element shape ')}<select data-k="selem"><option value=""${!p.selem ? ' selected' : ''}>${T('자동 — 선형 구조·진동은 육면체, 그 밖은 사면체', 'Auto — hexahedra for linear static/modal, else tetrahedra')}</option><option value="hex"${p.selem === 'hex' ? ' selected' : ''}>${T('육면체 C3D8·C3D20 (밀어낸 형상만, 아니면 사면체)', 'Hexahedra C3D8/C3D20 (extruded shapes only)')}</option><option value="tet"${p.selem === 'tet' ? ' selected' : ''}>${T('사면체 C3D4·C3D10', 'Tetrahedra C3D4/C3D10')}</option></select></label>`
     + `<hr><label>${T('격자 방식 ', 'Meshing method ')}<select data-k="meth"><option value="bf"${p.meth !== 'fill' ? ' selected' : ''}>${T('경계 우선 — 테두리·모서리를 그대로 따라감 (기본)', 'Boundary first — follows edges exactly (default)')}</option><option value="fill"${p.meth === 'fill' ? ' selected' : ''}>${T('안에서 채우기 — 빠름, 모서리가 조금 깎임', 'Fill from inside — fast, edges slightly chamfered')}</option></select></label><br>`
-    + `<label>${T('요소 차수 ', 'Order ')}<select data-k="order"><option value="2"${MODEL.order === 2 ? ' selected' : ''}>${T('2차', '2nd')} (C3D10 · ${T('쉘', 'shell')} S8·S6)</option><option value="1"${MODEL.order === 1 ? ' selected' : ''}>${T('1차', '1st')} (C3D4 · ${T('쉘', 'shell')} S4·S3)</option></select></label>`
+    + `<label>${T('요소 차수 ', 'Order ')}<select data-k="order"><option value="2"${MODEL.order === 2 ? ' selected' : ''}>${T('2차', '2nd')} (C3D20·C3D10 · ${T('쉘', 'shell')} S8·S6)</option><option value="1"${MODEL.order === 1 ? ' selected' : ''}>${T('1차', '1st')} (C3D8·C3D4 · ${T('쉘', 'shell')} S4·S3)</option></select></label>`
     + inp('maxel', T('요소 수 상한 ', 'Max elements '), MODEL.maxel, ''),
-    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked; const om = p.meth; p.meth = val(b, 'meth') === 'fill' ? 'fill' : 'bf'; if (om !== p.meth && MESH.get(p.comp)) MESH.get(p.comp).stale = true; { const oe = elemOf(p); p.elem = val(b, 'elem') === 'tri' ? 'tri' : 'quad'; const Mq = MESH.get(p.comp); if (oe !== p.elem && Mq && Mq.shell) Mq.stale = true; }
+    b => { p.h = num(val(b, 'h'), 0); p.hmin = num(val(b, 'hmin'), 0); p.grow = Math.max(1.01, num(val(b, 'grow'), 1.3)); p.t = Math.max(1e-6, num(val(b, 't'), p.t || 1)); p.forceShell = !!(b.querySelector('[data-k=fs]') || {}).checked; const om = p.meth; p.meth = val(b, 'meth') === 'fill' ? 'fill' : 'bf'; if (om !== p.meth && MESH.get(p.comp)) MESH.get(p.comp).stale = true; { const os = solidOf(p), v = val(b, 'selem'); p.selem = v === 'hex' || v === 'tet' ? v : undefined; const Ms = MESH.get(p.comp); if (os !== solidOf(p) && Ms && !Ms.shell) Ms.stale = true; } { const oe = elemOf(p); p.elem = val(b, 'elem') === 'tri' ? 'tri' : 'quad'; const Mq = MESH.get(p.comp); if (oe !== p.elem && Mq && Mq.shell) Mq.stale = true; }
       MODEL.order = +val(b, 'order') === 1 ? 1 : 2; MODEL.maxel = Math.max(1000, num(val(b, 'maxel'), MODEL.maxel)); saveLS(); redrawTree(); });
 }
 ACT.fem_size = () => sizeDlg(MODEL.parts.find(x => x.comp === selComp()) || null);
@@ -855,7 +880,7 @@ ACT.fem_def = () => {
     ['bc', T('4. 구속조건 (비우면 트리에서 자동)', '4. Boundary conditions (auto)'), autoDef('bc')], ['geom', T('5. 형상 검증 (비우면 자동)', '5. Geometry check (auto)'), autoDef('geom')], ['mesh', T('6. 격자 검증 (비우면 자동)', '6. Mesh check (auto)'), autoDef('mesh')],
     ['size', T('7. 격자 크기 검증 (2~3단계)', '7. Mesh size study'), autoDef('size')], ['conv', T('8. 해석 수렴 방법', '8. Convergence'), 'PCG 잔차 1e-8, 최대 반복 5000']];
   const PH = phys(); dlg(T('해석 유형·정의', 'Analysis Type & Definition'), `<label><b>${T('해석 종류 ', 'Physics ')}</b><select data-k="phys">${PHYS().map(([k, l, w]) => `<option value="${k}"${PH === k ? ' selected' : ''}>${esc(l)}${w ? '' : T(' — PC·AI 로 풂', ' — solved on PC / by AI')}</option>`).join('')}</select></label><br><span class="u">${T('브라우저 안에서 바로 풀리는 것: 선형 정적·진동·유동. 비선형·열전달 = .inp 를 PC(CalculiX)·내 클라우드로, 전자기장 = AI 가 라이브러리 MOD-007 로. 해석 옵션·솔버는 [해석 옵션·솔버 설정] 단추', 'Solved in the browser: linear static, modal, flow. Nonlinear & heat = .inp on PC (CalculiX) / cloud, EM = AI with library MOD-007. Options & solver: the Options & Solver button')}</span><hr><label>${T('2D/3D 유형 ', 'Idealization ')}<select data-k="ideal">${IDEALS().map(([k, l]) => `<option value="${k}"${(MODEL.ideal || 'auto') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label> ${inp('thick', T('2D 두께 ', '2D thickness '), MODEL.thick || '', T('mm (평면 응력·변형, 비우면 파트 두께)', 'mm (plane stress/strain; empty = part t)'), 50)}<p class="nt">${T('2D(평면 응력·평면 변형·축대칭)는 XY 평면 위 면 파트를 씁니다. 축대칭은 x = 반지름(≥ 0), y = 축. 1D 빔은 AI 가 라이브러리(MOD-005)로 풉니다.', '2D (plane stress/strain, axisymmetric) uses a flat surface part in the XY plane; axisymmetric: x = radius (≥ 0), y = axis. 1D beam: AI with library MOD-005.')}</p><label>${T('해석 모듈 ', 'Solver ')}<select data-k="slv">${Object.keys(SOLVERS).map(k => `<option value="${k}"${(MODEL.solver || 'ccx') === k ? ' selected' : ''}>${T(SOLVERS[k][0], SOLVERS[k][1])}</option>`).join('')}</select></label><p class="nt">${T('입력 파일은 두 모듈 모두 CalculiX 문법(.inp) 하나로 냅니다. CalculiX 는 ccx -i 이름, 자체 포트란은 swx_fem 이름.inp', 'One CalculiX-syntax .inp for both: ccx -i name, or swx_fem name.inp')}</p>` + L.map(([k, l, ph]) => `<label class="w">${l}<textarea data-k="${k}" rows="2" placeholder="${esc(ph)}">${esc(D[k] || '')}</textarea></label>`).join(''),
-    b => { const ph = val(b, 'phys'); if (ph && ph !== phys()) setTimeout(() => { try { setPhys(ph); tell(T('해석 종류: ', 'Physics: ') + physName(ph)); } catch (e) { tell(e.message); } }, 0); MODEL.solver = val(b, 'slv') || 'ccx'; MODEL.ideal = val(b, 'ideal') || 'auto'; MODEL.thick = num(val(b, 'thick'), 0) || ''; L.forEach(([k]) => { D[k] = val(b, k); }); saveLS(); redrawTree(); });
+    b => { const ph = val(b, 'phys'); if (ph && ph !== phys()) setTimeout(() => { try { setPhys(ph); tell(T('해석 종류: ', 'Physics: ') + physName(ph)); refitElems().then(m => { if (m) tell(T('해석 종류: ', 'Physics: ') + physName(ph) + m); }); } catch (e) { tell(e.message); } }, 0); MODEL.solver = val(b, 'slv') || 'ccx'; MODEL.ideal = val(b, 'ideal') || 'auto'; MODEL.thick = num(val(b, 'thick'), 0) || ''; L.forEach(([k]) => { D[k] = val(b, k); }); saveLS(); redrawTree(); });
 };
 
 /* ───── 격자 생성 ───── */
@@ -886,7 +911,7 @@ async function doMesh(list) {
   MESHING = false; busy(false); redrawTree(); draw();
 }
 function methShort(m) { return m === 3 ? T('맞물림', 'conf') : m === 1 ? T('경계', 'bnd') : T('채움', 'fill'); }
-function methName(m) { return m === 3 ? T('맞물린 격자 (파트끼리 절점 맞춤)', 'conformal (shared interface nodes)') : m === 1 ? T('경계 우선', 'boundary first') : m === 2 ? T('안에서 채우기 — 경계 우선 실패', 'fill (boundary-first failed)') : T('안에서 채우기', 'fill from inside'); }
+function methName(m) { return m === 4 ? T('육면체 쓸어 짜기 (밀어낸 형상)', 'swept hexahedra (extruded shape)') : m === 3 ? T('맞물린 격자 (파트끼리 절점 맞춤)', 'conformal (shared interface nodes)') : m === 1 ? T('경계 우선', 'boundary first') : m === 2 ? T('안에서 채우기 — 경계 우선 실패', 'fill (boundary-first failed)') : T('안에서 채우기', 'fill from inside'); }
 function stlBox(u8, m) { if (!u8 || u8.length < 84) return null; const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = dv.getUint32(80, true); if (84 + n * 50 !== u8.length) return null;
   const lo = [1e30, 1e30, 1e30], hi = [-1e30, -1e30, -1e30];
   for (let i = 0; i < n; i++) for (let v = 0; v < 3; v++) { const o = 84 + i * 50 + 12 + v * 12, x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
@@ -941,7 +966,7 @@ function buildInp() {
   if (TH && anyShell && !is2) throw new Error(T('열전달은 고체(3D) 격자나 2D 면 격자만 됩니다 — 쉘 열전달은 AI 에게', 'heat transfer needs a solid or 2D mesh — shell heat transfer: ask the AI'));
   // CalculiX(ccx 2.21) 문법 — 자체 포트란 솔버 swx_fem 도 같은 글을 읽음(같은 키워드 부분 집합)
   L.push('*HEADING', `Starworks StarCAD Craft FEM export  ${new Date().toISOString()}  model ${MODEL.name}  product ${PROD}`);
-  if (MODEL.order === 2 && !ORD2() && phys() === 'nonlinear') L.push('** ' + T('비선형 + 사각형 격자: 솔버가 푸는 1차 사각형으로 냄 (2차 사각형은 아직 못 풂)', 'nonlinear + quad mesh: written as 1st-order quads (the solver has no 2nd-order quad yet)'));
+  if (MODEL.order === 2 && !ORD2() && phys() === 'nonlinear') L.push('** ' + T('비선형 + 사각형·육면체 격자: 솔버가 푸는 1차 요소(CPS4·C3D8 등)로 냄 (2차 사각형·육면체는 비선형에서 아직 못 풂)', 'nonlinear + quad/hex mesh: written as 1st-order elements (no 2nd-order quad/hex in the nonlinear solver yet)'));
   const IW = idealAdvice(P); IW.forEach(w => L.push('** ' + T('확인: ', 'check: ') + w));   // 12/25 2D 유형이 형상과 맞는지 (막지 않음)
   L.push('** 문법 / Syntax: CalculiX ccx 2.21 (.inp, Abaqus 계열). 단위 / Units: mm, N, MPa, t (tonne)');
   L.push(`** 해석 모듈 / Solver: ${SOLVERS[solver][0]}`);
@@ -968,7 +993,7 @@ function buildInp() {
     const X0 = o2 ? M.nodes2 : M.nodes, ord = is2 ? (per === 8 ? [0, 3, 2, 1, 7, 6, 5, 4] : per === 4 ? [0, 3, 2, 1] : per === 6 ? [0, 2, 1, 5, 4, 3] : [0, 2, 1]) : null;   // 2D 요소는 반시계 방향이어야 함 → 넓이가 음수면 뒤집음
     for (let e = 0; e < A.length / per; e++) { const r = [bb.e + e + 1]; let idx = [...Array(per).keys()];
       if (ord) { const a0 = A[e * per], a1 = A[e * per + 1], a2 = A[e * per + 2]; const ar = (X0[a1 * 3] - X0[a0 * 3]) * (X0[a2 * 3 + 1] - X0[a0 * 3 + 1]) - (X0[a2 * 3] - X0[a0 * 3]) * (X0[a1 * 3 + 1] - X0[a0 * 3 + 1]); if (ar < 0) idx = ord; }
-      idx.forEach(k => r.push(bb.n + A[e * per + k] + 1)); L.push(r.join(', ')); } });
+      idx.forEach(k => r.push(bb.n + A[e * per + k] + 1)); if (r.length > 16) L.push(r.slice(0, 16).join(', ') + ',', r.slice(16).join(', ')); else L.push(r.join(', ')); } });   // CalculiX: 한 줄에 16개까지 → C3D20 은 두 줄(첫 줄 끝 쉼표)
   if (AIR) { L.push('*ELEMENT, TYPE=C3D4, ELSET=E_AIR'); const A = AIR.tets, b = airB; for (let e = 0; e < A.length / 4; e++) L.push(`${b.e + e + 1}, ${b.n + A[e * 4] + 1}, ${b.n + A[e * 4 + 1] + 1}, ${b.n + A[e * 4 + 2] + 1}, ${b.n + A[e * 4 + 3] + 1}`);
     L.push(`*EM MATERIAL, ELSET=E_AIR, ${O.emtype === 'magnetostatic' ? 'MUR=1' : 'EPSR=1'}   ** ${T('공기', 'air')}`); }
   P.forEach(p => { const M = MESH.get(p.comp), es = 'E_' + sname(p.name), mt = 'M_' + sname(p.name);
@@ -1009,19 +1034,19 @@ function buildInp() {
     if (c.kind === 'dist' && shell) warn.push(`** 주의: ${c.name} 쉘 테두리는 Distributing 대신 Kinematic 으로 냄`);
     if (dist) { const M = MESH.get(c.comp), fs = facesOf(c), fe = faceElems(M), eb = base.get(c.comp).e, lines = [];
       fs && fs.forEach(f => { const r = fe(f); if (!r) return; const cen = [0, 1, 2].map(k => (M.nodes[M.btri[f * 3] * 3 + k] + M.nodes[M.btri[f * 3 + 1] * 3 + k] + M.nodes[M.btri[f * 3 + 2] * 3 + k]) / 3); if (halfOk(c, cen)) lines.push(`${eb + r[0] + 1}, S${r[1]}`); });
-      if (lines.length) L.push(`*SURFACE, TYPE=ELEMENT, NAME=S_${nm2}`, ...lines); else dist = false; }
+      if (lines.length) L.push(`*SURFACE, TYPE=ELEMENT, NAME=S_${nm2}`, ...new Set(lines)); else dist = false; }
     if (!dist) L.push(`*SURFACE, TYPE=NODE, NAME=S_${nm2}`, `N_${nm2}`);
     L.push(`*COUPLING, CONSTRAINT NAME=CP_${nm2}, REF NODE=${rp}, SURFACE=S_${nm2}`, dist ? '*DISTRIBUTING' : '*KINEMATIC', '1, 3'); });
   L.push(...warn);
   if (rpId.size) L.push('*NSET, NSET=RPALL', ...wrap([...rpId.values()]));
-  // 압력: 사면체 = 요소 면(P1~P4), 쉘 = 요소 자체(P, 법선 쪽 +)
+  // 압력: 사면체 = 요소 면(P1~P4), 육면체 = 요소 면(P1~P6), 쉘 = 요소 자체(P, 법선 쪽 +)
   const presLines = [];
   MODEL.bcs.filter(b => b.type === 'pressure' && base.has(b.comp)).forEach(b => { const M = MESH.get(b.comp), faces = facesOf(b), eb = base.get(b.comp).e; if (!faces) return;
     if (!is2) presLines.push(`** ${b.name}: ${TH ? T('열유속', 'heat flux') : T('압력', 'pressure')}`);   // 165번: 스텝 명령이 압력 줄의 조건을 알아보게
     if (is2) { L.push(`** ${b.name}: ${TH ? T('2D 열전달에서는 열유속 대신 열량(절점 세트)을 쓰십시오', 'use heat (node set) in 2D') : T('2D 해석에서는 면 압력 대신 테두리 힘(절점 세트)을 쓰십시오', 'use edge forces (node set) in 2D')}`); return; }
-    if (TH) { const fe = faceElems(M); faces.forEach(f => { const r = fe(f); if (r) presLines.push(`${eb + r[0] + 1}, S${r[1]}, ${(+b.qf || 0) * 1e-3}`); }); return; }   // W/m² → mW/mm²
+    if (TH) { const fe = faceElems(M), sn = new Set(); faces.forEach(f => { const r = fe(f); if (!r) return; const ln = `${eb + r[0] + 1}, S${r[1]}, ${(+b.qf || 0) * 1e-3}`; if (!sn.has(ln)) { sn.add(ln); presLines.push(ln); } }); return; }   // W/m² → mW/mm²
     if (M.shell) { const es = new Set(); faces.forEach(f => es.add(M.quad ? f >> 1 : f)); [...es].sort((x, y) => x - y).forEach(f => presLines.push(`${eb + f + 1}, P, ${b.p}`)); return; }
-    const fe = faceElems(M); faces.forEach(f => { const r = fe(f); if (r) presLines.push(`${eb + r[0] + 1}, P${r[1]}, ${b.p}`); }); });
+    const fe = faceElems(M), sn = new Set(); faces.forEach(f => { const r = fe(f); if (!r) return; const ln = `${eb + r[0] + 1}, P${r[1]}, ${b.p}`; if (!sn.has(ln)) { sn.add(ln); presLines.push(ln); } }); });   // 육면체는 면 하나가 그림 삼각형 둘 → 한 번만
   const SO = setLinesOut(s => { const bb = base.get(s.comp); if (!bb) return []; const M = MESH.get(s.comp), on = new Set(s.ids), out = new Set(s.ids.map(v => bb.n + v + 1)); if (o2) midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) out.add(bb.n + m + 1); }); return [...out].sort((x, y) => x - y); }, rp + 1, sname);
   L.push(...SO.pre);
   if (NL && window.SWFemNL) {   // 12/25 비선형·접촉 (ext/fem/femnl.js): 강체 금형·Tie·접촉 쌍·침식·풀이 설정 줄 — 이름 = 파트 이름 또는 절점 세트(cm) 이름
@@ -1032,7 +1057,7 @@ function buildInp() {
       const fe = faceElems(M), eb = base.get(comp).e, on = set ? new Set(set.ids) : null, faces = [], nodes = new Set(), mid = o2 ? midMap(M) : null, nb = base.get(comp).n;
       for (let f = 0; f < M.btri.length / 3; f++) { const a = M.btri[f * 3], b = M.btri[f * 3 + 1], c = M.btri[f * 3 + 2]; if (on && !(on.has(a) && on.has(b) && on.has(c))) continue; const r = fe(f); if (!r) continue; faces.push(`${eb + r[0] + 1}, S${r[1]}`);
         [a, b, c].forEach(v => nodes.add(nb + v + 1)); if (mid) [[a, b], [b, c], [c, a]].forEach(([p, q]) => { const m = mid.get(p < q ? p * 4194304 + q : q * 4194304 + p); if (m != null) nodes.add(nb + m + 1); }); }
-      return { faces, nodes: [...nodes].sort((x, y) => x - y) }; };
+      return { faces: [...new Set(faces)], nodes: [...nodes].sort((x, y) => x - y) }; };
     const nlNodes = nm => { if (!is2) { try { return nlSurf(nm).nodes; } catch (e) { } } const key = String(nm).toUpperCase(), part = nlPart(key);   // 강체 금형 상대 절점: 3D = 겉면, 2D = 파트 전체 또는 세트
       if (part) { const M = MESH.get(part.comp), b = base.get(part.comp).n, n = (o2 ? M.nodes2 : M.nodes).length / 3; return [...Array(n).keys()].map(v => b + v + 1); }
       MX(); const set = MODEL.nsets.find(s => s.name.toUpperCase() === key); if (!set || !base.has(set.comp)) throw new Error(T(`비선형: 파트·세트 없음 — ${nm}`, `nonlinear: no part/set ${nm}`)); return set.ids.map(v => base.get(set.comp).n + v + 1).sort((x, y) => x - y); };
@@ -1067,6 +1092,7 @@ function midMap(M) { if (M._mid) return M._mid; const m = new Map(), A = M.E2, p
   for (let e = 0; e < A.length / per; e++) pr.forEach(([a, b], i) => { const p = A[e * per + a], q = A[e * per + b]; m.set(p < q ? p * 4194304 + q : q * 4194304 + p, A[e * per + nc + i]); }); M._mid = m; return m; }
 function faceElems(M) {   // 겉면 삼각형 → (요소, Abaqus/CalculiX 면 번호 S1~S4)
   if (M.shell) return f => [M.quad ? f >> 1 : f, 1];
+  if (M.hex) return f => [M.bfe[(f >> 1) * 2], M.bfe[(f >> 1) * 2 + 1]];   // 겉면 사각형 q = 삼각형 2q·2q+1 → (요소, 면 S1~S6)
   if (!M._fe) { const T4 = M.tets, map = new Map(), fl = [[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]];
     const onB = new Uint8Array(M.nodes.length / 3); for (const v of M.btri) onB[v] = 1;
     for (let e = 0; e < T4.length / 4; e++) { let c = 0; for (let k = 0; k < 4; k++) c += onB[T4[e * 4 + k]]; if (c < 3) continue;
@@ -1877,6 +1903,11 @@ function femMode(m, stay) { m = m === 'ana' ? 'ana' : 'mesh';
   else { swapBars(true); redrawTree(); }
   setTimeout(paintTop, 0); return m; }
 /* 해석 유형 바꾸기 (창·글 명령 공통) */
+/* 해석 종류를 바꾼 뒤: 자동으로 육면체가 된 격자인데 새 종류의 솔버가 육면체를 못 풀면(비선형·열·전자기 — solidOf 가 tet) 사면체로 다시 짬.
+   mesh elem hex 로 일부러 고른 파트는 그대로 둠. 돌려주는 글 = 한 일(없으면 빈 글) */
+async function refitElems() { const L = MODEL.parts.filter(p => { const M = MESH.get(p.comp); return M && M.hex && !M.imported && solidOf(p) === 'tet'; }); if (!L.length) return '';
+  const had = L.some(p => (MODEL.nsets || []).some(s => s.comp === p.comp)); await doMesh(L);
+  return T(` — 이 해석 종류의 솔버는 육면체를 아직 못 풀어 ${L.map(p => p.name).join(', ')} 격자를 사면체로 다시 짰습니다${had ? ' (절점 세트는 다시 만드십시오)' : ''}. 육면체로 두려면 mesh elem hex`, ` — this solver has no hexahedra yet: ${L.map(p => p.name).join(', ')} remeshed with tetrahedra${had ? ' (redo node sets)' : ''}; keep hexahedra with mesh elem hex`); }
 function setPhys(t) { const k = PHYSKEY[String(t || '').toLowerCase()] || PHYSKEY[t]; if (!k) throw new Error(T('해석 유형: ', 'analysis type: ') + PHYS().map(x => x[0]).join(' | '));
   MODEL.type = k; saveLS();
   if (typeof LABEL !== 'undefined') Object.keys(THERM_IC).forEach(n => { LABEL[n] = icName(n)[1]; });
@@ -2603,7 +2634,7 @@ const APDL = (() => {
   const resWin = on => { if (on) { if (!RES) throw new Error(T('결과가 없습니다 — analysis solve 먼저', 'no result — analysis solve first')); resDlg(); } else { const w = $id('femwin-res'); if (w) w.remove(); } };
   return { lastFrd: () => LASTFRD, setVolt, steps, setStep, loadResText, rp, couple, amp, couplings: () => { MX(); return MODEL.scps.map(c => ({ name: c.name, set: c.set, rp: c.rp, kind: c.kind, dofs: c.dofs })); }, amps: () => { MX(); return MODEL.amps.map(a => ({ name: a.name, pts: a.pts })); }, rps: () => { MX(); return MODEL.rps.map(r => ({ name: r.name, p: r.p })); }, blocks, eachNode, eachElem, nodeAt, nSel, eSel, nsel, esel, near, resRow, nmodif, cm, setBc, delBc, resWin, nCount, sets: () => setList().map(s => ({ name: s.name, n: s.rp ? 1 : s.ids.length, rp: !!s.rp, inp: !!s.inp })), setN: n => { const s = findSet(n); if (!s) return 0; if (s.rp) return 1; if (s.comp === IKEY || !(MODEL.order === 2 && phys() !== 'em_static')) return s.ids.length; const M = MESH.get(s.comp); if (!M) return s.ids.length; const on = new Set(s.ids); let k = on.size; midMap(M).forEach((m, key) => { const a = Math.floor(key / 4194304), c = key % 4194304; if (on.has(a) && on.has(c)) k++; }); return k; },   /* .inp 에 나가는 세트 절점 수(2차면 양 끝이 든 중간 절점 포함) */ setRaw: n => { const s = findSet(n); return s && !s.rp ? { name: s.name, comp: s.comp, ids: s.ids } : null; }, bcs: () => { MX(); return MODEL.nbcs.map(c => ({ name: c.name, set: c.set, type: c.type, v: c.v, amp: c.amp || '' })); }, res: () => RES && { name: RES.name, cols: RES.cols.filter(c => c !== 'node'), summary: RES.summary || null }, phys: () => phys(), rainbow, range: () => [rLo(), rHi()], resCol: () => RES && RES.col, redraw: () => draw(), isSel: () => (check(), NS != null), isESel: () => (check(), ES != null) };
 })();
-window.SWFem = { apdl: APDL, em: { solve: () => emSolve(), summary: () => EMSUM, last: () => LASTEM, save: w => emSave(w), text: () => (LASTEM ? emText(JSON.parse(LASTEM.files["result.json"] || "{}")) : "") }, harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; if (k === 'shell' && +MODEL.thick > 0) MODEL.parts.forEach(p => { if (p.t !== +MODEL.thick) { p.t = +MODEL.thick; const M = MESH.get(p.comp); if (M) M.stale = true; } }); saveLS(); redrawTree(); }   /* 12/25 164번: 쉘 두께는 파트 p.t 로 (전에는 MODEL.thick 만 바뀌어 1 mm 로 풀림) */ return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '', warn: idealAdvice() }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matFind: matLibFind, matSearch, matCard, matInfo, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), elemView: v => elemView(v), elem: (k, nm) => elemSet(k, nm), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
+window.SWFem = { refitElems, apdl: APDL, em: { solve: () => emSolve(), summary: () => EMSUM, last: () => LASTEM, save: w => emSave(w), text: () => (LASTEM ? emText(JSON.parse(LASTEM.files["result.json"] || "{}")) : "") }, harmonic: o => harmRun(o), response: o => harmResponse(o), harmShape: f => harmShape(f), harm: () => HARM, midSurface, importK, kSummary, openKFolder: async () => { const l = await pickFolder(); return l.length ? openKList(l) : null; }, openKCase: async n => { if (!KLIST) throw new Error(T('먼저 폴더를 여십시오', 'open a folder first')); const f = KLIST.find(x => x.name.toLowerCase() === String(n).toLowerCase() || x.name.toLowerCase() === String(n).toLowerCase() + '.k'); if (!f) throw new Error(T('케이스 없음: ', 'no case: ') + n); return importK(f.path || f.name, f.text, KLIST.filter(x => x !== f).map(x => ({ name: x.name, text: x.text }))); }, bench: m => (m == null ? (FEM_ON ? FEM_MODE : (flowOn() ? 'ana' : 'off')) : femMode(m)), phys: t => (t == null ? phys() : setPhys(t)), physList: () => PHYS().map(([k, l, w]) => ({ key: k, name: l, browser: !!w })), opt: o => (o == null ? optGet() : optSet(o)), optText, ideal: (k, t) => { if (k != null) { if (!IDEALS().some(x => x[0] === k)) throw new Error(T('해석 유형: ', 'idealization: ') + IDEALS().map(x => x[0]).join(' | ')); MODEL.ideal = k; if (t != null) MODEL.thick = +t || ''; if (k === 'shell' && +MODEL.thick > 0) MODEL.parts.forEach(p => { if (p.t !== +MODEL.thick) { p.t = +MODEL.thick; const M = MESH.get(p.comp); if (M) M.stale = true; } }); saveLS(); redrawTree(); }   /* 12/25 164번: 쉘 두께는 파트 p.t 로 (전에는 MODEL.thick 만 바뀌어 1 mm 로 풀림) */ return { ideal: MODEL.ideal || 'auto', name: idealName(MODEL.ideal), thick: MODEL.thick || '', warn: idealAdvice() }; }, mats: () => { matSync(); return MODEL.mats; }, matLib: MATLIB, matFind: matLibFind, matSearch, matCard, matInfo, matDefine: o => matDefine(o), matApply: (n, ps) => matApply(n, ps), matDelete: n => matDelete(n), view: m => showSet(m), elemView: v => elemView(v), elem: (k, nm) => elemSet(k, nm), quality: () => qualList(), importInp: (n, t) => importInp(n, t), modal: n => modalRun(n), toModalInp, play: o => playStart({ mode: 'def', speed: 1, loop: true, ...(o || {}) }), stop: () => playStop(), playing: () => !!PLAY, vtu: () => { if (!RES) throw new Error('no result'); return vtuText(solveInput().text, RES); }, input: () => solveInput(),   /* 12/25 결과 보관함(ext/common/swout.js)이 .inp 를 씀 */ exportVtu, recVideo, viewSave, views: viewsAll, reset: () => { playStop(true); if (FEM_ON) exitFem(true); try { if (PROD) localStorage.removeItem(LSKEY + PROD); } catch (e) { } MODEL = blank(); MESH.clear(); RES = null; IMP = null; GROW = null; redrawTree(); },   // .swcad 다시 실행 때 (ext/code/swcode.js)
   stages: () => STG && { at: STG.at, n: STG.list.length, labels: STG.list.map(stLabel) }, loadStage, enter: enterFem, exit: exitFem, on: () => FEM_ON, model: () => MODEL, mesh: c => MESH.get(c), meshAll: doMesh, addPart, buildInp, parseRes, applyRes: (name, text) => { const R = /\.frd$/i.test(name) ? parseFrd(text) : parseRes(text); RES = { name, cols: R.cols, rows: R.rows, col: R.cols.includes('mises') ? 'mises' : R.cols[R.cols.length - 1] }; applyRes(); },
   pickAt: (x, y, sh) => clickAt(x, y, sh), project: p => { const mt = MAT || matrices(); if (!mt) return null; const s = proj(mt, p), r = cv.getBoundingClientRect(); return s ? [s[0] + r.left, s[1] + r.top] : null; }, cam: () => ECAM, hitAt: (x, y) => { const r = rayAt(x, y); const h = r && hit(r); return h ? { comp: h.comp, p: h.p } : null; },
   state: () => ({ on: FEM_ON, tool: TOOL, parts: MODEL.parts.length, meshed: MESH.size, cam: !!ECAM, gl: !!gl, diag: viewDiag() }), tree: () => { redrawTree(); draw(); },
@@ -2628,8 +2659,8 @@ if (window.SW && SW.defCommand) SW.defCommand('em', '전자기장', 'solve | sum
   ['전자기장(정전기·통전·정자기)을 브라우저 안 Rust 솔버(MOD-007 swem)로: analysis type em → em type magnetostatic → d <세트> volt=0 → em solve → em summary · get bmax · prnsol b', 'EM (electrostatic / DC current / magnetostatic) with the in-browser Rust solver (MOD-007 swem)'], async o => {
     const k = String(o.pos[0] || 'summary').toLowerCase();
     if (k === 'help' || k === '도움') return { text: T('순서: analysis type em → em type electrostatic|current|magnetostatic → mesh make (공기 상자 포함) → 소재 epsr·econd(σ)·mur·br → d <세트> volt=V (전극·접지·먼 경계) → em solve → em summary · get cap|res|bmax · prnsol volt|e_em|b · path … → em save all (input.inp·result.frd·result.vtk·summary.csv)', 'Order: analysis type em → em type … → mesh → materials → d <set> volt=V → em solve → em summary / get / prnsol → em save all') };
-    if (k === 'type' || k === '종류') { if (phys() !== 'em_static') setPhys('em_static'); if (o.pos[1]) optSet({ emtype: o.pos[1] }); return { text: T('전자기 종류 = ', 'EM type = ') + optGet().emtype + ' (' + optText() + ')' }; }
-    if (k === 'solve' || k === '풀기') { if (phys() !== 'em_static') setPhys('em_static'); const J = await emSolve(); if (!J || !J.summary) throw new Error(T('풀지 못했습니다 — 격자·전위 고정(d <세트> volt=)·소재를 확인하십시오', 'not solved — check mesh, fixed potential (d <set> volt=) and materials')); return { text: J.text, summary: EMSUM }; }
+    if (k === 'type' || k === '종류') { if (phys() !== 'em_static') { setPhys('em_static'); await refitElems(); } if (o.pos[1]) optSet({ emtype: o.pos[1] }); return { text: T('전자기 종류 = ', 'EM type = ') + optGet().emtype + ' (' + optText() + ')' }; }
+    if (k === 'solve' || k === '풀기') { if (phys() !== 'em_static') { setPhys('em_static'); await refitElems(); } const J = await emSolve(); if (!J || !J.summary) throw new Error(T('풀지 못했습니다 — 격자·전위 고정(d <세트> volt=)·소재를 확인하십시오', 'not solved — check mesh, fixed potential (d <set> volt=) and materials')); return { text: J.text, summary: EMSUM }; }
     if (k === 'summary' || k === '요약' || k === 'result') { if (!LASTEM) throw new Error(T('결과가 없습니다 — em solve 먼저', 'no result — em solve first')); return { text: SWFem.em.text(), summary: EMSUM }; }
     if (k === 'save' || k === '저장') { const L = await emSave(o.pos[1]); return { text: T('내려받음: ', 'saved: ') + L.join(', '), files: L }; }
     if (k === 'force' || k === '흡착력') { if (!LASTEM) throw new Error(T('먼저 em solve — 흡착력은 *EM FORCE 를 넣고 다시 풂', 'em solve first')); const nm = String(o.pos[1] || '').toUpperCase(); const S = EMSUM || {}; const ks = Object.keys(S).filter(x => /^force_/.test(x) && (!nm || x.toUpperCase().startsWith('FORCE_' + nm + '_')));
