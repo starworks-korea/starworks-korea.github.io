@@ -1,7 +1,7 @@
 /* 브라우저 안 비선형 솔버 일꾼 (swnl.wasm, Rust — starworks-cae-library MOD-013). 화면이 멈추지 않게 따로 돌리고 끝나면 닫음.
    받기 {wasm, text, state?, remesh?: {max, h}} → 보내기 {code, files: [[이름, 글]…], segs, log, ms}
    code: 0 끝 · 3 수렴 실패/증분 한도 · 4 재격자 필요(remesh 를 안 주었거나 횟수를 다 씀) · 2 입력 오류
-   remesh 를 주면 2D 재격자 고리를 여기서 돎: nl_run → 4 → nl_remesh(restart.inp, state.swx, h) → nl_set_state → nl_run … (구간마다 파일 이름 앞에 seg<N>_) */
+   remesh 를 주면 재격자 고리(2D 사각형·3D 사면체, nl_remesh 가 요소로 고름)를 여기서 돎: nl_run → 4 → nl_remesh(restart.inp, state.swx, h) → nl_set_state → nl_run … (구간마다 파일 이름 앞에 seg<N>_) */
 onmessage = async e => {
   const { wasm, text, state, remesh } = e.data;
   try {

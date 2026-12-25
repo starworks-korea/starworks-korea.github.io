@@ -10,7 +10,7 @@ nl rigid cyl ROLL slave:Part1 p:0,0,0 a:0,1,0 r:50 side:1 d:0,0,-5
 nl move DIE step:2 d:0,0,3                    # die motion in step 2 (steps: step add …)
 nl erosion peeq:0.5 [mises:600]               # delete elements past the limit during the solve (nl removed)
 nl controls maxit:40 rtol:1e-5 solver:lu fbar:on
-nl remesh h:1 [minj:0.3 maxang:160 max:5]     # 2D only: stop when distorted → remesh → map state → continue (3D: plan 167 §5)
+nl remesh h:1 [minj:0.3 maxang:160 max:5]     # 2D quads/tris and 3D tets (C3D4/C3D10): stop when distorted → remesh (3D: outer surface → femmesh) → map state (F0, be, PEEQ) → continue. 3D: one body + rigid dies (no part-to-part tie/contact); killed elements are dropped
 nl list · nl delete DIE · nl delete all
 analysis solve
 nl status        # state, reason, per-step table: umax, Mises, PEEQ, ie, we, wc, bal, contact nodes, removed

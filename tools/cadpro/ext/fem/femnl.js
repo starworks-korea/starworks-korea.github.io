@@ -1,14 +1,14 @@
 /* 167번 비선형·접촉 글 명령과 브라우저 비선형 풀기 (대표님 12/25 "컨텍 처리 부분이랑 커플링 처리해서 하중 주는 부분은 중간에 하중을 뺄 때도 있고,
    노드를 이로딩해서 지운 다음에 할 때도 있고, 메쉬를 또 재생성하는 거나 이런 과정들도 있어야", "비선형 해석하게 되면 에너지도 봐야 되고 …
    각자 노드를 보고서 변위도 확인해야 되고 … 각 스텝마다 확인")
-   - 솔버 = swnl.wasm (Rust, starworks-cae-library MOD-013 swnl 0.2). 해석 유형이 「구조 — 비선형」이고 풀기 자리가 브라우저면 이 일꾼으로 풂.
+   - 솔버 = swnl.wasm (Rust, starworks-cae-library MOD-013 swnl 0.4). 해석 유형이 「구조 — 비선형」이고 풀기 자리가 브라우저면 이 일꾼으로 풂.
    - 정의(MODEL.nl, .Fem_SW 에 함께 저장) → .inp 줄(CalculiX 문법 + **SW 줄):
        nl rigid plane|cyl  → **SW RIGID PLANE|CYLINDER (강체 금형, ccx 는 ** 줄을 주석으로 넘김)
        nl tie              → *SURFACE ×2 + *TIE
        nl contact          → *SURFACE ×2 + *SURFACE INTERACTION + *SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=LINEAR + *FRICTION + *CONTACT PAIR, TYPE=NODE TO SURFACE
        nl erosion          → **SW EROSION (넘은 요소를 풀이 중에 지움)
        nl controls         → **SW CONTROLS · **SW SOLVER
-       nl remesh           → **SW REMESH (2D, 격자 찌그러지면 멈춤 → 일꾼이 재격자 뒤 이어 풂)
+       nl remesh           → **SW REMESH (2D·3D, 격자 찌그러지면 멈춤 → 일꾼이 재격자 뒤 이어 풂)
        nl move             → 스텝 N 안에 **SW RIGID MOVE (스텝 계획은 femstep.js 의 step 명령)
    - 결과 글: nl status · nl hist · nl node · nl contact · nl quality · nl removed · nl files. 파일은 결과 보관함(SWOut)에 모두 둠.
    규칙(46번): eval·동적 import 없음. 화면 창 열지 않음. */
@@ -54,7 +54,7 @@
     if (d.ctl.maxit || d.ctl.rtol) L.push(`**SW CONTROLS${d.ctl.maxit ? ', MAXIT=' + d.ctl.maxit : ''}${d.ctl.rtol ? ', RTOL=' + d.ctl.rtol : ''}`);
     if (d.ctl.solver) L.push(`**SW SOLVER, TYPE=${d.ctl.solver.toUpperCase()}`);
     if (d.ctl.fbar) L.push(`**SW FBAR${d.ctl.fbar === 'off' ? ', OFF' : ''}`);
-    if (d.remesh) { if (!ctx.is2) L.push('** 재격자 / remesh: 3D 는 아직 — 기획 167번 §5 (2D 만 됩니다)'); else L.push(`**SW REMESH${d.remesh.minj ? ', MINJ=' + d.remesh.minj : ''}${d.remesh.maxang ? ', MAXANG=' + d.remesh.maxang : ''}${d.remesh.at ? ', AT=' + d.remesh.at : ''}`); }
+    if (d.remesh) { if (!ctx.is2 && (d.tie.length || d.contact.length)) L.push('** 재격자 / remesh: 3D 는 한 덩어리 + 강체 금형만 — 파트끼리 Tie·접촉이 있어 뺐습니다 (기획 167번 §5)'); else L.push(`**SW REMESH${d.remesh.minj ? ', MINJ=' + d.remesh.minj : ''}${d.remesh.maxang ? ', MAXANG=' + d.remesh.maxang : ''}${d.remesh.at ? ', AT=' + d.remesh.at : ''}${d.remesh.h ? ', H=' + d.remesh.h : ''}`); }
     return L;
   }
   /* 풀기 직전 .inp 고치기: 스텝 N 안에 **SW RIGID MOVE 넣기 (스텝은 fem.js solveInput·femstep.js 가 펼친 뒤) */
@@ -121,7 +121,7 @@
 
   SW.defCommand('nl', '비선형', 'list | rigid plane|cyl [이름] slave:<파트|세트> p: n:|a: r: d: [fric:μ|stick|m0.3] | move <강체> step:N d: | tie [이름] slave: master: [tol:] | contact [이름] slave: master: [mu:] [kn:] [stick] | erosion peeq: mises:|off | controls maxit: rtol: solver: fbar: | remesh [h:] [minj:] [maxang:] [max:]|off | delete <이름> | status | hist [열…] | node <번호> | contact | quality | removed | files | log',
     ['비선형·접촉 정의와 결과 글(브라우저 Rust swnl): 강체 금형·Tie·면 접촉(마찰)·침식·풀이 설정·2D 재격자, 결과는 스텝·증분별 표(hist)·절점 이력(node)·접촉 수·격자 품질·지운 요소. 스텝 계획(하중 빼기·요소 지우기)은 step 명령, 에너지는 energy',
-      'Nonlinear & contact definitions and text results (browser Rust swnl): rigid dies, tie, surface contact (friction), erosion, controls, 2D remesh; results per step/increment (hist), node history (node), contact count, mesh quality, removed elements. Step plans: step command; energy: energy'], async o => {
+      'Nonlinear & contact definitions and text results (browser Rust swnl): rigid dies, tie, surface contact (friction), erosion, controls, 2D/3D remesh; results per step/increment (hist), node history (node), contact count, mesh quality, removed elements. Step plans: step command; energy: energy'], async o => {
       const P = o.pos, kv = o.kv, sub = String(P[0] || 'list').toLowerCase(), d = S();
       const touched = () => { save(); return null; };
       if (sub === 'list' || sub === '목록') return { text: show() };
@@ -156,7 +156,7 @@
         return { text: T('풀이 설정: ', 'controls: ') + (JSON.stringify(c) === '{}' ? T('기본 (반복 25 · 잔차 1e-6 · 자동 솔버)', 'default (maxit 25 · rtol 1e-6 · auto)') : JSON.stringify(c)) + T(' — 증분 크기·한도는 analysis opt (inc·incmin·incmax·nmax)', ' — increment sizes: analysis options') }; }
       if (sub === 'remesh' || sub === '재격자') { if (/^off|끔$/i.test(P[1] || '')) { d.remesh = null; touched(); return { text: T('재격자 끔', 'remesh off') }; }
         const r = { h: kv.h != null ? num(kv.h, 'h') : 0, minj: kv.minj != null ? num(kv.minj, 'minj') : 0, maxang: kv.maxang != null ? num(kv.maxang, 'maxang') : 0, at: kv.at != null ? num(kv.at, 'at') : 0, max: kv.max != null ? Math.round(num(kv.max, 'max')) : 5 };
-        d.remesh = r; touched(); return { text: T(`재격자(2D): 격자가 찌그러지면(최소 자코비안 ${r.minj || 0.2}·최대 각 ${r.maxang || 160}°) 멈추고 새 격자(크기 ${r.h || '자동'})로 상태를 옮겨 이어 풂, 최대 ${r.max}번. 3D 재격자는 아직(기획 167번 §5)`, `remesh (2D): stop when distorted, remesh (h ${r.h || 'auto'}), map state, continue — up to ${r.max} times. 3D remesh: not yet`) }; }
+        d.remesh = r; touched(); return { text: T(`재격자: 격자가 찌그러지면(최소 자코비안 ${r.minj || 0.3}·최대 각 ${r.maxang || 160}°, 3D 는 이면각·시작 품질 기준) 멈추고 새 격자(크기 ${r.h || "자동"})로 상태를 옮겨 이어 풂, 최대 ${r.max}번. 2D = 사각형·삼각형 다시 나눔, 3D = 겉면을 뽑아 FEM 격자기로 사면체를 다시 채움(한 덩어리 + 강체 금형, 지운 요소는 빠짐)`, `remesh: stop when distorted, remesh (h ${r.h || "auto"}), map state, continue — up to ${r.max} times. 2D quads/tris; 3D: outer surface → femmesh tets (one body + rigid dies; removed elements are dropped)`) }; }
       if (sub === 'delete' || sub === '지우기') { const nm = key(P[1] || ''); let n = 0; ['rigid', 'tie', 'contact'].forEach(k => { const b = d[k].length; d[k] = d[k].filter(x => key(x.name) !== nm); n += b - d[k].length; }); d.moves = d.moves.filter(m => key(m.rigid) !== nm);
         if (/^all|전부$/i.test(P[1] || '')) { F().model().nl = D0(); n = 1; } if (!n) throw ERR(`없음: ${P[1]} — nl list`, `not found: ${P[1]}`); touched(); return { text: T('지웠습니다 — ', 'deleted — ') + show() }; }
       // ── 결과 ──
