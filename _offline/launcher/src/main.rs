@@ -24,7 +24,7 @@ fn main() {
         Some("serve") => server::run(&root(&args), PORTS),
         Some("quit") => { quit(); Ok(()) }
         Some("open") => open(args.get(1).map(String::as_str).filter(|p| p.starts_with('/')).unwrap_or("/"), &root(&args)),
-        None => open("/", &root(&args)),
+        None => open(&start_path(), &root(&args)),
         Some(other) => Err(format!("모르는 명령입니다: {other}")),
     };
     if let Err(e) = result {
@@ -149,4 +149,18 @@ fn alert(text: &str) {
         let _ = Command::new("/usr/bin/osascript")
             .args(["-e", "on run a", "-e", "display alert \"스타웍스 프로그램\" message (item 1 of a)", "-e", "end run", text]).status();
     }
+}
+
+/// 프로그램별 설치판: 앱 안 start.txt(맥: Contents/Resources/start.txt, 윈도우: 실행 파일 옆)에 적힌 화면을 엽니다.
+/// 없으면 첫 화면(/). 윈도우 바로가기는 `open /경로` 인자로 바로 넘깁니다.
+fn start_path() -> String {
+    let exe = std::env::current_exe().and_then(|p| p.canonicalize()).unwrap_or_default();
+    let dir = exe.parent().unwrap_or(Path::new("."));
+    for f in [dir.join("../Resources/start.txt"), dir.join("start.txt")] {
+        if let Ok(s) = std::fs::read_to_string(&f) {
+            let s = s.trim();
+            if s.starts_with('/') && !s.contains("..") { return s.to_string(); }
+        }
+    }
+    "/".into()
 }

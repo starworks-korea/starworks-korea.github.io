@@ -5,10 +5,16 @@
   };
   const $ = (id) => document.getElementById(id);
   let lang = localStorage.getItem('starworks.offline.lang') || (navigator.language.startsWith('ko') ? 'ko' : 'en');
-  const { version, components } = await (await fetch('apps.json')).json();
-  // 설치할 때 뺀 프로그램은 파일이 없으므로 목록에서도 뺍니다
-  const apps = (await Promise.all(components.flatMap((c) => c.apps).map(async (a) =>
-    (await fetch(a.url, { method: 'HEAD' })).ok ? a : null))).filter(Boolean);
+  const { version, components, programs = [] } = await (await fetch('apps.json')).json();
+  const has = async (u) => (await fetch(u, { method: 'HEAD' }).catch(() => ({ ok: false }))).ok;
+  // 프로그램별 설치판은 www/__installed/<key> 로, 전체 묶음(__installed/all)은 설치할 때 뺀 프로그램의 파일이 없는 것으로 가립니다
+  const all = await has('/__installed/all');
+  const marked = new Map(programs.map((p) => [p.url, p.key]));
+  const apps = (await Promise.all(components.flatMap((c) => c.apps).map(async (a) => {
+    const key = marked.get(a.url);
+    if (key && await has('/__installed/' + key)) return a;
+    return (all || !key) && await has(a.url) ? a : null;
+  }))).filter(Boolean);
 
   function draw() {
     const t = T[lang];
