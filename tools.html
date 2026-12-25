@@ -80,6 +80,15 @@ a.tcard:hover{border-color:#0EA5E9}
 .tcard.soon{background:#1B2537;color:#CBD5E1;border:2px dashed #475569}
 .tcard.soon span.tc-d{color:#94A3B8}
 .tcard.soon img,.tcard.soon .tc-ph{opacity:.6}
+#tc-office .tc-in{max-width:1100px}
+.tc-grp{margin-top:20px}
+.tc-grp h2{margin:0;font-size:20px;line-height:1.3;color:#FFFFFF}
+.tc-grp>p{margin:2px 0 10px;font-size:14px;color:#94A3B8}
+#tc-office .tc-view{grid-template-columns:repeat(2,1fr)}
+#tc-office .tc-edit{grid-template-columns:repeat(4,1fr)}
+#tc-office .tcard{min-height:150px;padding:16px}
+.tcard.soon a{font-size:13px;color:#7DD3FC;text-decoration:underline;margin-top:4px}
+@media (max-width:900px){#tc-office .tc-edit{grid-template-columns:repeat(2,1fr)}#tc-office .tcards{gap:10px}#tc-office .tcard{padding:12px}#tc-office .tcard b{font-size:15px}}
 .tl-in{width:100%;max-width:560px;margin:auto;background:#FFFFFF;border-radius:14px;padding:36px 32px;text-align:center;box-sizing:border-box}
 .tl-ico{width:96px;height:96px;border-radius:20px;margin:0 auto 14px;display:block}
 .tl-eye{margin:0;font-size:13px;font-weight:900;letter-spacing:2px;color:#0070C0}
@@ -181,7 +190,7 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 <div class="tbar-in">
 <div class="tcats" role="tablist" aria-label="Choose a category">
 <a href="#g-cad" id="tg-cad" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>CAE · CAD</b><small>Analysis · robots · scan · drawings</small></a>
-<a href="#g-office" id="tg-office" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>OFFICE</b><small>View · edit HWP · convert</small></a>
+<a href="#g-office" id="tg-office" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>OFFICE</b><small>Viewer · editors</small></a>
 <a href="#g-order" id="tg-order" class="tcat" role="tab" aria-selected="false" tabindex="-1" aria-controls="stage"><b>Specimens</b><small>Design · quote · order</small></a>
 </div>
 <a class="topen" id="topen" href="#" target="_blank" rel="noopener" style="display:none">New window ↗</a>
@@ -211,11 +220,18 @@ document.addEventListener('DOMContentLoaded',function(){run();window.addEventLis
 <a class="tcard" href="#a0509"><img src="tools/icons/robot-cobot-192.png" width="56" height="56" alt=""><b>Doosan A0509 Cobot Simulator</b><span class="tc-d">Doosan A0509 · 6-axis collaborative robot · 5 kg · 900 mm reach</span></a>
 <a class="tcard" href="#t6b602s"><img src="tools/icons/robot-scara-192.png" width="56" height="56" alt=""><b>EPSON T6-B602S SCARA Simulator</b><span class="tc-d">EPSON T6-B602S · 4-axis SCARA robot · 6 kg · 600 mm arm</span></a>
 </div></div></section>
-<section class="tchoose" id="tc-office" aria-label="OFFICE"><div class="tc-in"><h1>OFFICE</h1><p>Choose a program.</p><div class="tcards">
+<section class="tchoose" id="tc-office" aria-label="OFFICE"><div class="tc-in"><h1>OFFICE</h1><p>Choose a program.</p>
+<div class="tc-grp"><h2>Viewer</h2><p>Quick viewing on a phone or PC, plus Word to HWP conversion.</p><div class="tcards tc-view">
 <a class="tcard" href="#office"><img src="tools/office/web/icons/doc-192.png" width="56" height="56" alt=""><b>Star CAD Craft Office Viewer (view only)</b><span class="tc-d">Opens HWP · Word · Excel · PPT · PDF · no editing</span></a>
-<a class="tcard" href="#hwp"><img src="tools/icons/hwp-192.png" width="56" height="56" alt=""><b>Star CAD Craft HWP Editor</b><span class="tc-d">Create · edit · save HWP · HWPX</span></a>
 <a class="tcard" href="#convert"><img src="tools/icons/convert-192.png" width="56" height="56" alt=""><b>Star CAD Craft Convert (Word → HWP)</b><span class="tc-d">DOCX → HWPX · on-device</span></a>
-</div></div></section>
+</div></div>
+<div class="tc-grp"><h2>Office editors</h2><p>Create, edit and save documents.</p><div class="tcards tc-edit">
+<a class="tcard" href="#hwp"><img src="tools/icons/hwp-192.png" width="56" height="56" alt=""><b>Star CAD Craft HWP Editor</b><span class="tc-d">Create · edit · save HWP · HWPX</span></a>
+<div class="tcard soon"><span class="tc-ph" aria-hidden="true">DOCX</span><b>Word Editor</b><span class="tc-d">Edit DOCX documents</span><span class="tbadge">Coming soon</span><a href="#office">Open in the viewer for now</a></div>
+<div class="tcard soon"><span class="tc-ph" aria-hidden="true">XLSX</span><b>Excel Editor</b><span class="tc-d">Edit XLSX sheets</span><span class="tbadge">Coming soon</span><a href="#office">Open in the viewer for now</a></div>
+<div class="tcard soon"><span class="tc-ph" aria-hidden="true">PPTX</span><b>PowerPoint Editor</b><span class="tc-d">Edit PPTX slides</span><span class="tbadge">Coming soon</span><a href="#office">Open in the viewer for now</a></div>
+</div></div>
+</div></section>
 <section class="tlaunch" id="tl-viewer" aria-label="Star CAD Craft Viewer (2D·3D)"><div class="tl-in"><p class="tl-eye">CAD</p><h1>Star CAD Craft Viewer (2D·3D)</h1><p class="tl-fmt">DWG · DXF · SVG · AI · PDF · STEP · IGES · STL</p><a class="tl-go" href="tools/sw_viewer.html" target="_top">🖥 Open full screen</a><a class="tl-vid" href="https://youtu.be/G-vAhCOF7eA" target="_blank" rel="noopener">▶ Free · watch the 3-minute intro video · how to install</a><ul class="tl-pts"><li>Open straight from the Downloads folder</li><li>Multi-sheet drawings: jump sheet to sheet</li><li>Endpoint-snap measuring</li></ul></div></section>
 <section class="tlaunch" id="tl-cadpro" aria-label="Star CAD Craft CAD"><div class="tl-in"><img class="tl-ico" src="tools/icons/cadpro-192.png" width="96" height="96" alt=""><p class="tl-eye">CAE</p><h1>Star CAD Craft CAD</h1><p class="tl-fmt">An AI-connected CAE system that analyzes the physics of robots and products, drives the robot from the results, and shows how the product deforms and moves.</p><div class="tl-two"><a class="tl-go" href="tools/cadpro/index.html" target="_top">🌐 Open in browser<small>Tablet · phone OK</small></a><a class="tl-go tl-pc" href="vscode:extension/starworks-korea.star-cad-craft" target="_top">🖥 PC: VS Code install<small>Code modeling with your own AI account</small></a></div><div class="tl-links"><a class="tl-vsm" href="https://marketplace.visualstudio.com/items?itemName=starworks-korea.star-cad-craft" target="_blank" rel="noopener">VS Code Marketplace page</a> · <a class="tl-vsm" href="tools/starcad-mcp/">External AI link (MCP: Claude, Gemini, Codex)</a></div><button type="button" class="tl-rv" data-review="cadpro">💬 Leave a review · attach screenshots</button><ul class="tl-pts"><li>Open DXF · DWG · STP · IGS files with File &gt; Open or drag and drop</li><li>All computation stays on your device — nothing is uploaded</li><li>Mesh kernel (default): precision limit 0.01 mm. Circles, arcs and cylinders stay exact for drawings and machining; free-form surfaces are approximated at 3D-printing level</li><li>B-rep precision kernel (trial, chosen at start): 0.001 mm for precision machining, like commercial CAD. Its design features are not complete yet</li><li>Try it and send us your feedback</li></ul></div></section>
 <section class="tlaunch" id="tl-cam" aria-label="Star CAD Craft CAM (Router)"><div class="tl-in"><p class="tl-eye">CAD</p><h1>Star CAD Craft CAM (Router)</h1><p class="tl-fmt">RichAuto · NC · simulation</p><a class="tl-go" href="coupon-tool/cam.html" target="_top">🖥 Open full screen</a><ul class="tl-pts"></ul></div></section>
@@ -335,7 +351,7 @@ form.addEventListener('submit',function(ev){
 </script>
 <script>
 (function(){
-var PR={"viewer": {"name": "Star CAD Craft Viewer (2D·3D)", "group": "cad", "src": "tools/sw_viewer.html", "open": "tools/sw_viewer.html", "card": 1}, "cadpro": {"name": "Star CAD Craft CAD", "group": "cad", "src": "tools/cadpro/index.html", "open": "tools/cadpro/index.html", "card": 1}, "cam": {"name": "Star CAD Craft CAM (Router)", "group": "cad", "src": "coupon-tool/cam.html", "open": "coupon-tool/cam.html", "card": 1}, "a0509": {"name": "Doosan A0509 Cobot Simulator", "group": "cad", "src": "tools/robot/a0509.html", "open": "tools/robot/a0509.html", "card": 1}, "t6b602s": {"name": "EPSON T6-B602S SCARA Simulator", "group": "cad", "src": "tools/robot/t6b602s.html", "open": "tools/robot/t6b602s.html", "card": 1}, "office": {"name": "Star CAD Craft Office Viewer (view only)", "group": "office", "src": "tools/office/doc_viewer.html", "open": "tools/office/doc_viewer.html", "card": 1}, "hwp": {"name": "Star CAD Craft HWP Editor", "group": "office", "src": "tools/hwp/", "open": "tools/hwp/", "card": 1}, "convert": {"name": "Star CAD Craft Convert (Word → HWP)", "group": "office", "src": "tools/convert/docx2hwpx.html", "open": "tools/convert/docx2hwpx.html", "card": 1}, "coupon": {"name": "Specimen Design", "group": "order", "src": "coupon-tool.html?embed=1", "open": "coupon-tool.html", "card": 1}}, GR={"cad": {"name": "CAD", "keys": ["viewer", "cadpro", "cam", "a0509", "t6b602s"]}, "office": {"name": "OFFICE", "keys": ["office", "hwp", "convert"]}, "order": {"name": "Specimens", "keys": ["coupon"]}}, KEYS=Object.keys(PR), GK=Object.keys(GR), cur=null, made={};
+var PR={"viewer": {"name": "Star CAD Craft Viewer (2D·3D)", "group": "cad", "src": "tools/sw_viewer.html", "open": "tools/sw_viewer.html", "card": 1}, "cadpro": {"name": "Star CAD Craft CAD", "group": "cad", "src": "tools/cadpro/index.html", "open": "tools/cadpro/index.html", "card": 1}, "cam": {"name": "Star CAD Craft CAM (Router)", "group": "cad", "src": "coupon-tool/cam.html", "open": "coupon-tool/cam.html", "card": 1}, "a0509": {"name": "Doosan A0509 Cobot Simulator", "group": "cad", "src": "tools/robot/a0509.html", "open": "tools/robot/a0509.html", "card": 1}, "t6b602s": {"name": "EPSON T6-B602S SCARA Simulator", "group": "cad", "src": "tools/robot/t6b602s.html", "open": "tools/robot/t6b602s.html", "card": 1}, "office": {"name": "Star CAD Craft Office Viewer (view only)", "group": "office", "src": "tools/office/doc_viewer.html", "open": "tools/office/doc_viewer.html", "card": 1}, "hwp": {"name": "Star CAD Craft HWP Editor", "group": "office", "src": "tools/hwp/", "open": "tools/hwp/", "card": 1}, "convert": {"name": "Star CAD Craft Convert (Word → HWP)", "group": "office", "src": "tools/convert/docx2hwpx.html", "open": "tools/convert/docx2hwpx.html", "card": 1}, "coupon": {"name": "Specimen Design", "group": "order", "src": "coupon-tool.html?embed=1", "open": "coupon-tool.html", "card": 1}}, GR={"cad": {"name": "CAD", "keys": ["viewer", "cadpro", "cam", "a0509", "t6b602s"]}, "office": {"name": "OFFICE", "keys": ["office", "convert", "hwp"]}, "order": {"name": "Specimens", "keys": ["coupon"]}}, KEYS=Object.keys(PR), GK=Object.keys(GR), cur=null, made={};
 var stage=document.getElementById('stage'), open=document.getElementById('topen'), base=document.title;
 function swHash(k){var a=document.querySelector('nav a[hreflang]');if(a){a.setAttribute('href',a.getAttribute('href').split('#')[0]+(k?'#'+k:''))}}
 function frame(k){var f=document.createElement('iframe');f.className='tframe';f.title=PR[k].name;f.src=PR[k].src;
