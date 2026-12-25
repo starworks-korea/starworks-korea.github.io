@@ -188,12 +188,18 @@
         return { comp: P.comp, p: [0, 1, 2].map(i => (v[0][i] + v[1][i] + v[2][i]) / 3) }; } }
     // 면(쉘·2D) 파트: 그 끝의 테두리 직선 (평면 응력·변형·축대칭은 테두리에 구속·힘을 줌)
     for (const P of parts) { const M = F.mesh(P.comp), N = M.nodes, E = M.bed, b = femBox(M), tol = 1e-4 * Math.hypot(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1], b.hi[2] - b.lo[2]) + 1e-6; if (!M.shell || !E) continue;
-      for (let i = 0; i < E.length / 3; i++) { const a = E[i * 3], c = E[i * 3 + 1]; if (Math.abs(N[a * 3 + k] - ext) < tol && Math.abs(N[c * 3 + k] - ext) < tol) return { comp: P.comp, p: [0, 1, 2].map(j => (N[a * 3 + j] + N[c * 3 + j]) / 2), edge: true }; } }
+      // 그 끝에 있는 테두리 모서리 모두 (열린 파이프 끝 = 한 바퀴, 12/25 대표님 각파이프 쉘) → 곧은 선마다 씨앗 하나
+      const P3 = v => [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]], at = []; for (let i = 0; i < E.length / 3; i++) { const a = E[i * 3], c = E[i * 3 + 1]; if (Math.abs(N[a * 3 + k] - ext) < tol && Math.abs(N[c * 3 + k] - ext) < tol) at.push([P3(a), P3(c)]); }
+      if (!at.length) continue;
+      const seeds = [], done = new Array(at.length).fill(false), offLine = (q, a, d) => { const w = [q[0] - a[0], q[1] - a[1], q[2] - a[2]], t = w[0] * d[0] + w[1] * d[1] + w[2] * d[2]; return Math.hypot(w[0] - t * d[0], w[1] - t * d[1], w[2] - t * d[2]); };
+      at.forEach(([a, c], i) => { if (done[i]) return; const L = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) || 1, d = [(c[0] - a[0]) / L, (c[1] - a[1]) / L, (c[2] - a[2]) / L], lt = Math.max(tol, 1e-3 * L);
+        at.forEach(([q, r], j) => { if (!done[j] && offLine(q, a, d) < lt && offLine(r, a, d) < lt) done[j] = true; }); seeds.push({ p: [0, 1, 2].map(j => (a[j] + c[j]) / 2) }); });
+      return { comp: P.comp, p: seeds[0].p, seeds, edge: true }; }
     throw new Error(T(`${w} 에 평평한 면이 없습니다 — at=x,y,z 로 찍으세요`, `no flat face at ${w} — use at=x,y,z`));
   };
   const femBc = async (ty, o) => { const F = await femOn(), w = femWhere(F, o.pos[1] || (o.kv.at ? 'at=' + o.kv.at : '')), MD = F.model();
     const pre = { fixed: 'Fixed', disp: 'Displacement', force: 'Force', pressure: 'Pressure' }[ty]; let n = 1; while (MD.bcs.some(b => b.name === pre + '.' + n)) n++;
-    const b = { id: 800000 + Math.floor(Math.random() * 99999), name: pre + '.' + n, type: ty, comp: w.comp, seeds: [{ p: w.p }], mode: w.edge ? 'eline' : 'flat', code: true };
+    const b = { id: 800000 + Math.floor(Math.random() * 99999), name: pre + '.' + n, type: ty, comp: w.comp, seeds: w.seeds || [{ p: w.p }], mode: w.edge ? 'eline' : 'flat', code: true };
     const g = k => (o.kv[k] !== undefined ? num(o.kv[k], k) : 0), TH = window.SWFem && SWFem.phys && SWFem.phys() === 'thermal';
     if (window.SWFem && SWFem.phys && SWFem.phys() === 'em_static') { if (ty !== 'fixed') throw new Error(T('전자기장 조건은 전위 고정 하나입니다 — fix volt= (V)', 'EM has one condition: fix volt= (V)')); b.volt = o.kv.volt !== undefined ? num(o.kv.volt, 'volt') : 0; MD.bcs.push(b); F.tree(); return { text: `${b.name} ${T('넣음', 'added')} (${o.pos[1] || 'at=' + o.kv.at}) V = ${b.volt} V` }; }   // MOD-007 *POTENTIAL
     if (TH) { if (ty === 'disp') throw new Error(T('열전달에는 변위가 없습니다 — fix temp= · force q= · pressure qf=', 'heat transfer has no displacement — fix temp= · force q= · pressure qf='));   // 138번: 열전달 = 같은 단추를 열 조건으로
