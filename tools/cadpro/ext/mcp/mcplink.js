@@ -69,9 +69,23 @@
       : T('starcad-mcp(내 PC)를 기다리는 중 — AI 앱이 켜지면 저절로 붙습니다. 누르면 설정', 'Waiting for starcad-mcp on this PC. Click for settings');
   }
   function schedule() { clearTimeout(timer); if (!isOn()) return; timer = setTimeout(connect, wait); wait = Math.min(wait * 1.5, busy ? 15000 : 10000); }
+  // 엔진이 켜지고, 처음 방문 때 한 번 다시 읽는 일(web_homepage/swapp.js)이 끝난 뒤에 붙는다. 먼저 붙으면 AI 의 첫 명령이 새로 고침에 끊긴다
+  let settled = false, settling = null;
+  const settle = () => (settling = settling || (async () => {
+    const until = async (ok, ms) => { for (const t = Date.now(); !ok() && Date.now() - t < ms;) await new Promise(r => setTimeout(r, 200)); };
+    const sw = navigator.serviceWorker;
+    if (window.SWApp && sw && !sw.controller && !window.crossOriginIsolated) {
+      const reg = await Promise.race([SWApp.ready, new Promise(r => setTimeout(r, 12000))]);
+      if (reg) await until(() => sw.controller, 10000);
+      if (sw.controller) await new Promise(r => setTimeout(r, 1500));
+    }
+    await until(() => !window.SWWEB || SWWEB.ready || SWWEB.dead, 90000);
+    settled = true; connect();
+  })());
   function connect() {
     clearTimeout(timer);
     if (!isOn() || !ALLOWED || ws) return;
+    if (!settled) { settle(); return; }
     let s; try { s = new WebSocket(URL_WS); } catch (e) { schedule(); return; }
     ws = s;
     s.onopen = () => { connected = true; busy = false; wait = 2000; s.send(JSON.stringify({ hello: 'starcad-page', ver: VER, url: location.href.split('?')[0], lang: KO() ? 'ko' : 'en' })); paint();
