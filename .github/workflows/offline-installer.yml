@@ -1,6 +1,7 @@
 name: 오프라인 설치 파일
 
 # 홈페이지 프로그램 전체를 묶은 윈도우·맥 설치 파일과, 프로그램마다 하나씩 까는 설치 파일(_offline/programs.json)을 만들고, 실제로 설치해 시험합니다.
+# 매일 03:00(한국 시각) 홈페이지 프로그램이나 2D CAD 저장소가 지난 설치판 뒤로 바뀌었으면 전체 묶음과 프로그램별 파일을 함께 다시 만들어 시험하고, 통과하면 올립니다.
 # 수동 실행에서 publish 를 켜면 시험을 통과한 파일을 Releases 에 올립니다(홈페이지의 받기 버튼이 최신 판을 가리킴).
 on:
   workflow_dispatch:
@@ -13,6 +14,8 @@ on:
         description: "맥 러너를 기다리지 않고, 시험을 통과한 프로그램별 윈도우 파일을 지금 최신 Release 에 더하기"
         type: boolean
         default: false
+  schedule:
+    - cron: "0 18 * * *"
   pull_request:
     paths: ["_offline/**", ".github/workflows/offline-installer.yml"]
 
@@ -28,7 +31,34 @@ env:
   PW: playwright-core@1.66.1
 
 jobs:
+  check:
+    name: 지난 설치판 뒤로 바뀐 것 확인
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.c.outputs.go }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0, filter: "blob:none" }
+      - id: c
+        env: { GH_TOKEN: "${{ github.token }}", EVENT: "${{ github.event_name }}" }
+        run: |
+          if [ "$EVENT" != schedule ]; then echo go=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .target_commitish 2>/dev/null || true)
+          at=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .created_at 2>/dev/null || true)
+          go=false
+          if [ -z "$sha" ] || ! git cat-file -e "$sha^{commit}" 2>/dev/null; then go=true
+          # 툴 페이지 등 바깥 페이지(맨 위·ko/ 의 html)와 글 문서만 바뀐 것은 설치판에 영향 없음
+          elif ! git diff --quiet "$sha" HEAD -- . ':(exclude,glob)*.html' ':(exclude,glob)ko/*.html' ':(exclude,glob)**/*.md'; then go=true
+          else
+            c2=$(gh api "repos/starworks-korea/starworks-2dcad/commits?per_page=1" --jq '.[0].commit.committer.date' 2>/dev/null || true)
+            if [ -n "$c2" ] && [[ "$c2" > "$at" ]]; then go=true; fi
+          fi
+          echo "지난 설치판 $sha ($at) → 다시 만들기: $go"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
   bundle:
+    needs: check
+    if: needs.check.outputs.go == 'true'
     name: 화면 파일 묶기, 윈도우 설치 파일
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -303,7 +333,7 @@ jobs:
 
   release:
     name: Releases 에 올리기
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: [bundle, windows, mac]
     runs-on: ubuntu-latest
     permissions:
