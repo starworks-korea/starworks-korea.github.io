@@ -116,14 +116,15 @@ jobs:
           Start-Process "$d\uninstall.exe" -ArgumentList '/S',"_?=$d" -Wait
           Get-ChildItem $d -ErrorAction SilentlyContinue
           if (Test-Path "$d\www") { throw '제거 뒤 파일이 남음' }
-      - name: 프로그램별 설치 (CAD, 뷰어) — 바로가기, 같이 쓰기
+      - name: 프로그램별 설치 (CAD, 뷰어, 오피스 뷰어) — 바로가기, 같이 쓰기
         run: |
           $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
           Start-Process .\programs\StarCAD-CAD-Windows.exe -ArgumentList '/S' -Wait
           Start-Process .\programs\StarCAD-Viewer-Windows.exe -ArgumentList '/S' -Wait
-          foreach ($n in '스타캐드 크래프트 CAD','스타캐드 크래프트 뷰어') { if (!(Test-Path "$desk\$n.lnk")) { throw "바로가기 없음: $n" } }
+          Start-Process .\programs\StarCAD-Office-Viewer-Windows.exe -ArgumentList '/S' -Wait
+          foreach ($n in '스타캐드 크래프트 CAD','스타캐드 크래프트 뷰어','스타캐드 크래프트 오피스 뷰어') { if (!(Test-Path "$desk\$n.lnk")) { throw "바로가기 없음: $n" } }
           if (Test-Path "$desk\스타웍스 프로그램.lnk") { throw '전체 묶음 바로가기가 생김' }
-          if (!(Test-Path "$d\www\__installed\cad") -or !(Test-Path "$d\www\__installed\viewer")) { throw '표시 파일 없음' }
+          if (!(Test-Path "$d\www\__installed\cad") -or !(Test-Path "$d\www\__installed\viewer") -or !(Test-Path "$d\www\__installed\docview")) { throw '표시 파일 없음' }
           if (Test-Path "$d\www\tools\hwp") { throw '다른 프로그램 파일이 들어감' }
           $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$desk\스타캐드 크래프트 CAD.lnk"); if ($lnk.Arguments -ne 'open /tools/cadpro/index.html') { throw "바로가기 인자: $($lnk.Arguments)" }
           Start-Process "$desk\스타캐드 크래프트 CAD.lnk"; Start-Sleep 8
@@ -133,7 +134,7 @@ jobs:
       - name: 프로그램별 — 외부 연결을 끊고 시험
         run: |
           cd _offline
-          $env:ONLY = '3D_CAD,CAD_뷰어'
+          $env:ONLY = '3D_CAD,CAD_뷰어,오피스_뷰어'
           node check.mjs http://127.0.0.1:47620 "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" ../shots-programs
           if ($LASTEXITCODE) { throw '깐 프로그램 시험 실패' }
           $r = Invoke-WebRequest http://127.0.0.1:47620/tools/hwp/ -SkipHttpErrorCheck; if ($r.StatusCode -eq 200) { throw '안 깐 프로그램이 열림' }
@@ -144,6 +145,10 @@ jobs:
           if (Test-Path "$d\www\__installed\cad") { throw 'CAD 표시 파일이 남음' }
           if (Test-Path "$([Environment]::GetFolderPath('Desktop'))\스타캐드 크래프트 CAD.lnk") { throw 'CAD 바로가기가 남음' }
           if (!(Test-Path "$d\www\tools\sw_viewer.html")) { throw 'CAD 를 지웠는데 뷰어 파일이 사라짐' }
+          Start-Process "$d\uninstall-docview.exe" -ArgumentList '/S',"_?=$d" -Wait
+          if (Test-Path "$d\www\__installed\docview") { throw '오피스 뷰어 표시 파일이 남음' }
+          if (Test-Path "$([Environment]::GetFolderPath('Desktop'))\스타캐드 크래프트 오피스 뷰어.lnk") { throw '오피스 뷰어 바로가기가 남음' }
+          if (!(Test-Path "$d\www\tools\sw_viewer.html")) { throw '오피스 뷰어를 지웠는데 CAD 뷰어 파일이 사라짐' }
           Start-Process "$d\uninstall-viewer.exe" -ArgumentList '/S',"_?=$d" -Wait
           Remove-Item "$d\uninstall-viewer.exe" -ErrorAction SilentlyContinue   # _?= 로 실행하면 제거 프로그램 자신은 남음
           Get-ChildItem $d -ErrorAction SilentlyContinue
@@ -226,6 +231,9 @@ jobs:
           SHARE="/Library/Application Support/StarWorksOffline"
           sudo installer -pkg programs/StarCAD-CAD-Mac.pkg -target /
           sudo installer -pkg programs/StarCAD-Viewer-Mac.pkg -target /
+          sudo installer -pkg programs/StarCAD-Office-Viewer-Mac.pkg -target /
+          codesign --verify --strict "/Applications/스타캐드 크래프트 오피스 뷰어.app"
+          [ -f "$SHARE/www/__installed/docview" ] && [ -f "$SHARE/www/tools/office/doc_viewer.html" ]
           APP="/Applications/스타캐드 크래프트 CAD.app"
           codesign --verify --strict "$APP" && codesign --verify --strict "/Applications/스타캐드 크래프트 뷰어.app"
           [ "$(cat "$APP/Contents/Resources/start.txt")" = /tools/cadpro/index.html ]
@@ -238,11 +246,11 @@ jobs:
       - name: 프로그램별 — 외부 연결을 끊고 시험
         run: |
           cd _offline
-          ONLY="3D_CAD,CAD_뷰어" node check.mjs http://127.0.0.1:47620 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ../shots-programs
+          ONLY="3D_CAD,CAD_뷰어,오피스_뷰어" node check.mjs http://127.0.0.1:47620 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ../shots-programs
       - name: 프로그램별 — 지우기
         run: |
           "/Library/Application Support/StarWorksOffline/uninstall.command"
-          [ ! -e "/Applications/스타캐드 크래프트 CAD.app" ] && [ ! -e "/Applications/스타캐드 크래프트 뷰어.app" ] && [ ! -e "/Library/Application Support/StarWorksOffline" ]
+          [ ! -e "/Applications/스타캐드 크래프트 CAD.app" ] && [ ! -e "/Applications/스타캐드 크래프트 뷰어.app" ] && [ ! -e "/Applications/스타캐드 크래프트 오피스 뷰어.app" ] && [ ! -e "/Library/Application Support/StarWorksOffline" ]
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: StarWorks-Offline-Mac.pkg, compression-level: 0, retention-days: 7 }
       - uses: actions/upload-artifact@v4
