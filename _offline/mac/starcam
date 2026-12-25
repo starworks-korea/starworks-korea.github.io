@@ -1,0 +1,3 @@
+#!/bin/sh
+D="/Library/Application Support/StarWorksOffline"
+exec "$D/bin/node-$(uname -m)" "$D/www/tools/cam/starcam.mjs" "$@"

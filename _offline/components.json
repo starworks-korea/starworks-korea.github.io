@@ -1,0 +1,22 @@
+[
+  {"id": "cad2d", "name": "2D CAD", "en": "2D CAD", "paths": [], "apps": [
+    {"url": "/starworks-2dcad/", "name": "스타캐드 크래프트 2D CAD", "en": "StarCAD Craft 2D CAD", "icon": "tools/icons/cad2d-192.png", "note": "DWG · DXF 작성, 편집, 저장", "noteEn": "Create, edit and save DWG · DXF"}]},
+  {"id": "cam2d", "name": "2D CAD CAM, 조각기 CAM", "en": "2D CAD CAM, engraver CAM", "paths": ["tools/cam", "coupon-tool"], "apps": [
+    {"url": "/tools/cam/", "name": "스타캐드 크래프트 2D CAD CAM", "en": "StarCAD Craft 2D CAD CAM", "icon": "tools/icons/cam2d-192.png", "note": "도면으로 가공 경로와 NC 작성", "noteEn": "Toolpaths and NC code from drawings"},
+    {"url": "/coupon-tool/cam.html", "name": "스타캐드 크래프트 CAM (조각기)", "en": "StarCAD Craft CAM (engraver)", "icon": "tools/icons/cam-192.png", "note": "RichAuto 시편 가공 NC", "noteEn": "RichAuto coupon machining NC"}]},
+  {"id": "cad3d", "name": "3D CAD, 로봇 시뮬레이터", "en": "3D CAD, robot simulators", "paths": ["tools/cadpro", "tools/robot"], "skip": ["tools/cadpro/vscode"], "apps": [
+    {"url": "/tools/cadpro/index.html", "name": "스타캐드 크래프트 CAD", "en": "StarCAD Craft CAD", "icon": "tools/icons/cadpro-192.png", "note": "3D 모델링, 해석. AI 대화만 인터넷이 필요합니다", "noteEn": "3D modelling and analysis. Only AI chat needs internet"},
+    {"url": "/tools/robot/a0509.html", "name": "두산 A0509 로봇 시뮬레이터", "en": "Doosan A0509 robot simulator", "icon": "tools/icons/robot-cobot-192.png", "note": "협동 로봇 연습, 검토", "noteEn": "Cobot practice and review"},
+    {"url": "/tools/robot/t6b602s.html", "name": "엡손 T6-B602S 로봇 시뮬레이터", "en": "EPSON T6-B602S robot simulator", "icon": "tools/icons/robot-scara-192.png", "note": "스카라 로봇 연습, 검토", "noteEn": "SCARA practice and review"}]},
+  {"id": "hwp", "name": "한글 편집기", "en": "HWP editor", "paths": ["tools/hwp"], "apps": [
+    {"url": "/tools/hwp/", "name": "스타캐드 크래프트 한글 편집기", "en": "StarCAD Craft HWP editor", "icon": "tools/icons/hwp-192.png", "note": "HWP · HWPX 작성, 편집, 저장", "noteEn": "Create, edit and save HWP · HWPX"}]},
+  {"id": "office", "name": "워드·엑셀·파워포인트 편집기", "en": "Word, Excel, PowerPoint editors", "paths": ["tools/office-editor"], "apps": [
+    {"url": "/tools/office-editor/?app=word&lang=ko", "name": "스타캐드 크래프트 워드 편집기", "en": "StarCAD Craft Word editor", "icon": "tools/icons/word-192.png", "note": "DOCX 작성, 편집, 저장", "noteEn": "Create, edit and save DOCX"},
+    {"url": "/tools/office-editor/?app=excel&lang=ko", "name": "스타캐드 크래프트 엑셀 편집기", "en": "StarCAD Craft Excel editor", "icon": "tools/icons/excel-192.png", "note": "XLSX 작성, 편집, 저장", "noteEn": "Create, edit and save XLSX"},
+    {"url": "/tools/office-editor/?app=ppt&lang=ko", "name": "스타캐드 크래프트 파워포인트 편집기", "en": "StarCAD Craft PowerPoint editor", "icon": "tools/icons/ppt-192.png", "note": "PPTX 작성, 편집, 저장", "noteEn": "Create, edit and save PPTX"}]},
+  {"id": "view", "name": "CAD 뷰어, 오피스 뷰어", "en": "CAD viewer, office viewer", "paths": ["tools/sw_viewer.html", "tools/cad_viewer.html", "tools/dxf_viewer.html", "tools/manifest.webmanifest", "tools/manifest.en.webmanifest", "tools/dwg", "tools/office", "tools/pdfjs"], "apps": [
+    {"url": "/tools/sw_viewer.html", "name": "스타캐드 크래프트 뷰어 (2D·3D)", "en": "StarCAD Craft viewer (2D · 3D)", "icon": "tools/icons/viewer-192.png", "note": "DWG · DXF · STEP · STL 보기", "noteEn": "View DWG · DXF · STEP · STL"},
+    {"url": "/tools/office/doc_viewer.html", "name": "스타캐드 크래프트 오피스 뷰어", "en": "StarCAD Craft office viewer", "icon": "tools/office/web/icons/doc-192.png", "note": "한글 · 워드 · 엑셀 · PDF 보기 전용", "noteEn": "View only: HWP · Word · Excel · PDF"}]},
+  {"id": "convert", "name": "워드→한글 변환", "en": "Word to HWPX converter", "paths": ["tools/convert"], "apps": [
+    {"url": "/tools/convert/docx2hwpx.html", "name": "스타캐드 크래프트 변환 (워드→한글)", "en": "StarCAD Craft converter (Word to HWPX)", "icon": "tools/icons/convert-192.png", "note": "DOCX를 HWPX로 변환", "noteEn": "Convert DOCX to HWPX"}]}
+]
