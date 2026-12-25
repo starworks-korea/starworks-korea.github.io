@@ -423,10 +423,10 @@ jobs:
           sh "$D/uninstall.sh" viewer
           [ ! -e "$D" ] || { ls -R "$D" | head; echo '마지막 프로그램을 지웠는데 파일이 남음'; exit 1; }
           ! pgrep -f "$D/starworks serve" || { echo '서버가 남음'; exit 1; }
-      - name: 2D CAD 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
+      - name: 2D CAD CAM 하나만 — 설치, 바로 열기, 외부 연결 끊고 시험, 지우기
         run: |
-          sh programs/StarCAD-2D-CAD-Linux.run --no-open
-          grep -qx 'Exec="'"$D"'/starworks" open "/starworks-2dcad/"' "$APPS/starworks-cad2d.desktop"
+          sh programs/StarCAD-2D-CAM-Linux.run --no-open
+          grep -qx 'Exec="'"$D"'/starworks" open "/starworks-2dcad/?cam=split"' "$APPS/starworks-cad2d.desktop"
           [ -f "$D/www/starworks-2dcad/index.html" ] && [ -f "$D/www/tools/cam/index.html" ]
           for x in coupon-tool tools/cadpro tools/sw_viewer.html bin; do [ ! -e "$D/www/$x" ] || { echo "2D CAD 에 다른 것이 들어감: $x"; exit 1; }; done
           [ ! -e ~/.local/bin/starcam ] || { echo 'starcam 이 깔림'; exit 1; }
@@ -435,7 +435,7 @@ jobs:
           pkill -f google-chrome || true
           cd _offline; ONLY="2D_CAD,CAM" node check.mjs http://127.0.0.1:47620 "$CHROME" ../shots-programs
           sh "$D/uninstall.sh" cad2d
-          [ ! -e "$D" ] && [ ! -e ~/Desktop/"스타캐드 크래프트 2D CAD.desktop" ]
+          [ ! -e "$D" ] && [ ! -e ~/Desktop/"스타캐드 크래프트 2D CAD CAM.desktop" ]
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: StarWorks-Offline-Linux.run, compression-level: 0, retention-days: 7 }
       - uses: actions/upload-artifact@v4
