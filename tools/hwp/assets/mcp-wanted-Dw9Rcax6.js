@@ -1,0 +1,1 @@
+function e(){let e=new URLSearchParams(location.search).get(`mcp`);if(e===`0`){try{localStorage.removeItem(`swlink.hwp`)}catch{}return!1}try{return e===`1`||localStorage.getItem(`swlink.hwp`)===`1`}catch{return e===`1`}}export{e as mcpWanted};

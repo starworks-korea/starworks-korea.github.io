@@ -106,5 +106,52 @@ async function nest(call, P, s, { sheet, qty = 1, gap = 0, edge = 5, rot = true 
 // 0.4 까지 저장한 작업은 다른 장비(이동 1350x670)로 적혀 있다
 const tidy = (P) => { if (P.machine?.post === 'fanuc' && P.machine.travel?.[0] === 1350) P.machine = { ...MACH.fanuc.m }; return P; };
 const ready = (P, res) => { const ok = P.ops.filter((o) => o.on && res[o.id] && !res[o.id].err); return ok.length ? { ...P, ops: P.ops.map((o) => ({ ...o, on: ok.includes(o) })) } : null; };
-return { MATS, TK, MACH, KN, SN, MTH, HOLES, NEEDS, SURF, threadOf, isHole, fresh, cref, join, setOrg, fitStock, toolFor, advise, draft, byDia, restOf, vise, nest, tidy, ready };
+const round = (v) => Math.round(v * 1000) / 1000;
+/** 도면의 이어진 선을 c1, c2 … 로 이름 붙인다. 같은 도면이면 늘 같은 이름 */
+async function chainsOf(call, D) {
+  const seen = new Set(), out = [];
+  for (let i = 0; i < D.ents.length; i++) {
+    const e = D.ents[i]; if (seen.has(e.h) || e.k === '글자' || e.k === '점' || !(D.on ? D.on[e.l] : D.layers.find((l) => l[0] === e.l)?.[2])) continue;
+    let c; try { c = await call('chain', i); } catch { continue; }
+    c.ids.forEach((h) => seen.add(h)); out.push({ name: 'c' + (out.length + 1), ...c, layer: e.l });
+  }
+  return out;
+}
+const holesOf = (D) => { const m = new Map(); for (const e of D.ents) if (e.d) m.set(e.d, [...(m.get(e.d) || []), e.cx]); return [...m].sort((a, b) => a[0] - b[0]).map(([dia, points]) => ({ dia, points })); };
+const chainInfo = (c) => ({ name: c.name, closed: c.closed, layer: c.layer, bbox: c.bbox.map(round), count: c.ids.length });
+/** 가공 종류, 장비, 소재, 기본 공구표 */
+const kinds = () => ({ kinds: KN, machines: Object.fromEntries(Object.entries(MACH).map(([k, m]) => [k, { name: m.label, tools: m.tools() }])), materials: MATS });
+/** 작업 글(JSON)로 작업(P)을 만든다. 도면 D 와 모델 model 은 미리 열어 둔다. 터미널과 Claude 연결이 함께 쓴다 */
+async function fromJob(call, job, { D, model, name }) {
+  const P = fresh(MACH[job.machine] ? job.machine : 'fanuc'); if (job.machine && !Object.hasOwn(MACH, job.machine)) throw new Error('장비는 fanuc 또는 richauto 입니다.');
+  P.material = job.material || MACH[P.machine.post].mat; if (!MATS[P.material]) throw new Error('모르는 소재: ' + P.material + ' (' + Object.keys(MATS).join(' ') + ')');
+  P.name = job.name || name.replace(/\.[^.]+$/, ''); P.prog = job.prog || 1;
+  if (job.thick) P.thick = job.thick; else if (model) P.thick = Math.max(1, Math.ceil(-model.bbox[2]));
+  for (const t of job.tools || []) { const i = P.tools.findIndex((x) => x.no === t.no); const v = { name: '', r: 0, angle: t.kind === 'drill' ? 118 : t.kind === 'dove' ? 60 : 90, neck: 0, stick: 0, hold: 0, z: 2, fl: 25, pitch: 1, ...(i < 0 ? {} : P.tools[i]), ...t }; if (i < 0) P.tools.push(v); else P.tools[i] = v; }
+  const cs = D ? await chainsOf(call, D) : [], by = new Map(cs.map((c) => [c.name, c]));
+  const pick = async (v) => { const out = []; for (const x of v) { if (Array.isArray(x)) out.push(...await call('group', JSON.stringify(x))); else { const c = by.get(x.replace(/^-/, '')); if (!c) throw new Error('도면에 없는 선: ' + x); out.push({ ...c, rev: x[0] === '-' }); } } return out; };
+  const first = (job.ops || []).find((o) => o.kind === 'contour' && o.chains);
+  if (job.stock) { P.stock = job.stock; P.auto = false; setOrg(P, job.org || '00'); }
+  else { if (job.org) P.org = job.org; const c = first && await pick(first.chains); P.fitTo = !!c?.every((x) => x.closed); fitStock(P, P.fitTo ? join(c) : D ? D.bbox : [model.bbox[0], model.bbox[1], model.bbox[3], model.bbox[4]]); }
+  if (job.origin) { P.org = 'xy'; P.origin = job.origin; }
+  for (const { chains: ch, points, dia, thread, on, kind, ...over } of job.ops || []) {
+    if (over.depth === 'through') over.depth = P.machine.post === 'richauto' ? -P.thick - .2 : -P.thick;
+    let v = [null];
+    if (isHole(kind)) {
+      const p = points || holesOf(D).filter((h) => dia === undefined || Math.abs(h.dia - dia) < .005).flatMap((h) => h.points); if (!p.length) throw new Error(`${kind}: 구멍이 없습니다.`);
+      v = kind === 'drill' ? [{ points: p, dia: dia || D.ents.find((e) => e.d && p.some((q) => Math.hypot(q[0] - e.cx[0], q[1] - e.cx[1]) < 1e-4))?.d || 5, chains: [] }] : byDia(D.ents, p); if (!v.length) throw new Error(`${kind}: 지름을 알 수 있는 원이 아닙니다.`);
+      if (kind === 'thread' && !thread && v.some((s) => !s.thread)) throw new Error('thread: 나사를 알 수 없습니다. "thread":[지름,피치] 를 적어 주십시오.');
+    } else if (ch) v = [{ chains: await pick(ch) }]; else if (NEEDS.includes(kind)) throw new Error(`${kind}: chains 를 적어 주십시오.`);
+    if (thread) v = v.map((s) => ({ ...s, thread })); // [지름, 피치]
+    if (kind === 'pocket' && over.rest === true) { delete over.rest; Object.assign(over, { ...restOf(P, v[0]), ...over }); } // 앞 포켓에서 지름과 깊이를 받는다
+    for (const s of v) P.ops.push(await draft(call, P, kind, s, over, model?.bbox[2]));
+  }
+  if (job.fixtures === 'vise') P.fixtures = vise(P); else P.fixtures = (job.fixtures || []).map((f, i) => ({ name: 'F' + (i + 1), on: true, ...f }));
+  if (job.nest) { const { chains: ch, ...q } = job.nest; for (const o of P.ops) await call('compute', JSON.stringify(P), o.id); const r = await nest(call, P, { chains: await pick(ch) }, q); job.nested = { placed: r.copies.length, asked: q.qty || 1, used: round(r.used), gap: r.gap, copies: r.copies }; }
+  return P;
+}
+/** 계산 결과 요약 */
+const report = (P, res, nc, ck, errors) => ({ ok: ck.ok && !errors.length, errors, warnings: nc.warn, files: nc.files, minutes: round(nc.time / 60), gouge_mm: ck.check.gouge, gouge_at: ck.check.gouge_at, left_mm2: round(ck.check.left_area), crashes: ck.crash,
+  ops: P.ops.filter((o) => o.on).map((o) => ({ id: o.id, kind: o.kind, name: KN[o.kind], tool: o.tool, depth: o.depth, error: res[o.id].err, warnings: res[o.id].warn, minutes: round((nc.ops.find((x) => x[0] === o.id)?.[1] || 0) / 60) })) });
+return { chainsOf, holesOf, chainInfo, kinds, fromJob, report, MATS, TK, MACH, KN, SN, MTH, HOLES, NEEDS, SURF, threadOf, isHole, fresh, cref, join, setOrg, fitStock, toolFor, advise, draft, byDia, restOf, vise, nest, tidy, ready };
 })();

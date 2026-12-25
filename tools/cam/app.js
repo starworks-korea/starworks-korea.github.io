@@ -66,12 +66,13 @@ async function restore() {
   await showModel(); drawScene(); await recalc();
 }
 function save(name, data, type) { const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-function saveJob() {
+function jobData() {
   const j = { app: 'starcad-cam', v: 1, project: P };
   if (src.d) j.drawing = { name: src.d.name, data: b64(src.d.bytes) };
   if (src.m) j.model = { name: src.m.name, turn: src.m.turn, data: b64(src.m.bytes) };
-  save(P.name + '.swcam', JSON.stringify(j), 'application/json'); dirty = false;
+  return JSON.stringify(j);
 }
+function saveJob() { save(P.name + '.swcam', jobData(), 'application/json'); dirty = false; }
 function autoStock(to) {
   let b = to || (D ? [...D.bbox] : null);
   if (model && !D) { const m = model.bbox; b = [m[0], m[1], m[3], m[4]]; P.thick = Math.max(1, Math.ceil(-m[2])); }

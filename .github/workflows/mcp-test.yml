@@ -1,0 +1,23 @@
+name: 외부 AI 연결 시험
+
+# 연결 프로그램(starcad-mcp)을 맥·윈도우·리눅스에 실제로 설치하고 크롬의 CAD·CAM·한글·엑셀을 움직여 봅니다.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["tools/starcad-mcp/**", "_tools/mcp_test.mjs", ".github/workflows/mcp-test.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: node _tools/mcp_test.mjs

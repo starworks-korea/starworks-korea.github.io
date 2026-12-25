@@ -3,6 +3,9 @@
 const CAD = new URLSearchParams(location.search).get('cad') === '1' && window.parent !== window;
 const cadPost = (m, move = []) => { if (CAD) window.parent.postMessage(m, location.origin, move); };
 let cadDoc = null, cadLast = null, cadSel = [], cadWant = null, cadQ = Promise.resolve();
+const cadSynced = new Map(); let cadAsk = 0;
+/** 2D CAD 의 지금 도면을 다 받을 때까지 기다린다 */
+const cadSync = () => new Promise((ok, no) => { const id = ++cadAsk, t = setTimeout(() => { cadSynced.delete(id); no(new Error('2D CAD 가 도면을 보내지 않았습니다.')); }, 60000); cadSynced.set(id, (text) => { clearTimeout(t); ok(text); }); cadPost({ type: 'starcad-cam-sync', id }); });
 const cadJobs = new Map(); // 도면 탭마다 따로 둔 작업
 
 const base = (h) => h.split('~')[0];
@@ -101,6 +104,7 @@ function cadStart() {
     else if (m?.type === 'starcad-cam-mode') { cadMode = m.mode; for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.m === m.mode); return; }
     else if (m?.type === 'starcad-cam-key') return void hotkey(m.code);
     else if (m?.type === 'starcad-cam-error') { if (m.load) return void cadBack('2D CAD 가 도면을 열지 못했습니다. ' + m.text); return toast('2D CAD 에서 도면을 받지 못했습니다. ' + m.text); }
+    else if (m?.type === 'starcad-cam-synced') f = async () => { cadSynced.get(m.id)?.(m.text); cadSynced.delete(m.id); };
     if (f) cadQ = cadQ.then(guard(f)); // 받은 차례대로 하나씩
   });
   cadPost({ type: 'starcad-cam-ready' });

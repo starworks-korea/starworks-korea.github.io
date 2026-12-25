@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8">
 <title>스타 CAD 크래프트 · 외부 AI 연결 (MCP) — Star CAD Craft MCP</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 가 스타 CAD 크래프트를 글 명령으로 직접 다루게 하는 MCP 연결 프로그램(starcad-mcp).">
+<meta name="description" content="Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 가 3D CAD, 2D CAD, CAM, 한글·워드·엑셀·파워포인트 편집기를 직접 다루게 하는 MCP 연결 프로그램(starcad-mcp).">
 <link rel="icon" href="../icons/cadpro-192.png">
 <style>
 body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;color:#0f172a;background:#f8fafc}
@@ -10,32 +10,58 @@ h1{font-size:22px;margin:0 0 4px;color:#1E3A8A}h2{font-size:17px;margin:28px 0 8
 .sub{color:#475569;margin:0 0 16px}
 .dl{display:inline-block;background:#1E3A8A;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;margin:4px 8px 4px 0}
 .dl.alt{background:#fff;color:#1E3A8A;border:1px solid #1E3A8A;font-weight:500}
-ol li{margin:6px 0}code,pre{font:13px Consolas,monospace;background:#eef2f7;border-radius:4px}code{padding:1px 5px}pre{padding:10px 12px;overflow:auto;user-select:all}
+ol li{margin:6px 0}code,pre{font:13px Consolas,monospace;background:#eef2f7;border-radius:4px}code{padding:1px 5px}pre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}td:first-child{min-width:110px}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #cbd5e1;padding:5px 8px;text-align:left;vertical-align:top}th{background:#e2e8f0}
 .note{background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:8px 12px;font-size:14px}
 </style></head><body><main>
 <h1>외부 AI 연결 (MCP) · starcad-mcp</h1>
-<p class="sub">Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 같은 AI 앱이 <b>스타 CAD 크래프트</b>를 글 명령으로 직접 만들고, 재고, 화면을 찍어 확인합니다. 계산은 브라우저 안 CAD 에서 하고, 연결은 내 PC 안(127.0.0.1)에서만 오갑니다.</p>
-<p class="note"><b>CAD 는 지금처럼 크롬에서만 씁니다(CAD 설치 없음).</b> 이 작은 프로그램은 <b>크롬 밖</b> AI 앱이 크롬의 CAD 에 말을 걸 수 있게 이어 주는 통로입니다. 크롬의 Claude(확장)로 쓰실 때는 아무것도 받지 않아도 됩니다. VS Code 에서는 star-cad-craft 확장(.swcad)을 쓰세요.</p>
-<a class="dl" href="starcad-mcp.exe" download>Windows 용 받기 (starcad-mcp.exe, 약 0.6 MB)</a>
-<a class="dl alt" href="starcad-mcp-linux-x64" download>Linux x64</a>
-<a class="dl alt" href="../cadpro/index.html?mcp=1">CAD 열기 (연결 켜짐)</a>
+<p class="sub">Claude 같은 AI 앱에 말로 시키면 <b>크롬에 열린 스타캐드 크래프트 프로그램</b>에서 도면과 문서가 만들어지고, 그 과정을 화면에서 바로 봅니다. 한 번만 설치하면 아래 일곱 가지가 모두 이어집니다.</p>
+<table>
+<tr><th>프로그램</th><th>이렇게 말씀해 보세요</th><th>연결 켜고 열기</th></tr>
+<tr><td>3D CAD (로봇·스캔·해석 포함)</td><td>100×50×20 블록에 지름 20 구멍 뚫어 줘</td><td><a href="../cadpro/index.html?mcp=1">열기</a></td></tr>
+<tr><td>2D CAD</td><td>100×60 판에 지름 5 구멍 4개 그려서 DWG로 저장해 줘</td><td><a href="/starworks-2dcad/?mcp=1">열기</a></td></tr>
+<tr><td>2D CAD CAM</td><td>지금 도면으로 두께 15 알루미늄 가공 경로와 NC 만들어 줘</td><td><a href="/starworks-2dcad/?mcp=1&amp;cam=split">열기</a></td></tr>
+<tr><td>한글 편집기</td><td>인장 시험 보고서를 표 넣어서 써 줘</td><td><a href="../hwp/?mcp=1">열기</a></td></tr>
+<tr><td>워드 편집기</td><td>이 내용으로 제안서 초안 써 줘</td><td><a href="../office-editor/?app=word&amp;mcp=1">열기</a></td></tr>
+<tr><td>엑셀 편집기</td><td>품목별 합계가 나오는 견적표 만들어 줘</td><td><a href="../office-editor/?app=excel&amp;mcp=1">열기</a></td></tr>
+<tr><td>파워포인트 편집기</td><td>시험 결과를 3장으로 발표 자료 만들어 줘</td><td><a href="../office-editor/?app=ppt&amp;mcp=1">열기</a></td></tr>
+</table>
 
-<h2>처음 한 번만</h2>
+<h2>맥에 설치 (처음 한 번)</h2>
 <ol>
-<li><b>starcad-mcp.exe</b> 를 받습니다.</li>
-<li>받은 파일을 <b>두 번 눌러</b> 실행합니다. 검은 창이 뜨고, 이 PC 에서 찾은 AI 앱(Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor)에 저절로 등록한 뒤 결과를 보여 줍니다. 프로그램은 <code>%LOCALAPPDATA%\StarCAD\bin\starcad-mcp.exe</code> 에 들어갑니다.<br>
-<small>"Windows 의 PC 보호" 파란 창이 뜨면 [추가 정보] → [실행] 을 누르세요(서명 전 프로그램이라 뜨는 안내입니다).</small></li>
-<li>AI 앱을 <b>다시 켜고</b> 할 일을 말씀하세요. 예) "스타 CAD 로 100×50×20 블록에 지름 20 구멍 뚫어 줘".</li>
-<li>처음에 크롬에 CAD 탭이 저절로 열리고 <b>"이 기기의 다른 앱 및 서비스에 액세스"</b> 를 물으면 <b>[허용]</b> 을 누르세요. 다음부터는 AI 앱만 켜면 됩니다.</li>
+<li><b>터미널</b>을 엽니다(⌘+스페이스 → "터미널").</li>
+<li>아래 한 줄을 붙여 넣고 Enter 를 누릅니다. 이 맥에 있는 Claude 데스크톱·Claude Code·Gemini CLI·Codex·Cursor 에 저절로 등록됩니다.
+<pre>curl -fsSL https://starworks-korea.github.io/tools/starcad-mcp/install.sh | sh</pre></li>
+<li>AI 앱을 <b>완전히 껐다(⌘+Q) 다시 켜고</b> 위 예처럼 말씀하세요.</li>
+<li>크롬에 프로그램 탭이 열리고 <b>"이 기기의 다른 앱 및 서비스에 액세스"</b> 를 물으면 <b>[허용]</b> 을 누르세요.</li>
 </ol>
-<p class="note">이미 열어 둔 CAD 탭을 쓰려면: CAD 메뉴 <b>도구 &gt; 외부 AI 연결 (MCP)...</b> → [연결 켜기], 또는 커맨드 터미널에 <code>mcp on</code>.</p>
+<p class="note">맥에서는 <b>크롬</b>이 있어야 합니다. 사파리는 홈페이지와 내 컴퓨터 프로그램의 연결을 막습니다. 새 판이 나오면 같은 한 줄을 다시 실행하면 됩니다.</p>
+
+<h2>윈도우에 설치 (처음 한 번)</h2>
+<a class="dl" href="starcad-mcp.exe" download>윈도우용 받기 (starcad-mcp.exe, 약 0.8 MB)</a>
+<ol>
+<li>받은 파일을 <b>두 번 눌러</b> 실행하면 이 PC 의 AI 앱에 저절로 등록됩니다. 프로그램은 <code>%LOCALAPPDATA%\StarCAD\bin\starcad-mcp.exe</code> 에 들어갑니다.<br>
+<small>"Windows 의 PC 보호" 창이 뜨면 [추가 정보] → [실행] 을 누르세요(서명 전 프로그램이라 뜨는 안내입니다).</small></li>
+<li>AI 앱을 다시 켜고, 크롬이 연결을 물으면 [허용] 을 누르세요.</li>
+</ol>
+<p><small>리눅스(x64)는 맥과 같은 한 줄로 설치합니다.</small></p>
+
+<h2>쓰실 때 알아 두실 점</h2>
+<ul>
+<li>작업하는 탭이 <b>화면 앞에</b> 보여야 합니다. 크롬이 뒤에 가려진 탭을 멈춥니다.</li>
+<li>워드·엑셀·파워포인트에 <b>그림 넣기</b>는 아직 명령으로 되지 않아 [삽입] 메뉴에서 직접 넣으셔야 합니다. 한글 편집기는 됩니다. 편집하는 동안 오른쪽 AI 창을 닫지 마세요.</li>
+<li>같은 이름의 파일은 덮어쓰라고 하시기 전에는 덮어쓰지 않습니다. NC 는 과삭·충돌 검사를 통과했을 때만 저장됩니다.</li>
+<li>CAM 은 시험판입니다. 첫 가공은 고정구와 원점을 확인하고 싱글블록으로 돌려 주세요.</li>
+<li>연결 끄기: 주소 끝에 <code>?mcp=0</code> 을 붙여 한 번 엽니다. 3D CAD 는 커맨드 터미널에 <code>mcp off</code>. VS Code 에서는 star-cad-craft 확장을 쓰세요.</li>
+</ul>
 
 <h2>AI 앱에 손으로 넣을 때</h2>
 <table>
 <tr><th>AI 앱</th><th>넣는 곳</th></tr>
-<tr><td>Claude Code</td><td><pre>claude mcp add --scope user starcad -- "%LOCALAPPDATA%\StarCAD\bin\starcad-mcp.exe"</pre></td></tr>
-<tr><td>Claude 데스크톱</td><td><code>%APPDATA%\Claude\claude_desktop_config.json</code><pre>{"mcpServers":{"starcad":{"command":"C:\\Users\\이름\\AppData\\Local\\StarCAD\\bin\\starcad-mcp.exe","args":[]}}}</pre></td></tr>
+<tr><td>Claude Code (맥)</td><td><pre>claude mcp add --scope user starcad -- "$HOME/.local/bin/starcad-mcp"</pre></td></tr>
+<tr><td>Claude 데스크톱 (맥)</td><td><code>~/Library/Application Support/Claude/claude_desktop_config.json</code><pre>{"mcpServers":{"starcad":{"command":"/Users/이름/.local/bin/starcad-mcp","args":[]}}}</pre></td></tr>
+<tr><td>Claude Code (윈도우)</td><td><pre>claude mcp add --scope user starcad -- "%LOCALAPPDATA%\StarCAD\bin\starcad-mcp.exe"</pre></td></tr>
+<tr><td>Claude 데스크톱 (윈도우)</td><td><code>%APPDATA%\Claude\claude_desktop_config.json</code><pre>{"mcpServers":{"starcad":{"command":"C:\\Users\\이름\\AppData\\Local\\StarCAD\\bin\\starcad-mcp.exe","args":[]}}}</pre></td></tr>
 <tr><td>Gemini CLI</td><td><code>~/.gemini/settings.json</code> 의 <code>mcpServers.starcad</code> (위와 같은 모양)</td></tr>
 <tr><td>Codex</td><td><code>~/.codex/config.toml</code><pre>[mcp_servers.starcad]
 command = 'C:\Users\이름\AppData\Local\StarCAD\bin\starcad-mcp.exe'</pre></td></tr>
@@ -51,15 +77,19 @@ command = 'C:\Users\이름\AppData\Local\StarCAD\bin\starcad-mcp.exe'</pre></td>
 <tr><td>cad_state · cad_screenshot</td><td>트리·선택·상태 읽기, 3D 화면 그림으로 결과 확인</td></tr>
 <tr><td>cad_look · cad_click · cad_drag · cad_type · cad_key · cad_menu …</td><td>글 명령이 없을 때만 화면 조작</td></tr>
 <tr><td>cad_files · cad_use_files</td><td>내 PC 폴더(CAD 가 기억한 폴더)의 파일을 CAD 로</td></tr>
+<tr><td>draft_help · draft_run · draft_read · draft_screenshot · draft_open · draft_save</td><td>2D CAD: 명령줄과 같은 명령으로 그리기, 도형·레이어 읽기, 화면 그림, DWG·DXF 열기·저장</td></tr>
+<tr><td>cam_help · cam_info · cam_run · cam_screenshot · cam_open · cam_save</td><td>CAM: 윤곽·구멍 찾기, 경로와 NC 만들기, 과삭·충돌 검사, 작업 저장</td></tr>
+<tr><td>office_help · office_run · office_screenshot · office_new · office_open · office_save</td><td>한글·워드·엑셀·파워포인트: 편집 도구 실행, 화면 그림, 새 문서·열기·저장</td></tr>
+<tr><td>app_status · app_open</td><td>이어진 프로그램 보기, 프로그램 탭 열기</td></tr>
 <tr><td>cad_connection</td><td>연결 확인, 안 되어 있으면 CAD 탭 열기</td></tr>
 </table>
 
 <h2>안전</h2>
 <ul>
-<li>연결 창구는 <code>127.0.0.1:47820</code> 으로 내 PC 안에서만 열립니다. 스타웍스 홈페이지 CAD 주소에서 온 페이지만 받고, 다른 웹사이트는 거절합니다.</li>
+<li>연결 창구는 <code>127.0.0.1:47820</code> 으로 내 PC 안에서만 열립니다. 스타웍스 홈페이지와 내 컴퓨터에서 연 페이지만 받고, 다른 웹사이트는 거절합니다.</li>
 <li>AI 앱 여러 개를 함께 켜도 하나의 창구를 같이 씁니다(창구 열쇠는 내 PC 파일에만 있음).</li>
-<li>모델 자료는 브라우저 CAD 안에 있고, starcad-mcp 가 밖으로 보내는 것은 없습니다. AI 앱에 가는 글·그림은 그 AI 앱의 규칙을 따릅니다.</li>
-<li>지우기: <code>%LOCALAPPDATA%\StarCAD\bin</code> 폴더를 지우고, AI 앱 설정에서 <code>starcad</code> 항목을 빼면 됩니다(바꾼 설정 파일은 <code>.starcad-bak</code> 사본이 남아 있음).</li>
+<li>도면과 문서는 브라우저 안에 있고, starcad-mcp 가 밖으로 보내는 것은 없습니다. AI 앱에 가는 글·그림은 그 AI 앱의 규칙을 따릅니다.</li>
+<li>지우기: 맥은 <code>~/.local/bin/starcad-mcp</code>, 윈도우는 <code>%LOCALAPPDATA%\StarCAD\bin</code> 을 지우고, AI 앱 설정에서 <code>starcad</code> 항목을 빼면 됩니다(바꾼 설정 파일은 <code>.starcad-bak</code> 사본이 남아 있음).</li>
 </ul>
-<p style="color:#64748b;font-size:13px;margin-top:30px">starcad-mcp 0.1.1 · Rust · Star CAD Craft (스타 CAD 크래프트) · ㈜스타웍스</p>
+<p style="color:#64748b;font-size:13px;margin-top:30px">starcad-mcp 0.2.0 · Rust · Star CAD Craft (스타 CAD 크래프트) · ㈜스타웍스</p>
 </main></body></html>

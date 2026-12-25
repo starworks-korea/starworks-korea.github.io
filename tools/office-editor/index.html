@@ -6,7 +6,7 @@
 <title>스타웍스 오피스 편집기</title>
 <link rel="icon" href="/favicon.ico">
 <!-- 워드·엑셀·파워포인트 편집기. 편집 엔진은 ibisOffice(AGPL-3.0)를 고치지 않고 app/<판>/ 에 둠. 판 올리기: _tools/make_office_editor.py
-     주소: ?app=word|excel|ppt &lang=ko|en -->
+     주소: ?app=word|excel|ppt &lang=ko|en &mcp=1(Claude 연결 켜기) -->
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
@@ -84,17 +84,23 @@ try {
   const base = `./app/${VER}/`;
   $('office').src = `${base}index.html?host=1`;
   const {attachIframe} = await import(`${base}ibisoffice-host.js`);
-  const blank = fetch(`./blank/blank.${EXT[app]}`).then(r => { if (!r.ok) throw new Error(`blank: HTTP ${r.status}`); return r.arrayBuffer(); });
+  const getBlank = () => fetch(`./blank/blank.${EXT[app]}`).then(r => { if (!r.ok) throw new Error(`blank: HTTP ${r.status}`); return r.arrayBuffer(); });
+  const blank = getBlank();
+  // Claude 연결은 켠 사람에게만(?mcp=1). 자세한 것은 mcp.js
+  const mcp = await import('./mcp.js');
+  const link = mcp.wanted(app) ? mcp.createLink({app, frame: $('office'), ext: EXT[app], blank: getBlank, repaint}) : null;
   const office = await attachIframe($('office'), {
     connectTimeoutSeconds: 120,
     options: {locale: lang, theme: 'light', ui: {startWindow: false, fontSetupPrompt: false},
       sourceUrl: `https://github.com/ibisjp/ibis-office/tree/v${VER}`},
-    onEvent(ev) { if (ev.type === 'loadCompleted') repaint(); },
+    ...(link ? {host: link.host} : {}),
+    onEvent(ev) { if (ev.type === 'loadCompleted') repaint(); link?.onEvent(ev); },
   });
   // bound:false — 이 기기의 문서로 엶. 저장하면 이름을 정해 내려받음
   await office.load({name: `${T.file}.${EXT[app]}`, bytes: await blank, version: '1', bound: false});
   $('wait').hidden = true;
   $('office').focus();
+  if (link) { window.swOffice = link; link.serve(office).catch(e => console.error(e)); }
 } catch (e) {
   console.error(e);
   $('wait').classList.add('bad');

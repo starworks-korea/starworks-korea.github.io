@@ -18,18 +18,6 @@ export function engine() {
   return { cam, call };
 }
 const round = (v) => Math.round(v * 1000) / 1000;
-/** 도면의 이어진 선을 c1, c2 … 로 이름 붙인다. 같은 도면이면 늘 같은 이름 */
-async function chains(E, D) {
-  const seen = new Set(), out = [];
-  for (let i = 0; i < D.ents.length; i++) {
-    const e = D.ents[i]; if (seen.has(e.h) || e.k === '글자' || e.k === '점' || !D.layers.find((l) => l[0] === e.l)?.[2]) continue;
-    let c; try { c = await E.call('chain', i); } catch { continue; }
-    c.ids.forEach((h) => seen.add(h)); out.push({ name: 'c' + (out.length + 1), ...c, layer: e.l });
-  }
-  return out;
-}
-const holes = (D) => { const m = new Map(); for (const e of D.ents) if (e.d) m.set(e.d, [...(m.get(e.d) || []), e.cx]); return [...m].sort((a, b) => a[0] - b[0]).map(([dia, points]) => ({ dia, points })); };
-
 /** 작업 글(JSON)을 읽어 화면의 작업(P)과 같은 것을 만든다 */
 async function build(E, job, dir) {
   const read = (f) => readFileSync(resolve(dir, f)), un = (s) => Uint8Array.from(Buffer.from(s, 'base64'));
@@ -41,34 +29,10 @@ async function build(E, job, dir) {
     if (P.surfs?.length) model = await E.call('setSurfs', JSON.stringify(P.surfs));
     return { P, D, model, job };
   }
-  const P = J.fresh(job.machine || 'fanuc'); if (!J.MACH[job.machine || 'fanuc']) throw new Error('장비는 fanuc 또는 richauto 입니다.');
-  P.material = job.material || J.MACH[P.machine.post].mat; if (!J.MATS[P.material]) throw new Error('모르는 소재: ' + P.material + ' (' + Object.keys(J.MATS).join(' ') + ')');
   if (job.drawing) { D = await E.call('open', basename(job.drawing), read(job.drawing)); if (!D.ents.length) throw new Error('도면에 읽을 수 있는 선이 없습니다.'); }
   if (job.model) model = await E.call('open', basename(job.model), read(job.model));
   if (!D && !model) throw new Error('drawing 이나 model 을 적어 주십시오.');
-  P.name = job.name || basename(job.drawing || job.model).replace(/\.[^.]+$/, ''); P.prog = job.prog || 1;
-  if (job.thick) P.thick = job.thick; else if (model) P.thick = Math.max(1, Math.ceil(-model.bbox[2]));
-  for (const t of job.tools || []) { const i = P.tools.findIndex((x) => x.no === t.no); const v = { name: '', r: 0, angle: t.kind === 'drill' ? 118 : t.kind === 'dove' ? 60 : 90, neck: 0, stick: 0, hold: 0, z: 2, fl: 25, pitch: 1, ...(i < 0 ? {} : P.tools[i]), ...t }; if (i < 0) P.tools.push(v); else P.tools[i] = v; }
-  const cs = D ? await chains(E, D) : [], by = new Map(cs.map((c) => [c.name, c]));
-  const pick = async (v) => { const out = []; for (const x of v) { if (Array.isArray(x)) out.push(...await E.call('group', JSON.stringify(x))); else { const c = by.get(x.replace(/^-/, '')); if (!c) throw new Error('도면에 없는 선: ' + x); out.push({ ...c, rev: x[0] === '-' }); } } return out; };
-  const first = (job.ops || []).find((o) => o.kind === 'contour' && o.chains);
-  if (job.stock) { P.stock = job.stock; P.auto = false; J.setOrg(P, job.org || '00'); }
-  else { if (job.org) P.org = job.org; const c = first && await pick(first.chains); J.fitStock(P, c?.every((x) => x.closed) ? J.join(c) : D ? D.bbox : [model.bbox[0], model.bbox[1], model.bbox[3], model.bbox[4]]); }
-  if (job.origin) { P.org = 'xy'; P.origin = job.origin; }
-  for (const { chains: ch, points, dia, thread, on, kind, ...over } of job.ops || []) {
-    if (over.depth === 'through') over.depth = P.machine.post === 'richauto' ? -P.thick - .2 : -P.thick;
-    let v = [null];
-    if (J.isHole(kind)) {
-      const p = points || holes(D).filter((h) => dia === undefined || Math.abs(h.dia - dia) < .005).flatMap((h) => h.points); if (!p.length) throw new Error(`${kind}: 구멍이 없습니다.`);
-      v = kind === 'drill' ? [{ points: p, dia: dia || D.ents.find((e) => e.d && p.some((q) => Math.hypot(q[0] - e.cx[0], q[1] - e.cx[1]) < 1e-4))?.d || 5, chains: [] }] : J.byDia(D.ents, p); if (!v.length) throw new Error(`${kind}: 지름을 알 수 있는 원이 아닙니다.`);
-      if (kind === 'thread' && !thread && v.some((s) => !s.thread)) throw new Error('thread: 나사를 알 수 없습니다. "thread":[지름,피치] 를 적어 주십시오.');
-    } else if (ch) v = [{ chains: await pick(ch) }]; else if (J.NEEDS.includes(kind)) throw new Error(`${kind}: chains 를 적어 주십시오.`);
-    if (thread) v = v.map((s) => ({ ...s, thread })); // [지름, 피치]
-    if (kind === 'pocket' && over.rest === true) { delete over.rest; Object.assign(over, { ...J.restOf(P, v[0]), ...over }); } // 앞 포켓에서 지름과 깊이를 받는다
-    for (const s of v) P.ops.push(await J.draft(E.call, P, kind, s, over, model?.bbox[2]));
-  }
-  if (job.fixtures === 'vise') P.fixtures = J.vise(P); else P.fixtures = (job.fixtures || []).map((f, i) => ({ name: 'F' + (i + 1), on: true, ...f }));
-  if (job.nest) { const { chains: ch, ...q } = job.nest; for (const o of P.ops) await E.call('compute', JSON.stringify(P), o.id); const r = await J.nest(E.call, P, { chains: await pick(ch) }, q); job.nested = { placed: r.copies.length, asked: q.qty || 1, used: round(r.used), gap: r.gap, copies: r.copies }; }
+  const P = await J.fromJob(E.call, job, { D, model, name: basename(job.drawing || job.model) });
   return { P, D, model, job };
 }
 /** 계산 → NC → 검사 */
@@ -77,8 +41,7 @@ export async function run(E, P) {
   for (const o of P.ops) if (o.on) try { res[o.id] = await E.call('compute', JSON.stringify(P), o.id); } catch (e) { res[o.id] = { err: e.message }; errors.push(`${o.id}. ${J.KN[o.kind]}: ${e.message}`); }
   const q = J.ready(P, res); if (!q) return { ok: false, errors: errors.length ? errors : ['작업이 없습니다.'], files: [], ops: [] };
   const nc = await E.call('post', JSON.stringify(q)), ck = await E.call('check', JSON.stringify(q));
-  return { ok: ck.ok && !errors.length, errors, warnings: nc.warn, files: nc.files, minutes: round(nc.time / 60), gouge_mm: ck.check.gouge, gouge_at: ck.check.gouge_at, left_mm2: round(ck.check.left_area), crashes: ck.crash,
-    ops: P.ops.filter((o) => o.on).map((o) => ({ id: o.id, kind: o.kind, name: J.KN[o.kind], tool: o.tool, depth: o.depth, error: res[o.id].err, warnings: res[o.id].warn, minutes: round((nc.ops.find((x) => x[0] === o.id)?.[1] || 0) / 60) })) };
+  return J.report(P, res, nc, ck, errors);
 }
 /** 도면과 경로를 위에서 본 그림 */
 function svg(E, P) {
@@ -100,12 +63,12 @@ const HELP = `스타캐드 크래프트 CAM 터미널판
 
 async function main([cmd, file, ...rest]) {
   const out = (v) => process.stdout.write(JSON.stringify(v, null, 1) + '\n');
-  if (cmd === 'kinds') return out({ kinds: J.KN, machines: Object.fromEntries(Object.entries(J.MACH).map(([k, m]) => [k, { name: m.label, tools: m.tools() }])), materials: J.MATS });
+  if (cmd === 'kinds') return out(J.kinds());
   if (!['info', 'run', 'check'].includes(cmd) || !file) { process.stdout.write(HELP + '\n'); if (cmd && cmd !== 'help') process.exitCode = 1; return; }
   const E = engine();
   if (cmd === 'info') {
     const r = await E.call('open', basename(file), readFileSync(file)); if (r.type === 'model') return out(r);
-    return out({ type: 'drawing', bbox: r.bbox, unit_was_metre: r.metre, skipped: r.skipped, layers: r.layers.map((l) => ({ name: l[0], on: l[2] })), chains: (await chains(E, r)).map((c) => ({ name: c.name, closed: c.closed, layer: c.layer, bbox: c.bbox.map(round), count: c.ids.length })), circles: holes(r) });
+    return out({ type: 'drawing', bbox: r.bbox, unit_was_metre: r.metre, skipped: r.skipped, layers: r.layers.map((l) => ({ name: l[0], on: l[2] })), chains: (await J.chainsOf(E.call, r)).map(J.chainInfo), circles: J.holesOf(r) });
   }
   const job = JSON.parse(readFileSync(file, 'utf8')), { P } = await build(E, job, dirname(resolve(file))), r = await run(E, P);
   if (cmd === 'run' && r.files.length) {
@@ -119,4 +82,4 @@ async function main([cmd, file, ...rest]) {
   r.files = r.files.map((f) => ({ name: f.name, lines: f.text.split('\n').length })); out(r); if (!r.ok) process.exitCode = 2;
 }
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) main(process.argv.slice(2)).catch((e) => { process.stdout.write(JSON.stringify({ ok: false, errors: [e.message] }) + '\n'); process.exitCode = 1; });
-export { build, chains };
+export { build };
