@@ -129,11 +129,11 @@ Star CAD Craft is an AI-connected CAE system that runs in the browser: it analyz
 Units are **mm and degrees**. Put the bottom face on the XY plane (Z=0) and main edges along X/Y. Reply to the user in Korean (polite 존댓말) when they write Korean.
 
 ## How you can drive it
-1. **Code file (.swcad)** — the model *is* a text program. In a folder connected from the CAD (Tools > Code Modeling: Connect Folder), every save of a \`*.swcad\` file makes the CAD clear the model and re-run the whole file, then write back
+1. **Code file (.swcad)** — the model *is* a text program. In a folder connected from the CAD (Tools > Code Modeling: Connect Folder), every save of a \`*.swcad\` file makes the CAD run it — it continues from where the last run left off when the lines that already ran are unchanged (see **result** below), otherwise it redraws from the start — then writes back
    - \`<name>.result.json\` — \`ok\`, \`error {line, msg, src}\`, every executed line with OK/ERR, created tree names, final tree, variables, elapsed ms, \`time\`
    - \`<name>.png\` — picture of the 3D view after the run
    Loop: edit + save → wait ~2 s → read result.json (its \`time\` must be newer than your save) → fix \`error.line\` → save again.
-   **New task → new file.** Start every new job in its own new file (e.g. \`knife_flow.swcad\`) — never overwrite, back up or reuse another .swcad (robot, block…) to make the view run it. In VS Code the 3D view always runs the .swcad that was saved or written last (also files your tools write to disk), and each run starts from an empty Product, so you do not need \`new product\` / \`newpart enter\` before flow or fem.
+   **New task → new file.** Start every new job in its own new file (e.g. \`knife_flow.swcad\`) — never overwrite, back up or reuse another .swcad (robot, block…) to make the view run it. In VS Code the 3D view always runs the .swcad that was saved or written last (also files your tools write to disk), and a run that cannot continue starts from an empty Product, so you do not need \`new product\` / \`newpart enter\` before flow or fem.
    In VS Code, saving a .swcad opens the 3D view by itself. While it runs, result.json says \`"status": "opening"\` or \`"running"\` — wait 3 s and read again (FEM solve can take 5–30 s); \`"status": "done"\` is the real result. Do not ask the user to open the view.
 2. **Command Terminal** (status bar input, "커맨드 터미널") — the same commands, typed one line at a time.
 3. **In the page with JavaScript** (Claude in Chrome etc.): \`await CAD.run("sketch xy; rect 0,0 100,50; pad length=20")\`, \`await CAD.state()\`, \`await CAD.look()\`, \`CAD.click / drag / type / key / menu\`. \`SW.run(text)\` is the raw form. \`SWCode.runText(swcadText)\` runs a whole .swcad program (variables and loops included).
@@ -176,7 +176,7 @@ Notes: enter a sketch with \`sketch xy|yz|zx|Plane.N\`; points are \`x,y\` in th
 \`hole\`, \`fillet\`, \`chamfer\`, \`shell\` act on the active body. **\`hole x= y=\` are offsets from the center of the body's top face**, not sketch coordinates (a 80×40 block made by \`rect 0,0 80,40\` has its holes at x=-25…25, y=-5…5). Tree names look like Sketch.1, Pad.1, Pocket.1. The CAD often starts in a Product (Product1 with Part1); in a Product, \`sketch xy\` edits the current part in place.
 ## Analysis, robot and other modules in the same file
 ${modText()}
-Every run starts again from an empty Product, so keep the modeling lines above the fem/robot lines. result.json gets \`fem: {maxMises, maxDisp, nodes}\` after fem solve.
+Keep the modeling lines above the fem/robot lines and **append** new lines at the end — then only the new lines run. result.json gets \`fem\` (maxDisp/maxMises with node and coordinates, ux/uy/uz ranges) and \`out\` (result files) after fem solve; read any result as text with \`result fem\` / \`result read <name>\`.
 
 Only the commands in this table exist — do not invent others; if something is missing, say so to the user.
 
@@ -222,21 +222,48 @@ const resetModel = async (own) => {
   for (let k = 0; k < 40 && !(SW.tree && SW.tree().some(n => n.kind === 'prod' || /^Product/.test(n.name))); k++) await sleep(50);
   await SW.run('newpart enter');
 };
-async function runText(text, name) {
+/* 12/25 대표님 "명령을 할 때마다 왜 처음부터 다시 하지?" → 이어서 실행.
+   지난번에 성공한 줄이 그대로 앞에 있으면 그 뒤(새로 붙인 줄·지난번에 틀린 줄부터)만 실행한다.
+   해석 줄(fem·analysis·material·result)만 바뀌었으면 모델은 그대로 두고 해석만 비우고 첫 해석 줄부터 다시.
+   보기 줄(view·fit 등)만 바뀐 것은 그 줄부터 이어서. 그 밖(모델 줄이 바뀜·화면에서 코드로 못 되살리는 작업·문서가 바뀜)은 처음부터.
+   처음부터 하려면: VS Code "이 파일 실행"(Star CAD Craft: Run), 화면 칩 누르기, 또는 파일에 #@full 줄. */
+const NEU = /^(view|fit|shade|edges|wire|measure|tree|state|sel|help|wait|iconcols|asm\s+list|analysis\s+status|fem\s+(result|mesh\s+quality|play|stop|vtu|video)|result)\b/i;
+const ANA = /^(fem|analysis|material|result)\b/i;
+const fingerprint = () => { try { return JSON.stringify([(SW.state() || {}).docs || [], SW.tree ? SW.tree().map(n => n.name) : []]); } catch (e) { return ''; } };
+function plan(ex, name, force) {
+  const P = S.prev, B = ex.lines.map(l => l.text);
+  if (force || !P || P.file !== name || S.dirty) return { mode: 'full', start: 0 };
+  if (P.fp !== fingerprint()) return { mode: 'full', start: 0, why: 'screen' };
+  const A = P.lines; let k = 0; while (k < A.length && k < B.length && A[k] === B[k]) k++;
+  if (k === A.length || A.slice(k).every(t => NEU.test(t))) return { mode: 'append', start: k };
+  const fa = A.findIndex(t => ANA.test(t));
+  if (fa >= 0 && fa <= k && A.slice(fa).every(t => ANA.test(t) || NEU.test(t))) return { mode: 'analysis', start: fa };
+  return { mode: 'full', start: 0 };
+}
+async function runText(text, name, force) {
   const t0 = performance.now(), res = { file: name || '(text)', time: new Date().toISOString(), ok: true, ms: 0, lines: [], error: null, tree: [], vars: {} };
   let ex;
   try { ex = expand(text); res.vars = Object.fromEntries(Object.entries(ex.vars).map(([k, v]) => [k, +fmt(v)])); }
   catch (e) { res.ok = false; res.error = { line: e.line || 0, msg: String(e.message || e) }; res.ms = Math.round(performance.now() - t0); return res; }
   // 12/16 대표님: 코드 실행이 확인 창에 막혀 AI 가 멈춤 → 묻지 않고 코드대로 다시 그리고, 지운 화면 작업은 결과에 적는다
   if (S.dirty) res.warn = T('코드로 되살릴 수 없는 화면 작업(# (화면) 줄)은 다시 그리며 지웠습니다 — 필요하면 그 작업을 글 명령으로 코드에 적으세요', 'On-screen work the code cannot rebuild (# (screen) lines) was cleared by the redraw — write it as commands in the code if needed');
+  const pl = plan(ex, res.file, force || /^\s*#@full\b/im.test(String(text))), P = S.prev;
+  res.run = { mode: pl.mode, from: pl.start < ex.lines.length ? ex.lines[pl.start].n : null, reused: pl.start };
+  res.run.note = pl.mode === 'full' ? T('처음부터 다시 그렸습니다', 'Redrawn from the start') + (pl.why === 'screen' ? T(' (화면에서 모델이 바뀜)', ' (the model was changed on screen)') : '')
+    : pl.mode === 'analysis' ? T(`모델은 그대로 두고 해석만 ${res.run.from}째 줄부터 다시 했습니다`, `Kept the model; re-ran the analysis from line ${res.run.from}`)
+    : T(`앞 ${pl.start}줄은 지난번 상태를 그대로 쓰고 ${res.run.from || '-'}째 줄부터 이어서 실행했습니다`, `Reused the first ${pl.start} lines; continued from line ${res.run.from || '-'}`);
+  const done = pl.mode === 'full' ? [] : P.lines.slice(0, pl.start), kept = pl.mode === 'full' ? [] : P.entries.slice(0, pl.start);
+  kept.forEach(e => res.lines.push(Object.assign({}, e, { cached: true })));
   S.running++; try {
-  await resetModel(ex.lines.length && /^new\b/i.test(ex.lines[0].text)); S.dirty = false; S.pend = [];
-  for (const L of ex.lines) {
+  if (pl.mode === 'full') { await resetModel(ex.lines.length && /^new\b/i.test(ex.lines[0].text)); S.dirty = false; S.pend = []; try { if (window.SWOut) SWOut.clear(); } catch (e) { } }
+  else if (pl.mode === 'analysis') { try { if (window.SWFem && SWFem.reset) SWFem.reset(); } catch (e) { } }
+  for (const L of ex.lines.slice(pl.start)) {
     const r = await SW.run(L.text); const ln = (r.lines || [])[0] || {};
     const one = { line: L.n, src: L.src, run: L.text, ok: !!r.ok, msg: String(r.msg || ''), created: r.created || [] };
     if (L.text !== L.src) one.run = L.text; else delete one.run;
     res.lines.push(one);
     if (!r.ok) { res.ok = false; res.error = { line: L.n, msg: one.msg, src: L.src }; break; }
+    done.push(L.text); kept.push(one);
     if (!S.on && !S.manual) break;
   }
   if (!S.fitted && res.ok) { SW.cmd('FitAll'); S.fitted = true; await sleep(150); }
@@ -244,6 +271,13 @@ async function runText(text, name) {
   res.tree = SW.tree ? SW.tree().map(n => n.name) : [];
   try { res.docs = (SW.state() || {}).docs || []; } catch (e) { res.docs = []; }
   try { const f = window.SWFemSummary && SWFemSummary(); if (f) res.fem = f; } catch (e) { }
+  // 12/25 결과 보관함(ext/common/swout.js): 해석 요약(최대값의 절점·좌표, 방향별 변위)과 이번 실행에서 생긴 파일 목록
+  try { if (window.SWOut) { const d = SWOut.last(); if (d && res.fem) res.fem = Object.assign({}, res.fem, d);
+    const fl = SWOut.list().filter(e => e.at >= res.time);
+    res.out = { dir: SWOut.sink() ? outDir() : null, files: fl,
+      how: SWOut.sink() ? T('파일은 dir 폴더에 있습니다. 글로 보려면 커맨드 result read <이름>', 'Files are in the dir folder. To read as text: command result read <name>')
+        : T('이 판에서는 파일이 보관함(메모리)에만 있습니다 — .swcad 에 result read <이름> [page:N] 줄을 넣거나 터미널에서 읽으십시오. 명령으로 내려받은 것은 브라우저 내려받기 폴더(Downloads)에도 갑니다', 'Files are only in the in-memory store here — add a line "result read <name> [page:N]" or type it in the terminal. Downloads made by commands also go to the browser Downloads folder') }; } } catch (e) { }
+  S.prev = { file: res.file, lines: done, entries: kept, fp: fingerprint() };
   res.ms = Math.round(performance.now() - t0);
   return res;
 }
@@ -263,10 +297,10 @@ async function runFile(force) {
       if (!f) f = files.sort((a, b) => b.t - a.t)[0];
       files.forEach(x => { S.stamp[x.nm] = x.t + ':' + x.size; });
       if (!force && !changed.length) break;
-      S.file = f.nm; force = false;
+      S.file = f.nm; const full = !!force; force = false;
       chip('run');
       const text = await f.f.text();
-      const res = await runText(text, f.nm);
+      const res = await runText(text, f.nm, full);
       S.last = res;
       const base = f.nm.replace(EXT, '');
       try { await writeFile(base + '.result.json', JSON.stringify(res, null, 2));
@@ -297,7 +331,7 @@ async function connect(h) {
     try { h = await window.showDirectoryPicker({ id: 'swcode', mode: 'readwrite' }); } catch (e) { return false; }
   }
   if (h.requestPermission && await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') { chip('perm'); S.pending = h; return false; }
-  S.dir = h; S.pending = null; S.stamp = {}; S.file = null; S.fitted = false;
+  S.dir = h; S.pending = null; S.stamp = {}; S.file = null; S.fitted = false; useSink();
   try { await idb('readwrite', s => s.put(h, 'dir')); } catch (e) {}
   const files = await listSw();
   if (!files.length) await writeFile('model.swcad', EXAMPLE);
@@ -307,7 +341,7 @@ async function connect(h) {
   await runFile(true);
   return true;
 }
-function stop() { unwatch(); S.dir = null; chip('off'); tell(T('코드 모델링 감시를 껐습니다', 'Code modeling watch stopped')); }
+function stop() { unwatch(); S.dir = null; useSink(); chip('off'); tell(T('코드 모델링 감시를 껐습니다', 'Code modeling watch stopped')); }
 async function appendMacro() {
   if (!S.dir || !S.file) return tell(T('먼저 코드 폴더를 연결하세요', 'Connect a code folder first'));
   const lines = SW.macro ? SW.macro.lines() : []; if (!lines.length) return tell(T('매크로 기록이 없습니다 — 명령 칸에 macro start 로 기록을 시작하세요', 'No macro lines — start with "macro start"'));
@@ -349,6 +383,7 @@ function onRec(o) {
     }
   }
   if (!line) return;
+  if (S.prev && S.prev.file === S.file && !/^#/.test(line)) { S.prev.lines.push(line); S.prev.entries.push({ line: 0, src: line, ok: true, msg: 'on screen', created: [] }); clearTimeout(S.fpT); S.fpT = setTimeout(() => { if (S.prev) S.prev.fp = fingerprint(); }, 1500); }   // 12/25 화면에서 한 줄은 이미 실행된 것 → 다음 실행 때 다시 하지 않음
   S.pend.push(line); clearTimeout(S.flushT); S.flushT = setTimeout(flushRec, 1200);
 }
 async function flushRec() {
@@ -399,6 +434,14 @@ if (typeof mi0 === 'function') window.menuItems = n => { const it = mi0(n); retu
   if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') connect(h); else { S.pending = h; S.file = h.name; chip('perm'); } } catch (e) {} })();
 
 // VS Code 확장(Star CAD Craft)의 웹뷰 안 틀(iframe)로 열렸을 때: 확장이 파일 글을 보내면 실행하고 결과·그림을 돌려준다(파일 쓰기는 확장이 함)
+/* 12/25 결과 파일 자리: <이름>_results/ (VS Code = 확장이 .swcad 옆에 씀, 홈페이지 폴더 연결 = 그 폴더 안) */
+const SAVEJOB = new Map(); let saveSeq = 0;
+const outDir = () => (S.file ? S.file.replace(EXT, '') : 'model') + '_results';
+const b64u8 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const sinkExt = e => new Promise((ok, no) => { const id = 'sv' + (++saveSeq); SAVEJOB.set(id, { ok, no }); setTimeout(() => { if (SAVEJOB.has(id)) { SAVEJOB.delete(id); no(new Error('no answer from the VS Code extension')); } }, 60000);
+  postEmb(Object.assign({ op: 'save', id, dir: outDir(), name: e.name, file: S.file }, e.text != null ? { text: e.text } : { b64: b64u8(e.bytes || new Uint8Array(0)) })); });
+const sinkDir = async e => { const d = await S.dir.getDirectoryHandle(outDir(), { create: true }); const h = await d.getFileHandle(e.name, { create: true }); const w = await h.createWritable(); await w.write(e.text != null ? e.text : (e.bytes || new Uint8Array(0))); await w.close(); return outDir() + '/' + e.name; };
+function useSink() { if (!window.SWOut) return; if (S.emb && S.saveCap) SWOut.setSink(sinkExt); else if (!S.emb && S.dir) SWOut.setSink(sinkDir); else SWOut.setSink(null); }
 const PCJOB = new Map(); let pcSeq = 0;
 // 내 PC 로 풀기(VS Code 확장): .inp 를 확장에 넘기면 확장이 포트란 솔버(없으면 한 번 설치)로 풀고 .frd 를 돌려줌 — 대표님 12/16
 function pcSolve(inp, onStatus) { if (!S.emb || !postEmb) return Promise.resolve({ err: 'VS Code 확장 안에서만 내 PC 로 풀 수 있습니다' });
@@ -410,11 +453,12 @@ if (EMB) {
   addEventListener('message', async e => {
     if (e.source !== window.parent || !(/^vscode-webview:\/\//.test(String(e.origin)) || (navigator.webdriver && /[?&]swtest=1\b/.test(location.search))) || !e.data || e.data.sw !== 'swcad') return;
     const d = e.data;
-    if (d.op === 'run') { if (S.pend.length) { clearTimeout(S.flushT); await flushRec(); } S.file = d.name; chip('run'); S.manual = true; let res; try { res = await runText(String(d.text || ''), d.name); } finally { S.manual = false; }
+    if (d.op === 'run') { if (S.pend.length) { clearTimeout(S.flushT); await flushRec(); } S.file = d.name; chip('run'); S.manual = true; let res; try { res = await runText(String(d.text || ''), d.name, !!d.force); } finally { S.manual = false; }
       S.last = res; chip(res.ok ? 'ok' : 'err');
       let png = null; try { const b = await shot(); if (b) png = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); } catch (x) {}
       post({ op: 'result', name: d.name, seq: d.seq, res, png }); }
-    if (d.op === 'caps') S.pcCap = !!d.pcsolve;   // 확장 0.1.6+ 만 내 PC 풀기를 앎 (옛 확장이면 브라우저로)
+    if (d.op === 'caps') { S.pcCap = !!d.pcsolve; S.saveCap = !!d.save; useSink(); }   // 0.1.8+: save = .swcad 옆 <이름>_results/ 에 파일 쓰기
+    if (d.op === 'saved' && SAVEJOB.has(d.id)) { const j = SAVEJOB.get(d.id); SAVEJOB.delete(d.id); d.err ? j.no(new Error(d.err)) : j.ok(d.path || null); }   // 확장 0.1.6+ 만 내 PC 풀기를 앎 (옛 확장이면 브라우저로)
     if (d.op === 'pcsolve-status' && PCJOB.has(d.id)) { const j = PCJOB.get(d.id); if (j.onStatus) j.onStatus(d.text); }
     if (d.op === 'pcsolve-result' && PCJOB.has(d.id)) { const j = PCJOB.get(d.id); PCJOB.delete(d.id); j.ok(d.err ? { err: d.err } : { frd: d.frd, json: d.json, ms: d.ms }); }
     if (d.op === 'guide') { await modsReady; let rules = ''; try { rules = window.SWAIRules ? await SWAIRules.text() : ''; } catch (x) {} post({ op: 'guide', guide: guide('folder'), rules }); }
@@ -422,5 +466,5 @@ if (EMB) {
   (async () => { for (let k = 0; k < 1200 && !(window.SWWEB ? SWWEB.ready : true); k++) await sleep(100); await sleep(800); post({ op: 'ready', ver: (document.getElementById('ver') || {}).textContent || '' }); })();
 }
 
-window.SWCode = { pcSolve, canPc: () => !!(S.emb && S.pcCap), busy: () => !!(S.busy || S.running), modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: t => { S.manual = true; return runText(t).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
+window.SWCode = { pcSolve, canPc: () => !!(S.emb && S.pcCap), canSave: () => !!(window.SWOut && SWOut.sink()), outDir, plan: () => S.prev && { file: S.prev.file, lines: S.prev.lines.length }, busy: () => !!(S.busy || S.running), modsReady, reloadMods: loadMods, connect, stop, runNow: () => runFile(true), runText: (t, o) => { S.manual = true; return runText(t, undefined, !!(o && o.full)).finally(() => { S.manual = false; }); }, expand, calc, guide: k => guide(k || 'browser'), state: () => ({ on: S.on, file: S.file, last: S.last, folder: S.dir && S.dir.name, dirty: S.dirty, pending: S.pend.length }) };
 })();

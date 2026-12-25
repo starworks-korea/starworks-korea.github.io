@@ -182,7 +182,13 @@
     else if (t) { tries.push({ suggestedName: name, types: [{ description: t.desc, accept: { [t.mime]: t.exts } }] }); tries.push({ suggestedName: name, types: [{ description: t.desc, accept: { [t.mime]: [] } }] }); }
     tries.push({ suggestedName: name });
     for (let i = 0; i < tries.length; i++) { try { return await window.showSaveFilePicker(tries[i]); } catch (e) { if (!(e instanceof TypeError) || i === tries.length - 1) throw e; } } };
-  const download = (name, mime, data) => { const u8 = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data; if (!FS_OK) return dlAnchor(name, mime, u8);
+  // 12/25: 부르는 쪽마다 인자 순서가 달라(fem.js·swvideo.js 는 (name, u8), flow.js 는 (name, u8, mime)) 내용이 "undefined" 9바이트로 저장되던 것 → 순서를 알아서 맞춤
+  const dlArgs = (mime, data) => { const isData = x => x instanceof Uint8Array || x instanceof ArrayBuffer || ArrayBuffer.isView(x) || (typeof Blob !== 'undefined' && x instanceof Blob);
+    if (data === undefined && isData(mime)) return [null, mime]; if (isData(mime) && typeof data === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(data)) return [data, mime]; return [mime, data]; };
+  const toU8 = d => d instanceof Uint8Array ? d : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : d instanceof ArrayBuffer ? new Uint8Array(d) : d;
+  const download = async (name, mime0, data0) => { let [mime, data] = dlArgs(mime0, data0); if (typeof Blob !== 'undefined' && data instanceof Blob) data = new Uint8Array(await data.arrayBuffer());
+    if (data == null) throw new Error('download: ' + name + ' — 내용이 없습니다 (no data)');
+    const u8 = typeof data === 'string' ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : toU8(data); if (!FS_OK) return dlAnchor(name, mime, u8);
     const ask = Date.now() < ASKNEXT; ASKNEXT = 0;
     saveQ = saveQ.then(async () => { const key = String(name).toLowerCase(); let h = ask ? null : HANDLES.get(key);
       try { if (h) { await writeTo(h, u8); return say(L2('저장 (같은 파일에 덮어씀): ', 'Saved (overwritten): ') + h.name); }

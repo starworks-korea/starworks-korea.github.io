@@ -2,6 +2,7 @@
   "about": "AI guide pieces, one file per module. Each module thread keeps its own file up to date in the same commit as its code. Order below = order in the guide.",
   "modules": [
     "modeling",
+    "result",
     "mesh",
     "asm",
     "fem",
