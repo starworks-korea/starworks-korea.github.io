@@ -602,6 +602,7 @@ function libFromCard(c) {
   if (c.contact && num(c.contact.FS) != null) o.mu = +c.contact.FS;
   if (c.damping) { if (num(c.damping.ALPHA) != null) o.alpha = +c.damping.ALPHA; if (num(c.damping.BETA) != null) o.beta = +c.damping.BETA; }
   if (c.thermal && num(c.thermal.TC) != null) o.cond = +c.thermal.TC;
+  if (String(c.units || '').toUpperCase() === 'SI' && o.kind !== 'fluid') { if (o.rho != null) o.rho *= 1e-12; ['E', 'sy'].forEach(k => { if (o[k] != null && !(k === 'E' && md.startsWith('SW_03') && (c.params || {}).E == null)) o[k] = +(o[k] * 1e-6).toPrecision(6); }); }   // SI 카드(EOS·전자기 스레드) → mm-t-s-N-MPa
   Object.keys(o).forEach(k => { if (o[k] === undefined) delete o[k]; });
   return o;
 }
