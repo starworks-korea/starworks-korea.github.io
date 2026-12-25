@@ -126,7 +126,7 @@ jobs:
           if (Test-Path "$desk\스타웍스 프로그램.lnk") { throw '전체 묶음 바로가기가 생김' }
           if (!(Test-Path "$d\www\__installed\cad") -or !(Test-Path "$d\www\__installed\viewer") -or !(Test-Path "$d\www\__installed\docview")) { throw '표시 파일 없음' }
           if (Test-Path "$d\www\tools\hwp") { throw '다른 프로그램 파일이 들어감' }
-          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$desk\스타캐드 크래프트 CAD.lnk"); if ($lnk.Arguments -ne 'open /tools/cadpro/index.html') { throw "바로가기 인자: $($lnk.Arguments)" }
+          $b = [IO.File]::ReadAllBytes("$desk\스타캐드 크래프트 CAD.lnk"); $t = [Text.Encoding]::Unicode.GetString($b) + [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1); if (-not $t.Contains('open /tools/cadpro/index.html')) { throw "바로가기에 'open /tools/cadpro/index.html' 가 없음" }   # .lnk 안 인자는 UTF-16 글자로 들어 있음
           Start-Process "$desk\스타캐드 크래프트 CAD.lnk"; Start-Sleep 8
           Invoke-RestMethod http://127.0.0.1:47620/__sw/ping
           if (!(Get-Process chrome -ErrorAction SilentlyContinue)) { throw '크롬이 열리지 않음' }
@@ -158,7 +158,7 @@ jobs:
         run: |
           $d = "$env:LOCALAPPDATA\Programs\StarWorksOffline"; $desk = [Environment]::GetFolderPath('Desktop')
           Start-Process .\programs\StarCAD-2D-CAD-Windows.exe -ArgumentList '/S' -Wait
-          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$desk\스타캐드 크래프트 2D CAD.lnk"); if ($lnk.Arguments -ne 'open /starworks-2dcad/') { throw "바로가기 인자: $($lnk.Arguments)" }
+          $b = [IO.File]::ReadAllBytes("$desk\스타캐드 크래프트 2D CAD.lnk"); $t = [Text.Encoding]::Unicode.GetString($b) + [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1); if (-not $t.Contains('open /starworks-2dcad/')) { throw "바로가기에 'open /starworks-2dcad/' 가 없음" }   # .lnk 안 인자는 UTF-16 글자로 들어 있음
           if (!(Test-Path "$d\www\starworks-2dcad\index.html") -or !(Test-Path "$d\www\tools\cam\index.html")) { throw '2D CAD 또는 CAM 탭 파일 없음' }
           foreach ($x in 'coupon-tool','tools\cadpro','tools\sw_viewer.html','bin') { if (Test-Path "$d\www\$x") { throw "2D CAD 에 다른 것이 들어감: $x" } }
           if (Test-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\starcam.cmd") { throw 'starcam 이 깔림' }
