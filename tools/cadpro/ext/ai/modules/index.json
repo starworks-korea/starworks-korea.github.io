@@ -11,6 +11,7 @@
     "post",
     "steps",
     "topo",
+    "particle",
     "nonlinear",
     "mesh",
     "asm",

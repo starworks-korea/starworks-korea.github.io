@@ -657,11 +657,17 @@ const MATK = ['E', 'nu', 'rho', 'sy', 'mu', 'alpha', 'beta', 'visc', 'k', 'n', '
 const matOf = p => (MODEL.mats || []).find(m => m.name === (p && p.matRef));
 const matNew = base => { let n = base, i = 2; while ((MODEL.mats || []).some(m => m.name === n)) n = base + ' ' + i++; return n; };
 function matCopy(p, m) { p.matRef = m.name; p.mat = m.name; if (m.kind !== 'fluid') { p.E = +m.E || p.E; p.nu = m.nu != null && m.nu !== '' ? +m.nu : p.nu; } if (+m.rho > 0) p.rho = +m.rho; else delete p.rho; }
+function matSyncLib(nm, p) {   // 12/25 V233.134: 파트 재질 이름 → 목록 값. 이름·카드 별칭·옛 기본값(카드에 가려진 것) 순으로 찾되 E·ν 가 같을 때만
+  //   (기본 파트 'Steel' E 210000 은 카드 STL-SS400(별칭 Steel, E 206000)과 E 가 달라 σy 가 빠졌음 → 옛 기본값 Steel σy 250 으로. 사용자가 E·ν 를 고친 재질은 어느 것과도 안 맞아 값 그대로)
+  const same = x => x && x.kind !== 'fluid' && +x.E === +p.E && +x.nu === +p.nu;
+  const C = [MATLIB.find(x => x.name === nm), matLibFind(nm), MATLIB_OLD.find(x => x.name === nm)];
+  const lib = C.find(same); return lib ? JSON.parse(JSON.stringify(lib)) : null;
+}
 function matSync() {   // 옛 모델·옛 명령(fem material)으로 생긴 파트 재질도 소재 목록에
   if (!MODEL.mats) MODEL.mats = [];
   MODEL.parts.forEach(p => { if (matOf(p)) return; const nm = p.mat || ('E' + p.E);
     let m = MODEL.mats.find(x => x.name === nm && +x.E === +p.E && +x.nu === +p.nu);
-    if (!m) { const lib = MATLIB.find(x => x.name === nm && +x.E === +p.E && +x.nu === +p.nu); m = Object.assign({}, lib || { kind: 'solid', E: +p.E, nu: +p.nu }, { name: MODEL.mats.some(x => x.name === nm) ? matNew(nm) : nm }); if (+p.rho > 0) m.rho = +p.rho; MODEL.mats.push(m); }
+    if (!m) { const lib = matSyncLib(nm, p); m = Object.assign({}, lib || { kind: 'solid', E: +p.E, nu: +p.nu }, { name: MODEL.mats.some(x => x.name === nm) ? matNew(nm) : nm }); if (+p.rho > 0) m.rho = +p.rho; MODEL.mats.push(m); }
     matCopy(p, m); });
 }
 function matDefine(o) {   // o: {name, lib, kind, E, nu, …} — 있으면 고치고 없으면 만듦
