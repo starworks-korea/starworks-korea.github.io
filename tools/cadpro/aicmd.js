@@ -514,16 +514,25 @@
 
   // ---------------------------------------------------------------- 기록 칸 (상태줄 명령 칸 위로 펼침)
   const css = document.createElement('style');
-  css.textContent = '#swcmdlog{position:fixed;right:16px;bottom:26px;width:min(560px,calc(100vw - 32px));max-height:40vh;overflow:auto;z-index:60;background:var(--field,#fff);color:var(--ink,#0f172a);' +
+  css.textContent = '#swcmdlog{position:fixed;right:16px;bottom:26px;width:min(900px,calc(100vw - 32px));max-height:40vh;overflow:auto;z-index:60;background:var(--field,#fff);color:var(--ink,#0f172a);' +
     'border:1px solid var(--line,#b9c4d6);box-shadow:0 4px 14px rgba(15,23,42,.18);font:12px/1.45 var(--mono,monospace);padding:4px 8px 6px;white-space:pre-wrap;user-select:text;-webkit-user-select:text}' +
     '#swcmdlog[hidden]{display:none}#swcmdlog .ok{color:var(--ok,#16a34a)}#swcmdlog .er{color:var(--cancel,#dc2626)}#swcmdlog .in{color:var(--ink-2,#475569)}' +
     '#swcmdlog .hd{display:flex;justify-content:space-between;font:11px var(--ui,sans-serif);color:var(--ink-2,#475569);border-bottom:1px solid var(--line,#b9c4d6);margin-bottom:3px;position:sticky;top:-4px;background:inherit}' +
-    '#swcmdlog .hd button{border:0;background:none;cursor:pointer;padding:0 4px}';
+    '#swcmdlog .hd button{border:0;background:none;cursor:pointer;padding:0 4px}' +
+    // 12/25 대표님 "커맨드 창이 모델을 가린다 — 평소엔 한 줄로 쭉, 누르면 전체를 크게": 기본 = 한 줄(.mini), 누르면 펼침
+    '#swcmdlog:not(.mini){max-height:60vh}' +
+    '#swcmdlog.mini{max-height:none;overflow:hidden;white-space:nowrap;padding:2px 96px 2px 8px;background:rgba(255,255,255,.82);box-shadow:0 1px 4px rgba(15,23,42,.15);cursor:pointer;line-height:18px}' +
+    '#swcmdlog.mini>div:not(.hd):not(:last-child){display:none}#swcmdlog.mini>div:not(.hd){overflow:hidden;text-overflow:ellipsis}' +
+    '#swcmdlog.mini .in::after{content:"  →";color:var(--ink-2,#475569)}' +
+    '#swcmdlog.mini .hd{position:absolute;right:2px;top:2px;border:0;margin:0;background:transparent}#swcmdlog.mini .hd>span:first-child,#swcmdlog.mini .hd [data-c],#swcmdlog.mini .hd [data-k]{display:none}' +
+    '#swcmdlog.mini>.hd:last-child>span:first-child{display:inline;position:static}#swcmdlog .hd [data-e]{color:#0070C0;font-weight:600}';
   document.head.append(css);
   const box = document.createElement('div'); box.id = 'swcmdlog'; box.hidden = true; box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'polite');
   box.setAttribute('aria-label', 'Command Terminal'); document.body.append(box);
-  const head = () => `<div class="hd"><span>${T('커맨드 터미널 · help = 명령 목록', 'Command Terminal · help = list')}</span><span><button title="${T('고른 글(없으면 전체)을 복사', 'Copy selection (or all)')}" data-c>${T('복사', 'Copy')}</button><button title="${T('비우기', 'Clear')}" data-k>${T('비우기', 'Clear')}</button><button title="${T('닫기', 'Close')}" data-x>×</button></span></div>`;
-  box.innerHTML = head();
+  let mini = true; try { mini = localStorage.getItem('swcmd.mini') !== '0'; } catch (e) {}
+  const setMini = v => { mini = !!v; box.classList.toggle('mini', mini); try { localStorage.setItem('swcmd.mini', mini ? '1' : '0'); } catch (e) {} const b = box.querySelector('[data-e]'); if (b) b.textContent = mini ? T('▴ 전체', '▴ Expand') : T('▾ 한 줄', '▾ One line'); box.scrollTop = box.scrollHeight; };
+  const head = () => `<div class="hd"><span>${T('커맨드 터미널 · help = 명령 목록', 'Command Terminal · help = list')}</span><span><button title="${T('한 줄 ↔ 전체 보기', 'One line ↔ full view')}" data-e>${mini ? T('▴ 전체', '▴ Expand') : T('▾ 한 줄', '▾ One line')}</button><button title="${T('고른 글(없으면 전체)을 복사', 'Copy selection (or all)')}" data-c>${T('복사', 'Copy')}</button><button title="${T('비우기', 'Clear')}" data-k>${T('비우기', 'Clear')}</button><button title="${T('닫기', 'Close')}" data-x>×</button></span></div>`;
+  box.innerHTML = head(); box.classList.toggle('mini', mini);
   // 12/16 대표님 "커맨드 글 복사가 안 된다": 3D 화면의 마우스·글쇠 처리에 먹히지 않게 막고, 복사 단추·Ctrl+C 를 직접 처리(VS Code 창 안에서도)
   box.tabIndex = 0;
   const copyText = async t => { let ok = false;
@@ -538,6 +547,8 @@
   box.addEventListener('keydown', e => { e.stopPropagation(); if ((e.ctrlKey || e.metaKey) && /^[cC]$/.test(e.key)) { const t = selIn(); if (t) { e.preventDefault(); copyText(t); } }
     else if ((e.ctrlKey || e.metaKey) && /^[aA]$/.test(e.key)) { e.preventDefault(); const r = document.createRange(); r.selectNodeContents(box); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } });
   box.addEventListener('click', async e => { if (e.target.closest('[data-x]')) box.hidden = true;
+    else if (e.target.closest('[data-e]')) setMini(!mini);
+    else if (mini) { if (!selIn()) setMini(false); }
     else if (e.target.closest('[data-k]')) { while (box.children.length > 1) box.lastChild.remove(); }
     else if (e.target.closest('[data-c]')) { const b = e.target.closest('[data-c]'), t = selIn() || bodyText(); const ok = await copyText(t); b.textContent = ok ? T('복사됨', 'Copied') : T('복사 실패', 'Failed'); setTimeout(() => { b.textContent = T('복사', 'Copy'); }, 1200); } });
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -547,7 +558,7 @@
     d.innerHTML = `<span class="in">&gt; ${esc(r.line)}</span>\n<span class="${r.ok ? 'ok' : 'er'}">${r.ok ? 'OK ' : 'ERR '}${esc(r.msg)}${r.created && r.created.length ? '  [+ ' + esc(r.created.join(', ')) + ']' : ''}</span>`;
     box.append(d); while (box.children.length > 41) box.children[1].remove();
     // help(목록)은 맨 위(작업별 첫 명령)가 보이게 그 줄의 처음으로, 나머지는 맨 아래로
-    if (/^\s*(help|도움말)\s*$/i.test(r.line || '')) box.scrollTop = d.offsetTop - 22; else box.scrollTop = box.scrollHeight;
+    if (/^\s*(help|도움말)\s*$/i.test(r.line || '')) { if (mini) setMini(false); box.scrollTop = d.offsetTop - 22; } else box.scrollTop = box.scrollHeight;
   };
   addEventListener('sw-lang', () => { const h = box.querySelector('.hd'); if (h) h.outerHTML = head(); });
 
