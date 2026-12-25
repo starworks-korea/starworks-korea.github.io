@@ -48,6 +48,8 @@ const tests = {
     const dwg = path.join(shots, '시험.dwg');
     fs.writeFileSync(dwg, Buffer.from(r, 'base64'));
     if (fs.readFileSync(dwg).subarray(0, 6).toString() !== 'AC1032') throw new Error('DWG 저장 결과가 다름');
+    // 2D CAD 만 깐 설치판에는 뷰어가 없음: 그때는 저장까지만 확인
+    if (!(await p.request.head(origin + '/tools/sw_viewer.html')).ok()) return 'DWG 저장 (뷰어 없음)';
     await p.goto(origin + '/tools/sw_viewer.html');
     await p.locator('input[type=file]').first().setInputFiles(dwg);
     await p.getByText('DWG 2018').first().waitFor({ timeout: 60000 });
