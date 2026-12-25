@@ -55,6 +55,7 @@ PRODUCTS = [  # (띠 글자, 띠 색, 출력 폴더(루트 기준), 파일 앞�
     ("MS→한글", "#2563EB", None, "convert"),                    # 워드→한글 변환기 (파랑) — 2026-11-29, 글꼴에 맑은 고딕 필요
     ("SPECIMEN", "#0D9488", None, "coupon"),                   # 시편 주문 (청록) — 2026-11-29
     ("2D CAD", "#0369A1", None, "cad2d"),                      # 2D CAD (진한 하늘) — 2026-12-25
+    ("2D|CAM", "#0369A1|#F97316", None, "cam2d"),              # 2D CAD CAM (왼쪽 2D CAD 하늘 + 오른쪽 CAM 주황) — 2026-12-25 대표 지시: 2D CAD 옆에 따로
     ("CAD-PRO", "#FACC15", None, "cadpro"),                    # 예약 (금색 띠 + 남색 글자) — 2026-11-28 안티그래비티에서 개발 중
 ]
 TEXT_COLOR = {"CAD-PRO": NAVY}   # 띠 글자색 (없으면 흰색) — CAD-PRO 는 금색 띠라 남색 글자로 CAD 와 확실히 구분
@@ -81,6 +82,11 @@ def product_icon(label="CAD", color="#0EA5E9", rx=92, k=1.0):
         fs = min(band * 0.8 * 0.66, bw * 0.84 / (n * 0.80))
         ty = by + band * 0.8 * 0.74 if n <= 3 else by + band * 0.8 / 2 + fs * 0.36   # 3글자(CAD)는 예전 위치 그대로
     text = f'<text x="256" y="{ty:.1f}" text-anchor="middle" font-family="Arial, Helvetica, \'Malgun Gothic\', sans-serif" font-weight="900" font-size="{fs:.1f}" letter-spacing="{fs * 0.08:.1f}" fill="{TEXT_COLOR.get(label, "#FFFFFF")}">{label}</text>'
+    if "|" in label and rx:   # 띠를 두 색으로 나눔 (둥근 아이콘만)
+        (l1, l2), (c1, c2), cut, fs = label.split("|"), color.split("|"), 196, 74
+        bandsvg = (f'<g clip-path="url(#c)"><rect x="0" y="{by:.1f}" width="{cut}" height="{512 - by:.1f}" fill="{c1}"/>'
+                   f'<rect x="{cut}" y="{by:.1f}" width="{512 - cut}" height="{512 - by:.1f}" fill="{c2}"/></g>')
+        text = "".join(f'<text x="{x}" y="{ty:.1f}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="{fs}" letter-spacing="4" fill="#FFFFFF">{t}</text>' for t, x in ((l1, 106), (l2, 346)))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>{clip}</defs>'
             f'<rect width="512" height="512" rx="{rx}" fill="{NAVY}"/>{body}{bandsvg}{text}</svg>')
 
