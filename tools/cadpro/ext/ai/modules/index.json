@@ -3,6 +3,7 @@
   "modules": [
     "workdir",
     "modeling",
+    "subd",
     "photo",
     "result",
     "apdl",
