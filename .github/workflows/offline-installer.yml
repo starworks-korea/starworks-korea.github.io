@@ -142,14 +142,17 @@ jobs:
           installer -showChoicesXML -pkg StarWorks-Offline-Mac.pkg -target / | grep -A1 choiceIdentifier | grep string
       - name: 아이콘을 누른 것처럼 열기 (크롬이 뜨는지, 두 번 눌러도 되는지)
         run: |
-          open "/Applications/스타웍스 프로그램.app"; sleep 10
+          APP="/Applications/스타웍스 프로그램.app"
+          chrome() { pgrep -x "Google Chrome" >/dev/null; }
+          up() { for i in $(seq 30); do chrome && return 0; sleep 1; done; return 1; }
+          down() { pkill -x "Google Chrome" || true; for i in $(seq 30); do chrome || return 0; sleep 1; done; pkill -9 -x "Google Chrome"; sleep 2; }
+          why() { echo "$1"; ps -axo pid,ppid,pgid,etime,command | grep -iE "starworks|MacOS/Google Chrome$" | grep -v grep; lsappinfo list | grep -iA6 starworks || true; exit 1; }
+          open "$APP"; up || why "크롬이 열리지 않음"
           curl -fsS http://127.0.0.1:47620/__sw/ping
-          pgrep -f "Google Chrome" >/dev/null || { echo "크롬이 열리지 않음"; exit 1; }
-          pkill -f "Google Chrome" || true; sleep 2
-          open "/Applications/스타웍스 프로그램.app"; sleep 6
-          pgrep -f "Google Chrome" >/dev/null || { echo "두 번째에 크롬이 열리지 않음"; exit 1; }
-          pkill -f "Google Chrome" || true
-          [ "$(pgrep -f 'MacOS/starworks serve' | wc -l)" -eq 1 ]
+          down; sleep 5
+          open "$APP"; up || why "두 번째에 크롬이 열리지 않음"
+          down
+          [ "$(pgrep -f 'MacOS/starworks serve' | wc -l)" -eq 1 ] || why "서버가 하나가 아님"
       - name: 외부 연결을 끊고 프로그램별 시험
         run: |
           cd _offline; npm i --no-save --silent "$PW"
