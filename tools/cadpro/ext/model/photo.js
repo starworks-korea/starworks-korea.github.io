@@ -15,13 +15,39 @@ const tell = m => { if (typeof window.say === 'function') say(m); };
 const $q = s => document.querySelector(s);
 const r3 = v => Math.round(v * 1000) / 1000;
 const BASIS = { XY: { h: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] }, YZ: { h: [0, 1, 0], v: [0, 0, 1], n: [1, 0, 0] }, ZX: { h: [0, 0, 1], v: [1, 0, 0], n: [0, 1, 0] } };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+const baseFrame = k => ({ o: [0, 0, 0], u: BASIS[k].h, v: BASIS[k].v, n: BASIS[k].n });
+/* 만든 평면(Plane.1·Offset·GSD Plane): 엔진이 {t:'planes'} 에 nativePlanes([{id,name,o,n,u}]) 로 알려 줌 (V233.109). v = n × u (link.rs 평면 고르기와 같음) */
+let PLANES = [], planesAt = 0, planesWait = [];
+const mkFrame = q => { const n = unit(q.n), u = unit(q.u); return { o: q.o, n, u, v: cross(n, u) }; };
+const isOrigin = nm => /^(xy|yz|zx) ?plane$/i.test(String(nm || ''));
+window.nativePlanes = list => { PLANES = (Array.isArray(list) ? list : []).filter(q => q && q.o && q.n && q.u); planesAt = Date.now();
+  let ch = false; P.forEach(p => { if (BASIS[p.plane]) return; const q = PLANES.find(x => x.id === p.pid) || PLANES.find(x => x.name === p.plane); if (q) { const f = mkFrame(q); if (JSON.stringify(f) !== JSON.stringify(p.fr) || p.plane !== q.name) { p.fr = f; p.plane = q.name; p.pid = q.id; ch = true; } } });
+  const w = planesWait; planesWait = []; w.forEach(f => f()); if (ch) changed(); else if (PAN) panel(); };
+const askPlanes = () => new Promise(ok => { planesWait.push(ok); try { SW.send({ t: 'planes' }); } catch (e) { } setTimeout(ok, 1500); });
+const frameOf = p => BASIS[p.plane] ? baseFrame(p.plane) : (p.fr || null);
+/* 지금 스케치의 자리: frame(열 우선 4×4, 스케치 → 문서)이 있으면 그것, 없으면 기준 평면 + z */
+const skFrame = () => { const s = window.SWSketchNow && SWSketchNow(); if (!s) return null; const M = s.frame;
+  if (Array.isArray(M) && M.length === 16) { const u = unit([M[0], M[1], M[2]]), v = unit([M[4], M[5], M[6]]); return { o: [M[12], M[13], M[14]], u, v, n: unit(cross(u, v)) }; }
+  const B = BASIS[s.plane] || BASIS.XY, z = +s.z || 0; return { o: B.n.map(x => x * z), u: B.h, v: B.v, n: B.n }; };
+/* 평면 이름 → {plane, pid, fr} (XY·YZ·ZX 는 기준, 그 밖은 엔진이 알려 준 평면 이름) */
+const resolvePlane = nm => { const b = normPlane(nm); if (b && /^[xyz]{2}$/i.test(String(nm).replace(/[^a-z]/gi, ''))) return { plane: b };
+  const q = PLANES.find(x => x.name.toLowerCase() === String(nm).toLowerCase()); if (q && !isOrigin(q.name)) return { plane: q.name, pid: q.id, fr: mkFrame(q) }; return null; };
+/* 지금 스케치가 놓인 평면: 기준 평면이면 그 이름, 만든 평면이면 엔진 목록에서 같은 자리를 찾음, 못 찾으면 그 자리 그대로(Custom) */
+const skPlane = () => { const s = inSk() && SWSketchNow(); if (!s) return { plane: 'XY' }; const sf = skFrame();
+  if (!Array.isArray(s.frame) && !(+s.z)) return { plane: BASIS[s.plane] ? s.plane : 'XY' };
+  const q = PLANES.find(x => !isOrigin(x.name) && Math.abs(dot(unit(x.n), sf.n)) > 0.9999 && Math.abs(dot(sub(x.o, sf.o), sf.n)) < 1e-3);
+  if (q) { const f = mkFrame(q); return { plane: q.name, pid: q.id, fr: f }; }
+  return { plane: 'Custom', fr: sf }; };
+const planeNames = () => ['XY', 'YZ', 'ZX'].concat(PLANES.filter(q => !isOrigin(q.name)).map(q => q.name));
 const normPlane = s => { const p = String(s || 'XY').toUpperCase().replace(/[^XYZ]/g, ''); return p === 'YX' ? 'XY' : p === 'ZY' ? 'YZ' : p === 'XZ' ? 'ZX' : BASIS[p] ? p : null; };
 
 /* ── 사진 목록 ── {id,name,plane,off,cx,cy,w,rot,op,flip,show,iw,ih,url} (w = 가로 mm, 세로 = w·ih/iw) */
 const P = []; let CUR = null; const IMG = new Map();
 const cur = () => P.find(p => p.id === CUR) || P[P.length - 1] || null;
 const hmm = p => p.w * p.ih / p.iw;
-const pub = p => ({ id: p.id, name: p.name, plane: p.plane, off: r3(p.off), cx: r3(p.cx), cy: r3(p.cy), w: r3(p.w), h: r3(hmm(p)), rot: r3(p.rot), op: p.op, flip: !!p.flip, show: !!p.show, px: [p.iw, p.ih], current: p.id === (cur() || {}).id });
+const pub = p => ({ id: p.id, name: p.name, plane: p.plane, frame: BASIS[p.plane] || !p.fr ? undefined : { o: p.fr.o.map(r3), n: p.fr.n.map(r3), u: p.fr.u.map(r3) }, off: r3(p.off), cx: r3(p.cx), cy: r3(p.cy), w: r3(p.w), h: r3(hmm(p)), rot: r3(p.rot), op: p.op, flip: !!p.flip, show: !!p.show, px: [p.iw, p.ih], current: p.id === (cur() || {}).id });
 const imgOf = p => { let i = IMG.get(p.id); if (!i) { i = new Image(); i.onload = () => redraw(); i.src = p.url; IMG.set(p.id, i); } return i.complete && i.naturalWidth ? i : null; };
 
 /* ── 저장: 이 컴퓨터 브라우저 안(IndexedDB) ── */
@@ -41,8 +67,8 @@ const toUrl = (name, u8) => new Promise((ok, no) => { const ext = String(name).s
 const sizeOf = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok([i.naturalWidth || 1, i.naturalHeight || 1, i]); i.onerror = () => no(new Error(T('그림을 읽지 못했습니다', 'could not decode the image'))); i.src = url; });
 async function add(name, u8, o) {
   o = o || {}; const url = await toUrl(name, u8); const [iw, ih, im] = await sizeOf(url);
-  const plane = normPlane(o.plane) || 'XY', w = o.w > 0 ? +o.w : o.h > 0 ? o.h * iw / ih : 200;
-  const p = { id: newId(), name: String(name).split(/[\\/]/).pop(), plane, off: +o.off || 0, cx: +o.cx || 0, cy: +o.cy || 0, w, rot: +o.rot || 0, op: o.op != null ? Math.max(0.05, Math.min(1, +o.op)) : 0.6, flip: !!o.flip, show: true, iw, ih, url };
+  const pl = o.pl || resolvePlane(o.plane || 'XY') || { plane: 'XY' }, plane = pl.plane, w = o.w > 0 ? +o.w : o.h > 0 ? o.h * iw / ih : 200;
+  const p = { id: newId(), name: String(name).split(/[\\/]/).pop(), plane, pid: pl.pid, fr: pl.fr, off: +o.off || 0, cx: +o.cx || 0, cy: +o.cy || 0, w, rot: +o.rot || 0, op: o.op != null ? Math.max(0.05, Math.min(1, +o.op)) : 0.6, flip: !!o.flip, show: true, iw, ih, url };
   IMG.set(p.id, im); P.push(p); CUR = p.id; changed(); return p;
 }
 async function addFromFolder(file, o) {
@@ -55,7 +81,11 @@ async function addFromFolder(file, o) {
 const toPlane = (p, u, v) => { const k = p.w / p.iw, a = p.rot * Math.PI / 180, x = (u - p.iw / 2) * k * (p.flip ? -1 : 1), y = -(v - p.ih / 2) * k;
   return [p.cx + x * Math.cos(a) - y * Math.sin(a), p.cy + x * Math.sin(a) + y * Math.cos(a)]; };
 const inside = (p, q) => { const a = -p.rot * Math.PI / 180, dx = q[0] - p.cx, dy = q[1] - p.cy, x = dx * Math.cos(a) - dy * Math.sin(a), y = dx * Math.sin(a) + dy * Math.cos(a); return Math.abs(x) <= p.w / 2 && Math.abs(y) <= hmm(p) / 2; };
-const world = (p, h, v) => { const B = BASIS[p.plane]; return [0, 1, 2].map(i => B.n[i] * p.off + B.h[i] * h + B.v[i] * v); };
+const world = (p, h, v) => { const F = frameOf(p); if (!F) return null; return [0, 1, 2].map(i => F.o[i] + F.n[i] * p.off + F.u[i] * h + F.v[i] * v); };
+/* 사진 평면 H,V ↔ 지금 스케치 x,y (두 평면이 나란할 때) */
+const toSk = (p, q, sf) => { const w = world(p, q[0], q[1]); if (!w || !sf) return null; const d = sub(w, sf.o); return [dot(d, sf.u), dot(d, sf.v)]; };
+const fromSk = (p, q, sf) => { const F = frameOf(p); if (!F || !sf) return null; const w = [0, 1, 2].map(i => sf.o[i] + sf.u[i] * q[0] + sf.v[i] * q[1]), d = sub(w, F.o); return [dot(d, F.u), dot(d, F.v)]; };
+const parallel = (p, sf) => { const F = frameOf(p); return !!(F && sf && Math.abs(dot(F.n, sf.n)) > 0.9999); };
 
 /* 두 점 → 두 점 (닮음 변환: 옮기기·돌리기·크기) — 사진의 a,b 가 a2,b2 로 */
 function match(p, a, b, a2, b2) {
@@ -77,15 +107,17 @@ const rotAt = (p, q, deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), s
 /* ── 그리기: 스케치 (sketch.js draw2d 가 바탕을 칠한 뒤 부름) ── */
 const inSk = () => !!(window.SWSketchNow && SWSketchNow() && SW.state && (SW.state() || {}).wb === 'sk' && !window.SWSketchHost);
 function drawSketch(g, v) {
-  if (!v || v.tilt) return;
-  P.forEach(p => { if (!p.show || p.plane !== v.plane) return; const im = imgOf(p); if (!im) return;
-    g.save(); g.globalAlpha = p.op; g.translate(v.X(p.cx), v.Y(p.cy)); g.rotate(-p.rot * Math.PI / 180); const k = p.w * v.s / p.iw; g.scale(p.flip ? -k : k, k); g.drawImage(im, -p.iw / 2, -p.ih / 2); g.restore();
-    if (p.id === (cur() || {}).id && MODE) { g.save(); g.strokeStyle = '#ff9838'; g.setLineDash([6, 4]); g.lineWidth = 1.2; const c = [[0, 0], [p.iw, 0], [p.iw, p.ih], [0, p.ih]].map(q => toPlane(p, q[0], q[1])); g.beginPath(); c.forEach((q, i) => i ? g.lineTo(v.X(q[0]), v.Y(q[1])) : g.moveTo(v.X(q[0]), v.Y(q[1]))); g.closePath(); g.stroke(); g.restore(); }
+  const sf = skFrame(); if (!v || !sf) return;
+  const S = q => q && [v.X(q[0]), v.Y(q[1])];
+  P.forEach(p => { if (!p.show || !parallel(p, sf)) return; const im = imgOf(p); if (!im) return;
+    const c0 = S(toSk(p, toPlane(p, 0, 0), sf)), c1 = S(toSk(p, toPlane(p, p.iw, 0), sf)), c3 = S(toSk(p, toPlane(p, 0, p.ih), sf)); if (!c0 || !c1 || !c3) return;
+    g.save(); g.globalAlpha = p.op; g.transform((c1[0] - c0[0]) / p.iw, (c1[1] - c0[1]) / p.iw, (c3[0] - c0[0]) / p.ih, (c3[1] - c0[1]) / p.ih, c0[0], c0[1]); g.drawImage(im, 0, 0); g.restore();
+    if (p.id === (cur() || {}).id && MODE) { g.save(); g.strokeStyle = '#ff9838'; g.setLineDash([6, 4]); g.lineWidth = 1.2; const c = [[0, 0], [p.iw, 0], [p.iw, p.ih], [0, p.ih]].map(q => S(toSk(p, toPlane(p, q[0], q[1]), sf))); g.beginPath(); c.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); g.restore(); }
   });
-  drawMarks(g, q => [v.X(q[0]), v.Y(q[1])], v.plane);
+  const pk = PICK && P.find(x => x.id === PICK.id); if (pk && parallel(pk, sf)) drawMarks(g, q => S(toSk(pk, q, sf)));
 }
-function drawMarks(g, scr, plane) {
-  if (!PICK || !PICK.pts.length) return; const p = P.find(x => x.id === PICK.id); if (!p || p.plane !== plane) return;
+function drawMarks(g, scr) {
+  if (!PICK || !PICK.pts.length) return;
   g.save(); PICK.pts.forEach((q, i) => { const s = scr(q); if (!s) return; g.fillStyle = i < 2 ? '#ff9838' : '#3dff7a'; g.fillRect(s[0] - 4, s[1] - 4, 8, 8); g.fillStyle = '#fff'; g.font = '12px sans-serif'; g.fillText(['A', 'B', "A'", "B'"][i], s[0] + 6, s[1] - 6); });
   if (PICK.pts.length >= 2) { const a = scr(PICK.pts[0]), b = scr(PICK.pts[1]); if (a && b) { g.strokeStyle = '#ff9838'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } }
   g.restore();
@@ -104,9 +136,9 @@ const proj = q => { if (!CAM) return null; const { eye, f, s, u, fov } = basis()
   const x = (d[0] * s[0] + d[1] * s[1] + d[2] * s[2]) / (z * th * asp), y = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * th); return [(x * 0.5 + 0.5) * r.width, (0.5 - y * 0.5) * r.height]; };
 /* 화면 자리 → 그 사진 평면 위 H·V (마우스로 옮기기·찍기) */
 const rayPlane = (p, sx, sy) => { if (!CAM) return null; const { eye, f, s, u, fov } = basis(), r = viewBox(), th = Math.tan(fov / 2), asp = r.width / Math.max(1, r.height);
-  const nx = (sx / r.width) * 2 - 1, ny = 1 - (sy / r.height) * 2, d = [0, 1, 2].map(i => f[i] + s[i] * nx * th * asp + u[i] * ny * th), B = BASIS[p.plane];
-  const dn = d[0] * B.n[0] + d[1] * B.n[1] + d[2] * B.n[2]; if (Math.abs(dn) < 1e-9) return null; const tt = (p.off - (eye[0] * B.n[0] + eye[1] * B.n[1] + eye[2] * B.n[2])) / dn; if (tt <= 0) return null;
-  const w = [0, 1, 2].map(i => eye[i] + d[i] * tt); return [w[0] * B.h[0] + w[1] * B.h[1] + w[2] * B.h[2], w[0] * B.v[0] + w[1] * B.v[1] + w[2] * B.v[2]]; };
+  const nx = (sx / r.width) * 2 - 1, ny = 1 - (sy / r.height) * 2, d = [0, 1, 2].map(i => f[i] + s[i] * nx * th * asp + u[i] * ny * th), F = frameOf(p); if (!F) return null;
+  const o = F.o.map((x, i) => x + F.n[i] * p.off), dn = dot(d, F.n); if (Math.abs(dn) < 1e-9) return null; const tt = dot(sub(o, eye), F.n) / dn; if (tt <= 0) return null;
+  const w = [0, 1, 2].map(i => eye[i] + d[i] * tt), q = sub(w, F.o); return [dot(q, F.u), dot(q, F.v)]; };
 let OV = null;
 const ovOn = () => { if (OV && OV.isConnected) return; const view = $q('#view'); if (!view) return; OV = document.createElement('canvas'); OV.id = 'swphoto-ov';
   OV.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2'; const tree = $q('#tree'); view.insertBefore(OV, tree && tree.parentElement === view ? tree : null);
@@ -130,33 +162,35 @@ function draw3d() {
   if (OV.width !== Math.round(r.width * dpr) || OV.height !== Math.round(r.height * dpr)) { OV.width = Math.round(r.width * dpr); OV.height = Math.round(r.height * dpr); }
   const g = OV.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height);
   vis.forEach(p => { const im = imgOf(p); if (!im) return; g.globalAlpha = p.op;
-    const G = []; for (let j = 0; j <= NCELL; j++) { G.push([]); for (let i = 0; i <= NCELL; i++) { const u = p.iw * i / NCELL, v = p.ih * j / NCELL, q = toPlane(p, u, v); G[j].push({ t: [u, v], s: proj(world(p, q[0], q[1])) }); } }
+    const G = []; for (let j = 0; j <= NCELL; j++) { G.push([]); for (let i = 0; i <= NCELL; i++) { const u = p.iw * i / NCELL, v = p.ih * j / NCELL, q = toPlane(p, u, v), w = world(p, q[0], q[1]); G[j].push({ t: [u, v], s: w && proj(w) }); } }
     for (let j = 0; j < NCELL; j++) for (let i = 0; i < NCELL; i++) { const A = G[j][i], B = G[j][i + 1], C = G[j + 1][i + 1], D = G[j + 1][i]; if (!A.s || !B.s || !C.s || !D.s) continue;
       tri(g, im, A.s, B.s, C.s, A.t, B.t, C.t); tri(g, im, A.s, C.s, D.s, A.t, C.t, D.t); }
     g.globalAlpha = 1;
-    if (p.id === (cur() || {}).id && MODE) { const c = [[0, 0], [p.iw, 0], [p.iw, p.ih], [0, p.ih]].map(q => { const h = toPlane(p, q[0], q[1]); return proj(world(p, h[0], h[1])); });
+    if (p.id === (cur() || {}).id && MODE) { const c = [[0, 0], [p.iw, 0], [p.iw, p.ih], [0, p.ih]].map(q => { const h = toPlane(p, q[0], q[1]), w = world(p, h[0], h[1]); return w && proj(w); });
       if (c.every(Boolean)) { g.strokeStyle = '#ff9838'; g.setLineDash([6, 4]); g.beginPath(); c.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); g.setLineDash([]); } }
   });
-  const p = PICK && P.find(x => x.id === PICK.id); if (p) drawMarks(g, q => proj(world(p, q[0], q[1])), p.plane);
+  const p = PICK && P.find(x => x.id === PICK.id); if (p) drawMarks(g, q => { const w = world(p, q[0], q[1]); return w && proj(w); });
 }
 function redraw() { if (inSk()) { if (typeof window.draw2d === 'function') window.draw2d(); } draw3d(); }
-if (SW.onState) SW.onState(() => draw3d());   // 스케치에 들어가면 겹 캔버스를 걷음(스케치는 자기 바탕에 그림)
+if (SW.onState) SW.onState(() => draw3d());
+// 만든 평면을 고치면 자리가 바뀌므로, 그런 평면에 깔린 사진이 있으면 가끔(3초) 평면 자리를 다시 물음
+if (SW.onState) SW.onState(() => { if (Date.now() - planesAt > 3000 && P.some(p => p.show && !BASIS[p.plane] && p.pid != null)) { planesAt = Date.now(); try { SW.send({ t: 'planes' }); } catch (e) { } } });   // 스케치에 들어가면 겹 캔버스를 걷음(스케치는 자기 바탕에 그림)
 
 /* ── 마우스: 옮기기(edit) · 두 점 찍기(pick) ── */
 let MODE = null;          // 'edit' | 'pick'
 let PICK = null;          // {id, kind:'match'|'calib', len, pts:[]}
 const cvEl = () => $q('#cv');
-const evPlane = (p, e) => { const c = cvEl(); if (!c) return null; const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  if (inSk()) { const v = window.skView && skView(); if (!v || !v.s) return null; return [(x - v.ox) / v.s, -(y - v.oy) / v.s]; }
+const evPlane = (p, e, snap) => { const c = cvEl(); if (!c) return null; const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (inSk()) { const v = window.skView && skView(), sf = skFrame(); if (!v || !v.s || !parallel(p, sf)) return null; let q = [(x - v.ox) / v.s, -(y - v.oy) / v.s]; if (snap) q = snapSk(q); return fromSk(p, q, sf); }
   const rv = viewBox(); return rayPlane(p, e.clientX - rv.left, e.clientY - rv.top); };
 const snapSk = q => { const s = window.SWSketchNow && SWSketchNow(), v = window.skView && skView(); if (!inSk() || !s || !v) return q; let best = null, bd = 13 / v.s;
   (s.pts || []).forEach(pt => { const d = Math.hypot(pt.p[0] - q[0], pt.p[1] - q[1]); if (d < bd) { bd = d; best = [pt.p[0], pt.p[1]]; } }); return best || q; };
 let drag = null;
 const own = e => e.target === cvEl() && MODE && e.button === 0 && !e.ctrlKey && !e.metaKey;
 addEventListener('pointerdown', e => {
-  if (!own(e)) return; const p = MODE === 'pick' ? P.find(x => x.id === PICK.id) : cur(); if (!p) return; const q = evPlane(p, e); if (!q) return;
+  if (!own(e)) return; const p = MODE === 'pick' ? P.find(x => x.id === PICK.id) : cur(); if (!p) return; const q = evPlane(p, e, MODE === 'pick' && PICK.pts.length >= 2); if (!q) return;
   e.stopImmediatePropagation(); e.preventDefault();
-  if (MODE === 'pick') { const pt = PICK.pts.length >= 2 ? snapSk(q) : q; PICK.pts.push(pt); const need = PICK.kind === 'match' ? 4 : 2;
+  if (MODE === 'pick') { PICK.pts.push(q); const need = PICK.kind === 'match' ? 4 : 2;
     if (PICK.pts.length < need) { tell(pickTip()); redraw(); return; }
     try { if (PICK.kind === 'match') { const r = match(p, ...PICK.pts); tell(T(`기준 맞춤: 배율 ×${r.k.toFixed(4)}, 회전 ${r.rot.toFixed(2)}°`, `Matched: scale ×${r.k.toFixed(4)}, rotate ${r.rot.toFixed(2)}°`)); }
       else { const k = calib(p, PICK.pts[0], PICK.pts[1], PICK.len); tell(T(`길이 맞춤: 배율 ×${k.toFixed(4)} — 사진 가로 ${r3(p.w)} mm`, `Length set: scale ×${k.toFixed(4)} — photo width ${r3(p.w)} mm`)); } }
@@ -190,7 +224,7 @@ function panel(force) {
   PAN.innerHTML = `<div style="display:flex;justify-content:space-between;font-weight:bold;margin-bottom:4px"><span>${T('사진 깔기 (Image Underlay)', 'Image Underlay')}</span><button data-a="close">×</button></div>
     <div style="display:flex;gap:4px;margin-bottom:4px"><button data-a="add">${T('사진 넣기...', 'Add photo...')}</button>${p ? `<button data-a="del">${T('지우기', 'Delete')}</button>` : ''}</div>
     ${P.length ? `<select data-a="cur" style="width:100%;margin-bottom:4px">${list}</select>` : `<div style="color:#555">${T('아직 깔린 사진이 없습니다', 'No photo yet')}</div>`}
-    ${p ? `<label style="display:flex;gap:4px;margin:2px 0"><span style="width:92px">${T('평면', 'Plane')}</span><select data-k="plane">${['XY', 'YZ', 'ZX'].map(n => `<option${n === p.plane ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${p ? `<label style="display:flex;gap:4px;margin:2px 0"><span style="width:92px">${T('평면', 'Plane')}</span><select data-k="plane">${planeNames().concat(planeNames().includes(p.plane) ? [] : [p.plane]).map(n => `<option${n === p.plane ? ' selected' : ''}>${String(n).replace(/[<&]/g, '')}</option>`).join('')}</select></label>
       ${F('off', T('평면 거리 mm', 'Offset mm'), r3(p.off))}${F('cx', T('가운데 H mm', 'Center H mm'), r3(p.cx))}${F('cy', T('가운데 V mm', 'Center V mm'), r3(p.cy))}
       ${F('w', T('가로 mm', 'Width mm'), r3(p.w))}${F('h', T('세로 mm', 'Height mm'), r3(hmm(p)))}${F('rot', T('회전 °', 'Rotate °'), r3(p.rot))}${F('op', T('투명도 0~1', 'Opacity 0-1'), p.op, 0.05)}
       <label style="display:flex;gap:8px;margin:2px 0"><span><input type="checkbox" data-k="show"${p.show ? ' checked' : ''}> ${T('보이기', 'Show')}</span><span><input type="checkbox" data-k="flip"${p.flip ? ' checked' : ''}> ${T('좌우 뒤집기', 'Mirror')}</span></label>
@@ -198,14 +232,14 @@ function panel(force) {
       <div style="display:flex;gap:4px;margin-top:4px;align-items:center"><button data-a="calib">${T('길이 맞추기', 'Set length')}</button><input data-a="len" type="number" value="${PAN.dataset.len || 100}" style="width:70px"> mm</div>
       <div style="color:#555;margin-top:4px;line-height:1.35">${T('옮기기: 끌기 = 이동, Shift+끌기 = 회전, Alt+휠 = 크기, Esc = 끝. 맞추기: 사진 위 A·B → 맞출 자리 A\'·B\'(스케치 점에 붙음). 같은 평면 스케치에 바탕으로 깔림', "Move: drag = move, Shift+drag = rotate, Alt+wheel = scale, Esc = done. Match: photo A, B → targets A', B' (snap to sketch points). Shows under sketches on the same plane")}</div>` : ''}`;
   PAN.querySelectorAll('input[data-k],select[data-k]').forEach(i => i.onchange = () => { const q = cur(); if (!q) return; const k = i.dataset.k;
-    if (k === 'show' || k === 'flip') q[k] = i.checked; else if (k === 'plane') q.plane = i.value; else { const v = +i.value; if (!isFinite(v)) return; if (k === 'h') { if (v > 0) q.w = v * q.iw / q.ih; } else if (k === 'w') { if (v > 0) q.w = v; } else if (k === 'op') q.op = Math.max(0.05, Math.min(1, v)); else q[k] = v; }
+    if (k === 'show' || k === 'flip') q[k] = i.checked; else if (k === 'plane') { const pl = resolvePlane(i.value); if (pl) { q.plane = pl.plane; q.pid = pl.pid; q.fr = pl.fr; } } else { const v = +i.value; if (!isFinite(v)) return; if (k === 'h') { if (v > 0) q.w = v * q.iw / q.ih; } else if (k === 'w') { if (v > 0) q.w = v; } else if (k === 'op') q.op = Math.max(0.05, Math.min(1, v)); else q[k] = v; }
     changed(); });
   PAN.querySelectorAll('[data-a]').forEach(b => { const a = b.dataset.a;
     if (a === 'cur') b.onchange = () => { CUR = b.value; changed(); };
     else if (a === 'len') b.onchange = () => { PAN.dataset.len = b.value; };
     else b.onclick = async () => { try {
       if (a === 'close') { PAN.remove(); PAN = null; if (MODE) { MODE = null; PICK = null; redraw(); } return; }
-      if (a === 'add') { const f = await SW.pickFile('.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg'); if (f) { const pl = inSk() ? (SWSketchNow().plane || 'XY') : 'XY'; const q = await add(f.name, f.u8, { plane: pl }); tell(T(`사진 깔기: ${q.id} (${q.plane}, 가로 ${r3(q.w)} mm)`, `Photo: ${q.id} (${q.plane}, width ${r3(q.w)} mm)`)); } return; }
+      if (a === 'add') { const f = await SW.pickFile('.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg'); if (f) { await askPlanes(); const q = await add(f.name, f.u8, { pl: skPlane() }); tell(T(`사진 깔기: ${q.id} (${q.plane}, 가로 ${r3(q.w)} mm)`, `Photo: ${q.id} (${q.plane}, width ${r3(q.w)} mm)`)); } return; }
       if (a === 'del') { const q = cur(); if (q) { P.splice(P.indexOf(q), 1); IMG.delete(q.id); CUR = null; changed(); } return; }
       if (a === 'edit') { MODE = MODE === 'edit' ? null : 'edit'; PICK = null; tell(MODE ? T('사진 옮기기: 끌기 = 이동, Shift+끌기 = 회전, Alt+휠 = 크기, Esc = 끝', 'Move photo: drag, Shift+drag rotate, Alt+wheel scale, Esc done') : T('사진 옮기기 끝', 'Move off')); redraw(); panel(); return; }
       if (a === 'match') return startPick('match');
@@ -225,7 +259,7 @@ const SETK = ['plane', 'off', 'cx', 'cy', 'w', 'h', 'rot', 'op', 'flip', 'show',
 function applySet(p, kv) {
   const bad = Object.keys(kv).filter(k => !SETK.includes(k) && k !== 'id' && k !== 'photo'); if (bad.length) throw new Error(T('모르는 값 이름: ', 'unknown key: ') + bad.join(', ') + ' (' + SETK.join(' ') + ')');
   const n = k => { const v = +kv[k]; if (!isFinite(v)) throw new Error(k + T(': 숫자가 아닙니다', ': not a number')); return v; };
-  if (kv.plane != null) { const pl = normPlane(kv.plane); if (!pl) throw new Error('plane: XY | YZ | ZX'); p.plane = pl; }
+  if (kv.plane != null) { const pl = resolvePlane(kv.plane); if (!pl) throw new Error(T('그런 평면이 없습니다: ', 'no such plane: ') + kv.plane + ' (' + planeNames().join(' | ') + ')'); p.plane = pl.plane; p.pid = pl.pid; p.fr = pl.fr; }
   ['off', 'cx', 'cy', 'rot'].forEach(k => { if (kv[k] != null) p[k] = n(k); });
   if (kv.w != null) { if (!(n('w') > 0)) throw new Error('w > 0'); p.w = n('w'); } if (kv.h != null) { if (!(n('h') > 0)) throw new Error('h > 0'); p.w = n('h') * p.iw / p.ih; }
   if (kv.op != null) p.op = Math.max(0.05, Math.min(1, n('op')));
@@ -241,15 +275,17 @@ if (SW.defCommand) SW.defCommand('photo', '사진', 'list | add [file:<작업폴
   await loaded;
   const sub = String(o.pos[0] || 'list').toLowerCase(), rest = o.pos.slice(1);
   if (sub === 'list' || sub === '목록') return js({ photos: P.map(pub), mode: MODE });
+  if (sub === 'planes' || sub === '평면') { await askPlanes(); return js({ planes: planeNames(), frames: PLANES.filter(q => !isOrigin(q.name)).map(q => ({ name: q.name, o: q.o.map(r3), n: q.n.map(r3), u: q.u.map(r3) })) }); }
   if (sub === 'add' || sub === '넣기') {
-    const opt = { plane: o.kv.plane || (inSk() ? SWSketchNow().plane : 'XY'), w: +o.kv.w || 0, h: +o.kv.h || 0, off: o.kv.off, cx: o.kv.cx, cy: o.kv.cy, rot: o.kv.rot, op: o.kv.op, flip: o.kv.flip && !/^(0|false|no|off)$/i.test(o.kv.flip) };
-    if (o.kv.plane && !normPlane(o.kv.plane)) throw new Error('plane: XY | YZ | ZX');
+    await askPlanes(); const pl = o.kv.plane != null ? resolvePlane(o.kv.plane) : skPlane();
+    if (!pl) throw new Error(T('그런 평면이 없습니다: ', 'no such plane: ') + o.kv.plane + ' (' + planeNames().join(' | ') + ')');
+    const opt = { pl, w: +o.kv.w || 0, h: +o.kv.h || 0, off: o.kv.off, cx: o.kv.cx, cy: o.kv.cy, rot: o.kv.rot, op: o.kv.op, flip: o.kv.flip && !/^(0|false|no|off)$/i.test(o.kv.flip) };
     const file = o.kv.file || rest[0]; let p;
     if (file) p = await addFromFolder(file, opt);
     else { const f = await SW.pickFile('.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg'); if (!f) throw new Error(T('파일을 고르지 않았습니다', 'no file chosen')); p = await add(f.name, f.u8, opt); }
     return js(pub(p));
   }
-  if (sub === 'set' || sub === '값') { const p = pickP(o); applySet(p, o.kv); changed(); return js(pub(p)); }
+  if (sub === 'set' || sub === '값') { const p = pickP(o); if (o.kv.plane != null) await askPlanes(); applySet(p, o.kv); changed(); return js(pub(p)); }
   if (sub === 'match' || sub === '맞추기') { const p = pickP(o); const q = (o.kv.to ? rest.concat(String(o.kv.to).split(/\s+/)) : rest).filter(Boolean); if (q.length !== 4) throw new Error('photo match ax,ay bx,by tx1,ty1 tx2,ty2');
     const r = match(p, ...q.map(pt)); changed(); return js(Object.assign(pub(p), { scale: r3(r.k), turned: r3(r.rot) })); }
   if (sub === 'calib' || sub === '길이') { const p = pickP(o); if (rest.length !== 2) throw new Error('photo calib ax,ay bx,by len:<mm>'); const k = calib(p, pt(rest[0]), pt(rest[1]), +o.kv.len); changed(); return js(Object.assign(pub(p), { scale: r3(k) })); }
