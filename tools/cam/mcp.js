@@ -11,7 +11,8 @@ Pocket corner clean-up: after a pocket, the same chains with a smaller "tool" an
 Other fields of an op: tool (number in the tool table), s, f, fp, step, over, finish, leave, side in|out|on|left|right, climb, tabs, tab_w, tab_h, entry ramp|helix|plunge, cycle, peck, safe, retract.
 Other fields of the job: name, prog, stock [x0,y0,x1,y1], org ("00" = left front corner, "11" = centre, "draw" = drawing zero), origin [x,y], tools [{no,kind,d,z,fl,...}], fixtures "vise" or [{b:[x0,y0,x1,y1],z}], nest {chains,sheet:[w,h],qty,gap,edge,rot}.
 cam_run answers ok:true only when every operation was calculated, there is no warning, gouging is within 0.03 mm and nothing collides. Otherwise change the job (smaller tool, other depth, side or entry) and run again. Never call a failed result ready to cut.
-The check re-reads the NC and cuts it virtually; it does not know the real clamps, tool lengths or zero point. The user must confirm those and dry-run first.`;
+The check re-reads the NC and cuts it virtually; it does not know the real clamps, tool lengths or zero point. The user must confirm those and dry-run first.
+After cam_run, read the cutting itself as text with cam_cut instead of screenshots: mode "cut" = per operation the measured axial depth ap, radial engagement ae, chip thickness, force, power, entries (plunge/ramp/helix/arc/line) and exits, plus warnings and the heaviest NC lines; mode "path" = NC lines with position, feed, ap, ae, entry/exit (filters op, line "100-140", kind, at); mode "get" with get "max force" = one value and its NC line. Forces and power are estimates from material constants (Kienzle); say so.`;
   const VIEWS = { top: 'top', front: 'front', right: 'right', iso: 'iso' };
   /** 2D CAD 옆 창이면 지금 그린 것까지 받은 뒤에 일한다 */
   async function ready(need = true) {
@@ -44,6 +45,11 @@ The check re-reads the NC and cuts it virtually; it does not know the real clamp
       r.files = r.files.map((f) => ({ name: f.name, lines: f.text.split('\n').length, tool: f.tool })); r.stock = P.stock; r.thick = P.thick; r.zero = P.origin; r.machine = MACH[P.machine.post].label; r.material = MATS[P.material]; if (job.nested) r.nest = job.nested;
       if (simulate) await startSim();
       const text = JSON.stringify(r); return r.ok ? { text, files } : { ok: false, text, error: text };
+    },
+    async cam_cut({ mode = 'cut', get, ...o } = {}) {
+      await ready(false); if (!nc?.p) throw new Error('Run cam_run first: there is no NC to analyse.');
+      const A = await call('analyze', JSON.stringify(nc.p)), [mm, key] = String(get || '').split(/\s+/);
+      return { text: JSON.stringify(CamJob.cutView(A, mode, { ...o, mm, key })) };
     },
     async cam_screenshot({ view: v } = {}) {
       await ready(false); if (v) setV(VIEWS[v] || 'top');

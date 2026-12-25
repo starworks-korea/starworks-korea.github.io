@@ -1,5 +1,5 @@
-importScripts('camcore.js?v=491a85ae9f', 'calc.js?v=491a85ae9f');
-self.CAM_WASM = 'camcore_bg.wasm?v=491a85ae9f'; self.CAM_OFC = 'ofc.js?v=491a85ae9f';
+importScripts('camcore.js?v=0d34d05436', 'calc.js?v=0d34d05436');
+self.CAM_WASM = 'camcore_bg.wasm?v=0d34d05436'; self.CAM_OFC = 'ofc.js?v=0d34d05436';
 // 계산은 따로 도는 일꾼(Worker)에서 한다. 부탁 하나에 답 하나
 let cam = null;
 const ready = (async () => { await wasm_bindgen({ module_or_path: self.CAM_WASM }); cam = new wasm_bindgen.Cam(); })();

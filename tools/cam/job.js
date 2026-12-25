@@ -153,5 +153,34 @@ async function fromJob(call, job, { D, model, name }) {
 /** 계산 결과 요약 */
 const report = (P, res, nc, ck, errors) => ({ ok: ck.ok && !errors.length, errors, warnings: nc.warn, files: nc.files, minutes: round(nc.time / 60), gouge_mm: ck.check.gouge, gouge_at: ck.check.gouge_at, left_mm2: round(ck.check.left_area), crashes: ck.crash,
   ops: P.ops.filter((o) => o.on).map((o) => ({ id: o.id, kind: o.kind, name: KN[o.kind], tool: o.tool, depth: o.depth, error: res[o.id].err, warnings: res[o.id].warn, minutes: round((nc.ops.find((x) => x[0] === o.id)?.[1] || 0) / 60) })) });
-return { chainsOf, holesOf, chainInfo, kinds, fromJob, report, MATS, TK, MACH, KN, SN, MTH, HOLES, NEEDS, SURF, threadOf, isHole, fresh, cref, join, setOrg, fitStock, toolFor, advise, draft, byDia, restOf, vise, nest, tidy, ready };
+/** 절삭 분석(camcore analyze) 결과를 글로: cut 작업별 모음·경고·센 줄, path 줄 목록, get 한 값. o: {op, line:"100-140", kind:"cut|ramp", at:"entry|exit", top, sort, page, size, mm, key} */
+const ROWK = ['line', 'op', 'tool', 'kind', 'at', 'x', 'y', 'z', 'f', 's', 'ap', 'ae', 'phi', 'fz', 'hm', 'hex', 'kc', 'force', 'power', 'torque', 'mrr', 'vol', 'len', 'dt', 'dz', 'short'];
+const r3 = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
+const rowOut = (w, keys = ROWK) => Object.fromEntries(keys.map((k) => [k, k === 'phi' ? Math.round(w[k] * 1800 / Math.PI) / 10 : r3(w[k])]));
+function cutPick(A, o) {
+  let w = A.rows; const [l0, l1] = String(o.line || '').split('-').map(Number);
+  if (o.op) w = w.filter((x) => x.op === +o.op);
+  if (o.line) w = w.filter((x) => x.line >= l0 && x.line <= (l1 || l0));
+  if (o.kind) w = w.filter((x) => String(o.kind).split('|').includes(x.kind));
+  if (o.at) w = w.filter((x) => String(o.at).split('|').includes(x.at));
+  return w;
+}
+function cutView(A, cmd, o = {}) {
+  const head = { material: A.material, kc11: A.kc11, mc: A.mc, kc_note: A.kc_note, machine_kw: A.machine_kw, cell_mm: r3(A.cell), note: A.note };
+  if (cmd === 'get') {
+    if (!['max', 'min'].includes(o.mm) || !ROWK.includes(o.key)) throw new Error('get max|min <ap|ae|hm|fz|force|power|torque|mrr|…> [op:] [kind:]');
+    const w = cutPick(A, { kind: 'cut|plunge|ramp|helix', ...o }).filter((x) => !['air', 'skim'].includes(x.kind) && !x.short); if (!w.length) throw new Error('깎는 줄이 없습니다.');
+    const b = w.reduce((a, c) => ((o.mm === 'max' ? c[o.key] > a[o.key] : c[o.key] < a[o.key]) ? c : a));
+    return { ok: true, get: `${o.mm} ${o.key}`, value: rowOut(b)[o.key], at: rowOut(b), ...head };
+  }
+  if (cmd === 'path') {
+    const w = cutPick(A, o), page = Math.max(1, +(o.page || 1)), size = +(o.size || 50);
+    return { ok: true, total: w.length, page, size, rows: w.slice((page - 1) * size, page * size).map((x) => rowOut(x, ['line', 'op', 'kind', 'at', 'x', 'y', 'z', 'f', 'ap', 'ae', 'len'])), legend: 'kind: cut 옆으로 깎음 · plunge 수직 진입 · ramp 경사 진입 · helix 나선 진입 · skim 칸보다 얇게 스침 · air 공중 이송 / at: entry 진입 · exit 이탈', ...head };
+  }
+  const top = +(o.top || 10), by = o.sort || 'force', w = cutPick(A, o).filter((x) => !['air', 'skim'].includes(x.kind) && !x.short);
+  const ops = A.ops.filter((x) => !o.op || x.op === +o.op).map((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, r3(v)])));
+  return { ok: true, ops, warn: A.warn, top: { sort: by, rows: [...w].sort((a, b) => b[by] - a[by]).slice(0, top).map((x) => rowOut(x)) }, ...head };
+}
+const cutCsv = (A, o = {}) => '\ufeff' + ROWK.join(',') + '\n' + cutPick(A, o).map((w) => ROWK.map((k) => rowOut(w)[k]).join(',')).join('\n') + '\n';
+return { cutView, cutCsv, chainsOf, holesOf, chainInfo, kinds, fromJob, report, MATS, TK, MACH, KN, SN, MTH, HOLES, NEEDS, SURF, threadOf, isHole, fresh, cref, join, setOrg, fitStock, toolFor, advise, draft, byDia, restOf, vise, nest, tidy, ready };
 })();

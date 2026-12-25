@@ -16,6 +16,31 @@ let wasm_bindgen = (function(exports) {
             wasm.__wbg_cam_free(ptr, 0);
         }
         /**
+         * 절삭 분석 JSON: {ops:[작업별 모음], warn, rows:[NC 줄마다], note}
+         * @param {string} p
+         * @returns {string}
+         */
+        analyze(p) {
+            let deferred3_0;
+            let deferred3_1;
+            try {
+                const ptr0 = passStringToWasm0(p, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                const len0 = WASM_VECTOR_LEN;
+                const ret = wasm.cam_analyze(this.__wbg_ptr, ptr0, len0);
+                var ptr2 = ret[0];
+                var len2 = ret[1];
+                if (ret[3]) {
+                    ptr2 = 0; len2 = 0;
+                    throw takeFromExternrefTable0(ret[2]);
+                }
+                deferred3_0 = ptr2;
+                deferred3_1 = len2;
+                return getStringFromWasm0(ptr2, len2);
+            } finally {
+                wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+            }
+        }
+        /**
          * 선 하나에서 이어진 줄
          * @param {number} i
          * @returns {string}
