@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>스타웍스 오피스 편집기</title>
+<link rel="icon" href="/favicon.ico">
+<!-- 워드·엑셀·파워포인트 편집기. 편집 엔진은 ibisOffice(AGPL-3.0)를 고치지 않고 app/<판>/ 에 둠. 판 올리기: _tools/make_office_editor.py
+     주소: ?app=word|excel|ppt &lang=ko|en -->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+#bar{display:flex;align-items:center;gap:6px;min-height:38px;padding:0 10px;background:#1E3252;color:#fff;font-size:13px;white-space:nowrap}
+#bar a{color:#fff;text-decoration:none}
+#bar a:focus-visible{outline:2px solid #7DD3FC;outline-offset:1px}
+#home{font-weight:700;margin-right:8px}
+#tabs{display:flex;gap:4px;flex:1}
+#tabs a{padding:5px 12px;border-radius:6px}
+#tabs a:hover{background:#33496E}
+#tabs a[aria-current]{background:#fff;color:#1E3252;font-weight:700}
+#by{font-size:12px;color:#CBD5E1!important;text-decoration:underline!important}
+#box{position:relative;flex:1;min-height:0}
+#office{position:absolute;inset:0;width:100%;height:100%;border:0}
+#wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;background:#fff;color:#1E3252;text-align:center;font-size:15px;line-height:1.6}
+#wait[hidden]{display:none}
+#wait b{font-size:19px}
+#wait .spin{width:34px;height:34px;border:4px solid #D7E0EC;border-top-color:#0070C0;border-radius:50%;animation:s 1s linear infinite}
+#wait.bad .spin{display:none}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (max-width:640px){#home{display:none}#tabs a{padding:5px 8px}#by{font-size:11px}}
+</style>
+</head>
+<body>
+<header id="bar">
+<a id="home" target="_top"></a>
+<nav id="tabs"></nav>
+<a id="by" href="https://github.com/ibisjp/ibis-office" target="_blank" rel="noopener">Powered by ibisOffice</a>
+</header>
+<main id="box">
+<iframe id="office" allow="fullscreen; clipboard-read; clipboard-write"></iframe>
+<div id="wait" role="status"><div class="spin"></div><b id="w1"></b><span id="w2"></span></div>
+</main>
+<script type="module">
+const VER = '0.8.13';
+const q = new URLSearchParams(location.search);
+const lang = q.get('lang') === 'en' || (!q.get('lang') && !navigator.language.toLowerCase().startsWith('ko')) ? 'en' : 'ko';
+const T = {
+  ko: {home: '← 스타웍스 툴', word: '워드', excel: '엑셀', ppt: '파워포인트', title: '스타웍스 편집기', file: '새 문서',
+    w1: '편집기를 불러오는 중입니다', w2: '처음 한 번은 약 34 MB를 내려받습니다. 문서는 기기 안에서만 처리합니다.',
+    e1: '편집기를 열지 못했습니다', e2: '인터넷 연결을 확인하고 새로고침해 주세요. 크롬·엣지 최신 버전을 권장합니다.'},
+  en: {home: '← STAR Works tools', word: 'Word', excel: 'Excel', ppt: 'PowerPoint', title: 'STAR Works Editor', file: 'Untitled',
+    w1: 'Loading the editor', w2: 'The first visit downloads about 34 MB. Documents stay on your device.',
+    e1: 'The editor could not start', e2: 'Check your connection and reload. The latest Chrome or Edge is recommended.'},
+}[lang];
+const EXT = {word: 'docx', excel: 'xlsx', ppt: 'pptx'};
+const app = Object.hasOwn(EXT, q.get('app') ?? '') ? q.get('app') : 'word';
+const $ = id => document.getElementById(id);
+
+document.documentElement.lang = lang;
+document.title = `${T[app]} · ${T.title}`;
+$('home').textContent = T.home;
+$('home').href = lang === 'ko' ? '/ko/tools.html#g-office' : '/tools.html#g-office';
+for (const k in EXT) {
+  const a = document.createElement('a');
+  a.textContent = T[k];
+  a.href = `?app=${k}&lang=${lang}`;
+  if (k === app) a.setAttribute('aria-current', 'page');
+  $('tabs').append(a);
+}
+$('w1').textContent = T.w1;
+$('w2').textContent = T.w2;
+$('office').title = `${T[app]} · ${T.title}`;
+
+// 계산값이 없는 엑셀(프로그램이 만든 파일 등)은 연 뒤 「계산 중…」에서 화면이 멈춤 → 폭을 1px 바꿨다 되돌려 다시 그리게 함 (ibisOffice 0.8.13)
+function repaint() {
+  for (const ms of [500, 2000, 5000]) {
+    setTimeout(() => { $('office').style.width = 'calc(100% - 1px)'; }, ms);
+    setTimeout(() => { $('office').style.width = ''; }, ms + 200);
+  }
+}
+
+try {
+  const base = `./app/${VER}/`;
+  $('office').src = `${base}index.html?host=1`;
+  const {attachIframe} = await import(`${base}ibisoffice-host.js`);
+  const blank = fetch(`./blank/blank.${EXT[app]}`).then(r => { if (!r.ok) throw new Error(`blank: HTTP ${r.status}`); return r.arrayBuffer(); });
+  const office = await attachIframe($('office'), {
+    connectTimeoutSeconds: 120,
+    options: {locale: lang, theme: 'light', ui: {startWindow: false, fontSetupPrompt: false},
+      sourceUrl: `https://github.com/ibisjp/ibis-office/tree/v${VER}`},
+    onEvent(ev) { if (ev.type === 'loadCompleted') repaint(); },
+  });
+  // bound:false — 이 기기의 문서로 엶. 저장하면 이름을 정해 내려받음
+  await office.load({name: `${T.file}.${EXT[app]}`, bytes: await blank, version: '1', bound: false});
+  $('wait').hidden = true;
+  $('office').focus();
+} catch (e) {
+  console.error(e);
+  $('wait').classList.add('bad');
+  $('w1').textContent = T.e1;
+  $('w2').textContent = T.e2;
+}
+</script>
+</body>
+</html>

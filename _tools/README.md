@@ -43,7 +43,11 @@
   - 2026-12-25 대표 지시: 편집기로 오해하지 않게 이름·설명에 「뷰어 (보기 전용)」 표시. 홈페이지 쪽 `doc_viewer.html`·`manifest.webmanifest`를 직접 고침 → 원본 `src/shell.html`에도 같은 문구를 넣은 뒤 다시 빌드할 것(그냥 덮어쓰면 표시가 사라짐)
   - 새 창으로 엶(`"launch": True`), 여는 화면 형식 줄은 `"fmt"`
 - 툴 페이지 분류(2026-12-25 대표 지시): 3D CAD(`g-cad`) · 2D CAD(`g-cad2d`) · 뷰어(`g-view`: CAD 뷰어 · 오피스 뷰어 · 워드→한글 변환) · 오피스 편집기(`g-office`: 한글 · 워드 · 엑셀 · 파워포인트) · 시편 주문
-  - 아직 없는 프로그램은 「준비 중」 칸(`.tcard.soon`): 2D CAD, 워드 · 엑셀 · 파워포인트 편집기
+  - 아직 없는 프로그램은 「준비 중」 칸(`.tcard.soon`): 2D CAD
+- 오피스 편집기: 워드·엑셀·파워포인트(`tools/office-editor/`, `?app=word|excel|ppt&lang=ko|en`, 툴 주소 `#word`·`#excel`·`#ppt`) — 2026-12-25 대표 결정: ibisOffice
+  - 엔진: 오픈소스 ibisOffice 웹판(Rust·WASM, AGPL-3.0)을 고치지 않고 `app/<판>/` 에 그대로 둠. 판 올리기: `python3 _tools/make_office_editor.py <판>`
+  - 엔진을 고쳐서 올리면 고친 소스를 공개해야 함(AGPL). 화면 위 줄의 「Powered by ibisOffice」 링크와 `LICENSE`·`NOTICE`·`license.md` 는 지우지 않음
+  - 새 문서 바탕은 `blank/` 의 빈 파일(맑은 고딕, 워드 A4, PPT 16:9). 문서는 기기 안에서만 처리, 저장은 내려받기
   - 프로그램이 생기면 그 칸을 `<a class="tcard" href="#키">` 로 바꾸고 `tl-키`(여는 화면) · `tp-키`(`ts-분류` 줄 안) · 스크립트의 `PR` · `GR` 에 추가 (`tools.html`, `ko/tools.html` 둘 다)
 - OFFICE: 한글 편집기(`tools/hwp/`) — 2026-12-25 대표 지시: 크롬에서 한글 문서를 바로 작성
   - 원본: 오픈소스 rhwp v0.9.3 의 `rhwp-studio`(MIT)를 고친 소스 저장소 `starworks-hwp-editor` — `scripts/build.sh` 결과(`rhwp-studio/dist`)로 `tools/hwp/` 를 통째로 바꿈
