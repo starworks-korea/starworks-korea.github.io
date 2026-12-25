@@ -1019,10 +1019,11 @@
   const HAND = { get: n => handMap().get(hk(n)), set: (n, h) => handMap().set(hk(n), h), del: n => handMap().delete(hk(n)) };
   const canFile = () => typeof window.showSaveFilePicker === 'function';
   const writeHandle = async (h, u8) => { const w = await h.createWritable(); await w.write(u8); await w.close(); };
-  let filesSeq = 0, filesBusy = false;
+  let filesSeq = 0, filesBusy = false; let GRAB = null;
   const takeFiles = async () => {
     const F = A.files; if (!F || F.seq === filesSeq || filesBusy) return; filesBusy = true; filesSeq = F.seq;
     const list = F.list || []; let toDir = 0, down = 0;
+    if (GRAB) { const g = GRAB; for (const f of list) { try { g(f.name, u8of(f.b64)); } catch (e) {} } asm('filesAck', { seq: F.seq }); filesBusy = false; return; }   // 12/25 글 명령 file save·proj save(projcmd.js)가 받아 작업 폴더에 씀
     let toFile = 0, stop = 0;
     for (const f of list) {
       const u8 = u8of(f.b64), base = f.name.split('/').pop(), key = f.name.toLowerCase();
@@ -1335,7 +1336,9 @@
     /* 연결한 저장 폴더 안 파일 목록(내용은 읽지 않음, 해석 결과 GIF 용 · 12/18). [{path,name,size,mtime,get()→File}] */
     files: async (depth) => { if (!DIR) return []; const out = []; const walk = async (d, pre, lv) => { for await (const [n, h] of d.entries()) { const p = pre ? pre + '/' + n : n;
       if (h.kind === 'directory') { if (lv < (depth || 6) && !/^(\.|node_modules$)/.test(n)) await walk(h, p, lv + 1); } else out.push({ path: p, name: n, get: () => h.getFile() }); } }; await walk(DIR, '', 1); return out; },
-    _savedDir: h => { SAVEDDIR = h; DIR = null; },   /* 시험용: 기억해 둔 저장 폴더를 바꿔 끼움 */
+    _savedDir: h => { SAVEDDIR = h; DIR = null; },
+    grab: fn => { GRAB = typeof fn === 'function' ? fn : null; },   /* 12/25 글 명령(projcmd.js): 엔진이 내놓는 저장 파일을 저장 창 없이 받기 */
+    useDir: h => { if (h && typeof h.getFileHandle === 'function') { DIR = h; dirName = h.name; rememberDir(); } },   /* 12/25: 작업 폴더를 조립 저장 폴더로(링크 부품 찾기) */   /* 시험용: 기억해 둔 저장 폴더를 바꿔 끼움 */
     register: p => { if (p && p.id) { EXTRA = EXTRA.filter(x => x.id !== p.id); EXTRA.push(p); } }, extrasDirty: () => extraRows((A.links && A.links.product) || '').some(x => x.dirty) };
 
   /* ───── 8) 분해 장면 (대표 12/05): 조립 상태와 따로 저장하는 이름 붙은 배치 · 자동 분해 · 안내선 ─────
