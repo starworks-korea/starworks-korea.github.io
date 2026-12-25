@@ -39,16 +39,19 @@ export function createLink({app, frame, ext, blank, repaint}) {
     if (document.hidden) throw new Error('The tab is in the background, so the editor is paused. Ask the user to bring this tab to the front.');
     const cv = d.querySelector('canvas');
     const ev = (t, x, y, b) => cv.dispatchEvent(new w.PointerEvent(t, {bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: t === 'pointermove' ? -1 : 0, buttons: b}));
-    const click = async (x, y) => { ev('pointermove', x - 2, y, 0); await sleep(80); ev('pointermove', x, y, 0); await sleep(120); ev('pointerdown', x, y, 1); await sleep(100); ev('pointerup', x, y, 0); await sleep(400); };
+// 느린 컴퓨터에서는 시간이 아니라 화면이 몇 번 그려졌는지로 기다린다
+    const pause = async ms => { await sleep(ms); for (let i = 0; i < 3; i++) await Promise.race([new Promise(r => w.requestAnimationFrame(r)), sleep(3000)]); };
+    const click = async (x, y) => { ev('pointermove', x - 2, y, 0); await pause(60); ev('pointermove', x, y, 0); await pause(80); ev('pointerdown', x, y, 1); await pause(80); ev('pointerup', x, y, 0); await pause(300); };
     const inPanel = () => { const r = d.querySelector('textarea')?.getBoundingClientRect(); return r && r.left > w.innerWidth - 300 && Math.abs(r.top - (w.innerHeight - 93)) < 14; };
     if (w.innerWidth < 900 || w.innerHeight < 420) throw new Error('The browser window is too small for the editor\'s AI panel. Ask the user to make it at least 900 px wide.');
-    for (let k = 0; k < 5 && !turn; k++) {
-      if (k) await click(w.innerWidth - 160, w.innerHeight - 87);
-      if (!inPanel()) { if (k === 0) { await click(w.innerWidth - 160, w.innerHeight - 87); } if (!inPanel()) { await click(w.innerWidth - SPARKLE[app], 18); await sleep(900); continue; } }
+    // 글 넣는 칸을 눌러 본다. 판이 천천히 열리는 중일 수 있어, 단추를 다시 눌러 닫아 버리기 전에 여러 번 확인한다
+    const focus = async times => { for (let i = 0; i < times; i++) { await click(w.innerWidth - 160, w.innerHeight - 87); if (inPanel()) return true; } return false; };
+    for (let k = 0, end = Date.now() + 45000; !turn && Date.now() < end; k++) {
+      if (!await focus(k ? 5 : 1)) { await click(w.innerWidth - SPARKLE[app], 18); await pause(700); if (!await focus(5)) continue; }
       const box = d.querySelector('textarea');
-      box.value = 'Claude'; box.dispatchEvent(new w.InputEvent('input', {bubbles: true, data: 'Claude', inputType: 'insertText'})); await sleep(400);
+      box.value = 'Claude'; box.dispatchEvent(new w.InputEvent('input', {bubbles: true, data: 'Claude', inputType: 'insertText'})); await pause(300);
       await click(w.innerWidth - 47, w.innerHeight - 52);
-      for (let i = 0; i < 30 && !turn; i++) await sleep(100);
+      for (let i = 0; i < 50 && !turn; i++) await sleep(100);
     }
     if (!turn) throw new Error('The editor\'s AI panel did not start. Ask the user to open the AI panel (sparkle button at the top right) once, then try again.');
   }
