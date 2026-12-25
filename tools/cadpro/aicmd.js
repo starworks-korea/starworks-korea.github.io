@@ -85,8 +85,8 @@
   def('new', '새', 'part | product', ['새 문서', 'New document'], o => { const k = (o.pos[0] || 'part').toLowerCase(); SW.cmd(/product|프로덕트|어셈블리/.test(k) ? 'NewProduct' : 'NewDocument'); });
   def('undo', '되돌리기', '', ['한 단계 되돌리기', 'Undo'], () => SW.cmd('Undo'));
   def('redo', '다시', '', ['다시 하기', 'Redo'], () => SW.cmd('Redo'));
-  def('fit', '맞춤', '', ['모두 화면에 맞추기', 'Fit all'], () => SW.cmd('FitAll'));
-  def('view', '보기', 'iso|front|back|top|bottom|left|right', ['보는 방향', 'View direction'], o => { const v = VIEWS[(o.pos[0] || 'iso').toLowerCase()]; if (!v) throw new Error(T('보기: iso·front·back·top·bottom·left·right 중 하나', 'view: iso|front|back|top|bottom|left|right')); SW.cmd('SetViewPreset', v); });
+  def('fit', '맞춤', '', ['모두 화면에 맞추기 (답에 카메라 값)', 'Fit all (replies with the camera values)'], () => window.SWView ? SWView.fit() : SW.cmd('FitAll'));
+  def('view', '보기', '[iso|front|back|top|bottom|left|right] [yaw:도 pitch:도] [fit]', ['보는 방향(그냥 view = 지금 카메라 값 글로, yaw:·pitch: = 절대 각도). 확대·이동·회전은 zoom·pan·focus·orbit·cam, 그림 파일은 shot', 'View direction (plain view = current camera as text, yaw:/pitch: = absolute angles). Zoom/pan/turn: zoom, pan, focus, orbit, cam; image file: shot'], o => { if (window.SWView) return SWView.view(o); const v = VIEWS[(o.pos[0] || 'iso').toLowerCase()]; if (!v) throw new Error(T('보기: iso·front·back·top·bottom·left·right 중 하나', 'view: iso|front|back|top|bottom|left|right')); SW.cmd('SetViewPreset', v); });
   def('shade', '음영', '', ['음영', 'Shading'], () => SW.cmd('SetDisplayMode', 'Shading'));
   def('edges', '모서리', '', ['음영+모서리', 'Shading with edges'], () => SW.cmd('SetDisplayMode', 'ShadingWithEdges'));
   def('iconcols', '아이콘줄수', 'auto|1|2|3|4|next', ['도구 막대 아이콘 줄 수(자동·1·2·3·4, next = 다음 값)', 'Toolbar icon columns (auto/1/2/3/4, next = cycle)'], o => { const T2 = window.SWTbCols; if (!T2) throw new Error('SWTbCols'); const v = String(o.pos[0] || '').toLowerCase();
@@ -460,6 +460,7 @@
     ['도면', 'Drawing', 'draft front; draft proj top; draft proj right; draft dim overall; draft export dxf'],
     ['3D 프린팅 파일', '3D print file', 'export 3mf'],
     ['조립', 'Assembly', 'asm list; asm fix Part1; asm move Part2 z:50; asm contact Part1:top Part2:bottom; asm cons'],
+    ['화면 보기', 'View', 'view iso; zoom fit; zoom in 2; pan x:50; orbit yaw:30; shot 그림.png  (캡처 대신 답 글·shot 파일)'],
     ['더 보기', 'More', 'help <명령> · aiguide (AI 안내 전체)'],
   ].map(r => `  ${T(r[0], r[1]).padEnd(10)} ${r[2]}`).join('\n') + '\n' +
     T('  → 모델·격자·구속·하중을 명령으로 만들어 3D 에 보이게 한 뒤, 풀기(solve) 전에 "조건을 보고 풀까요, 바로 풀까요?" 물어보세요.\n', '  → Build model, mesh, fixes and loads so they show in 3D, then ask "check the conditions first, or solve now?" before solve.\n');
@@ -590,14 +591,14 @@
   const hist = []; let hi = 0;
   if (inp) {
     const ph = () => T('커맨드 터미널 (help · AI: CAD.run)', 'Command Terminal (help · AI: CAD.run)');
-    inp.placeholder = ph(); inp.setAttribute('aria-label', 'Command Terminal — AI assistants: use window.CAD.run("commands") instead of clicking dialogs; window.CAD.help() gives the start commands, CAD.help("commands",1) every command in pages; or type help here');
+    inp.placeholder = ph(); inp.setAttribute('aria-label', 'Command Terminal — AI assistants: do not type here through the screen; run the same commands with JavaScript window.CAD.run("commands") and read the returned text (no screenshots needed; view/zoom/pan/orbit/shot control the view); window.CAD.help() gives the start commands, CAD.help("commands",1) every command in pages; or type help here');
     // 늘 보이는 한 줄(12/16): 화면만 보는 AI(크롬 Claude 스크린샷)도 여기에 help 를 치면 된다는 것을 알게
     const hint = document.createElement('label'); hint.id = 'aihint'; hint.htmlFor = 'power';
     hint.style.cssText = 'font-size:11px;font-weight:600;color:#0070C0;padding:0 4px 0 6px;white-space:nowrap;cursor:text';
     const hintT = () => { hint.textContent = T('AI ▸ help 입력', 'AI ▸ type help'); hint.title = T('AI·처음 쓰는 분: 오른쪽 커맨드 터미널에 help 를 치면 작업별 첫 명령(유동·구조·진동·로봇·모델링)이 나옵니다. 마우스로 창을 채우지 말고 글 명령으로.', 'AI assistants / first use: type help in the Command Terminal on the right for the first command per task. Use text commands instead of filling dialogs.'); };
     hintT(); if (inp.parentNode) inp.parentNode.insertBefore(hint, inp);
     addEventListener('sw-lang', () => { inp.placeholder = ph(); hintT(); });
-    inp.title = 'Star CAD Craft Command Terminal — e.g. sketch xy; rect 0,0 100,50; pad length=20  (aiguide = guide for any AI)';
+    inp.title = 'Star CAD Craft Command Terminal — e.g. sketch xy; rect 0,0 100,50; pad length=20  (aiguide = guide for any AI · AI: use JavaScript CAD.run("…") instead of typing here)';
     inp.onkeydown = e => {
       e.stopPropagation();
       if (e.key === 'Enter') { const v = inp.value.trim(); if (!v) return; e.preventDefault(); hist.push(v); hi = hist.length; inp.value = ''; SW.run(v); }   /* 12/25 SW.run 으로: 결과 보관함(swout.js)이 감싼 길을 터미널도 지나게 */

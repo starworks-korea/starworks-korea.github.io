@@ -717,7 +717,9 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // CAD.help() 첫 화면: 짧게. 규칙·작업별 첫 명령·더 읽는 길
   const QUICK = () => [
     'Star CAD Craft AI guide (page 1). RULE 1: use text commands, not mouse/dialogs.',
-    'Run: await CAD.run("…") (or type it in the Command Terminal, bottom right; if JS is blocked type help there).',
+    'RULE 2: do NOT take screenshots to check work. Every command answers in text: read it. Check with tree, state, view (camera), analysis status, result fem, get … For a report picture save a file: shot name.png (then result list) instead of a screenshot.',
+    'Run with JavaScript: await CAD.run("…") — that IS the Command Terminal and returns its text. Do not click/type into the on-screen terminal box and read it from the screen (only if JS is blocked).',
+    'View without the mouse: view iso|front|top… · view yaw:30 pitch:20 · orbit yaw:15 · zoom in|out|2|width:200|fit|<shape> · pan x:50 y:-20 · focus <shape> · cam save/load <name> · shot <file>.png — each reply gives the camera (centre, angles, visible mm).',
     'Start per task:',
     ' flow: flow example knife',
     ' FEA: fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500 → ask → fem solve',
@@ -744,7 +746,8 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
     '  await CAD.useFiles({paths:["scan1.ply"]}) or CAD.useFiles({folder:""})  // the next file dialog the CAD opens receives these files; then click the menu/button that opens it',
     'Text commands:',
     cmdList(),
-    'Mouse in the 3D view (CATIA-like): left click selects, right drag rotates, middle drag pans, wheel zooms, right click without moving = context menu.',
+    'View commands (no mouse, replies with camera values): view [preset] [yaw: pitch:] · orbit yaw: pitch: · zoom in|out [N]|<factor>|width:mm|fit|<shape> · pan x:mm y:mm|to:x,y,z · focus <shape>|x,y,z · cam [set|save|load|list] · shot <file>.png. Do not screenshot to check — read the text replies; use shot for report images.',
+    'Mouse in the 3D view (only when the user asks): left click selects, right drag rotates, middle drag pans, wheel zooms, right click without moving = context menu.',
     'Reply to the user in Korean (polite 존댓말) when they write Korean.',
   ].join('\n');
   // 키가 없을 때 대화 창 맨 위에 띄우는 안내: 크롬 Claude 로 쓰는 법 (대표님 12/11 "API 방식 말고 크롬 Claude 로")
@@ -862,7 +865,7 @@ Reply in the user's language. In Korean, use polite 존댓말. Keep replies shor
   // 페이지 글로 안내(확장은 페이지 글을 읽는다). 눈에는 안 보이고 읽기 도구·화면 낭독기에는 보임
   { const h = document.createElement('section'); h.id = 'ai-guide'; h.setAttribute('aria-label', 'AI assistant guide');
     h.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:pre-wrap';
-    const fill = () => { try { h.textContent = 'FOR AI ASSISTANTS (Claude in Chrome etc.) — READ FIRST: do not operate this CAD by clicking menus and filling dialogs. Use text commands. Run JavaScript on this page: await window.CAD.help() (short page 1: start command for each task), then await window.CAD.run("…"). Examples: CAD.run("flow example knife") (coating-flow demo), CAD.run("fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500; fem solve"), CAD.run("robot list"). Tool results are cut near 1000 characters, so read longer guides in pages: CAD.help("rules",1) (Starworks design rules, follow them all session), CAD.help("commands",1), CAD.help("fem",1). Write options as key:value (length:20). If you cannot run JavaScript, click the Command Terminal box at the bottom right (label "AI ▸ help"), type help and press Enter: the start commands appear on screen.'; } catch (e) {} };
+    const fill = () => { try { h.textContent = 'FOR AI ASSISTANTS (Claude in Chrome etc.) — READ FIRST: do not operate this CAD by clicking menus and filling dialogs. Use text commands. Run JavaScript on this page: await window.CAD.help() (short page 1: start command for each task), then await window.CAD.run("…"). Examples: CAD.run("flow example knife") (coating-flow demo), CAD.run("fem add; fem material al; fem mesh; fem fix xmin; fem force xmax fz:-500; fem solve"), CAD.run("robot list"). Tool results are cut near 1000 characters, so read longer guides in pages: CAD.help("rules",1) (Starworks design rules, follow them all session), CAD.help("commands",1), CAD.help("fem",1). Write options as key:value (length:20). Do not take screenshots to check results: every command replies in text (camera: view; model: tree; analysis: analysis status, result fem). Zoom/pan/rotate by command: zoom in|out|fit, pan x:50, orbit yaw:30, view front. Report pictures: shot name.png saves a file. Only if you cannot run JavaScript, click the Command Terminal box at the bottom right (label "AI ▸ help"), type help and press Enter: the start commands appear on screen.'; } catch (e) {} };
     fill(); document.body.prepend(h); }
   // WebMCP(브라우저가 지원할 때만): 화면 도구도 등록
   try { const mc = document.modelContext || navigator.modelContext;
