@@ -257,6 +257,9 @@ struct Opts {
     motor_off: bool,         // run·circle: 끝나면 모터를 끔
     center: Option<String>,  // circle: 원 중심 x,y,z (제어기 좌표 mm)
     dia: f64,                // circle: 지름 mm
+    drv_out: u32,            // driver: 정회전 명령 출력 비트 (핸드 I/O 12~15)
+    drv_stop: u32,           // driver: 멈춤 신호 입력 비트
+    drv_max: f64,            // driver: 출력을 켜 두는 가장 긴 시간 s
 }
 
 impl Default for Opts {
@@ -290,6 +293,9 @@ impl Default for Opts {
             motor_off: false,
             center: None,
             dia: 100.0,
+            drv_out: 12,
+            drv_stop: 18,
+            drv_max: 5.0,
         }
     }
 }
@@ -911,6 +917,23 @@ fn abort_now() -> bool {
 // Ctrl+C 를 잡는 부분. 바깥 라이브러리 없이 운영체제 함수를 바로 부른다 (Windows·Linux 둘 다).
 // 신호 처리 함수 안에서는 표시만 세우고, 따로 도는 스레드가 멈춤 명령을 보내고 끝낸다.
 static CTRL_C: AtomicBool = AtomicBool::new(false);
+/// 드라이버 시험이 켜 둔 출력 비트 + 1 (0 = 없음). Ctrl+C 로 끝낼 때 이 출력을 끈다.
+static DRIVER_OUT: AtomicU64 = AtomicU64::new(0);
+
+/// 켜 둔 드라이버 출력이 있으면 끈다 (멈춤 연결로 바로 보냄).
+fn driver_out_off_now() -> bool {
+    let n = DRIVER_OUT.load(Ordering::SeqCst);
+    if n == 0 {
+        return false;
+    }
+    match ABORT_SOCK.lock() {
+        Ok(mut g) => match g.as_mut() {
+            Some(s) => s.write_all(format!("$SetIO,{},0\r\n", n - 1).as_bytes()).is_ok(),
+            None => false,
+        },
+        Err(_) => false,
+    }
+}
 
 #[cfg(windows)]
 fn ctrl_c_hook() {
@@ -949,6 +972,9 @@ fn ctrl_c_install() {
     thread::spawn(|| loop {
         thread::sleep(Duration::from_millis(50));
         if CTRL_C.load(Ordering::SeqCst) {
+            if driver_out_off_now() {
+                eprintln!("\n■ Ctrl+C: 드라이버 출력을 껐습니다.");
+            }
             if abort_now() {
                 eprintln!("\n■ Ctrl+C: 로봇에 멈춤 명령($Abort)을 보냈습니다.");
                 thread::sleep(Duration::from_millis(400));
@@ -1880,6 +1906,138 @@ fn send_motions(mut l: Link, st: Status, ms: &[Motion], o: &Opts) -> Result<(), 
     Ok(())
 }
 
+/// 핸드 I/O 출력으로 허용하는 비트 (2번 팔 위 D-sub 15핀의 출력 12~15).
+fn hand_out_ok(n: u32) -> Result<(), String> {
+    if (12..=15).contains(&n) {
+        Ok(())
+    } else {
+        Err(format!("출력 {} 번은 허용하지 않습니다. 핸드 I/O 출력 12~15 번만 됩니다 (다른 출력은 무엇이 물려 있는지 모름).", n))
+    }
+}
+
+/// `io get N` = 입력 비트 읽기, `io set N on|off` = 출력 비트 (--live, 12~15 만).
+fn cmd_io(args: &[String], o: &Opts) -> Result<(), String> {
+    let usage = "쓰는 법: epson_link io get N  |  epson_link io set N on|off --live";
+    let n: u32 = args.get(1).and_then(|v| v.parse().ok()).ok_or(usage)?;
+    match args.first().map(|s| s.as_str()) {
+        Some("get") => {
+            let (mut l, _) = open_session(o)?;
+            let r = l.send(&format!("$GetIO,{}", n));
+            l.logout();
+            println!("입력 {} 번 = {}", n, r?.trim());
+            Ok(())
+        }
+        Some("set") => {
+            let on = match args.get(2).map(|s| s.to_ascii_lowercase()).as_deref() {
+                Some("on") | Some("1") => true,
+                Some("off") | Some("0") => false,
+                _ => return Err(usage.into()),
+            };
+            hand_out_ok(n)?;
+            if !o.live {
+                return Err("출력을 바꾸려면 끝에 --live 를 붙이십시오.".into());
+            }
+            let (mut l, st) = open_session(o)?;
+            let r = (|| -> Result<(), String> {
+                if !st.auto {
+                    st.can_move()?;
+                }
+                if on {
+                    confirm_motion(o, &format!("출력 {} 번을 켭니다 (물려 있는 장치가 움직일 수 있습니다. 끌 때까지 켜져 있습니다)", n))?;
+                }
+                l.send(&format!("$SetIO,{},{}", n, on as u8)).map_err(|e| l.fail_why(e))?;
+                println!("출력 {} 번을 {}.", n, if on { "켰습니다" } else { "껐습니다" });
+                Ok(())
+            })();
+            l.logout();
+            r
+        }
+        _ => Err(usage.into()),
+    }
+}
+
+/// 전동 드라이버만 돌려 보기 (팔은 움직이지 않음): 출력 끔 → 출력 켬 → 멈춤 신호(입력)를 기다림 → 출력 끔.
+/// 어떤 경우에도(시간 초과, 통신 오류, Ctrl+C) 출력을 끄고 끝낸다. 엡손 SPEL+ 시험 프로그램(드라이버_시험_RevA.prg)을 대신한다.
+fn cmd_driver(sub: Option<&str>, o: &Opts) -> Result<(), String> {
+    if sub != Some("test") {
+        return Err("쓰는 법: epson_link driver test [--out 12 --stop 18 --max 5] [--live]".into());
+    }
+    hand_out_ok(o.drv_out)?;
+    if !(0.5..=30.0).contains(&o.drv_max) {
+        return Err("--max 는 0.5~30 초만 됩니다.".into());
+    }
+    println!("드라이버 시험: 출력 {} 번(정회전 명령)을 켜고 입력 {} 번(멈춤 신호)을 최대 {:.1}초 기다립니다. 로봇 팔은 움직이지 않습니다.", o.drv_out, o.drv_stop, o.drv_max);
+    let (mut l, st) = open_session(o)?;
+    let r = (|| -> Result<(), String> {
+        let before = l.send(&format!("$GetIO,{}", o.drv_stop))?;
+        println!("  시작 전 멈춤 신호(입력 {}) = {}", o.drv_stop, before.trim());
+        if !o.live {
+            println!("여기까지는 읽기만 했습니다(출력을 켜지 않음). 실제로 돌리려면 끝에 --live 를 붙이십시오.");
+            return Ok(());
+        }
+        if !st.auto {
+            st.can_move()?;
+        }
+        if before.trim() == "1" {
+            return Err(format!("시작 전인데 멈춤 신호(입력 {})가 이미 켜져 있습니다. 결선과 신호 박스 상태를 보십시오. 출력은 켜지 않았습니다.", o.drv_stop));
+        }
+        confirm_motion(o, &format!("전동 드라이버가 돕니다 (출력 {} 번, 최대 {:.1}초). 비트 둘레에 손·물건이 없어야 합니다", o.drv_out, o.drv_max))?;
+        l.send(&format!("$SetIO,{},0", o.drv_out)).map_err(|e| l.fail_why(e))?;
+        thread::sleep(Duration::from_millis(200));
+        DRIVER_OUT.store(o.drv_out as u64 + 1, Ordering::SeqCst);
+        let t0 = Instant::now();
+        let run = (|| -> Result<Option<f64>, String> {
+            l.send(&format!("$SetIO,{},1", o.drv_out))?;
+            let (was, echo) = (l.mute, l.echo);
+            l.mute = true;
+            l.echo = false;
+            let mut got = None;
+            let mut err = None;
+            while t0.elapsed().as_secs_f64() < o.drv_max {
+                match l.send(&format!("$GetIO,{}", o.drv_stop)) {
+                    Ok(v) if v.trim() == "1" => {
+                        got = Some(t0.elapsed().as_secs_f64());
+                        break;
+                    }
+                    Ok(_) => thread::sleep(Duration::from_millis(30)),
+                    Err(e) => {
+                        err = Some(e);
+                        break;
+                    }
+                }
+            }
+            l.mute = was;
+            l.echo = echo;
+            match err {
+                Some(e) => Err(e),
+                None => Ok(got),
+            }
+        })();
+        // 무슨 일이 있어도 출력을 끈다.
+        let off = l.send(&format!("$SetIO,{},0", o.drv_out));
+        DRIVER_OUT.store(0, Ordering::SeqCst);
+        let on_for = t0.elapsed().as_secs_f64();
+        if let Err(e) = &off {
+            println!("  ⚠ 출력 {} 번을 끄는 명령이 실패했습니다: {} — 드라이버 전원을 직접 끄십시오.", o.drv_out, e);
+        } else {
+            println!("  출력 {} 번을 껐습니다 (켜져 있던 시간 {:.2}초).", o.drv_out, on_for);
+        }
+        thread::sleep(Duration::from_millis(300));
+        if let Ok(v) = l.send(&format!("$GetIO,{}", o.drv_stop)) {
+            println!("  끈 뒤 멈춤 신호(입력 {}) = {}", o.drv_stop, v.trim());
+        }
+        match run? {
+            Some(t) => {
+                println!("OK: 멈춤 신호가 {:.2}초에 들어왔습니다.", t);
+                Ok(())
+            }
+            None => Err(format!("NG: {:.1}초 동안 멈춤 신호(입력 {})가 들어오지 않았습니다. 출력은 껐습니다.", o.drv_max, o.drv_stop)),
+        }
+    })();
+    l.logout();
+    r
+}
+
 /// 원 한 바퀴: 지금 자리 → 원 시작점 위(Go) → 내려감(Move) → 반원 둘(Arc3) → 올라옴(Move) → 처음 자리(Go).
 /// --center x,y,z (제어기 좌표 mm, 정면 +Y, Z 0 ~ -200), --dia 지름, --time 원 한 바퀴에 걸릴 초.
 fn cmd_circle(o: &Opts) -> Result<(), String> {
@@ -2143,6 +2301,8 @@ struct Sim {
     charge_secs: u64,
     speed: f64,
     fast: f64,
+    out: [bool; 16],              // 출력 비트 0~15
+    drv_on_at: Option<Instant>,   // 출력 12(드라이버 정회전)가 켜진 때. 1.5초 뒤 입력 18(멈춤 신호)이 들어오는 것으로 흉내
 }
 
 impl Sim {
@@ -2162,6 +2322,8 @@ impl Sim {
             charge_secs: o.sim_charge,
             speed: 5.0,
             fast: o.sim_fast.max(0.1),
+            out: [false; 16],
+            drv_on_at: None,
         };
         match o.scenario.as_str() {
             "packing" => {}
@@ -2442,8 +2604,31 @@ fn sim_reply(line: &str, logged: &mut bool, sim: &Arc<Mutex<Sim>>, rx: &mpsc::Re
             "#Reset,0".into()
         }
         "Stop" | "Abort" | "Pause" | "Continue" => format!("#{},0", name),
-        "GetIO" => "#GetIO,0".into(),
-        "SetIO" => "#SetIO,0".into(),
+        // 가짜 드라이버: 출력 12 를 켜면 1.5초 뒤 입력 18(멈춤)이 켜지고, 그동안 입력 19(도는 중)가 켜진다. 출력을 끄면 둘 다 꺼진다.
+        "GetIO" => {
+            let n = nums(arg).first().map(|v| *v as i64).unwrap_or(-1);
+            let s = lk(sim);
+            let ran = s.drv_on_at.map(|t| t.elapsed().as_secs_f64());
+            let v = match (n, ran) {
+                (18, Some(e)) => e >= 1.5,
+                (19, Some(e)) => e < 1.5,
+                _ => false,
+            };
+            format!("#GetIO,{}", v as u8)
+        }
+        "SetIO" => {
+            let v = nums(arg);
+            if v.len() != 2 || !(0.0..16.0).contains(&v[0]) {
+                return "!SetIO,15".into();
+            }
+            let (n, on) = (v[0] as usize, v[1] != 0.0);
+            let mut s = lk(sim);
+            s.out[n] = on;
+            if n == 12 {
+                s.drv_on_at = if on { Some(Instant::now()) } else { None };
+            }
+            "#SetIO,0".into()
+        }
         "Execute" => {
             {
                 let s = lk(sim);
@@ -3529,6 +3714,10 @@ fn usage() {
     println!("  epson_link run <파일> [--live]   스타 CAD 동작(Go·Move·Arc)을 검사하고 보내기. 동작마다 걸린 시간을 적음");
     println!("  epson_link circle --center X,Y,Z --dia 100 --time 10 [--live]");
     println!("                                   원 한 바퀴 뒤 처음 자리로 (제어기 좌표 mm, 기본 중심 0,400,-100)");
+    println!("  epson_link io get N              입력 비트 읽기 (움직임 없음)");
+    println!("  epson_link io set N on|off --live  출력 비트 켜기·끄기 (핸드 I/O 12~15 만)");
+    println!("  epson_link driver test [--out 12 --stop 18 --max 5] [--live]");
+    println!("                                   전동 드라이버만 돌려 보기: 출력 켬 → 멈춤 신호 기다림 → 출력 끔 (팔은 안 움직임)");
     println!("  epson_link shell [--live]        한 줄씩 직접 명령 (where, on, recover, home, go, move, stop …)");
     println!("  epson_link ui [--live]           연결·제어 화면 (브라우저 http://127.0.0.1:8765/)");
     println!("  epson_link sim [--scenario packing|ready|estop|monitor]");
@@ -3597,6 +3786,9 @@ fn parse_args(args: &[String]) -> Result<(Vec<String>, Opts), String> {
             "--motor-off" => o.motor_off = true,
             "--center" => o.center = Some(val(a)?),
             "--dia" => o.dia = val(a)?.parse().map_err(|_| "--dia 값이 틀림".to_string())?,
+            "--out" => o.drv_out = val(a)?.parse().map_err(|_| "--out 값이 틀림".to_string())?,
+            "--stop" => o.drv_stop = val(a)?.parse().map_err(|_| "--stop 값이 틀림".to_string())?,
+            "--max" => o.drv_max = val(a)?.parse().map_err(|_| "--max 값이 틀림".to_string())?,
             "--live" => o.live = true,
             "--yes" => o.yes = true,
             _ if a.starts_with("--") => return Err(format!("모르는 옵션: {}", a)),
@@ -3641,6 +3833,8 @@ fn main() -> ExitCode {
             None => Err("쓰는 법: epson_link run <파일> [--live]".into()),
         },
         Some("circle") => cmd_circle(&o),
+        Some("io") => cmd_io(&rest[1..], &o),
+        Some("driver") => cmd_driver(rest.get(1).map(|s| s.as_str()), &o),
         Some("status") => cmd_status(&o),
         Some("where") => cmd_where(&o),
         Some("motor") => cmd_motor(rest.get(1).map(|s| s.as_str()), &o),
