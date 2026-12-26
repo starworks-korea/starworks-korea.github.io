@@ -1,5 +1,5 @@
 name: tmp sign rehearsal
-on: { push: { branches: [claude/offline-auto-update] } }
+on: { push: { branches: [claude/tmp-sign-rehearsal] } }
 permissions: { contents: read }
 jobs:
   sign:
@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: |
           export DOWNLOADS=$RUNNER_TEMP/dl; mkdir -p $DOWNLOADS
-          sed -e 's/^rm -f application.p12.*/true/' -e 's/^if command -v open.*/if false; then/' -e 's/^  if command -v open.*/  if false; then true/' _offline/mac/apple-signing-setup.sh > $RUNNER_TEMP/s.sh
+          mkdir $RUNNER_TEMP/b; printf '#!/bin/sh\n' > $RUNNER_TEMP/b/open; chmod +x $RUNNER_TEMP/b/open; export PATH=$RUNNER_TEMP/b:$PATH; sed 's/^rm -f application.p12.*/true/' _offline/mac/apple-signing-setup.sh > $RUNNER_TEMP/s.sh
           /bin/bash $RUNNER_TEMP/s.sh; set -x; cd ~/StarWorks-Apple
           for t in Application:application Installer:installer; do
             u=1.3.6.1.5.5.7.3.3; [ ${t%%:*} = Installer ] && u=1.2.840.113635.100.4.13
