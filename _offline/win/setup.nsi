@@ -120,7 +120,7 @@ Section "$(CAMCLI)"
   SetOutPath "$INSTDIR\bin"
   File "${NODE}/node.exe"
   File "/oname=node-LICENSE.txt" "${NODE}/LICENSE"
-  File "${__FILEDIR__}/../starcam-latest.mjs"
+  File "../starcam-latest.mjs"   ; makensis 는 이 폴더에서 돎
   SetOutPath "$INSTDIR\www\tools\cam"          ; CAM 화면을 뺐어도 터미널판은 작동하도록
   File /r "${STAGE}/cam2d/tools/cam/*.*"
   ; WindowsApps 폴더는 기본으로 명령 경로에 들어 있어 PATH 를 고치지 않아도 됨
