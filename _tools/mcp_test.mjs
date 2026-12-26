@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, extname } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = resolve(import.meta.dirname, '..'), work = mkdtempSync(join(tmpdir(), 'swmcp-')), win = process.platform === 'win32', mac = process.platform === 'darwin';
 let bad = 0; const test = (name, ok, note = '') => { if (!ok) bad++; console.log(ok ? '합격' : '실패', name, ok ? '' : String(note).slice(0, 600)); };
@@ -19,7 +20,7 @@ const base = `http://localhost:${server.address().port}`;
 // 1. 설치: 빈 홈 폴더에서
 const home = join(work, 'home'), desk = win ? join(home, 'AppData', 'Roaming', 'Claude') : mac ? join(home, 'Library', 'Application Support', 'Claude') : join(home, '.config', 'Claude');
 mkdirSync(desk, { recursive: true }); writeFileSync(join(desk, 'claude_desktop_config.json'), '{"mcpServers":{"other":{"command":"x"}}}');
-const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'), STARCAD_BASE: base + '/tools/starcad-mcp' };
+const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'), STARCAD_BASE: base + '/tools/starcad-mcp', SWCAE_URL: pathToFileURL(join(root, 'tools/starcad-cae')).href + '/' };
 const run = (cmd, args) => new Promise((r) => { const p = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] }); let o = ''; p.stdout.on('data', (d) => (o += d)); p.stderr.on('data', (d) => (o += d)); p.on('error', (e) => r({ code: -1, o: String(e) })); p.on('close', (code) => r({ code, o })); });
 let exe;
 if (win) { const f = join(work, 'starcad-mcp.exe'); copyFileSync(join(root, 'tools/starcad-mcp/starcad-mcp.exe'), f); const r = await run(f, ['setup']); exe = join(home, 'AppData', 'Local', 'StarCAD', 'bin', 'starcad-mcp.exe'); test('설치', r.code === 0 && existsSync(exe), r.o); }
@@ -57,6 +58,20 @@ test('도구 목록', ['cad_run', 'draft_run', 'cam_run', 'office_run'].every((t
 
 const out = join(work, 'out'); mkdirSync(out);
 const saved = (f, head) => existsSync(f) && readFileSync(f).subarray(0, head.length).toString('latin1') === head;
+// 솔버 묶음(0.3.3): 물어본 뒤에만 받아 놓고, 놓은 솔버로 실제 해석 — 윈도우·리눅스. 맥은 없다고 알려야 함
+await step('PC 솔버', async () => {
+    test('도구 목록에 cae_solver', names.includes('cae_solver'), names.join(' '));
+    const a = await tool('cae_solver', { command: 'install' }); const l0 = await tool('cae_solver', { command: 'list' });
+    if (mac) { const m = await tool('cae_solver', { command: 'install', yes: true }); return test('맥: 솔버 묶음이 없다고 알림', m.bad && /Windows/.test(m.text), m.text); }
+    test('동의 전에는 받지 않음', !a.bad && /ASK FIRST/.test(a.text) && /No Starworks solver/.test(l0.text), a.text + l0.text);
+    const i = await tool('cae_solver', { command: 'install', yes: true }); test('솔버 묶음 설치', !i.bad && /Installed solver set/.test(i.text) && /swtherm/.test(i.text) && /swblank/.test(i.text), i.text);
+    const cae = join(home, win ? 'AppData/Local/StarCAD/cae' : '.starcad/cae');
+    const r = await tool('cae_solver', { command: 'start', solver: 'swtherm', args: ['run', join(cae, 'examples', 'swtherm', 'nafems-t3.k'), 't3'], folder: out, wait_s: 50 }); test('열전달 예제(NAFEMS T3) 61.32', !r.bad && /exit 0/.test(r.text) && /61\.32/.test(r.text), r.text);
+    const d = await tool('cae_solver', { command: 'start', solver: 'swstep', args: ['demo', 'block'], out: 'block.step', folder: out }); const m = await tool('cae_solver', { command: 'start', solver: 'swstep', args: ['mesh', 'block.step', '--h', '10', '-o', 'block.k'], folder: out, wait_s: 50 });
+    test('STEP 예제 → 격자', !d.bad && !m.bad && existsSync(join(out, 'block.k')), d.text + m.text);
+    const p = await tool('cae_solver', { command: 'start', solver: 'swshow', args: [join('t3', 'result.vtk'), '--png', 't3.png'], folder: out }); test('결과 그림', !p.bad && saved(join(out, 't3.png'), '\x89PNG'), p.text);
+    const b = await tool('cae_solver', { command: 'start', solver: 'swblank', args: ['blk', '--deck-only'], folder: out }); test('블랭킹 덱 만들기', !b.bad && existsSync(join(out, 'blk', 'blank.k')), b.text);
+  });
 await step('3D CAD', async () => {
     await page('cad', '/tools/cadpro/index.html?mcp=1');
     await new Promise((r) => setTimeout(r, 4000));

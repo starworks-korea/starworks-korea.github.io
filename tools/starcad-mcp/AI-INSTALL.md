@@ -41,5 +41,16 @@ Claude Desktop also accepts a one-click extension instead: https://starworks-kor
 3. Chrome opens the program; when Chrome asks to allow access to apps/services on this device, press **Allow**. Use Chrome (Safari blocks the local link). Keep that tab in front.
 4. In Claude and ChatGPT the tool `cad_view` shows the CAD view inside the chat, with buttons to turn and zoom it.
 
+## 5. Analysis solvers on this computer (optional, Windows x64 and Linux x64)
+
+The tool `cae_solver` runs Starworks solvers (heat and cure, composite failure, resin filling, blanking, STEP meshing, result pictures) on the user's own computer. Nothing is sent anywhere.
+
+1. `cae_solver {command:"list"}` shows what is installed.
+2. If nothing is installed, `cae_solver {command:"install"}` answers with what would be downloaded (about 16 MB from https://starworks-korea.github.io/tools/starcad-cae/). Ask the user. Only after they agree, call it again with `yes:true`. The download is checked against its SHA-256 before anything is installed.
+3. Read `cae_solver {command:"guide", solver:"…"}` before the first run of a solver, then `start`. A long run answers "still running" with a job id; follow it with `status`.
+4. Results are calculated values that no person has checked. Keep notes such as "검증 전 참고값" and "검증 범위 밖" exactly as the solver prints them.
+
+macOS is not supported for the solvers. Terms of use are in the installed folder (TERMS.md): free for your own use; redistribution and commercial services need agreement with Starworks.
+
 ## Not possible from a local install
 ChatGPT web/mobile, Claude web/mobile custom connectors and the Gemini web/mobile app only call public internet servers. Star CAD Craft does not run such a server. Use the desktop apps above.
