@@ -17,7 +17,7 @@ if [ "$MODE" = all ]; then
   IDS=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).components.map(c=>c.id).join(" "))' "$STAGE/base/apps.json")
   for id in $IDS; do cp -R "$STAGE/$id/." "$P/www/"; done
   mkdir -p "$P/bin"
-  install -m 755 "$NODE" "$P/bin/node"; cp "$NODE_LIC" "$P/bin/node-LICENSE.txt"
+  install -m 755 "$NODE" "$P/bin/node"; cp "$NODE_LIC" "$P/bin/node-LICENSE.txt"; cp "$HERE/../starcam-latest.mjs" "$P/bin/"
   install -m 755 "$HERE/starcam" "$P/starcam"
   cp "$HERE/../../images/icons/icon-512.png" "$P/icon.png"
   : > "$P/parts.txt"

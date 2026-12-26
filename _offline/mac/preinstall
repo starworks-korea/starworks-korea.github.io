@@ -4,7 +4,7 @@
 WWW="/Library/Application Support/StarWorksOffline/www"
 OLD="/Applications/스타웍스 프로그램.app/Contents/MacOS/starworks"
 [ -x "$OLD" ] && "$OLD" quit
-pkill -f "MacOS/starworks serve" 2>/dev/null
+pkill -f "/starworks (serve|update)" 2>/dev/null
 if ! ls "$WWW/__installed" 2>/dev/null | grep -qv '^all$'; then rm -rf "$WWW"; fi
 rm -rf "/Library/Application Support/StarWorksOffline/bin"
 exit 0

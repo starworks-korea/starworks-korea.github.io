@@ -10,6 +10,8 @@ LINE=$(awk -F'\t' -v k="$KEY" '$1==k' "$STAGE/prog/list.tsv")
 [ -n "$LINE" ] || { echo "programs.json 에 없는 key: $KEY" >&2; exit 1; }
 TITLE=$(printf '%s' "$LINE" | cut -f3) URL=$(printf '%s' "$LINE" | cut -f4)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+# 애플 인증서가 있으면(signing.sh import 가 SIGN_APP·SIGN_PKG 를 넘김) 정식 서명, 없으면 임시 서명
+sign() { if [ -n "${SIGN_APP:-}" ]; then codesign --force --options runtime --timestamp --sign "$SIGN_APP" "$1"; else codesign --force --sign - "$1"; fi; }
 SHARE="Library/Application Support/StarWorksOffline"
 ID=kr.starworks.offline
 mkdir -p "$W/pkgs" "$W/scripts" "$W/base/$SHARE/www" "$W/part/$SHARE/www/__installed"
@@ -23,7 +25,7 @@ pkgbuild --root "$W/base" --identifier $ID.base --version "$VERSION" --install-l
 {
   echo '#!/bin/sh'
   echo '# 켜져 있는 화면 서버를 끄고, 이 프로그램의 옛 화면 파일만 지움 (다른 프로그램 파일은 둠)'
-  echo 'pkill -f "MacOS/starworks serve" 2>/dev/null; sleep 1'
+  echo 'pkill -f "/starworks (serve|update)" 2>/dev/null; sleep 1'
 } > "$W/scripts/preinstall"
 while IFS= read -r part; do
   [ -n "$part" ] || continue
@@ -50,7 +52,7 @@ esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $ID.app.$KEY" -c "Set :CFBundleName \"$TITLE\"" "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
-codesign --force --sign - "$APP"
+sign "$APP"
 pkgbuild --analyze --root "$W/app" "$W/app.plist" >/dev/null
 /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" "$W/app.plist"
 pkgbuild --root "$W/app" --component-plist "$W/app.plist" --identifier "$ID.app.$KEY" --version "$VERSION" --install-location / "$W/pkgs/app.pkg"
@@ -70,5 +72,5 @@ cat > "$W/distribution.xml" <<X
 <pkg-ref id="$ID.app.$KEY" version="$VERSION">app.pkg</pkg-ref>
 </installer-gui-script>
 X
-productbuild --distribution "$W/distribution.xml" --package-path "$W/pkgs" "$OUT"
+productbuild --distribution "$W/distribution.xml" --package-path "$W/pkgs" ${SIGN_PKG:+--sign "$SIGN_PKG" --timestamp} "$OUT"
 ls -l "$OUT"

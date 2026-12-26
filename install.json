@@ -5,7 +5,7 @@
   "guide": "https://starworks-korea.github.io/install.md",
   "latestRelease": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest",
   "checksums": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/SHA256SUMS.txt",
-  "updates": "Rebuilt automatically every day at 03:00 KST when a program changes. Running an install line again installs the newest edition over the old one; user files are kept.",
+  "updates": "Rebuilt automatically every day at 03:00 KST when a program changes. Installed programs update themselves: opening one checks GitHub in the background, downloads only what changed without a password, and the next open uses it (apt installs update through apt). Running an install line again installs the newest edition over the old one; user files are kept.",
   "aiConnection": {
     "what": "Connects AI apps (Claude, Codex, Gemini CLI, Cursor) to Star CAD Craft CAD through MCP",
     "guide": "https://starworks-korea.github.io/tools/starcad-mcp/AI-INSTALL.md",

@@ -4,9 +4,12 @@
 //!   starworks [open [/경로]]          서버가 없으면 띄우고 크롬으로 엽니다 (아이콘을 누를 때)
 //!   starworks serve [--root 폴더]     서버만 실행합니다
 //!   starworks quit                    서버를 끝냅니다 (제거·새 판 설치 전에)
+//!   starworks update                  깃허브에서 새 판을 확인해 받아 둡니다 (열 때마다 뒤에서 저절로 실행)
+//!   starworks build                   빌드 번호
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod server;
+mod update;
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -23,6 +26,9 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("serve") => server::run(&root(&args), PORTS),
         Some("quit") => { quit(); Ok(()) }
+        Some("update") => update::run(&root(&args)).map(|new| println!("{}", if new { "새 판을 받았습니다. 다음에 열 때 바뀝니다." } else { "최신 판입니다." }))
+            .or_else(|e| { eprintln!("{e}"); std::process::exit(1) }),   // 뒤에서 도는 일이라 알림 창은 띄우지 않음
+        Some("build") => { println!("{}", update::build()); Ok(()) }
         Some("open") => open(args.get(1).map(String::as_str).filter(|p| p.starts_with('/')).unwrap_or("/"), &root(&args)),
         None => open(&start_path(), &root(&args)),
         Some(other) => Err(format!("모르는 명령입니다: {other}")),
@@ -51,7 +57,7 @@ fn ping(port: u16) -> Option<String> {
     body.strip_prefix("starworks-offline ").map(|v| v.trim().to_string())
 }
 
-pub fn is_same(port: u16) -> bool { ping(port).as_deref() == Some(VERSION) }
+pub fn is_same(port: u16, state: &str) -> bool { ping(port).as_deref() == Some(state) }
 
 fn request(port: u16, line: &str) -> Option<String> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
@@ -77,13 +83,30 @@ fn quit() {
 }
 
 fn open(path: &str, root: &Path) -> Result<(), String> {
+    if hand_over(path, root) { return Ok(()); }
     let mut found = running();
-    if found.as_ref().is_some_and(|(_, v)| v != VERSION) { quit(); found = None; }   // 새 판을 설치한 뒤
+    let state = update::state(&update::active(root));
+    if found.as_ref().is_some_and(|(_, v)| *v != state) { quit(); found = None; }   // 새 판을 설치했거나 받아 둔 뒤
     let port = match found {
         Some((p, _)) => p,
         None => { spawn_server(root)?; wait_server()? }
     };
-    browse(&format!("http://127.0.0.1:{port}{path}"))
+    let opened = browse(&format!("http://127.0.0.1:{port}{path}"));
+    if update::due(root) { let _ = spawn_self("update", root); }
+    opened
+}
+
+/// 업데이트로 받아 둔 더 새 실행 파일이 있으면 그쪽에 맡김 (설치된 실행 파일은 맥에서 암호 없이 바꿀 수 없음).
+fn hand_over(path: &str, root: &Path) -> bool {
+    const MARK: &str = "STARWORKS_HANDED_OVER";
+    if std::env::var_os(MARK).is_some() { return false; }
+    let Some(exe) = update::newer_launcher(root) else { return false };
+    let mut c = Command::new(exe);
+    c.arg("open").arg(path).arg("--root").arg(root).env(MARK, "1");
+    #[cfg(unix)]
+    { use std::os::unix::process::CommandExt; let _ = c.exec(); false }   // 성공하면 돌아오지 않음
+    #[cfg(not(unix))]
+    { c.spawn().is_ok() }
 }
 
 fn wait_server() -> Result<u16, String> {
@@ -99,9 +122,14 @@ fn spawn_server(root: &Path) -> Result<(), String> {
     if !root.join("index.html").is_file() {
         return Err(format!("화면 파일이 없습니다. 다시 설치해 주세요.\n{}", root.display()));
     }
+    spawn_self("serve", root)
+}
+
+/// 이 실행 파일을 뒤에서 따로 돌게 띄움.
+fn spawn_self(command: &str, root: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut c = Command::new(exe);
-    c.arg("serve").arg("--root").arg(root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.arg(command).arg("--root").arg(root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(unix)]
     { use std::os::unix::process::CommandExt; c.process_group(0); }
     #[cfg(windows)]

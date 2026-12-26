@@ -120,6 +120,7 @@ Section "$(CAMCLI)"
   SetOutPath "$INSTDIR\bin"
   File "${NODE}/node.exe"
   File "/oname=node-LICENSE.txt" "${NODE}/LICENSE"
+  File "../starcam-latest.mjs"   ; makensis 는 이 폴더에서 돎
   SetOutPath "$INSTDIR\www\tools\cam"          ; CAM 화면을 뺐어도 터미널판은 작동하도록
   File /r "${STAGE}/cam2d/tools/cam/*.*"
   ; WindowsApps 폴더는 기본으로 명령 경로에 들어 있어 PATH 를 고치지 않아도 됨
@@ -129,7 +130,7 @@ Section "$(CAMCLI)"
     StrCpy $1 "%LOCALAPPDATA%\Programs\StarWorksOffline"   ; 사용자 이름이 한글이어도 안전하게
   ${EndIf}
   FileOpen $0 "${STARCAM}" w
-  FileWrite $0 '@"$1\bin\node.exe" "$1\www\tools\cam\starcam.mjs" %*$\r$\n'
+  FileWrite $0 '@"$1\bin\node.exe" "$1\bin\starcam-latest.mjs" %*$\r$\n'
   FileClose $0
 SectionEnd
 
@@ -149,6 +150,7 @@ Section "Uninstall"
     Pop $0
     Sleep 300
     RMDir /r "$INSTDIR\www"
+    RMDir /r "$INSTDIR\update"   ; 자동 업데이트로 받은 것
     Delete "$INSTDIR\starworks.exe"
     DeleteRegKey HKCU "Software\StarWorks\Offline"
   ${EndIf}
