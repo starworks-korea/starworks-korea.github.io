@@ -19,7 +19,8 @@ import)
   security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$K" >/dev/null
   security list-keychains -d user -s "$K" login.keychain-db
   id() { security find-identity -p basic "$K" | awk -v n="$1" 'index($0, n) { print $2; exit }'; }
-  A=$(id "Developer ID Application") I=$(id "Developer ID Installer")
+  A=$(id "Developer ID Application")
+  I=$(security find-identity -p basic "$K" | sed -n 's/.*"\(Developer ID Installer.*\)".*/\1/p' | head -n 1)   # productbuild 는 이름으로 찾음
   [ -n "$A" ] && [ -n "$I" ] || { echo "::error::인증서 두 장(Developer ID Application, Developer ID Installer)을 찾지 못했습니다"; security find-identity -p basic "$K"; exit 1; }
   { echo "SIGN_APP=$A"; echo "SIGN_PKG=$I"; } >> "$GITHUB_ENV"
   ;;

@@ -2,7 +2,7 @@
 //   node _offline/update-test.mjs <설치된 starworks 실행 파일> <설치된 www> [빌드 번호가 하나 큰 실행 파일]
 // 뷰어가 깔려 있어야 합니다. 이 컴퓨터 안에 가짜 Release 를 띄우고, 뷰어에 표시를 넣은 새 묶음을 내줍니다.
 import { createHash } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -49,7 +49,13 @@ function release(b, mark, { broken = false, launcher = null } = {}) {
   }
   served.set('/update.txt', Buffer.from(lines.join('\n') + '\n'));
 }
-const run = (...a) => new Promise((ok) => execFile(exe, a, { env }, (e, out, err) => ok({ code: e ? e.code : 0, out: (out + err).trim() })));
+// 윈도우에서는 뒤에 띄운 서버가 출력 통로를 물려받아 닫히지 않으므로, 실행 파일이 끝나는 것(exit)까지만 기다림
+const run = (...a) => new Promise((ok) => {
+  const p = spawn(exe, a, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { out += d; });
+  p.on('exit', (code) => setTimeout(() => { p.stdout.destroy(); p.stderr.destroy(); ok({ code, out: out.trim() }); }, 200));
+});
 const text = async (p) => { const r = await fetch(SITE + p); return r.ok ? r.text() : `(${r.status})`; };
 const until = async (what, f) => { for (let i = 0; i < 60; i++) { try { if (await f()) return; } catch {} await new Promise((r) => setTimeout(r, 500)); } throw new Error('기다려도 안 됨: ' + what); };
 const check = (ok, what) => { if (!ok) throw new Error('실패: ' + what); console.log('통과 ', what); };
@@ -90,3 +96,4 @@ await run('quit'); await run('open', PAGE);
 await until('인터넷 없이 다시 열기', async () => (await text(PAGE)).includes(MARK));
 check(true, '인터넷 없이 다시 열어도 새 화면');
 await run('quit');
+process.exit(0);
