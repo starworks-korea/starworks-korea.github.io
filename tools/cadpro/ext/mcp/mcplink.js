@@ -1,4 +1,5 @@
 /* 외부 AI 연결(MCP) — 스타 CAD 크래프트 (V233.67, 대표님 12/16 "외부 MCP 가 붙을 수 있는 통로")
+   - V233.150(대표님 12/27 "아래쪽에 mcp on 버튼, mcp 다운받기"): 상태줄에 [MCP 켜기]·[MCP 받기] 늘 보임, 받기 창에 Claude 데스크톱·윈도우·맥 설치 순서
    - 대표님 PC 의 starcad-mcp(Rust, 한 번 설치)가 MCP 서버. Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 가 그것을 켬(VS Code 는 확장 사용, MCP 불필요 — 대표님 12/16)
    - 이 파일은 CAD 페이지 쪽: ws://127.0.0.1:47820/cad 로 붙어 도구 요청을 받아 글 명령(SW.run)·window.CAD·SWClaude 화면 도구로 실행하고 답을 보냄
    - 켜는 법: 주소 ?mcp=1 (starcad-mcp 가 처음 열 때 붙임) 또는 도구 > 외부 AI 연결(MCP) 또는 글 명령 "mcp on". 켠 것은 이 브라우저에 기억
@@ -62,11 +63,12 @@
   const st = () => connected ? 'on' : (isOn() ? (busy ? 'busy' : 'wait') : 'off');
   function paint() {
     const e = document.getElementById('swmcp-chip'); if (!e) return;
-    const s = st(); e.hidden = s === 'off';
-    e.textContent = s === 'on' ? T('외부 AI 연결됨', 'External AI linked') : s === 'busy' ? T('외부 AI: 다른 탭', 'External AI: other tab') : T('외부 AI 대기', 'External AI waiting');
-    e.style.background = s === 'on' ? '#16a34a' : '#94a3b8';
-    e.title = s === 'on' ? T('starcad-mcp 와 연결됨 — AI 앱(Claude Code 등)이 이 CAD 를 글 명령으로 다룹니다. 누르면 설정', 'Linked to starcad-mcp. Click for settings')
-      : T('starcad-mcp(내 PC)를 기다리는 중 — AI 앱이 켜지면 저절로 붙습니다. 누르면 설정', 'Waiting for starcad-mcp on this PC. Click for settings');
+    const s = st();
+    e.textContent = s === 'on' ? T('외부 AI 연결됨', 'External AI linked') : s === 'busy' ? T('외부 AI: 다른 탭', 'External AI: other tab') : s === 'wait' ? T('MCP 켜짐 · 대기', 'MCP on · waiting') : T('MCP 켜기', 'MCP on');
+    e.style.background = s === 'on' ? '#16a34a' : s === 'off' ? '#475569' : '#94a3b8';
+    e.title = s === 'on' ? T('starcad-mcp 와 연결됨 — AI 앱(Claude 데스크톱 등)이 이 CAD 를 글 명령으로 다룹니다. 누르면 설정', 'Linked to starcad-mcp. Click for settings')
+      : s === 'off' ? T('누르면 외부 AI 연결을 켭니다(커맨드 "mcp on" 과 같음). 내 PC 에 starcad-mcp 가 깔려 있어야 합니다 — 옆 [MCP 받기]', 'Turn on the external AI link (same as "mcp on"). Needs starcad-mcp on this PC — see [Get MCP]')
+      : T('켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙습니다). 누르면 설정', 'On — waiting for starcad-mcp on this PC. Click for settings');
   }
   function schedule() { clearTimeout(timer); if (!isOn()) return; timer = setTimeout(connect, wait); wait = Math.min(wait * 1.5, busy ? 15000 : 10000); }
   // 엔진이 켜지고, 처음 방문 때 한 번 다시 읽는 일(web_homepage/swapp.js)이 끝난 뒤에 붙는다. 먼저 붙으면 AI 의 첫 명령이 새로 고침에 끊긴다
@@ -105,39 +107,105 @@
   }
   function setOn(v) { LS.set('on', v ? '1' : null); if (v) { wait = 500; connect(); } else { clearTimeout(timer); if (ws) try { ws.close(); } catch (e) {} } paint(); }
 
-  // 상태줄 작은 표시(켠 사람에게만 보임)
+  // 상태줄 단추 두 개(늘 보임): [MCP 켜기 / 연결됨] [MCP 받기]
   try {
     const bar = document.getElementById('status'), ver = document.getElementById('ver');
-    if (bar) { const c = document.createElement('button'); c.id = 'swmcp-chip'; c.type = 'button'; c.hidden = true;
-      c.style.cssText = 'border:0;border-radius:9px;color:#fff;font:11px sans-serif;padding:1px 8px;margin:0 4px;cursor:pointer;white-space:nowrap';
-      c.onclick = () => dialog(); ver && ver.parentNode === bar ? bar.insertBefore(c, ver) : bar.append(c); }
+    if (bar) {
+      const css = 'border-radius:9px;font:11px sans-serif;padding:1px 8px;margin:0 2px;cursor:pointer;white-space:nowrap';
+      const c = document.createElement('button'); c.id = 'swmcp-chip'; c.type = 'button';
+      c.style.cssText = 'border:0;color:#fff;' + css;
+      c.onclick = () => { if (st() === 'off' && ALLOWED) { setOn(true); dialog(true); } else dialog(); };
+      const g = document.createElement('button'); g.id = 'swmcp-get'; g.type = 'button';
+      g.textContent = T('MCP 받기', 'Get MCP'); g.title = T('starcad-mcp 받기·설치 순서 (Claude 데스크톱·윈도우·맥)', 'Download starcad-mcp and setup steps');
+      g.style.cssText = 'border:1px solid #64748b;background:#fff;color:#334155;' + css;
+      g.onclick = () => dialog(true);
+      const at = ver && ver.parentNode === bar ? ver : null;
+      at ? (bar.insertBefore(c, at), bar.insertBefore(g, at)) : bar.append(c, g);
+    }
   } catch (e) {}
 
-  // ------------------------------------------------------------------ 설정 창 (도구 > 외부 AI 연결)
-  function dialog() {
-    const old = document.getElementById('swmcp-dlg'); if (old) { old.remove(); return; }
+  // ------------------------------------------------------------------ 설정·받기 창 (상태줄 단추, 도구 > 외부 AI 연결)
+  const ONE_LINE = 'curl -fsSL ' + DOWNLOAD + 'install.sh | sh';
+  function dialog(force) {
+    const old = document.getElementById('swmcp-dlg'); if (old) { old.remove(); if (!force) return; }
     const d = document.createElement('div'); d.id = 'swmcp-dlg';
-    d.style.cssText = 'position:fixed;z-index:9999;right:12px;bottom:40px;width:min(440px,94vw);background:#fff;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 6px 24px #0003;padding:12px 14px;font:13px/1.5 sans-serif;color:#0f172a';
-    const h = (tag, txt, css) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (css) e.style.cssText = css; d.append(e); return e; };
-    h('b', T('외부 AI 연결 (MCP)', 'External AI connection (MCP)'), 'font-size:14px;display:block;margin-bottom:4px');
-    h('div', T('크롬 밖 AI 앱(Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor)이 이 크롬 CAD 를 글 명령으로 다루는 통로입니다. 크롬의 Claude 로 쓰실 때는 필요 없고, VS Code 는 star-cad-craft 확장을 쓰세요. 계산은 이 브라우저 안에서 합니다.',
-      'A link for AI apps outside Chrome (Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor). Not needed for Claude in Chrome; VS Code uses the star-cad-craft extension.'));
-    const stl = h('div', '', 'margin:8px 0;padding:6px 8px;border-radius:6px;background:#f1f5f9');
-    const upd = () => { const s = st(); stl.textContent = s === 'on' ? T('● 연결됨 — 요청 ' + calls + '건 처리', '● Linked — ' + calls + ' calls') : s === 'busy' ? T('● 다른 CAD 탭이 연결돼 있습니다(그 탭을 닫으면 이 탭이 이어받음)', '● Another CAD tab is linked') : s === 'wait' ? T('● 켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙음)', '● On — waiting for starcad-mcp on this PC') : T('○ 꺼짐', '○ Off'); };
+    d.style.cssText = 'position:fixed;z-index:9999;right:12px;bottom:40px;width:min(500px,94vw);max-height:calc(100vh - 60px);overflow:auto;background:#fff;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 6px 24px #0003;padding:12px 14px;font:13px/1.5 sans-serif;color:#0f172a';
+    const mk = (tag, txt, css, parent) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (css) e.style.cssText = css; (parent || d).append(e); return e; };
+    const BTN = 'border:1px solid #94a3b8;border-radius:5px;padding:3px 10px;background:#fff;color:#0f172a;text-decoration:none;cursor:pointer;font:12px sans-serif;display:inline-block';
+    const BTNP = 'border:1px solid #1E3A8A;border-radius:5px;padding:4px 12px;background:#1E3A8A;color:#fff;text-decoration:none;cursor:pointer;font:600 12px sans-serif;display:inline-block';
+    mk('b', T('외부 AI 연결 (MCP)', 'External AI connection (MCP)'), 'font-size:14px;display:block;margin-bottom:2px');
+    mk('div', T('Claude 데스크톱·Claude Code·Codex·Gemini CLI·Cursor 가 이 크롬 CAD 를 글 명령으로 다루게 하는 통로입니다. 내 PC 에 starcad-mcp 를 한 번 깔고, 여기서 연결을 켜면 됩니다.',
+      'Lets Claude Desktop, Claude Code, Codex, Gemini CLI and Cursor drive this Chrome CAD. Install starcad-mcp on this PC once, then turn the link on here.'), 'font-size:12px;color:#334155');
+
+    // ① 연결 상태 + 켜기
+    const stl = mk('div', '', 'margin:8px 0 4px;padding:6px 8px;border-radius:6px;background:#f1f5f9');
+    const upd = () => { const s = st(); stl.textContent = s === 'on' ? T('● 연결됨 — 요청 ' + calls + '건 처리', '● Linked — ' + calls + ' calls') : s === 'busy' ? T('● 다른 CAD 탭이 연결돼 있습니다(그 탭을 닫으면 이 탭이 이어받음)', '● Another CAD tab is linked') : s === 'wait' ? T('● 켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙음)', '● On — waiting for starcad-mcp on this PC') : T('○ 꺼짐 — 아래 [연결 켜기] 또는 커맨드 mcp on', '○ Off — press [Turn on] or type mcp on'); stl.style.background = s === 'on' ? '#dcfce7' : '#f1f5f9'; };
     upd();
-    const row = h('div', null, 'display:flex;gap:8px;flex-wrap:wrap;margin:6px 0');
-    const b1 = document.createElement('button'); b1.type = 'button'; b1.textContent = isOn() ? T('연결 끄기', 'Turn off') : T('연결 켜기', 'Turn on');
-    b1.onclick = () => { setOn(!isOn()); b1.textContent = isOn() ? T('연결 끄기', 'Turn off') : T('연결 켜기', 'Turn on'); setTimeout(upd, 600); };
-    const b2 = document.createElement('a'); b2.textContent = T('starcad-mcp 받기 (Windows)', 'Download starcad-mcp (Windows)'); b2.href = DOWNLOAD + 'starcad-mcp.exe'; b2.download = 'starcad-mcp.exe';
-    const b3 = document.createElement('a'); b3.textContent = T('설치 안내', 'How to set up'); b3.href = DOWNLOAD; b3.target = '_blank'; b3.rel = 'noopener';
-    [b1, b2, b3].forEach(x => { x.style.cssText = 'border:1px solid #94a3b8;border-radius:5px;padding:3px 10px;background:#fff;color:#0f172a;text-decoration:none;cursor:pointer;font:12px sans-serif'; row.append(x); });
-    h('div', T('처음 한 번: ① starcad-mcp.exe 받기 → ② 두 번 눌러 실행(찾은 AI 앱에 자동 등록) → ③ AI 앱을 다시 켜고 할 일을 말씀 → ④ 크롬이 "이 기기의 앱·서비스 접근"을 물으면 [허용]. 다음부터는 AI 앱만 켜면 됩니다.',
-      'Once: ① download starcad-mcp.exe → ② double-click it (registers with the AI apps it finds) → ③ restart your AI app and give it a task → ④ if Chrome asks to allow access to apps on this device, press Allow.'), 'font-size:12px;color:#334155');
-    h('div', 'Claude Code: claude mcp add --scope user starcad -- "%LOCALAPPDATA%\\StarCAD\\bin\\starcad-mcp.exe"', 'font:11px monospace;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 6px;margin-top:6px;user-select:all;word-break:break-all');
-    if (!ALLOWED) h('div', T('이 주소(claude.ai 등)에서는 연결하지 않습니다. 홈페이지 CAD(starworks-korea.github.io)에서 켜 주세요.', 'Not available on this address; use the homepage CAD.'), 'color:#b91c1c;font-size:12px;margin-top:6px');
-    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.style.cssText = 'position:absolute;right:6px;top:4px;border:0;background:none;font-size:18px;cursor:pointer'; x.onclick = () => d.remove(); d.append(x);
+    const row = mk('div', null, 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 10px');
+    const b1 = mk('button', '', null, row); b1.type = 'button';
+    const lab = () => { b1.textContent = isOn() ? T('연결 끄기', 'Turn off') : T('연결 켜기', 'Turn on'); b1.style.cssText = isOn() ? BTN : BTNP; };
+    lab(); b1.onclick = () => { setOn(!isOn()); lab(); setTimeout(upd, 600); };
+    mk('span', T('= 커맨드 mcp on / mcp off · 켠 것은 이 브라우저가 기억', '= command mcp on / mcp off · remembered by this browser'), 'font-size:11px;color:#64748b', row);
+
+    // ② 받기·설치 (앱별 탭)
+    mk('b', T('starcad-mcp 받기·설치 (처음 한 번)', 'Get starcad-mcp (once)'), 'display:block;margin-top:4px');
+    const tabs = mk('div', null, 'display:flex;gap:4px;margin:6px 0 0;border-bottom:1px solid #cbd5e1');
+    const body = mk('div', null, 'padding:8px 2px 2px');
+    const TABS = [
+      ['claude', T('Claude 데스크톱', 'Claude Desktop')],
+      ['win', T('윈도우 (그 밖 AI 앱)', 'Windows (other AI apps)')],
+      ['mac', T('맥·리눅스', 'Mac / Linux')],
+    ];
+    const dl = (txt, file) => { const a = document.createElement('a'); a.textContent = txt; a.href = DOWNLOAD + file; a.download = file; a.style.cssText = BTNP; a.onclick = () => { if (!isOn() && ALLOWED) { setOn(true); lab(); setTimeout(upd, 600); } }; return a; };
+    const steps = (list) => { const ol = mk('ol', null, 'margin:6px 0 0;padding-left:20px;font-size:12px;color:#1e293b', body); list.forEach(t => { const li = mk('li', null, 'margin:3px 0', ol); if (typeof t === 'string') li.textContent = t; else li.append(...t); }); return ol; };
+    const strong = t => { const b = document.createElement('b'); b.textContent = t; return b; };
+    const txt = t => document.createTextNode(t);
+    const copyBox = (line) => { const w = mk('div', null, 'display:flex;gap:6px;align-items:center;margin-top:6px', body);
+      mk('code', line, 'flex:1;font:11px monospace;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 6px;user-select:all;word-break:break-all', w);
+      const cb = mk('button', T('복사', 'Copy'), BTN, w); cb.type = 'button';
+      cb.onclick = () => { try { navigator.clipboard.writeText(line).then(() => { cb.textContent = T('복사됨', 'Copied'); }, () => {}); } catch (e) {} }; };
+    function show(k) {
+      [...tabs.children].forEach(b => { const on = b.dataset.k === k; b.style.cssText = 'border:1px solid ' + (on ? '#94a3b8' : 'transparent') + ';border-bottom:0;border-radius:5px 5px 0 0;padding:3px 10px;cursor:pointer;font:12px sans-serif;background:' + (on ? '#fff' : '#f1f5f9') + ';margin-bottom:-1px;color:#0f172a' + (on ? ';font-weight:600' : ''); });
+      body.textContent = '';
+      if (k === 'claude') {
+        body.append(dl(T('starcad.mcpb 받기 (윈도우·맥 공용)', 'Download starcad.mcpb (Windows & Mac)'), 'starcad.mcpb'));
+        steps([
+          [txt(T('위 단추로 ', 'Download ')), strong('starcad.mcpb'), txt(T(' 를 받습니다(받으면 이 CAD 의 연결도 저절로 켜집니다).', ' with the button above (this also turns the CAD link on).'))],
+          [txt(T('Claude 데스크톱에서 ', 'In Claude Desktop open ')), strong(T('설정 › 데스크톱 앱 › 확장 프로그램 › [관리]', 'Settings › Desktop app › Extensions › [Manage]')), txt(T(' 를 엽니다.', '.'))],
+          [txt(T('받은 starcad.mcpb 를 그 창에 ', 'Drag the downloaded starcad.mcpb ')), strong(T('끌어다 놓고', 'into that window')), txt(T(' [설치] 를 누릅니다.', ' and press [Install].'))],
+          T('Claude 데스크톱을 완전히 껐다 다시 켭니다(창 닫기가 아니라 트레이·메뉴에서 종료).', 'Quit Claude Desktop completely (tray/menu → Quit) and start it again.'),
+          [txt(T('이 CAD 아래 단추가 ', 'Make sure the CAD status button shows ')), strong(T('「MCP 켜짐」', '"MCP on"')), txt(T(' 인지 보고(아니면 위 [연결 켜기]), Claude 에게 할 일을 말씀하세요.', ' (else press [Turn on] above), then tell Claude what to do.'))],
+          T('크롬이 "이 기기의 다른 앱 및 서비스에 액세스" 를 물으면 [허용].', 'If Chrome asks to access apps and services on this device, press Allow.'),
+        ]);
+      } else if (k === 'win') {
+        body.append(dl(T('starcad-mcp.exe 받기 (윈도우)', 'Download starcad-mcp.exe (Windows)'), 'starcad-mcp.exe'));
+        steps([
+          T('받은 starcad-mcp.exe 를 두 번 눌러 실행합니다. 이 PC 에서 찾은 AI 앱(Claude 데스크톱·Claude Code·Codex·Gemini CLI·Cursor)마다 연결할지 묻습니다.', 'Double-click starcad-mcp.exe. It asks, per AI app found (Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor), whether to link it.'),
+          T('"Windows 의 PC 보호" 창이 뜨면 [추가 정보] → [실행] (서명 전 프로그램 안내).', 'If "Windows protected your PC" appears: [More info] → [Run anyway].'),
+          T('AI 앱을 완전히 껐다 켜고, 이 CAD 의 연결이 켜져 있는지 본 뒤 할 일을 말씀하세요.', 'Restart the AI app, check the CAD link is on, then give it a task.'),
+          T('크롬이 연결을 물으면 [허용].', 'If Chrome asks, press Allow.'),
+        ]);
+        mk('div', T('Claude Code 에 손으로 넣기:', 'Claude Code by hand:'), 'font-size:11px;color:#64748b;margin-top:6px', body);
+        copyBox('claude mcp add --scope user starcad -- "%LOCALAPPDATA%\\StarCAD\\bin\\starcad-mcp.exe"');
+      } else {
+        mk('div', T('터미널(⌘+스페이스 → "터미널")에 아래 한 줄을 붙여 넣고 Enter:', 'Paste this line into Terminal and press Enter:'), 'font-size:12px', body);
+        copyBox(ONE_LINE);
+        steps([
+          T('찾은 AI 앱마다 연결할지 묻습니다. 원래 설정은 사본을 남깁니다.', 'It asks per AI app found; original settings are backed up.'),
+          T('AI 앱을 완전히 껐다(⌘+Q) 다시 켭니다.', 'Quit the AI app (⌘+Q) and start it again.'),
+          T('이 CAD 의 연결이 켜져 있는지 보고(위 [연결 켜기]) 할 일을 말씀하세요. 크롬이 물으면 [허용].', 'Check the CAD link is on ([Turn on] above), then give a task. Allow Chrome\'s prompt.'),
+        ]);
+        mk('div', T('맥은 크롬이 있어야 합니다(사파리는 이 연결을 막습니다). Claude 데스크톱만 쓰시면 첫 탭의 .mcpb 가 더 쉽습니다.', 'Mac needs Chrome (Safari blocks this link). For Claude Desktop only, the .mcpb tab is easier.'), 'font-size:11px;color:#64748b;margin-top:6px', body);
+      }
+    }
+    TABS.forEach(([k, label]) => { const b = mk('button', label, null, tabs); b.type = 'button'; b.dataset.k = k; b.onclick = () => show(k); });
+    show('claude');
+    const more = mk('div', null, 'margin-top:10px;font-size:11px;color:#64748b');
+    const a3 = mk('a', T('자세한 설치 안내·되는 AI 앱 표 (홈페이지)', 'Full setup guide (homepage)'), 'color:#1E3A8A', more); a3.href = DOWNLOAD; a3.target = '_blank'; a3.rel = 'noopener';
+    if (!ALLOWED) mk('div', T('이 주소(claude.ai 등)에서는 연결하지 않습니다. 홈페이지 CAD(starworks-korea.github.io)에서 켜 주세요.', 'Not available on this address; use the homepage CAD.'), 'color:#b91c1c;font-size:12px;margin-top:6px');
+    const x = mk('button', '×', 'position:absolute;right:6px;top:4px;border:0;background:none;font-size:18px;cursor:pointer'); x.type = 'button'; x.onclick = () => d.remove();
     document.body.append(d);
-    const iv = setInterval(() => { if (!d.isConnected) return clearInterval(iv); upd(); }, 1000);
+    const iv = setInterval(() => { if (!d.isConnected) return clearInterval(iv); upd(); lab(); }, 1000);
   }
 
   const mi0 = window.menuItems;
@@ -151,7 +219,7 @@
   }, { read: true });
 
   // AI 안내 조각(이 폴더를 빼면 안내서에서도 빠짐)
-  (window.SWGuideParts = window.SWGuideParts || []).push("### External AI link (MCP) — AI apps drive this CAD through starcad-mcp (module: mcp, owner: MCP thread)\nstarcad-mcp (Rust, on the user's PC) is an MCP server for AI apps outside the browser (Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor; VS Code uses the star-cad-craft extension instead). It opens a loopback hub (127.0.0.1:47820); this CAD page joins it when the link is on. Tools: cad_help, cad_run (text commands), cad_state, cad_screenshot, cad_connection, and screen tools (cad_look, cad_click, cad_drag, cad_scroll, cad_type, cad_key, cad_menu, cad_wait, cad_files, cad_use_files). Rule 1 holds: cad_run first, screen tools only when no command exists.\nCommands: `mcp on` · `mcp off` · `mcp status`.\nVerify: after cad_run read cad_state and measurements and look at cad_screenshot; report only what you checked.\nSetup (user, once): download starcad-mcp.exe from the homepage (tools/starcad-mcp/), double-click it (registers itself), restart the AI app, allow Chrome's local-device prompt once.");
+  (window.SWGuideParts = window.SWGuideParts || []).push("### External AI link (MCP) — AI apps drive this CAD through starcad-mcp (module: mcp, owner: MCP thread)\nstarcad-mcp (Rust, on the user's PC) is an MCP server for AI apps outside the browser (Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor; VS Code uses the star-cad-craft extension instead). It opens a loopback hub (127.0.0.1:47820); this CAD page joins it when the link is on. Tools: cad_help, cad_run (text commands), cad_state, cad_screenshot, cad_connection, and screen tools (cad_look, cad_click, cad_drag, cad_scroll, cad_type, cad_key, cad_menu, cad_wait, cad_files, cad_use_files). Rule 1 holds: cad_run first, screen tools only when no command exists.\nCommands: `mcp on` · `mcp off` · `mcp status`.\nVerify: after cad_run read cad_state and measurements and look at cad_screenshot; report only what you checked.\nSetup (user, once): status bar [Get MCP] (or homepage tools/starcad-mcp/). Claude Desktop: download starcad.mcpb, Settings > Desktop app > Extensions > [Manage], drag the file in, Install, restart. Other apps: starcad-mcp.exe (Windows, double-click) or the one-line install.sh (Mac/Linux). Then the CAD side needs the link on: status bar [MCP on] or command `mcp on`. Allow Chrome's local-device prompt once.");
 
   if (isOn() && ALLOWED) setTimeout(connect, 800);
   paint();
