@@ -1,8 +1,13 @@
 [package]
 name = "starworks"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 publish = false
+
+[dependencies]
+flate2 = "1"                                        # 순수 Rust(miniz_oxide)
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
 
 [profile.release]
 opt-level = "s"

@@ -36,7 +36,7 @@ else
 fi
 if [ -z "$(ls -A "$D/www/__installed" 2>/dev/null)" ]; then
   [ -x "$D/starworks" ] && "$D/starworks" quit 2>/dev/null
-  pkill -f "$D/starworks serve" 2>/dev/null
+  pkill -f "$D/(update/units/[^ ]*/)?starworks (serve|update)" 2>/dev/null
   rm -rf "$D"; rm -f "$HOME/.local/bin/starcam"
   echo "모두 지웠습니다."
 else

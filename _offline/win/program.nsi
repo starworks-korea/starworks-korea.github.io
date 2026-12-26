@@ -122,6 +122,7 @@ Section "Uninstall"
     Pop $0
     Sleep 300
     RMDir /r "$INSTDIR\www"
+    RMDir /r "$INSTDIR\update"   ; 자동 업데이트로 받은 것
     RMDir /r "$INSTDIR\icons"
     Delete "$INSTDIR\starworks.exe"
     RMDir "$INSTDIR"

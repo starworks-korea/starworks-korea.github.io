@@ -66,7 +66,7 @@ export function makeDocs(root) {
     guide: `${H}/install.md`,
     latestRelease: 'https://github.com/starworks-korea/starworks-korea.github.io/releases/latest',
     checksums: `${REL}/SHA256SUMS.txt`,
-    updates: 'Rebuilt automatically every day at 03:00 KST when a program changes. Running an install line again installs the newest edition over the old one; user files are kept.',
+    updates: 'Rebuilt automatically every day at 03:00 KST when a program changes. Installed programs update themselves: opening one checks GitHub in the background, downloads only what changed without a password, and the next open uses it (apt installs update through apt). Running an install line again installs the newest edition over the old one; user files are kept.',
     aiConnection: { what: 'Connects AI apps (Claude, Codex, Gemini CLI, Cursor) to Star CAD Craft CAD through MCP', guide: `${H}/tools/starcad-mcp/AI-INSTALL.md`,
       note: 'After installing cad or all, the install line asks y/N. Add "ai" to connect without asking or "noai" to skip (Windows: & ([scriptblock]::Create((irm ' + H + '/install.ps1))) StarCAD-CAD ai).' },
     programs: list.map((x) => ({ id: x.id, name: x.en, nameKo: x.name, use: x.noteEn, useKo: x.note, ...(x.url ? { opens: x.url } : {}), commands: (({ arg, ...c }) => c)(cmd(x)) })),

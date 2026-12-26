@@ -7,29 +7,39 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
+use crate::update;
+
 struct Request { method: String, path: String, host: String, etag: String, ours: bool, worker: bool, close: bool }
 
-pub fn run(root: &Path, ports: std::ops::Range<u16>) -> Result<(), String> {
-    let root = Arc::new(root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?);
-    if ports.clone().any(crate::is_same) { return Ok(()); }   // 아이콘을 빠르게 두 번 눌러도 하나만
+/// 켤 때 정한 화면 폴더들. 도는 동안 새 판을 받아도 바뀌지 않아 옛 화면과 새 화면이 섞이지 않음.
+struct Site { www: PathBuf, roots: Vec<(PathBuf, String)>, state: String, port: u16 }
+
+pub fn run(www: &Path, ports: std::ops::Range<u16>) -> Result<(), String> {
+    let units = update::active(www);
+    let state = update::state(&units);
+    let roots = update::roots(www, &units).into_iter()
+        .map(|(d, tag)| d.canonicalize().map(|d| (d, tag)).map_err(|e| format!("{}: {e}", d.display()))).collect::<Result<Vec<_>, _>>()?;
+    if ports.clone().any(|p| crate::is_same(p, &state)) { return Ok(()); }   // 아이콘을 빠르게 두 번 눌러도 하나만
     let (listener, port) = ports.into_iter()
         .find_map(|p| TcpListener::bind((Ipv4Addr::LOCALHOST, p)).ok().map(|l| (l, p)))
         .ok_or("쓸 수 있는 주소 번호가 없습니다.")?;
     println!("http://127.0.0.1:{port}/");
+    let site = Arc::new(Site { www: www.into(), roots, state, port });
+    { let site = site.clone(); std::thread::spawn(move || update::tidy(&site.www)); }
     for stream in listener.incoming().flatten() {
-        let root = root.clone();
-        std::thread::spawn(move || { let _ = serve(stream, &root, port); });
+        let site = site.clone();
+        std::thread::spawn(move || { let _ = serve(stream, &site); });
     }
     Ok(())
 }
 
-fn serve(stream: TcpStream, root: &Path, port: u16) -> std::io::Result<()> {
+fn serve(stream: TcpStream, site: &Site) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(60)))?;
     stream.set_nodelay(true)?;
     let mut input = BufReader::new(stream.try_clone()?);
     let mut out = stream;
     while let Some(q) = read_request(&mut input)? {
-        answer(&q, &mut out, root, port)?;
+        answer(&q, &mut out, site)?;
         if q.close { break; }
     }
     Ok(())
@@ -66,13 +76,15 @@ fn read_request(input: &mut impl BufRead) -> std::io::Result<Option<Request>> {
     Ok(Some(q))
 }
 
-fn answer(q: &Request, out: &mut TcpStream, root: &Path, port: u16) -> std::io::Result<()> {
+fn answer(q: &Request, out: &mut TcpStream, site: &Site) -> std::io::Result<()> {
+    let port = site.port;
     // 다른 사이트가 자기 주소를 127.0.0.1 로 돌려 읽어 가는 것(DNS rebinding)을 막음
     if q.host != format!("127.0.0.1:{port}") && q.host != format!("localhost:{port}") {
         return text(out, q, "403 Forbidden", "forbidden");
     }
     match (q.method.as_str(), q.path.as_str()) {
-        ("GET", "/__sw/ping") => return text(out, q, "200 OK", &format!("starworks-offline {}\n", crate::VERSION)),
+        ("GET", "/__sw/ping") => return text(out, q, "200 OK", &format!("starworks-offline {}\n", site.state)),
+        ("GET", "/__sw/update") => return text(out, q, "200 OK", &update::status(&site.www, &site.state)),
         // 우리 머리글은 다른 사이트가 사전 확인 없이 붙일 수 없음
         ("POST", "/__sw/quit") if q.ours => { text(out, q, "200 OK", "bye\n")?; std::process::exit(0) }
         ("GET" | "HEAD", _) => {}
@@ -84,12 +96,16 @@ fn answer(q: &Request, out: &mut TcpStream, root: &Path, port: u16) -> std::io::
     if matches!(q.path.as_str(), "/index.html" | "/tools.html" | "/ko" | "/ko/" | "/ko/index.html" | "/ko/tools.html" | "/tools/" | "/tools") {
         return redirect(out, q, "/");
     }
-    let Some(mut file) = resolve(root, &q.path) else { return text(out, q, "404 Not Found", "not found") };
-    if file.is_dir() {
-        if !q.path.ends_with('/') { return redirect(out, q, &format!("{}/", q.path)); }
-        file.push("index.html");
+    for (root, tag) in &site.roots {
+        let Some(mut file) = resolve(root, &q.path) else { continue };
+        if file.is_dir() {
+            file.push("index.html");
+            if !file.is_file() { continue; }   // 같은 폴더를 여러 묶음이 나눠 가질 수 있음
+            if !q.path.ends_with('/') { return redirect(out, q, &format!("{}/", q.path)); }
+        }
+        return send(out, q, &file, tag);
     }
-    send(out, q, &file)
+    text(out, q, "404 Not Found", "not found")
 }
 
 /// 주소를 www 안의 파일로. 밖으로 나가는 경로는 None.
@@ -116,11 +132,11 @@ fn decode(s: &str) -> Option<String> {
     String::from_utf8(v).ok()
 }
 
-fn send(out: &mut TcpStream, q: &Request, path: &Path) -> std::io::Result<()> {
+fn send(out: &mut TcpStream, q: &Request, path: &Path, tag: &str) -> std::io::Result<()> {
     let Ok(file) = File::open(path) else { return text(out, q, "404 Not Found", "not found") };
     let meta = file.metadata()?;
     let time = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
-    let etag = format!("\"{}-{:x}-{:x}\"", crate::VERSION, meta.len(), time);
+    let etag = format!("\"{tag}-{:x}-{:x}\"", meta.len(), time);
     let same = q.etag == etag;
     let mut head = format!("HTTP/1.1 {}\r\nETag: {etag}\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n",
         if same { "304 Not Modified" } else { "200 OK" });

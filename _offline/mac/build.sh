@@ -5,6 +5,8 @@ set -euo pipefail
 STAGE=$(cd "$1" && pwd) EXE=$2 NODE_ARM=$3 NODE_X64=$4 NODE_LIC=$5 VERSION=$6 OUT=$7
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+# 애플 인증서가 있으면(signing.sh import 가 SIGN_APP·SIGN_PKG 를 넘김) 정식 서명, 없으면 임시 서명
+sign() { if [ -n "${SIGN_APP:-}" ]; then codesign --force --options runtime --timestamp --sign "$SIGN_APP" "$1"; else codesign --force --sign - "$1"; fi; }
 SHARE="Library/Application Support/StarWorksOffline"
 ID=kr.starworks.offline
 mkdir -p "$W/pkgs" "$W/res" "$W/scripts"
@@ -19,7 +21,7 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$W/icon.iconset" -o "$APP/Contents/Resources/app.icns"
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
-codesign --force --sign - "$APP"          # 애플 실리콘은 서명 없는 실행 파일을 돌리지 않음(임시 서명)
+sign "$APP"          # 애플 실리콘은 서명 없는 실행 파일을 돌리지 않음(임시 서명)
 cp -R "$STAGE/base/." "$W/base/$SHARE/www/"
 mkdir -p "$W/base/$SHARE/www/__installed"; printf %s "$VERSION" > "$W/base/$SHARE/www/__installed/all"   # 전체 묶음 표시 (첫 화면·프로그램별 설치판이 봄)
 install -m 755 "$HERE/uninstall.command" "$W/base/$SHARE/uninstall.command"
@@ -38,12 +40,12 @@ done
 mkdir -p "$W/starcam/$SHARE/bin" "$W/starcam/$SHARE/www/tools/cam" "$W/starcam/usr/local/bin"
 install -m 755 "$NODE_ARM" "$W/starcam/$SHARE/bin/node-arm64"
 install -m 755 "$NODE_X64" "$W/starcam/$SHARE/bin/node-x86_64"
-cp "$NODE_LIC" "$W/starcam/$SHARE/bin/node-LICENSE.txt"
+cp "$NODE_LIC" "$W/starcam/$SHARE/bin/node-LICENSE.txt"; cp "$HERE/../starcam-latest.mjs" "$W/starcam/$SHARE/bin/"
 cp -R "$STAGE/cam2d/tools/cam/." "$W/starcam/$SHARE/www/tools/cam/"
 install -m 755 "$HERE/starcam" "$W/starcam/usr/local/bin/starcam"
 part starcam
 
 cp "$HERE/welcome.html" "$HERE/conclusion.html" "$W/res/"
 /usr/bin/python3 "$HERE/distribution.py" "$STAGE/base/apps.json" "$VERSION" > "$W/distribution.xml"
-productbuild --distribution "$W/distribution.xml" --package-path "$W/pkgs" --resources "$W/res" "$OUT"
+productbuild --distribution "$W/distribution.xml" --package-path "$W/pkgs" --resources "$W/res" ${SIGN_PKG:+--sign "$SIGN_PKG" --timestamp} "$OUT"
 ls -l "$OUT"

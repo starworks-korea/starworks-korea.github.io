@@ -18,7 +18,7 @@ echo "$TITLE $VERSION 을(를) 설치합니다: $D"
 
 # 켜져 있는 화면 서버를 끔 (옛 판이면 새 실행기로 바꿔야 함)
 if [ -x "$D/starworks" ]; then "$D/starworks" quit 2>/dev/null || true; fi
-pkill -f "$D/starworks serve" 2>/dev/null || true
+pkill -f "$D/(update/units/[^ ]*/)?starworks (serve|update)" 2>/dev/null || true
 
 mkdir -p "$D/www/__installed" "$D/icons" "$APPS"
 # 이 프로그램의 옛 화면 파일만 지움 (다른 프로그램 파일은 둠)
