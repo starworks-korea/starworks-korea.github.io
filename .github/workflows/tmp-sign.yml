@@ -20,7 +20,6 @@ jobs:
           echo 69a6de7e-0000-47e3-e053-5b8c7c11a4d1 | /bin/bash $RUNNER_TEMP/s.sh
           cd "$GITHUB_WORKSPACE"; APPLE_SIGNING=$(cat ~/StarWorks-Apple/secret.txt) _offline/mac/signing.sh import; cat "$GITHUB_ENV"
       - run: |
+          for f in $RUNNER_TEMP/dl/*.cer; do sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain $f || true; done; security find-identity -v
           cp /bin/echo x; codesign --force --options runtime --timestamp=none --sign "$SIGN_APP" x && codesign -dvv x
           mkdir r; cp x r/; pkgbuild --root r --identifier t.t --version 1 --install-location /tmp/t c.pkg; productbuild --package c.pkg --sign "$SIGN_PKG" --timestamp=none o.pkg; pkgutil --check-signature o.pkg || true
-      - if: always()
-        run: APPLE_SIGNING=$(cat ~/StarWorks-Apple/secret.txt) _offline/mac/signing.sh notarize o.pkg || echo "expected failure with fake key"
