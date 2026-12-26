@@ -6,7 +6,7 @@ set -euo pipefail
 D="$HOME/StarWorks-Apple"; DL="${DOWNLOADS:-$HOME/Downloads}"
 SECRETS=https://github.com/starworks-korea/starworks-korea.github.io/settings/secrets/actions/new
 umask 077; mkdir -p "$D"; cd "$D"
-newest() { ls -t "$DL"/$1 2>/dev/null | head -n 1; }
+newest() { ls -t "$DL"/$1 2>/dev/null | head -n 1 || true; }
 
 if [ ! -f private.key ]; then
   openssl req -new -newkey rsa:2048 -nodes -keyout private.key -out StarWorks.certSigningRequest -subj "/CN=STAR Works/C=KR" 2>/dev/null

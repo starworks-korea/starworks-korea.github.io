@@ -10,7 +10,7 @@ jobs:
       - run: |
           export DOWNLOADS=$RUNNER_TEMP/dl; mkdir -p $DOWNLOADS
           sed -e 's/^rm -f application.p12.*/true/' -e 's/^if command -v open.*/if false; then/' -e 's/^  if command -v open.*/  if false; then true/' _offline/mac/apple-signing-setup.sh > $RUNNER_TEMP/s.sh
-          /bin/bash $RUNNER_TEMP/s.sh; cd ~/StarWorks-Apple
+          /bin/bash $RUNNER_TEMP/s.sh; set -x; cd ~/StarWorks-Apple
           for t in Application:application Installer:installer; do
             u=1.3.6.1.5.5.7.3.3; [ ${t%%:*} = Installer ] && u=1.2.840.113635.100.4.13
             printf '[req]\ndistinguished_name=d\nx509_extensions=e\n[d]\n[e]\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,%s\n' $u > c.cnf
