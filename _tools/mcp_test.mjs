@@ -65,7 +65,7 @@ await step('PC 솔버', async () => {
     if (mac) { const m = await tool('cae_solver', { command: 'install', yes: true }); return test('맥: 솔버 묶음이 없다고 알림', m.bad && /Windows/.test(m.text), m.text); }
     test('동의 전에는 받지 않음', !a.bad && /ASK FIRST/.test(a.text) && /No Starworks solver/.test(l0.text), a.text + l0.text);
     const i = await tool('cae_solver', { command: 'install', yes: true }); test('솔버 묶음 설치', !i.bad && /Installed solver set/.test(i.text) && /swtherm/.test(i.text) && /swblank/.test(i.text), i.text);
-    const cae = join(home, win ? 'AppData/Local/StarCAD/cae' : '.starcad/cae');
+    const cae = join(home, 'AppData', 'Local', 'StarCAD', 'cae')   // 이 시험은 모든 OS 에서 LOCALAPPDATA 를 주므로 자리가 같음;
     const r = await tool('cae_solver', { command: 'start', solver: 'swtherm', args: ['run', join(cae, 'examples', 'swtherm', 'nafems-t3.k'), 't3'], folder: out, wait_s: 50 }); test('열전달 예제(NAFEMS T3) 61.32', !r.bad && /exit 0/.test(r.text) && /61\.32/.test(r.text), r.text);
     const d = await tool('cae_solver', { command: 'start', solver: 'swstep', args: ['demo', 'block'], out: 'block.step', folder: out }); const m = await tool('cae_solver', { command: 'start', solver: 'swstep', args: ['mesh', 'block.step', '--h', '10', '-o', 'block.k'], folder: out, wait_s: 50 });
     test('STEP 예제 → 격자', !d.bad && !m.bad && existsSync(join(out, 'block.k')), d.text + m.text);
