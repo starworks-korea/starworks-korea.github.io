@@ -1,5 +1,5 @@
-/* 블랭킹 2D 양해법 솔버 일꾼 (swdyna.wasm, Rust — starworks-cae-library MOD-021). 화면이 멈추지 않게 따로 돌리고 끝나면 닫음.
-   받기 {wasm, fn: 'sd_blank'|'sd_run', text} → 보내기 {out, ms} 또는 {err} */
+/* 블랭킹·드레이핑 양해법 솔버 일꾼 (swdyna.wasm, Rust — starworks-cae-library MOD-021). 화면이 멈추지 않게 따로 돌리고 끝나면 닫음.
+   받기 {wasm, fn: 'sd_blank'|'sd_run'|'sd_drape', text} → 보내기 {out, ms} 또는 {err} */
 onmessage = async e => {
   const { wasm, fn, text } = e.data;
   try {

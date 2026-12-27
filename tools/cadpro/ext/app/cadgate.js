@@ -11,7 +11,7 @@
   const T = (ko, en) => KO() ? ko : en;
   const CAE = () => (window.SWAppLink ? SWAppLink.nameOf('cae') : T('스타CAE 크래프트', 'Star CAE Craft'));
   const CAE_CMDS = [
-    ['fem', '구조해석'], ['analysis', '해석'], ['nl', '비선형'], ['blank', '블랭킹'], ['flow', '유동'], ['therm', '열해석'], ['comp', '복합재'], ['frac', '파괴'],
+    ['fem', '구조해석'], ['analysis', '해석'], ['nl', '비선형'], ['blank', '블랭킹'], ['drape', '드레이핑'], ['flow', '유동'], ['therm', '열해석'], ['comp', '복합재'], ['frac', '파괴'],
     ['particle', '입자모델'], ['sph', '입자충격'], ['em', '전자기장'], ['topo', '위상최적화'], ['step', '스텝'], ['energy', '에너지'], ['remote', '풀곳'],
     ['material', '소재'], ['nsel', '절점선택'], ['nlist', '절점목록'], ['esel', '요소선택'], ['elist', '요소목록'], ['nmodif', '절점이동'], ['cm', '세트'],
     ['d', '구속'], ['f', '절점힘'], ['prnsol', '결과목록'], ['get', '값'], ['path', '경로'], ['post', '결과창'], ['set', '단계'], ['rp', '기준점'],
