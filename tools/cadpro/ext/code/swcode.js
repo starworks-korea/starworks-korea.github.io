@@ -412,10 +412,13 @@ let postEmb = () => {};
 
 /* ───────── 6. 화면: 상태 칩 · Tools 메뉴 ───────── */
 const css = document.createElement('style');
+// 칩은 아래 상태줄(#status) 안 맨 왼쪽에 붙임 — 떠 있으면 아래 도구 막대 아이콘을 가림(12/27 대표님 지적). 상태줄이 없을 때만 떠 있게.
 css.textContent = '#swcode-chip{position:fixed;left:8px;bottom:28px;z-index:59;font:12px var(--ui,sans-serif);background:var(--field,#fff);color:var(--ink,#0f172a);border:1px solid var(--line,#b9c4d6);border-radius:4px;padding:2px 8px;cursor:pointer;box-shadow:0 2px 6px rgba(15,23,42,.15);max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+  '#status>#swcode-chip{position:static;flex:0 1 auto;max-width:40%;font-size:11px;line-height:15px;padding:0 6px;box-shadow:none;margin-right:2px}' +
   '#swcode-chip[hidden]{display:none}#swcode-chip .ok{color:var(--ok,#16a34a)}#swcode-chip .er{color:var(--cancel,#dc2626)}';
 document.head.append(css);
-const chipEl = document.createElement('div'); chipEl.id = 'swcode-chip'; chipEl.hidden = true; chipEl.setAttribute('role', 'status'); document.body.append(chipEl);
+const chipEl = document.createElement('span'); chipEl.id = 'swcode-chip'; chipEl.hidden = true; chipEl.setAttribute('role', 'status');
+{ const st = document.getElementById('status'); if (st) st.prepend(chipEl); else document.body.append(chipEl); }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function chip(k) {
   const f = esc(S.file || ''), r = S.last;
