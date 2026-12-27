@@ -1,4 +1,5 @@
 /* 외부 AI 연결(MCP) — 스타 CAD 크래프트 (V233.67, 대표님 12/16 "외부 MCP 가 붙을 수 있는 통로")
+   - V233.154(대표님 12/27 "두 가지 다른 스레드가 올 때 헷갈리지 않고 구분"): 창마다 번호표(win)와 작업 이름(task). 탭 제목·상태줄에 작업 이름, 여러 창이 함께 붙음(starcad-mcp 0.4.0 부터, 옛 판이면 지금처럼 하나)
    - V233.151(대표님 12/27 "덮어서 설치해도 되나?"): 받기 창에 새 판으로 바꾸는 순서, 연결된 starcad-mcp 판(허브 hello.version)이 공개판(tools/starcad-mcp/version.txt)보다 옛 것이면 알림
    - V233.150(대표님 12/27 "아래쪽에 mcp on 버튼, mcp 다운받기"): 상태줄에 [MCP 켜기]·[MCP 받기] 늘 보임, 받기 창에 Claude 데스크톱·윈도우·맥 설치 순서
    - 대표님 PC 의 starcad-mcp(Rust, 한 번 설치)가 MCP 서버. Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 가 그것을 켬(VS Code 는 확장 사용, MCP 불필요 — 대표님 12/16)
@@ -20,6 +21,14 @@
   // 주소에 ?mcp=1 이 있으면 켜서 기억(다음부터 자동). ?mcp=0 은 끔
   try { const q = new URLSearchParams(location.search).get('mcp'); if (q === '1') LS.set('on', '1'); else if (q === '0') LS.set('on', null); } catch (e) {}
   const isOn = () => LS.get('on') === '1';
+  // ---- 창 번호표: 새로 고쳐도 같은 창이면 같은 번호(sessionStorage). cad_window new 가 연 창은 주소에 win·task·own 이 있음
+  const SS = { get: k => { try { return sessionStorage.getItem('swmcp.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? sessionStorage.setItem('swmcp.' + k, v) : sessionStorage.removeItem('swmcp.' + k); } catch (e) {} } };
+  const newWin = () => { const A = 'abcdefghjkmnpqrstuvwxyz23456789', b = crypto.getRandomValues(new Uint8Array(5)); return 'w-' + [...b].map(x => A[x % A.length]).join(''); };
+  try { const q = new URLSearchParams(location.search), w = q.get('win'); if (w && /^[A-Za-z0-9-]{3,24}$/.test(w) && SS.get('win') !== w) { SS.set('win', w); SS.set('task', (q.get('task') || '').slice(0, 40)); SS.set('own', q.get('own') === '1' ? '1' : ''); } } catch (e) {}
+  if (!SS.get('win')) SS.set('win', newWin());
+  const title0 = document.title;
+  function setTask(t) { SS.set('task', String(t || '').slice(0, 40)); mark(); }
+  function mark() { const t = SS.get('task'); document.title = t ? '[' + t + '] ' + title0 : title0; paint(); }
   // claude.ai 아티팩트 안(다른 주소·iframe)에서는 PC 로 붙지 않음
   const ALLOWED = window.top === window && /^(https:\/\/starworks-korea\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(location.origin);
 
@@ -47,6 +56,7 @@
   const MAP = { cad_look: 'look', cad_click: 'click', cad_drag: 'drag', cad_scroll: 'scroll', cad_type: 'type', cad_key: 'key', cad_menu: 'menu', cad_wait: 'wait', cad_files: 'files', cad_use_files: 'use_files' };
   async function call(tool, a) {
     a = a || {};
+    if (tool === 'cad_claim') { setTask(a.task); say(a.task ? T('이 창은 「' + a.task + '」 작업이 씁니다', 'This window is used for: ' + a.task) : T('이 창을 쓰던 작업이 창을 놓았습니다', 'This window is free now')); return { text: 'ok' }; }
     if (tool === 'cad_help') return { text: await help(String(a.topic || '').trim()) };
     if (tool === 'cad_run') return run(a.commands);
     if (tool === 'cad_state') return { text: await state() };
@@ -67,16 +77,17 @@
   const isOld = () => !!(mcpVer && latest && older(mcpVer, latest));
   const getLatest = () => (latestP = latestP || fetch(DOWNLOAD + 'version.txt', { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').then(t => { t = String(t || '').trim(); if (/^\d+\.\d+\.\d+$/.test(t)) latest = t; return latest; }).catch(() => ''));
   function checkOld() { getLatest().then(() => { paint(); if (isOld() && !oldTold) { oldTold = true; say(T('연결된 starcad-mcp 는 ' + mcpVer + ', 새 판 ' + latest + ' 이 나왔습니다 — 상태줄 [MCP 받기]에서 바꾸는 순서를 보세요', 'starcad-mcp ' + mcpVer + ' is linked; ' + latest + ' is out — see [Get MCP]')); } }); }
-  let ws = null, connected = false, busy = false, timer = 0, wait = 2000, calls = 0, firstMsg = true;
+  let dups = 0, ws = null, connected = false, busy = false, timer = 0, wait = 2000, calls = 0, firstMsg = true;
   const st = () => connected ? 'on' : (isOn() ? (busy ? 'busy' : 'wait') : 'off');
   function paint() {
     const e = document.getElementById('swmcp-chip'); if (!e) return;
     const s = st();
-    e.textContent = s === 'on' ? (isOld() ? T('외부 AI 연결됨 · 새 판 있음', 'External AI linked · update') : T('외부 AI 연결됨', 'External AI linked')) : s === 'busy' ? T('외부 AI: 다른 탭', 'External AI: other tab') : s === 'wait' ? T('MCP 켜짐 · 대기', 'MCP on · waiting') : T('MCP 켜기', 'MCP on');
+    const task = SS.get('task');
+    e.textContent = s === 'on' && task ? 'AI: ' + task + (isOld() ? T(' · 새 판 있음', ' · update') : '') : s === 'on' ? (isOld() ? T('외부 AI 연결됨 · 새 판 있음', 'External AI linked · update') : T('외부 AI 연결됨', 'External AI linked')) : s === 'busy' ? T('외부 AI: 다른 탭', 'External AI: other tab') : s === 'wait' ? T('MCP 켜짐 · 대기', 'MCP on · waiting') : T('MCP 켜기', 'MCP on');
     e.style.background = s === 'on' ? (isOld() ? '#d97706' : '#16a34a') : s === 'off' ? '#475569' : '#94a3b8';
-    e.title = s === 'on' ? T('starcad-mcp 와 연결됨 — AI 앱(Claude 데스크톱 등)이 이 CAD 를 글 명령으로 다룹니다. 누르면 설정', 'Linked to starcad-mcp. Click for settings')
+    e.title = (task ? T('이 창을 쓰는 AI 작업: ' + task + ' (' + SS.get('win') + ')\n', 'AI task in this window: ' + task + ' (' + SS.get('win') + ')\n') : '') + (s === 'on' ? T('starcad-mcp 와 연결됨 — AI 앱(Claude 데스크톱 등)이 이 CAD 를 글 명령으로 다룹니다. 누르면 설정', 'Linked to starcad-mcp. Click for settings')
       : s === 'off' ? T('누르면 외부 AI 연결을 켭니다(커맨드 "mcp on" 과 같음). 내 PC 에 starcad-mcp 가 깔려 있어야 합니다 — 옆 [MCP 받기]', 'Turn on the external AI link (same as "mcp on"). Needs starcad-mcp on this PC — see [Get MCP]')
-      : T('켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙습니다). 누르면 설정', 'On — waiting for starcad-mcp on this PC. Click for settings');
+      : T('켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙습니다). 누르면 설정', 'On — waiting for starcad-mcp on this PC. Click for settings'));
   }
   function schedule() { clearTimeout(timer); if (!isOn()) return; timer = setTimeout(connect, wait); wait = Math.min(wait * 1.5, busy ? 15000 : 10000); }
   // 엔진이 켜지고, 처음 방문 때 한 번 다시 읽는 일(web_homepage/swapp.js)이 끝난 뒤에 붙는다. 먼저 붙으면 AI 의 첫 명령이 새로 고침에 끊긴다
@@ -96,14 +107,17 @@
     clearTimeout(timer);
     if (!isOn() || !ALLOWED || ws) return;
     if (!settled) { settle(); return; }
-    let s; try { s = new WebSocket(URL_WS); } catch (e) { schedule(); return; }
+    let s; try { s = new WebSocket(URL_WS + '?win=' + encodeURIComponent(SS.get('win')) + '&task=' + encodeURIComponent(SS.get('task'))); } catch (e) { schedule(); return; }
     ws = s;
-    s.onopen = () => { connected = true; busy = false; wait = 2000; s.send(JSON.stringify({ hello: 'starcad-page', ver: VER, url: location.href.split('?')[0], lang: KO() ? 'ko' : 'en' })); paint();
+    s.onopen = () => { connected = true; busy = false; wait = 2000; s.send(JSON.stringify({ hello: 'starcad-page', ver: VER, url: location.href.split('?')[0], lang: KO() ? 'ko' : 'en', ua: /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome' })); paint();
       if (firstMsg) { firstMsg = false; say(T('외부 AI(MCP) 연결됨 — AI 앱에서 하실 일을 말씀하세요', 'External AI (MCP) linked — tell your AI app what to do')); } };
     s.onmessage = async ev => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m.busy) { busy = true; paint(); return; }
-      if (m.hello === 'starcad-mcp') { mcpVer = String(m.version || ''); checkOld(); return; }
+      if (m.busy) { busy = true; paint();
+        // 탭 복제: 같은 번호가 이미 붙어 있음(새로 고침 직후에도 잠깐 그럴 수 있어 세 번 기다림) → 새 번호, 작업 이름은 원래 창 것
+        if (m.dup && ++dups >= 3) { dups = 0; SS.set('win', newWin()); SS.set('own', ''); setTask(''); wait = 500; }
+        return; }
+      if (m.hello === 'starcad-mcp') { dups = 0; mcpVer = String(m.version || ''); checkOld(); return; }
       if (m.id == null || !m.tool) return;
       calls++;
       let rep;
@@ -239,13 +253,13 @@
     const k = String((o.pos && o.pos[0]) || 'status').toLowerCase();
     if (k === 'on' || k === 'off') { setOn(k === 'on'); return { text: k === 'on' ? T('외부 AI 연결을 켰습니다(내 PC 의 starcad-mcp 를 기다림)', 'External AI link on') : T('외부 AI 연결을 껐습니다', 'External AI link off') }; }
     await getLatest();
-    return { text: 'mcp: ' + st() + (connected ? ' · calls ' + calls : '') + (mcpVer ? ' · starcad-mcp ' + mcpVer : '') + (latest ? ' · latest ' + latest : '') + (isOld() ? T(' · 새 판으로 바꾸세요([MCP 받기])', ' · update via [Get MCP]') : '') };
+    return { text: 'mcp: ' + st() + (connected ? ' · calls ' + calls : '') + ' · window ' + SS.get('win') + (SS.get('task') ? ' (' + SS.get('task') + ')' : '') + (mcpVer ? ' · starcad-mcp ' + mcpVer : '') + (latest ? ' · latest ' + latest : '') + (isOld() ? T(' · 새 판으로 바꾸세요([MCP 받기])', ' · update via [Get MCP]') : '') };
   }, { read: true });
 
   // AI 안내 조각(이 폴더를 빼면 안내서에서도 빠짐)
-  (window.SWGuideParts = window.SWGuideParts || []).push("### External AI link (MCP) — AI apps drive this CAD through starcad-mcp (module: mcp, owner: MCP thread)\nstarcad-mcp (Rust, on the user's PC) is an MCP server for AI apps outside the browser (Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor; VS Code uses the star-cad-craft extension instead). It opens a loopback hub (127.0.0.1:47820); this CAD page joins it when the link is on. Tools: cad_help, cad_run (text commands), cad_state, cad_screenshot, cad_connection, and screen tools (cad_look, cad_click, cad_drag, cad_scroll, cad_type, cad_key, cad_menu, cad_wait, cad_files, cad_use_files). Rule 1 holds: cad_run first, screen tools only when no command exists.\nCommands: `mcp on` · `mcp off` · `mcp status`.\nVerify: after cad_run read cad_state and measurements and look at cad_screenshot; report only what you checked.\nSetup (user, once): status bar [Get MCP] (or homepage tools/starcad-mcp/). Claude Desktop: download starcad.mcpb, Settings > Desktop app > Extensions > [Manage], drag the file in, Install, restart. Other apps: starcad-mcp.exe (Windows, double-click) or the one-line install.sh (Mac/Linux). Then the CAD side needs the link on: status bar [MCP on] or command `mcp on`. Allow Chrome's local-device prompt once.");
+  (window.SWGuideParts = window.SWGuideParts || []).push("### External AI link (MCP) — AI apps drive this CAD through starcad-mcp (module: mcp, owner: MCP thread)\nstarcad-mcp (Rust, on the user's PC) is an MCP server for AI apps outside the browser (Claude Code, Claude Desktop, Gemini CLI, Codex, Cursor; VS Code uses the star-cad-craft extension instead). It opens a loopback hub (127.0.0.1:47820); this CAD page joins it when the link is on. Tools: cad_help, cad_run (text commands), cad_state, cad_screenshot, cad_window, cad_connection, and screen tools (cad_look, cad_click, cad_drag, cad_scroll, cad_type, cad_key, cad_menu, cad_wait, cad_files, cad_use_files). Several chats may use the CAD at once (starcad-mcp 0.4.0+): call cad_window new with a task name first and pass the returned window id in every cad_* call; the window title shows the task. Rule 1 holds: cad_run first, screen tools only when no command exists.\nCommands: `mcp on` · `mcp off` · `mcp status`.\nVerify: after cad_run read cad_state and measurements and look at cad_screenshot; report only what you checked.\nSetup (user, once): status bar [Get MCP] (or homepage tools/starcad-mcp/). Claude Desktop: download starcad.mcpb, Settings > Desktop app > Extensions > [Manage], drag the file in, Install, restart. Other apps: starcad-mcp.exe (Windows, double-click) or the one-line install.sh (Mac/Linux). Then the CAD side needs the link on: status bar [MCP on] or command `mcp on`. Allow Chrome's local-device prompt once.");
 
   if (isOn() && ALLOWED) setTimeout(connect, 800);
-  paint();
-  window.SWMcp = { on: () => setOn(true), off: () => setOn(false), status: st, dialog };
+  mark();
+  window.SWMcp = { win: () => SS.get('win'), task: () => SS.get('task'), on: () => setOn(true), off: () => setOn(false), status: st, dialog };
 })();

@@ -144,8 +144,10 @@ function hook() {
   // 다른 확장(scan.js 등)이 뒤에 다시 감싸도 사슬로 이어짐. 엔진에 카메라 한 번 요청
   try { SW.send({ t: 'robot', op: 'cam' }); } catch (e) { }
 }
-const saveLS = () => { try { if (PROD) localStorage.setItem(LSKEY + PROD, JSON.stringify(MODEL)); } catch (e) { } };
-function loadLS() { try { const s = localStorage.getItem(LSKEY + PROD); MODEL = s ? Object.assign(blank(), JSON.parse(s)) : blank(); } catch (e) { MODEL = blank(); } MESH.clear(); RES = null; NID = 1 + Math.max(0, ...allItems().map(x => x.id || 0)); redrawTree(); draw(); }
+// AI 가 따로 연 창(cad_window new)은 해석 정의를 창마다 따로 둠: 이름이 같은 Product1 끼리 덮어쓰던 것 (12/27)
+const STO = () => (sessionStorage.getItem('swmcp.own') === '1' ? sessionStorage : localStorage);
+const saveLS = () => { try { if (PROD) STO().setItem(LSKEY + PROD, JSON.stringify(MODEL)); } catch (e) { } };
+function loadLS() { try { const s = STO().getItem(LSKEY + PROD); MODEL = s ? Object.assign(blank(), JSON.parse(s)) : blank(); } catch (e) { MODEL = blank(); } MESH.clear(); RES = null; NID = 1 + Math.max(0, ...allItems().map(x => x.id || 0)); redrawTree(); draw(); }
 const allItems = () => [...MODEL.locals, ...MODEL.bcs, ...MODEL.cps, ...MODEL.dims];
 
 /* ───── Rust 격자 (femmesh.wasm) ───── */
