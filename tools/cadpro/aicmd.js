@@ -522,7 +522,7 @@
     const before = names(), m0 = msgNow(), n0 = nState;
     let r;
     // 안전장치(12/16): 명령이 끝나지 않으면 기다림을 끊고 ERR 를 돌려준다(AI·사람이 멈춘 줄 알고 계속 기다리지 않게). 풀기·영상 등 긴 일은 15분
-    const lim = /\b(solve|modal|harmonic|video|mesh|play|example|export|run|load|scan)\b/i.test(line) ? 900000 : 60000;
+    const lim = /\b(solve|modal|harmonic|video|mesh|play|example|export|run|load|scan|converge|report)\b/i.test(line) ? 900000 : 60000;
     let tm; const to = new Promise((_, no) => { tm = setTimeout(() => no(new Error(T(`${lim / 1000}초 안에 끝나지 않아 기다림을 멈췄습니다 — 작업은 뒤에서 계속될 수 있습니다. state 로 확인하세요`, `did not finish within ${lim / 1000} s — stopped waiting (it may still be running); check with state`))), lim); });
     try { r = await Promise.race([c.run(o), to]); clearTimeout(tm); } catch (e) { clearTimeout(tm); const m = String(e.message || e); return { ok: false, msg: m.startsWith(o.verb + ':') ? m : `${o.verb}: ${m}`, line }; }
     const un = c.loose || c.name === 'cmd' || c.name === 'ipc' ? [] : unused();
@@ -674,7 +674,7 @@
         name: 'starworks_cad_command',
         description: 'Run Star CAD Craft (formerly Starworks Craft CAD) Command Terminal text commands (separate with ;). Always use this instead of clicking menus or filling dialogs; every workbench (Part, Sketch, Assembly, Drafting, Robot, FEM, Flow, Scan) has commands. The first call also returns the full AI guide. Use "help" first to list commands, "tree" to read the model tree. Example: sketch xy; rect 0,0 100,50; pad length=20; fillet r=3. 3D scan: scan align (auto align design vs scan), scan dev (deviation colour map + numbers), scan inspect (pass/fail), scan mesh fill|clean|box|reduce|new|apply (repair or make a new mesh from the scan), scan planes then scan solid {JSON} (rebuild a solid from scan planes); see scan help. Read the Starworks design rules once with airules (or SWAIRules.text()) before modeling or drawing.',
         inputSchema: { type: 'object', properties: { commands: { type: 'string', description: 'One or more commands separated by ; or newlines' } }, required: ['commands'] },
-        execute: async a => { const r = await SW.run(a && a.commands); const out = r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg;
+        execute: async a => { const r = await SW.run(a && a.commands, { via: 'ai' }); const out = r.lines.map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' → ' + l.msg).join('\n') || r.msg;
           // 12/15 대표님 "처음 접속할 때 AI 가 스스로 알게": 첫 호출 답 앞에 AI 안내서 전체를 붙임
           const first = !SW._guideSent; SW._guideSent = true; return { content: [{ type: 'text', text: (first ? '=== STAR CAD CRAFT — AI GUIDE (sent once, on first contact) ===\n' + aiGuide() + '\n=== END OF GUIDE ===\n\n' : '') + out }] }; },
       });

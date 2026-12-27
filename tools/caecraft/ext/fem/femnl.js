@@ -68,18 +68,24 @@
 
   /* ── 풀기 (fem.js solveWeb 이 부름) → { frd, json } ── */
   let LAST = null;   // { code, files: Map, segs, log, ms, at }
-  function solve(inp) {
+  function solve(inp, LJ) {
     if (/^\s*\*SHELL SECTION/im.test(inp.text)) return Promise.resolve({ err: T('비선형 솔버(swnl)는 쉘을 아직 못 풉니다 — 고체(3D)·2D 격자로, 또는 「내 PC」 CalculiX 로', 'nonlinear solver (swnl) has no shells yet — use a solid / 2D mesh, or CalculiX on My PC') });
     const d = S(), rem = d.remesh && /^\s*\*\*SW REMESH/im.test(inp.text) ? { max: d.remesh.max || 5, h: d.remesh.h || 0 } : null;
     return new Promise(res => { let w; try { w = new Worker(new URL(BASE + 'swnl_worker.js' + VERQ, location.href).href); } catch (e) { return res({ err: T('이 브라우저는 일꾼(Worker)을 못 씁니다: ', 'Web Worker unavailable: ') + e.message }); }
-      w.onmessage = async e => { w.terminate(); const r = e.data; if (r.err) return res({ err: 'swnl: ' + r.err + (/(CP[SE]8|CAX8|S[48]R?)\b/.test(r.err) ? ' — 비선형 솔버는 1차 사각형(CPS4·CPE4·CAX4)까지 풉니다: 요소 차수를 1차로 하거나 mesh elem tri 뒤 격자를 다시 만드십시오 / use 1st-order quads or mesh elem tri' : '') });
+      const sab = LJ && typeof SharedArrayBuffer === 'function' && self.crossOriginIsolated ? new SharedArrayBuffer(8) : null, I = sab && new Int32Array(sab); let ids = null;
+      if (LJ) { LJ.act.stop = () => { w.terminate(); res({ err: T('사용자가 멈췄습니다', 'stopped by user') }); }; if (I) { LJ.act.pause = () => Atomics.store(I, 0, 1); LJ.act.resume = () => { Atomics.store(I, 0, 0); Atomics.notify(I, 0); }; } LJ.stage = T('뉴턴 반복', 'Newton iterations');
+        ids = []; let on = false; for (const l of inp.text.split('\n')) { if (l[0] === '*') { if (l[1] !== '*') on = /^\*NODE\s*(,|$)/i.test(l) && !/^\*NODE\s*(PRINT|FILE|OUTPUT)/i.test(l); } else if (on && l.trim()) ids.push(parseInt(l, 10)); }
+        LJ.values = () => { const p = LJ.pts[LJ.pts.length - 1]; return p ? [[T('스텝·증분', 'Step · inc'), `${p.step} · ${p.inc}`], [T('시간', 'Time'), SWLive.num(p.x) + ' / ' + SWLive.num(p.tt)], [T('뉴턴 반복', 'Newton'), String(p.it)], [T('다음 증분', 'Next Δt'), SWLive.num(p.dt)], [T('내부 에너지', 'Internal E'), SWLive.num(p.ie)], [T('최대 변위', 'Max disp.'), SWLive.num(p.um) + ' mm']] : []; }; }
+      w.onmessage = async e => { if (e.data.log1) { if (LJ) LJ.log(e.data.log1); return; }
+        if (e.data.inc) { if (!LJ) return; const m = e.data.inc, u = e.data.u, n = e.data.ndf; let um = 0; for (let i = 0; i < u.length; i += n) um = Math.max(um, Math.hypot(u[i], u[i + 1] || 0, n > 2 ? u[i + 2] : 0)); LJ.pct = m[2] ? m[1] / m[2] : 0; LJ.point({ inc: m[0], x: m[1], tt: m[2], dt: m[3], it: m[4], ie: m[5], we: m[6], step: m[7], y: m[5], um }); try { if (ids && u.length === ids.length * n) SWFem.liveU(ids, u, n); } catch (x) { } return; }
+        w.terminate(); const r = e.data; if (r.err) return res({ err: 'swnl: ' + r.err + (/(CP[SE]8|CAX8|S[48]R?)\b/.test(r.err) ? ' — 비선형 솔버는 1차 사각형(CPS4·CPE4·CAX4)까지 풉니다: 요소 차수를 1차로 하거나 mesh elem tri 뒤 격자를 다시 만드십시오 / use 1st-order quads or mesh elem tri' : '') });
         const files = new Map(r.files); LAST = { code: r.code, files, segs: r.segs, log: r.log, ms: r.ms, at: new Date().toISOString(), name: inp.name };
         files.set('swnl_log.txt', r.log);
         if (window.SWOut && SWOut.put) { for (const [k, v] of files) { try { await SWOut.put('nl_' + k, v, { kind: 'result', note: T('비선형 swnl', 'nonlinear swnl') }); } catch (x) { } } }
         const frd = files.get('result.frd'); if (!frd) return res({ err: T('swnl 결과 .frd 가 없습니다 — ', 'swnl wrote no .frd — ') + String(r.log).slice(-400) });
         res({ frd, json: JSON.stringify(json()), mem: r.mem }); };
       w.onerror = e => { w.terminate(); res({ err: T('브라우저 메모리가 모자라거나 일꾼이 멈췄습니다 — 격자를 줄이거나 내 PC 로', 'browser ran out of memory or the worker stopped') + (e.message ? ' (' + e.message + ')' : '') }); };
-      w.postMessage({ wasm: new URL(BASE + 'swnl.wasm' + VERQ, location.href).href, text: inp.text, remesh: rem }); });
+      w.postMessage({ wasm: new URL(BASE + 'swnl.wasm' + VERQ, location.href).href, text: inp.text, remesh: rem, ctl: sab }); });
   }
   const csv = t => { const L = String(t || '').trim().split('\n').filter(l => l && l[0] !== '#'); if (!L.length) return { h: [], rows: [] }; const h = L[0].split(',').map(s => s.trim()); return { h, rows: L.slice(1).map(l => { const v = l.split(','), o = {}; h.forEach((k, i) => { o[k] = +v[i]; }); return o; }) }; };
   const stat = () => { try { return JSON.parse((LAST && LAST.files.get('status.json')) || '{}'); } catch (e) { return {}; } };
