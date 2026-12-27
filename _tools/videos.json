@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-27 17:20",
+ "updated": "2026-12-27 23:42",
  "pages": [
   {
    "key": "tech",
@@ -38,7 +38,17 @@
     {
      "field": "product",
      "id": "ruXelHUi79s",
-     "old_ids": ["rkuMTa9xZjE"],
+     "ko_id": "vOFR8U0TdtE",
+     "ko_card": true,
+     "dur_ko": "3:04",
+     "lang_ko": {
+      "ko": "원본",
+      "en": "",
+      "ja": "",
+      "es": "",
+      "etc": {}
+     },
+     "old_ids": ["rkuMTa9xZjE", "g4VOcskAqsA"],
      "vis": "공개",
      "date": "2026-12-27",
      "dur": "3:07",
