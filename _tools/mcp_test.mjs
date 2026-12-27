@@ -64,13 +64,21 @@ await step('PC 솔버', async () => {
     const a = await tool('cae_solver', { command: 'install' }); const l0 = await tool('cae_solver', { command: 'list' });
     if (mac) { const m = await tool('cae_solver', { command: 'install', yes: true }); return test('맥: 솔버 묶음이 없다고 알림', m.bad && /Windows/.test(m.text), m.text); }
     test('동의 전에는 받지 않음', !a.bad && /ASK FIRST/.test(a.text) && /No Starworks solver/.test(l0.text), a.text + l0.text);
-    const i = await tool('cae_solver', { command: 'install', yes: true }); test('솔버 묶음 설치', !i.bad && /Installed solver set/.test(i.text) && /swtherm/.test(i.text) && /swblank/.test(i.text), i.text);
+    const i = await tool('cae_solver', { command: 'install', yes: true }); test('솔버 묶음 설치', !i.bad && /Installed solver set/.test(i.text) && /swtherm/.test(i.text) && /swblank/.test(i.text) && /swform/.test(i.text) && /swdrape/.test(i.text), i.text);
     const cae = join(home, 'AppData', 'Local', 'StarCAD', 'cae')   // 이 시험은 모든 OS 에서 LOCALAPPDATA 를 주므로 자리가 같음;
     const r = await tool('cae_solver', { command: 'start', solver: 'swtherm', args: ['run', join(cae, 'examples', 'swtherm', 'nafems-t3.k'), 't3'], folder: out, wait_s: 50 }); test('열전달 예제(NAFEMS T3) 61.32', !r.bad && /exit 0/.test(r.text) && /61\.32/.test(r.text), r.text);
     const d = await tool('cae_solver', { command: 'start', solver: 'swstep', args: ['demo', 'block'], out: 'block.step', folder: out }); const m = await tool('cae_solver', { command: 'start', solver: 'swstep', args: ['mesh', 'block.step', '--h', '10', '-o', 'block.k'], folder: out, wait_s: 50 });
     test('STEP 예제 → 격자', !d.bad && !m.bad && existsSync(join(out, 'block.k')), d.text + m.text);
     const p = await tool('cae_solver', { command: 'start', solver: 'swshow', args: [join('t3', 'result.vtk'), '--png', 't3.png'], folder: out }); test('결과 그림', !p.bad && saved(join(out, 't3.png'), '\x89PNG'), p.text);
     const b = await tool('cae_solver', { command: 'start', solver: 'swblank', args: ['blk', '--deck-only'], folder: out }); test('블랭킹 덱 만들기', !b.bad && existsSync(join(out, 'blk', 'blank.k')), b.text);
+    // 긴 해석: 'still running' 이면 건 번호로 끝날 때까지 이어 봄(최대 12분)
+    const longRun = async (args) => { let r = await tool('cae_solver', { ...args, command: 'start', folder: out, wait_s: 50 }); const id = (r.text.match(/job (\d+)/) || [])[1];
+      for (let n = 0; n < 16 && id && /still running/.test(r.text); n++) r = await tool('cae_solver', { command: 'status', id: +id, wait_s: 50 }); return r; };
+    const g = await tool('cae_solver', { command: 'start', solver: 'rdcup', args: ['RC01.k'], folder: out }); const f = await longRun({ solver: 'swform', args: ['--run', 'RC01.k', 'rc'] });
+    let peak = 0; if (existsSync(join(out, 'rc', 'rcforc'))) for (const l of readFileSync(join(out, 'rc', 'rcforc'), 'latin1').split('\n')) { const m = l.match(/^\s*master\s+1\s+time\s+\S+\s+x\s+\S+\s+y\s+\S+\s+z\s+(\S+)/); if (m) peak = Math.max(peak, Math.abs(+m[1]) * 4 / 1000); }
+    test('둥근 펀치 성형(rdcup → swform) 최대 힘 13~19 kN: ' + peak.toFixed(2), !g.bad && !f.bad && /exit 0/.test(f.text) && peak > 13 && peak < 19, g.text + f.text);
+    const dr = await longRun({ solver: 'swdrape', args: ['drape', '--mesh', '6'] }); const rf = join(out, 'drape', '결과_반구드레이핑.md'); const sh = existsSync(rf) ? (readFileSync(rf, 'utf8').match(/최대 전단각 \*\*([0-9.]+)/) || [])[1] : '';
+    test('PCM 반구 드레이핑(평직) 최대 전단각 30~36°: ' + sh, !dr.bad && /exit 0/.test(dr.text) && +sh > 30 && +sh < 36, dr.text);
   });
 await step('3D CAD', async () => {
     await page('cad', '/tools/cadpro/index.html?mcp=1');
