@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Intersect 3D Elements">
+  <title>Intersect 3D Elements</title>
+  <polygon points="14,12 26,7 36,12 24,17" fill="#C5DCFC" stroke="#223047" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="14,12 24,17 24,41 14,36" fill="#6B9CE8" stroke="#223047" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="24,17 36,12 36,36 24,41" fill="#3963AD" stroke="#223047" stroke-width="1.8" stroke-linejoin="round"/>
+  <polygon points="4,27 26,19 44,27 22,36" fill="#F2F7FF" fill-opacity=".72" stroke="#223047" stroke-width="2" stroke-linejoin="round"/>
+  <polyline points="14,24.5 24,29.5 36,24.5" fill="none" stroke="#EA580C" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>

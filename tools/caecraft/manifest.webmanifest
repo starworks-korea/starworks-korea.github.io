@@ -1,0 +1,146 @@
+{
+  "id": "/tools/caecraft/",
+  "name": "스타CAE 크래프트 · Star CAE Craft",
+  "short_name": "스타CAE 크래프트",
+  "description": "스타CAE 크래프트 (Star CAE Craft) — 해석을 여러 번 돌려 쌓은 데이터로 AI 예측 모델을 만들고, 예측을 믿을 수 있는 범위를 색으로 보여 주는 CAE. 새 판이 나오면 자동으로 업데이트됩니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/tools/caecraft/index.html?source=app",
+  "scope": "/tools/caecraft/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3F6FB",
+  "theme_color": "#B45309",
+  "categories": [
+    "productivity",
+    "utilities",
+    "design"
+  ],
+  "icons": [
+    {
+      "src": "/tools/icons/caecraft-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/tools/icons/caecraft-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/tools/caecraft/index.html?source=file",
+      "name": "스타CAE 크래프트 3D",
+      "accept": {
+        "application/x-starworks-part": [
+          ".Part_SW"
+        ],
+        "application/x-starworks-product": [
+          ".Product_SW"
+        ],
+        "model/step": [
+          ".stp",
+          ".step"
+        ],
+        "model/iges": [
+          ".igs",
+          ".iges"
+        ],
+        "model/stl": [
+          ".stl"
+        ],
+        "application/x-ply": [
+          ".ply"
+        ],
+        "model/obj": [
+          ".obj"
+        ],
+        "model/3mf": [
+          ".3mf"
+        ],
+        "model/gltf-binary": [
+          ".glb"
+        ],
+        "model/x-off": [
+          ".off"
+        ]
+      },
+      "icons": [
+        {
+          "src": "/tools/icons/caecraft-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "action": "/tools/caecraft/index.html?source=file2d",
+      "name": "스타CAE 크래프트 2D",
+      "accept": {
+        "application/x-starworks-drawing": [
+          ".Drawing_SW"
+        ],
+        "image/vnd.dxf": [
+          ".dxf"
+        ],
+        "image/vnd.dwg": [
+          ".dwg"
+        ]
+      },
+      "icons": [
+        {
+          "src": "/tools/icons/caecraft-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "action": "/tools/caecraft/index.html?source=filerobot",
+      "name": "스타CAE 크래프트 로봇",
+      "accept": {
+        "application/x-starworks-robotcell": [
+          ".RobotCell_SW"
+        ],
+        "application/x-starworks-robot": [
+          ".Robot_SW"
+        ],
+        "application/x-starworks-robotprog": [
+          ".RobotProg_SW"
+        ],
+        "application/x-starworks-machine": [
+          ".Machine_SW"
+        ]
+      },
+      "icons": [
+        {
+          "src": "/tools/icons/caecraft-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  },
+  "shortcuts": [
+    {
+      "name": "설치·업데이트 상태",
+      "short_name": "업데이트",
+      "url": "/tools/caecraft/install.html?from=app",
+      "icons": [
+        {
+          "src": "/tools/icons/caecraft-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

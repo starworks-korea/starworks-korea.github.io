@@ -305,5 +305,15 @@ SW.defCommand('tree', '트리', TREE_USE.replace(/^tree /, ''), ['트리 구조�
 const flag = (o, k) => o.kv[k] !== undefined && !/^(0|false|no|off)$/i.test(o.kv[k]);
 const findOpt = w => { try { findRow(w); return true; } catch (e) { return false; } };
 
-window.SWProj = { stl: async () => { const prod = isProd(); const g = await capture(() => SW.send(prod ? { t: 'asm', op: 'exportSel', ext: 'stl' } : { t: 'save', ext: 'stl' }), 30000); return g.find(f => /\.stl$/i.test(f.name)) || g[0] || null; }, cwd: () => CWD.slice(), cd: p => { CWD = resolve(p); }, docs, saveNative, saveOther, openFiles, saved: () => Object.fromEntries(SAVED) };
+/* 184번: 다른 프로그램(스타캐드 크래프트 ↔ 스타CAE 크래프트)으로 지금 문서를 넘길 때 — 한 파일로 묶어 바이트만 돌려줌(저장 창·작업 폴더 안 씀) */
+async function bundle() {
+  const d = activeDoc(); if (!d || !(st().docs || []).length) throw new Error(T('열린 문서가 없습니다', 'no open document'));
+  if (/dr|draw/.test(d.kind)) throw new Error(T('도면은 넘기지 않습니다 — 3D 문서를 여세요', 'drawings are not sent — open a 3D document'));
+  const rows = await saveRows(); if (!rows.length) throw new Error(T('넘길 문서를 찾지 못했습니다', 'nothing to send'));
+  const prod = rows.find(r => r.kind === 'prod'), main = prod || rows.find(r => r.name === d.name) || rows[0];
+  const file = main.name + (main.kind === 'prod' ? '.Product_SW' : '.Part_SW');
+  const got = await capture(() => SW.send({ t: 'asm', op: 'saveDocs', items: [{ name: main.name, file }], pack: true, single: true }), 30000);
+  if (!got.length) throw new Error(msg() || T('엔진이 파일을 내놓지 않았습니다', 'the engine produced no file'));
+  return got; }
+window.SWProj = { bundle, stl: async () => { const prod = isProd(); const g = await capture(() => SW.send(prod ? { t: 'asm', op: 'exportSel', ext: 'stl' } : { t: 'save', ext: 'stl' }), 30000); return g.find(f => /\.stl$/i.test(f.name)) || g[0] || null; }, cwd: () => CWD.slice(), cd: p => { CWD = resolve(p); }, docs, saveNative, saveOther, openFiles, saved: () => Object.fromEntries(SAVED) };
 })();

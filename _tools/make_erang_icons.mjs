@@ -16,7 +16,7 @@ const MARK = 'M699974 422275 L448284 422275 L155573 218422 L155573 210201 L45739
 const mark = (x, y, w) => { const s = w / 699974; return `<path fill="#FFFFFF" transform="translate(${x} ${y}) scale(${s} ${s * 0.82})" d="${MARK}"/>`; };
 const FONT = `font-family="Arial, 'Liberation Sans', 'Noto Sans KR', 'Noto Sans CJK KR', 'Malgun Gothic', sans-serif" font-weight="900" text-anchor="middle"`;
 const P = [ // [파일 이름, 띠 글자, 띠 색, 글자 색]
-  ['cadpro-192', 'CAD', '#FACC15', NAVY], ['cad2d-192', '2D CAD', '#0369A1'], ['cam-192', 'CAM', '#F97316'],
+  ['cadpro-192', 'CAD', '#FACC15', NAVY], ['caecraft-192', 'CAE', '#22D3EE', NAVY], ['cad2d-192', '2D CAD', '#0369A1'], ['cam-192', 'CAM', '#F97316'],
   ['viewer-192', 'VIEWER', '#0EA5E9'], ['doc-192', 'OFFICE', '#16A34A'], ['convert-192', 'MS→한글', '#2563EB'],
   ['hwp-192', '한글', '#DB2777'], ['word-192', 'WORD', '#2563EB'], ['excel-192', 'EXCEL', '#15803D'], ['ppt-192', 'PPT', '#C2410C'],
 ];

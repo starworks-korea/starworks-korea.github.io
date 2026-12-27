@@ -1128,9 +1128,10 @@
     const ver = (document.getElementById('ver') || {}).textContent || '';
     const gpu = window.SWWEB && SWWEB.backend ? ((E ? 'Now: ' : '지금: ') + (/WebGpu/i.test(SWWEB.backend) ? 'WebGPU' : 'WebGL')) : '';
     const kb = k => `<div style="margin:6px 0"><b>${KTXT[k][E ? 1 : 0]}</b>${k === cur ? ` <span style="color:var(--ok);font-weight:600">${E ? '(in use)' : '(지금 사용 중)'}</span>` : ''}<small style="display:block;color:var(--ink-2);margin-top:2px;white-space:normal">${KTXT[k][E ? 3 : 2]}</small></div>`;
-    const d = win(E ? 'About Star CAD Craft' : '스타 CAD 크래프트 정보', false);
+    const AP = window.SW_APP || {}, APN = E ? (AP.en || 'Star CAD Craft') : (AP.ko || '스타 CAD 크래프트');   // 184번: CAD·CAE 두 프로그램 이름은 apps.json 한 곳
+    const d = win(E ? 'About ' + APN : APN + ' 정보', false);
     d.classList.add('swabout');
-    const body = el('div', 'db', `<div style="font-size:15px;font-weight:700">Star CAD Craft <span style="font-weight:400;font-size:12px;opacity:.7">${esc(ver)}</span></div>
+    const body = el('div', 'db', `<div style="font-size:15px;font-weight:700">${esc(AP.en || 'Star CAD Craft')} <span style="font-weight:400;font-size:12px;opacity:.7">${esc(ver)}</span></div>
       <small style="display:block;color:var(--ink-2);margin:2px 0 6px">${E ? 'Web CAD: the Rust engine runs inside the browser (WebAssembly, WebGPU or WebGL). Nothing is computed on a server.' : '웹 CAD: Rust 엔진이 브라우저 안에서 돌아갑니다 (WebAssembly, WebGPU 또는 WebGL). 서버에서 계산하지 않습니다.'}${gpu ? ' · ' + esc(gpu) : ''}</small>
       <fieldset><legend>${E ? 'Kernel and precision' : '커널과 정밀도'}</legend>${kb('mesh')}${kb('brep')}<small style="display:block;margin-top:4px;color:var(--ink-2)">${E ? 'Change in Tools > Precision.' : 'Tools > Precision (정밀도) 에서 바꿀 수 있습니다.'}</small></fieldset>
       <fieldset><legend>${E ? 'Mouse (3D)' : '마우스 (3D)'}</legend><small style="display:block;white-space:normal">${E ? 'Left: select · Right drag: rotate · Right click: menu · Middle (or Shift): pan · Wheel: zoom' : '왼쪽: 고르기 · 오른쪽 끌기: 회전 · 오른쪽 클릭: 메뉴 · 가운데(또는 Shift): 이동 · 휠: 확대·축소'}</small></fieldset>`);

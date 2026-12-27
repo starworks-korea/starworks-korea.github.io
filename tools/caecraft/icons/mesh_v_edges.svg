@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Mesh Edges Only">
+  <title>Mesh Edges Only</title>
+  <defs><filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+  <linearGradient id="fc" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9BC2F7"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+  <linearGradient id="ct" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="30%" stop-color="#06B6D4"/><stop offset="55%" stop-color="#22C55E"/><stop offset="78%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient></defs>
+  <g filter="url(#sh)"><polygon points="8.0,16.0 30.0,8.0 40.0,30.0 18.0,40.0" fill="#FFFFFF" fill-opacity=".55"/><g stroke="#1E3A8A" stroke-width="1.2" stroke-linecap="round"><line x1="15.3" y1="13.3" x2="25.3" y2="36.7"/><line x1="11.3" y1="24.0" x2="33.3" y2="15.3"/><line x1="22.7" y1="10.7" x2="32.7" y2="33.3"/><line x1="14.7" y1="32.0" x2="36.7" y2="22.7"/><line x1="8.0" y1="16.0" x2="18.7" y2="21.1"/><line x1="11.3" y1="24.0" x2="22.0" y2="28.9"/><line x1="14.7" y1="32.0" x2="25.3" y2="36.7"/><line x1="15.3" y1="13.3" x2="26.0" y2="18.2"/><line x1="18.7" y1="21.1" x2="29.3" y2="25.8"/><line x1="22.0" y1="28.9" x2="32.7" y2="33.3"/><line x1="22.7" y1="10.7" x2="33.3" y2="15.3"/><line x1="26.0" y1="18.2" x2="36.7" y2="22.7"/><line x1="29.3" y1="25.8" x2="40.0" y2="30.0"/></g><polygon points="8.0,16.0 30.0,8.0 40.0,30.0 18.0,40.0" fill="none" stroke="#1E3A8A" stroke-width="1.8" stroke-linejoin="round"/></g>
+</svg>
