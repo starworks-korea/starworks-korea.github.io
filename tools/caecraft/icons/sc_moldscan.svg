@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Mold Scan File">
+<title>Mold Scan File</title>
+<defs>
+<filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+<linearGradient id="mTop" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F2F7FF"/><stop offset="100%" stop-color="#C5DCFC"/></linearGradient>
+<linearGradient id="mSide" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#5B8AD8"/><stop offset="100%" stop-color="#3963AD"/></linearGradient>
+<linearGradient id="sc" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FDBA74"/><stop offset="100%" stop-color="#F97316"/></linearGradient>
+</defs>
+<g filter="url(#sh)">
+<path d="M4 30 L24 39 L44 30 L44 34 L24 43 L4 34 Z" fill="url(#mSide)" stroke="#1E3A8A" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M4 30 L14 22 L24 18 L34 22 L44 30 L24 39 Z" fill="url(#mTop)" stroke="#1E3A8A" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M14 22 L24 27 L34 22" fill="none" stroke="#1E3A8A" stroke-width="0.9" stroke-opacity="0.55"/>
+<path d="M10 27 L16 22.5 L24 19.6 L31 22.4 L37 27.6 L30 31.6 L24 34.4 L17 31.4 Z" fill="url(#sc)" fill-opacity="0.92" stroke="#C2410C" stroke-width="1.2" stroke-linejoin="round"/>
+<g fill="none" stroke="#7C2D12" stroke-width="0.7" stroke-opacity="0.75">
+<path d="M16 22.5 L17 31.4 M24 19.6 L24 34.4 M31 22.4 L30 31.6"/>
+<path d="M10 27 L24 27 L37 27.6"/>
+<path d="M16 22.5 L24 27 L31 22.4 M17 31.4 L24 27 L30 31.6"/>
+</g>
+<path d="M33 6 L41 14 M41 6 L33 14" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="32" cy="5" r="2.4" fill="#fff" stroke="#0F172A" stroke-width="1.3"/>
+<circle cx="42" cy="5" r="2.4" fill="#fff" stroke="#0F172A" stroke-width="1.3"/>
+<path d="M37 14 L37 17.5" stroke="#C2410C" stroke-width="1.2" stroke-dasharray="1.6 1.2"/>
+</g>
+</svg>

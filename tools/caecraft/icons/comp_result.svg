@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Laminate Results"><title>Laminate Results</title>
+<defs><linearGradient id="r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0000FF"/><stop offset=".3" stop-color="#00FFFF"/><stop offset=".5" stop-color="#00FF00"/><stop offset=".7" stop-color="#FFFF00"/><stop offset="1" stop-color="#FF0000"/></linearGradient></defs>
+<rect x="4" y="12" width="40" height="5" fill="url(#r)" stroke="#0F172A" stroke-width="1"/><rect x="4" y="17" width="40" height="5" fill="url(#r)" stroke="#0F172A" stroke-width="1"/><rect x="4" y="22" width="30" height="5" fill="url(#r)" stroke="#0F172A" stroke-width="1"/><path d="M34 22 L44 27 L44 22 Z" fill="#CBD5E1" stroke="#0F172A" stroke-width="1"/><rect x="4" y="27" width="40" height="5" fill="url(#r)" stroke="#0F172A" stroke-width="1"/>
+<path d="M30 22 L40 22" stroke="#DC2626" stroke-width="2.2"/><path d="M28 40 l4 -4 l3 3 l5 -6" fill="none" stroke="#DC2626" stroke-width="2" stroke-linejoin="round"/>
+<text x="12" y="42" font-family="sans-serif" font-size="9" font-weight="700" fill="#0F172A">IRF</text>
+</svg>

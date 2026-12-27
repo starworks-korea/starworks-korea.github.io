@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Align Left">
+  <title>Align Left</title>
+  <g stroke-linejoin="round">
+  <line x1="7" y1="5" x2="7" y2="43" stroke="#F97316" stroke-width="2.6" stroke-linecap="round"/><rect x="10" y="10" width="28" height="11" rx="1.5" fill="#93C5FD" stroke="#1E3A8A" stroke-width="1.4"/><rect x="10" y="27" width="17" height="11" rx="1.5" fill="#FDE047" stroke="#1E3A8A" stroke-width="1.4"/>
+  </g></svg>

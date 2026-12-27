@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Plies"><title>Plies / Stacking</title>
+<defs><clipPath id="a"><path d="M6 32 L18 26 L42 30 L30 36 Z"/></clipPath><clipPath id="b"><path d="M6 23 L18 17 L42 21 L30 27 Z"/></clipPath><clipPath id="c"><path d="M6 14 L18 8 L42 12 L30 18 Z"/></clipPath></defs>
+<path d="M6 32 L18 26 L42 30 L30 36 Z" fill="#DBEAFE" stroke="#0F172A" stroke-width="1.2"/><g clip-path="url(#a)" stroke="#1D4ED8" stroke-width="1"><path d="M0 30 L48 30 M0 33 L48 33 M0 27 L48 27 M0 36 L48 36"/></g>
+<path d="M6 23 L18 17 L42 21 L30 27 Z" fill="#DCFCE7" stroke="#0F172A" stroke-width="1.2"/><g clip-path="url(#b)" stroke="#15803D" stroke-width="1"><path d="M10 10 L30 34 M16 10 L36 34 M22 10 L42 34 M4 10 L24 34"/></g>
+<path d="M6 14 L18 8 L42 12 L30 18 Z" fill="#FEF3C7" stroke="#0F172A" stroke-width="1.2"/><g clip-path="url(#c)" stroke="#B45309" stroke-width="1"><path d="M30 2 L10 26 M36 2 L16 26 M24 2 L4 26 M42 2 L22 26"/></g>
+<path d="M30 36 L30 40 M6 32 L6 36 L30 40 L42 34 L42 30" fill="none" stroke="#0F172A" stroke-width="1.2"/>
+</svg>

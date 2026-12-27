@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="FEM Workbench">
+<title>FEM Workbench</title>
+<defs>
+<filter id="sh" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#0F172A" flood-opacity="0.18"/></filter>
+<linearGradient id="fL" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#2563EB"/><stop offset="55%" stop-color="#22D3EE"/><stop offset="100%" stop-color="#4ADE80"/></linearGradient>
+<linearGradient id="fR" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#A3E635"/><stop offset="45%" stop-color="#FACC15"/><stop offset="100%" stop-color="#EF4444"/></linearGradient>
+<linearGradient id="fT" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#F0FDF4"/><stop offset="100%" stop-color="#BBF7D0"/></linearGradient>
+<linearGradient id="actRed" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FCA5A5"/><stop offset="100%" stop-color="#DC2626"/></linearGradient>
+</defs>
+<g filter="url(#sh)">
+<rect x="4" y="4" width="40" height="40" rx="10" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.4"/>
+<polygon points="10.40,17.20 22.00,23.90 22.00,37.40 10.40,30.70" fill="url(#fL)"/><polygon points="22.00,23.90 33.60,17.20 33.60,30.70 22.00,37.40" fill="url(#fR)"/><polygon points="22.00,10.50 33.60,17.20 22.00,23.90 10.40,17.20" fill="url(#fT)"/>
+<path d="M14.27 19.43L14.27 32.93M10.40 21.70L22.00 28.40M18.13 21.67L18.13 35.17M10.40 26.20L22.00 32.90M10.40 17.20L14.27 23.93M10.40 21.70L14.27 28.43M10.40 26.20L14.27 32.93M14.27 19.43L18.13 26.17M14.27 23.93L18.13 30.67M14.27 28.43L18.13 35.17M18.13 21.67L22.00 28.40M18.13 26.17L22.00 32.90M18.13 30.67L22.00 37.40M25.87 21.67L25.87 35.17M22.00 28.40L33.60 21.70M29.73 19.43L29.73 32.93M22.00 32.90L33.60 26.20M22.00 23.90L25.87 26.17M22.00 28.40L25.87 30.67M22.00 32.90L25.87 35.17M25.87 21.67L29.73 23.93M25.87 26.17L29.73 28.43M25.87 30.67L29.73 32.93M29.73 19.43L33.60 21.70M29.73 23.93L33.60 26.20M29.73 28.43L33.60 30.70M14.27 14.97L25.87 21.67M14.27 19.43L25.87 12.73M18.13 12.73L29.73 19.43M18.13 21.67L29.73 14.97M10.40 17.20L18.13 17.20M14.27 19.43L22.00 19.43M18.13 21.67L25.87 21.67M14.27 14.97L22.00 14.97M18.13 17.20L25.87 17.20M22.00 19.43L29.73 19.43M18.13 12.73L25.87 12.73M22.00 14.97L29.73 14.97M25.87 17.20L33.60 17.20" fill="none" stroke="#1E3A5F" stroke-opacity="0.55" stroke-width="0.6" stroke-linecap="round"/>
+<polygon points="10.40,17.20 22.00,23.90 22.00,37.40 10.40,30.70" fill="none" stroke="#223047" stroke-width="1.4" stroke-linejoin="round"/><polygon points="22.00,23.90 33.60,17.20 33.60,30.70 22.00,37.40" fill="none" stroke="#223047" stroke-width="1.4" stroke-linejoin="round"/><polygon points="22.00,10.50 33.60,17.20 22.00,23.90 10.40,17.20" fill="none" stroke="#223047" stroke-width="1.4" stroke-linejoin="round"/>
+<polyline points="10.40,17.20 22.00,23.90 33.60,17.20" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M35.6 5.8 L35.6 12.2 L33.2 12.2 L37.2 17.2 L41.2 12.2 L38.8 12.2 L38.8 5.8 Z" fill="url(#actRed)" stroke="#7F1D1D" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M8.4 39.0 L35.6 39.0" stroke="#223047" stroke-width="1.3" stroke-linecap="round"/><path d="M11 39.0 l-2 2.2 M15.5 39.0 l-2 2.2 M20 39.0 l-2 2.2 M24.5 39.0 l-2 2.2 M29 39.0 l-2 2.2 M33.5 39.0 l-2 2.2" stroke="#223047" stroke-width="0.9" stroke-linecap="round"/>
+</g>
+</svg>

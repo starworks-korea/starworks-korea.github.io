@@ -1059,7 +1059,8 @@
   const openMany = async pre => {
     const picked = Array.isArray(pre) ? pre.slice() : await pickMany(SW.OPENACC || ((SW.CAD3D || '.Part_SW,.Product_SW') + (SW.CAD2D ? ',' + SW.CAD2D : ''))); if (!picked.length) return;   // V218: 2D(DXF·DWG·SVG·AI·PDF)도 골라 도면 새 탭으로
     /* 12/16 해석 파일(.Analysis_SW, 127번): Product 와 함께 고르면 Product 를 연 뒤, 혼자면 바로 그 해석만 되살림 (ext/common/swanalysis.js) */
-    { const ana = picked.filter(f => /\.analysis_sw$/i.test(f.name)); if (ana.length && window.SWAnalysis) { const withP = picked.some(f => /\.product_sw$/i.test(f.name));
+    { const ana = picked.filter(f => /\.analysis_sw$/i.test(f.name)); if (ana.length && !window.SWAnalysis) { const u = window.SWAppLink ? SWAppLink.urlOf('cae') : '../caecraft/index.html'; if (window.notice) notice('해석 파일', ana.map(f => f.name).join(', ') + ' 은(는) 해석 파일이라 스타CAE 크래프트에서 엽니다: ' + u); picked.splice(0, picked.length, ...picked.filter(f => !/\.analysis_sw$/i.test(f.name))); if (!picked.length) return; }   /* 184번: CAD 판에는 해석 파일 없음 */
+      if (ana.length && window.SWAnalysis) { const withP = picked.some(f => /\.product_sw$/i.test(f.name));
       for (const f of ana) { const u8 = new Uint8Array(await f.file.arrayBuffer()); setTimeout(() => SWAnalysis.open(f.name, u8).then(r => { if (!r) say('해석 파일을 되살리지 못했습니다: ' + f.name); }), withP ? 2500 : 0); }
       picked.splice(0, picked.length, ...picked.filter(f => !/\.analysis_sw$/i.test(f.name))); if (!picked.length) return; } }
     if (SW.sniff && SW.known) for (const f of picked) if (!SW.known(f.name)) { const u8 = new Uint8Array(await f.file.arrayBuffer()), nm = await SW.sniff(f.name, u8); if (nm !== f.name) { f.name = nm; f.path = nm; f.file = new File([u8], nm); } }   // V233.3: .bin 등은 파일 머리로
