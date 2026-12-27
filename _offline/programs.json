@@ -1,5 +1,5 @@
 [
-  {"key": "cad", "file": "StarCAD-CAD", "name": "스타캐드 크래프트 CAD", "en": "Star CAD Craft CAD", "url": "/tools/cadpro/index.html", "icon": "tools/icons/cadpro-192.png",
+  {"key": "cad", "file": "StarCAD-CAD", "hidden": true, "name": "스타캐드 크래프트 CAD", "en": "Star CAD Craft CAD", "url": "/tools/cadpro/index.html", "icon": "tools/icons/cadpro-192.png",
    "parts": ["cad3d/tools/cadpro", "cad3d/tools/robot/vendor"]},
   {"key": "a0509", "file": "StarCAD-Robot-A0509", "name": "두산 A0509 로봇 시뮬레이터", "en": "Doosan A0509 robot simulator", "url": "/tools/robot/a0509.html", "icon": "tools/icons/robot-cobot-192.png",
    "parts": ["cad3d/tools/robot"]},
