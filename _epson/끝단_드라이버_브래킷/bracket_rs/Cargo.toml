@@ -1,0 +1,17 @@
+[package]
+name = "bracket"
+version = "1.0.0"
+edition = "2021"
+description = "로봇 끝단 드라이버 브래킷(EPSON T6-B602S) 모델·STEP·STL·렌더 시트·약도를 만드는 도구 (파이썬 스크립트를 러스트로 옮긴 것)"
+
+[dependencies]
+usvg = "0.45"
+resvg = "0.45"
+svg2pdf = "0.13"
+tiny-skia = "0.11"
+ttf-parser = "0.25"
+base64 = "0.22"
+spade = "2"
+
+[profile.release]
+opt-level = 3
