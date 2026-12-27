@@ -1059,7 +1059,7 @@
   const openMany = async pre => {
     const picked = Array.isArray(pre) ? pre.slice() : await pickMany(SW.OPENACC || ((SW.CAD3D || '.Part_SW,.Product_SW') + (SW.CAD2D ? ',' + SW.CAD2D : ''))); if (!picked.length) return;   // V218: 2D(DXF·DWG·SVG·AI·PDF)도 골라 도면 새 탭으로
     /* 12/16 해석 파일(.Analysis_SW, 127번): Product 와 함께 고르면 Product 를 연 뒤, 혼자면 바로 그 해석만 되살림 (ext/common/swanalysis.js) */
-    { const ana = picked.filter(f => /\.analysis_sw$/i.test(f.name)); if (ana.length && !window.SWAnalysis) { const u = window.SWAppLink ? SWAppLink.urlOf('cae') : '../caecraft/index.html'; if (window.notice) notice('해석 파일', ana.map(f => f.name).join(', ') + ' 은(는) 해석 파일이라 스타CAE 크래프트에서 엽니다: ' + u); picked.splice(0, picked.length, ...picked.filter(f => !/\.analysis_sw$/i.test(f.name))); if (!picked.length) return; }   /* 184번: CAD 판에는 해석 파일 없음 */
+    { const ana = picked.filter(f => /\.analysis_sw$/i.test(f.name)); if (ana.length && !window.SWAnalysis) { const u = window.SWAppLink ? SWAppLink.urlOf('cae') : '../caecraft/index.html'; const kept = []; for (const f of ana) { try { kept.push({ file: f.name, u8: new Uint8Array(await f.file.arrayBuffer()) }); } catch (e) { } } if (window.SWCadGate && SWCadGate.keep) SWCadGate.keep(kept); if (window.notice) notice('해석 파일', ana.map(f => f.name).join(', ') + ' 은(는) 해석 파일입니다. CAD 에서는 고치지 않고 그대로 보관했다가 저장·넘기기 때 함께 싣습니다. 해석은 스타CAE 크래프트에서: ' + u); picked.splice(0, picked.length, ...picked.filter(f => !/\.analysis_sw$/i.test(f.name))); if (!picked.length) return; }   /* 184번: CAD 판에는 해석 파일 없음 */
       if (ana.length && window.SWAnalysis) { const withP = picked.some(f => /\.product_sw$/i.test(f.name));
       for (const f of ana) { const u8 = new Uint8Array(await f.file.arrayBuffer()); setTimeout(() => SWAnalysis.open(f.name, u8).then(r => { if (!r) say('해석 파일을 되살리지 못했습니다: ' + f.name); }), withP ? 2500 : 0); }
       picked.splice(0, picked.length, ...picked.filter(f => !/\.analysis_sw$/i.test(f.name))); if (!picked.length) return; } }
@@ -1340,7 +1340,9 @@
     _savedDir: h => { SAVEDDIR = h; DIR = null; },
     grab: fn => { GRAB = typeof fn === 'function' ? fn : null; },   /* 12/25 글 명령(projcmd.js): 엔진이 내놓는 저장 파일을 저장 창 없이 받기 */
     useDir: h => { if (h && typeof h.getFileHandle === 'function') { DIR = h; dirName = h.name; rememberDir(); } },   /* 12/25: 작업 폴더를 조립 저장 폴더로(링크 부품 찾기) */   /* 시험용: 기억해 둔 저장 폴더를 바꿔 끼움 */
-    register: p => { if (p && p.id) { EXTRA = EXTRA.filter(x => x.id !== p.id); EXTRA.push(p); } }, extrasDirty: () => extraRows((A.links && A.links.product) || '').some(x => x.dirty) };
+    register: p => { if (p && p.id) { EXTRA = EXTRA.filter(x => x.id !== p.id); EXTRA.push(p); } },
+    /* 184번: 곁들이 파일(해석·로봇 셀 등)을 저장 묶음 extras 꼴로 — CAD↔CAE 넘기기(projcmd bundle)가 Product 와 함께 싣는다 */
+    extraFiles: async (prod, stem) => { const out = []; for (const p of EXTRA) { let fs = []; try { fs = (await p.files(prod, stem)) || []; } catch (e) { fs = []; } fs.forEach(f => out.push({ id: p.id, file: f.file || stem + f.ext, b64: b64of(f.u8) })); } return out; }, extrasDirty: () => extraRows((A.links && A.links.product) || '').some(x => x.dirty) };
 
   /* ───── 8) 분해 장면 (대표 12/05): 조립 상태와 따로 저장하는 이름 붙은 배치 · 자동 분해 · 안내선 ─────
      계산은 asm.rs (sceneNew · sceneOn · sceneOff · sceneAuto · sceneSet · sceneMove · sceneReset · sceneDelete · sceneRename), 상태는 ext.asm.scene */
