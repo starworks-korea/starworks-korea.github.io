@@ -3,9 +3,11 @@
    code: 0 끝 · 3 수렴 실패/증분 한도 · 4 재격자 필요(remesh 를 안 주었거나 횟수를 다 씀) · 2 입력 오류
    remesh 를 주면 재격자 고리(2D 사각형·3D 사면체, nl_remesh 가 요소로 고름)를 여기서 돎: nl_run → 4 → nl_remesh(restart.inp, state.swx, h) → nl_set_state → nl_run … (구간마다 파일 이름 앞에 seg<N>_) */
 onmessage = async e => {
-  const { wasm, text, state, remesh } = e.data;
+  const { wasm, text, state, remesh, ctl } = e.data, I = ctl ? new Int32Array(ctl) : null;   // ctl(공유 메모리): 1 = 증분 사이에서 멈춤 (186번)
   try {
-    const r = await fetch(wasm); const { instance } = await WebAssembly.instantiate(await r.arrayBuffer(), {}); const W = instance.exports;
+    const r = await fetch(wasm); const { instance } = await WebAssembly.instantiate(await r.arrayBuffer(), { env: {
+      sw_log: (p, n) => postMessage({ log1: new TextDecoder().decode(new Uint8Array(X.memory.buffer, p, n).slice()) }),
+      sw_inc: (m, nm, u, nu, ndf) => { const U = new Float64Array(X.memory.buffer, u, nu).slice(); postMessage({ inc: Array.from(new Float64Array(X.memory.buffer, m, nm)), u: U, ndf }, [U.buffer]); if (I) while (Atomics.load(I, 0) === 1) Atomics.wait(I, 0, 1); } } }); const X = instance.exports, W = instance.exports;
     const enc = new TextEncoder(), dec = new TextDecoder();
     const put = s => { const b = enc.encode(s); const p = W.nl_alloc(b.length); new Uint8Array(W.memory.buffer, p, b.length).set(b); return [p, b.length]; };
     const rd = (p, l) => dec.decode(new Uint8Array(W.memory.buffer, p, l).slice());

@@ -34,7 +34,8 @@
   function start(text, fn) {
     return new Promise((res, rej) => { let w; try { w = new Worker(new URL(BASE + 'swdyna_worker.js' + VERQ, location.href).href); } catch (e) { return rej(new Error(T('이 브라우저는 일꾼(Worker)을 못 씁니다: ', 'Web Worker unavailable: ') + e.message)); }
       RUN = { w, t0: Date.now(), p: { ...P }, fn };
-      w.onmessage = e => { w.terminate(); const r = e.data; RUN = null; if (r.err) return rej(new Error('swdyna: ' + r.err)); try { err(r.out); } catch (x) { return rej(x); } res(r); };
+      const J = window.SWLive ? SWLive.begin({ title: T('블랭킹(원형 타발)', 'Blanking'), kind: 'log', solver: 'swdyna', cond: Object.entries(P).map(([k, v]) => ({ g: T('조건', 'Conditions'), k, n: ({ t: T('판 두께', 'Thickness'), die: T('다이 지름', 'Die dia.'), cl: T('틈새', 'Clearance'), mu: T('마찰', 'Friction'), stroke: T('펀치 이동', 'Stroke'), mesh: T('격자', 'Mesh') })[k] || k, v, u: ({ t: 'mm', die: 'mm', cl: '%', stroke: 'mm' })[k] || '', fixed: true })), act: { stop: () => { if (RUN) { RUN.w.terminate(); RUN = null; J.stopped(T('멈췄습니다', 'cancelled')); rej(new Error(T('멈췄습니다', 'cancelled'))); } } } }) : null; if (J) { J.stage = T('자르는 중(7~25분)', 'solving (7-25 min)'); RUN.J = J; }
+      w.onmessage = e => { w.terminate(); const r = e.data; RUN = null; if (J) { if (r.err) J.fail(r.err); else { String(sect(r.out || '', 'log')).split('\n').forEach(l => l && J.log(l)); J.done(T('끝 — blank result', 'done — blank result')); } } if (r.err) return rej(new Error('swdyna: ' + r.err)); try { err(r.out); } catch (x) { return rej(x); } res(r); };
       w.onerror = e => { w.terminate(); RUN = null; rej(new Error('swdyna: ' + (e.message || 'worker error'))); };
       w.postMessage({ wasm: wurl(), fn, text }); });
   }
@@ -68,7 +69,7 @@
       return { text: (oor ? T('⚠ 검증 범위 밖 조건으로 풉니다 — ', '⚠ solving outside the validated range — ') + (c.match(/검증 범위 밖: ([^\n]*)/) || ['', ''])[1] + '\n' : '') + T(`풀이 시작 (크롬 안, 화면은 그대로 씀). ${est}\n끝나면 알림 → blank result · 지금 상태 blank status`, `Solving started (in the browser, the screen stays usable). ~7-25 min for the validated deck.\nNotifies when done → blank result · progress: blank status`), started: true, range: oor ? 'out' : 'in' }; }
     if (sub === 'status' || sub === '상태') { if (RUN) return { text: T(`풀이 중 ${((Date.now() - RUN.t0) / 60000).toFixed(1)}분째 (${Object.entries(RUN.p).map(([k, v]) => `${k}=${v}`).join(' ')})`, `solving for ${((Date.now() - RUN.t0) / 60000).toFixed(1)} min`), running: true };
       return { text: RES ? T(`끝남 ${RES.at} — blank result`, `done ${RES.at} — blank result`) : T('풀지 않음 — blank solve', 'not solved — blank solve'), running: false }; }
-    if (sub === 'cancel' || sub === '멈춤') { if (!RUN) return { text: T('풀고 있지 않습니다', 'not solving') }; RUN.w.terminate(); RUN = null; return { text: T('멈췄습니다', 'cancelled') }; }
+    if (sub === 'cancel' || sub === '멈춤') { if (!RUN) return { text: T('풀고 있지 않습니다', 'not solving') }; if (RUN.J) RUN.J.stopped(T('멈췄습니다', 'cancelled')); RUN.w.terminate(); RUN = null; return { text: T('멈췄습니다', 'cancelled') }; }
     const need = () => { if (!RES) throw new Error(RUN ? T('아직 풀고 있습니다 — blank status', 'still solving — blank status') : T('먼저 blank solve', 'blank solve first')); return RES; };
     if (sub === 'result' || sub === '결과') { const R = need(); return { text: report(R), ...summaryObj(R) }; }
     if (sub === 'hist' || sub === '이력') { const R = need(), h = sect(R.rep, 'hist').split('\n').filter(x => x.trim()); if (h.length < 2) throw new Error(T('기록 없음', 'no history'));

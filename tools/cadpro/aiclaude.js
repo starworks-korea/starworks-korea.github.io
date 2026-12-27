@@ -256,7 +256,7 @@
       const text = String((input && input.commands) || '').trim();
       if (!text) throw new Error('commands is empty');
       if (R('confirm').checked && DANGER.test(text) && !(await askUser(b, T('지우기 명령을 실행할까요?', 'Run the delete command?')))) return 'User declined to run these commands. Ask what they want instead.';
-      const r = await SW.run(text);
+      const r = await SW.run(text, { via: 'ai' });
       runBox(b, r.lines || []); hideCmdLog();
       const out = (r.lines || []).map(l => (l.ok ? 'OK ' : 'ERR ') + l.line + ' -> ' + (l.msg || '') + (l.created && l.created.length ? ' [created: ' + l.created.join(', ') + ']' : ''));
       if (!out.length) out.push((r.ok ? 'OK ' : 'ERR ') + (r.msg || ''));

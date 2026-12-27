@@ -1,4 +1,5 @@
 ### Forming / explicit results — LS-DYNA .k decks and mid-run results (module: forming, owner: forming thread)
+Round-punch cups: use `form …` (module live) — it solves inside the CAD and the user sees it live. The commands below are for outside solves and imported .k folders.
 Sheet forming (blank, punch, die, holder) is defined in the CAD (Analysis_SW is the master) and solved by LS-DYNA or our Rust swform from the generated .k. Results use LS-DYNA file names.
 ```
 analysis project        # default layout per analysis: <Product>.<name>.Analysis_SW = master; <Product>.<name>/solver/<solver>/ (generated .k/.inp), results/<case>_<solver>/ (forming: LS-DYNA d3plot·glstat·matsum·rcforc·d3hsp), report/

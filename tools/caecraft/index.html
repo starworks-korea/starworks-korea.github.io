@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><script>window.SW_APP={"id":"cae","ko":"스타CAE 크래프트","en":"Star CAE Craft","short":"CAE","color":"#B45309","ver":"CAE-0.1.2","dirs":{"cad":"cadpro","cae":"caecraft"},"names":{"cad":{"ko":"스타캐드 크래프트","en":"Star CAD Craft","color":"#1E3A8A"},"cae":{"ko":"스타CAE 크래프트","en":"Star CAE Craft","color":"#B45309"}}}</script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#B45309"><script src="swapp.js"></script><meta charset=utf8><title>스타CAE 크래프트 · Star CAE Craft — 해석 · 학습 데이터 (AI: 커맨드 터미널 help)</title><meta name="description" content="스타CAE 크래프트 (Star CAE Craft) — 해석을 여러 번 돌려 쌓은 데이터로 AI 예측 모델을 만들고, 예측을 믿을 수 있는 범위를 색으로 보여 주는 CAE"><link rel="icon" href="../icons/caecraft-192.png"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="ko"><head><script>window.SW_APP={"id":"cae","ko":"스타CAE 크래프트","en":"Star CAE Craft","short":"CAE","color":"#B45309","ver":"CAE-0.2.0","dirs":{"cad":"cadpro","cae":"caecraft"},"names":{"cad":{"ko":"스타캐드 크래프트","en":"Star CAD Craft","color":"#1E3A8A"},"cae":{"ko":"스타CAE 크래프트","en":"Star CAE Craft","color":"#B45309"}}}</script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#B45309"><script src="swapp.js"></script><meta charset=utf8><title>스타CAE 크래프트 · Star CAE Craft — 해석 · 학습 데이터 (AI: 커맨드 터미널 help)</title><meta name="description" content="스타CAE 크래프트 (Star CAE Craft) — 해석을 여러 번 돌려 쌓은 데이터로 AI 예측 모델을 만들고, 예측을 믿을 수 있는 범위를 색으로 보여 주는 CAE"><link rel="icon" href="../icons/caecraft-192.png"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
 <style>
@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAE Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">CAE-0.1.2</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAE Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">CAE-0.2.0</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -863,19 +863,19 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 <script src="sketch.js?v=233.108"></script>
 <script src="part.js?v=233.85"></script>
 <script src="gsd.js?v=233"></script>
-<script src="asm.js?v=233.159"></script>
+<script src="asm.js?v=233.160"></script>
 <script src="draft.js?v=233.106"></script>
-<script src="aicmd.js?v=233.157"></script>
+<script src="aicmd.js?v=233.160"></script>
 <script src="ext/asm/asmcmd.js?v=233.57"></script>
 <script src="ext/fem/femcmd.js?v=233.104"></script>
 <script src="ext/fem/femstep.js?v=233.107"></script>
 <script src="ext/fem/topocmd.js?v=233.131"></script>
 <script src="ext/fem/particle.js?v=233.137"></script>
 <script src="ext/fem/sphsolve.js?v=233.147"></script>
-<script src="ext/fem/femnl.js?v=233.149"></script>
+<script src="ext/fem/femnl.js?v=233.160"></script>
 <script src="ext/view/viewcmd.js?v=233.119"></script>
 <script src="ext/ai/airules.js?v=233.75"></script>
-<script src="aiclaude.js?v=233.119"></script>
+<script src="aiclaude.js?v=233.160"></script>
 <script src="ext/robot/robot.js?v=233.80"></script>
 <script src="measure.js?v=233"></script>
 <script src="material.js?v=233"></script>
@@ -888,7 +888,7 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 <script src="ext/common/swmeshq.js?v=233.149"></script>
 <script src="ext/fem/femharm.js?v=233.83"></script>
 <script src="ext/fem/matlib.js?v=233.127"></script>
-<script src="ext/fem/fem.js?v=233.154"></script>
+<script src="ext/fem/fem.js?v=233.160"></script>
 <script src="ext/fem/swgif.js?v=233.79"></script>
 <script src="ext/fem/flow.js?v=233.140"></script>
 <script src="ext/fem/flowpipe.js?v=233.124"></script>
@@ -896,18 +896,21 @@ fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비�
 <script src="ext/fem/flowrtm.js?v=233.138"></script>
 <script src="ext/fem/fracture.js?v=233.145"></script>
 <script src="ext/fem/therm.js?v=233.144"></script>
-<script src="ext/fem/blank.js?v=233.151"></script>
+<script src="ext/fem/blank.js?v=233.160"></script>
 <script src="ext/fem/drape.js?v=cae0.1.1"></script>
 <script src="ext/fem/comp.js?v=233.42"></script>
 <script src="ext/model/modelcmd.js?v=233.76"></script>
 <script src="ext/model/photo.js?v=233.128"></script>
 <script src="newwin.js?v=233.24"></script>
 <script src="ext/common/swout.js?v=233.102"></script>
+<script src="ext/common/swlive.js?v=233.160"></script>
+<script src="ext/fem/form.js?v=233.160"></script>
+<script src="ext/common/swreport.js?v=233.160"></script>
 <script src="ext/common/swremote.js?v=233.142"></script>
 <script src="ext/common/swpost.js?v=233.114"></script>
 <script src="ext/code/swcode.js?v=233.130"></script>
 <script src="ext/common/workdir.js?v=233.115"></script>
-<script src="ext/common/projcmd.js?v=233.159"></script>
+<script src="ext/common/projcmd.js?v=233.160"></script>
 <script src="ext/usage/usage.js?v=233.37"></script>
 <script src="ext/mcp/mcplink.js?v=233.156"></script>
 <script src="ext/app/app.js?v=233.157"></script>
