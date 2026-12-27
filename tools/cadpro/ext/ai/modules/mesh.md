@@ -26,7 +26,7 @@ analysis model plane_stress t=2   # idealization: auto | 3d | plane_stress | pla
 analysis material al
 analysis fix xmin
 analysis force xmax fz=-1000
-# thermal: analysis fix xmin temp=100 · analysis force xmax q=5 (W) · analysis pressure zmax qf=200 (W/m²); material … cond= (W/m·K)
+# thermal (steady, browser swtherm): analysis temp xmin 20 (°C) · analysis heat xmax 50 (total W) · analysis flux zmax 200 (W/m²) · analysis solve; material … cond= (W/m·K). Solid elements; heat = uniform over the face area; 2nd-order meshes are solved on corner nodes; no convection/radiation here (transient, cure: therm …)
 analysis solve
 analysis result
 ```
