@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10 16:16",
+ "updated": "2026-12-27 17:20",
  "pages": [
   {
    "key": "tech",
@@ -35,6 +35,23 @@
     }
    ],
    "videos": [
+    {
+     "field": "product",
+     "id": "ruXelHUi79s",
+     "old_ids": ["rkuMTa9xZjE"],
+     "vis": "공개",
+     "date": "2026-12-27",
+     "dur": "3:07",
+     "lang": {
+      "ko": "더빙",
+      "en": "원본",
+      "ja": "",
+      "es": "",
+      "etc": {}
+     },
+     "title": "스타캐드 크래프트에 Claude 연결하는 방법 + 딥드로잉 성형 해석",
+     "title_en": "Connect Claude to Star CAD Craft: Install Guide + Deep Drawing Demo"
+    },
     {
      "field": "machining",
      "id": "JBcxke35OiI",
