@@ -37,23 +37,28 @@ const tests = {
   첫화면: () => visit('첫화면', '/', async (p) => { await p.waitForSelector('.apps a'); return `${await p.locator('.apps a').count()}개 프로그램`; }),
   '2D_CAD': () => visit('2D_CAD', '/starworks-2dcad/', async (p) => {
     await p.evaluate(() => localStorage.setItem('opencadstudio.automation', '1')); await p.reload();
-    const r = await p.evaluate(async () => {
+    const plate = fs.readFileSync(fileURLToPath(new URL('sample/plate.dxf', import.meta.url))).toString('base64');
+    const r = await p.evaluate(async (plate) => {
       await window.ocsControl.ready;
       const ask = (q) => window.ocsControl.request({ request_id: 'c' + Math.random(), ...q }, { timeoutMs: 90000 });
+      const opened = await ask({ op: 'open', name: 'plate.dxf', data_base64: plate });
+      if (!opened.ok) throw new Error('DXF 열기 실패: ' + opened.error);
       await ask({ op: 'new' });
       const s = await ask({ op: 'state' });
       const f = await ask({ op: 'save', name: 't.dwg', target_format: 'dwg', target_version: 'AC1032', document_id: s.document_id });
+      const again = await ask({ op: 'open', name: 't.dwg', data_base64: f.result.data_base64 });
+      if (!again.ok) throw new Error('DWG 열기 실패: ' + again.error);
       return f.result.data_base64;
-    });
+    }, plate);
     const dwg = path.join(shots, '시험.dwg');
     fs.writeFileSync(dwg, Buffer.from(r, 'base64'));
     if (fs.readFileSync(dwg).subarray(0, 6).toString() !== 'AC1032') throw new Error('DWG 저장 결과가 다름');
     // 2D CAD 만 깐 설치판에는 뷰어가 없음: 그때는 저장까지만 확인
-    if (!(await p.request.head(origin + '/tools/sw_viewer.html')).ok()) return 'DWG 저장 (뷰어 없음)';
+    if (!(await p.request.head(origin + '/tools/sw_viewer.html')).ok()) return 'DXF·DWG 열기, DWG 저장 (뷰어 없음)';
     await p.goto(origin + '/tools/sw_viewer.html');
     await p.locator('input[type=file]').first().setInputFiles(dwg);
     await p.getByText('DWG 2018').first().waitFor({ timeout: 60000 });
-    return 'DWG 저장, 뷰어에서 열기';
+    return 'DXF·DWG 열기, DWG 저장, 뷰어에서 열기';
   }),
 };
 const pages = { CAM: '/tools/cam/', 조각기_CAM: '/coupon-tool/cam.html', '3D_CAD': '/tools/cadpro/index.html', 로봇_A0509: '/tools/robot/a0509.html', 로봇_T6: '/tools/robot/t6b602s.html', 한글_편집기: '/tools/hwp/', 워드: '/tools/office-editor/?app=word&lang=ko', 엑셀: '/tools/office-editor/?app=excel&lang=ko', 파워포인트: '/tools/office-editor/?app=ppt&lang=ko', CAD_뷰어: '/tools/sw_viewer.html', 오피스_뷰어: '/tools/office/doc_viewer.html', 라이선스: '/licenses/' };

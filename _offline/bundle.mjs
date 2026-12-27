@@ -70,7 +70,13 @@ copy(path.join(REPO, 'tools/pdfjs'), path.join(OUT, 'view/tools/office/web/pdfjs
     for (const f of list) files.add(path.posix.join(path.posix.basename(m[2]), path.posix.relative(m[2], f)));
   }
   write(path.join(dir, 'index.html'), html);
-  for (const f of files) write(path.join(dir, f), await get(SITE + CAD + f));
+  // 스크립트가 './…' 로 부르는 파일도 따라가며 받음(도면 읽기 worker_pkg 는 빌드 때 생겨 위 목록에 없음). Set 은 도는 중에 더한 것도 돎
+  for (const f of files) {
+    const data = await get(SITE + CAD + f);
+    write(path.join(dir, f), data);
+    if (f.endsWith('.js')) for (const m of data.toString().matchAll(/(?:from|import|new URL\()[\s(]*["'](\.\/[\w./-]+\.(?:js|wasm))(?:\?[^"']*)?["']/g)) files.add(path.posix.join(path.posix.dirname(f), m[1]));
+  }
+  if (!files.has('worker_pkg/ocs_web_worker_bg.wasm')) throw new Error('도면 읽기 부품(worker_pkg)을 찾지 못했습니다');
   // 게시가 바뀌는 도중에 받아 섞이지 않았는지 확인
   for (const m of html.matchAll(/href="\/starworks-2dcad\/([^"]+)"[^>]*integrity="sha384-([^"]+)"/g)) {
     const h = createHash('sha384').update(fs.readFileSync(path.join(dir, m[1]))).digest('base64');
