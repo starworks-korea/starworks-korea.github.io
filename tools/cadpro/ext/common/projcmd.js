@@ -312,7 +312,9 @@ async function bundle() {
   const rows = await saveRows(); if (!rows.length) throw new Error(T('넘길 문서를 찾지 못했습니다', 'nothing to send'));
   const prod = rows.find(r => r.kind === 'prod'), main = prod || rows.find(r => r.name === d.name) || rows[0];
   const file = main.name + (main.kind === 'prod' ? '.Product_SW' : '.Part_SW');
-  const got = await capture(() => SW.send({ t: 'asm', op: 'saveDocs', items: [{ name: main.name, file }], pack: true, single: true }), 30000);
+  // 184번: 해석·로봇 셀 같은 곁들이 파일도 같은 묶음 안 extras/ 로 — CAE 에서 CAD 로 갔다 와도 해석 조건이 남게
+  let extras = []; if (main.kind === 'prod' && window.swAsmFiles && swAsmFiles.extraFiles) { try { extras = await swAsmFiles.extraFiles(main.name, main.name); } catch (e) { extras = []; } }
+  const got = await capture(() => SW.send({ t: 'asm', op: 'saveDocs', items: [{ name: main.name, file }], pack: true, single: true, extras: extras.length ? extras : undefined }), 30000);
   if (!got.length) throw new Error(msg() || T('엔진이 파일을 내놓지 않았습니다', 'the engine produced no file'));
   return got; }
 window.SWProj = { bundle, stl: async () => { const prod = isProd(); const g = await capture(() => SW.send(prod ? { t: 'asm', op: 'exportSel', ext: 'stl' } : { t: 'save', ext: 'stl' }), 30000); return g.find(f => /\.stl$/i.test(f.name)) || g[0] || null; }, cwd: () => CWD.slice(), cd: p => { CWD = resolve(p); }, docs, saveNative, saveOther, openFiles, saved: () => Object.fromEntries(SAVED) };

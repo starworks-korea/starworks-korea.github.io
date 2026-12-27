@@ -28,7 +28,20 @@
     if (mesh0 && /^(view|보기)$/.test(sub)) return mesh0(o);
     return gate('mesh ' + sub)();
   });
-  window.SWCadGate = { list: () => CAE_CMDS.map(c => c[0]).concat('mesh') };
+  /* 해석 파일 보관 (184번, 대표님 12/27 "코드는 서로 호환해야"): CAD 판에는 해석 화면이 없지만, CAE 에서 만든 .Analysis_SW 를
+     지우지 않는다. Product 와 함께 열리면(묶음 extras·폴더 곁 파일·직접 열기) 바이트 그대로 들고 있다가, 저장·cae send 때 같은 이름으로 다시 싣는다.
+     CAE 판은 swanalysis.js 가 같은 id('analysis')로 진짜 어댑터를 등록하므로 이 보관함은 CAD 판에서만 쓰인다. */
+  const KEEP = new Map();   // 파일 이름 → Uint8Array
+  const keep = L => { (L || []).forEach(f => { if (f && f.file && f.u8) KEEP.set(String(f.file).split('/').pop(), f.u8); }); return true; };
+  const KEEPER = { id: 'analysis',
+    rows: () => [...KEEP.keys()].map(n => ({ key: 'keep:' + n, label: n + T(' · 해석 (CAE 에서 고침, 그대로 보관)', ' · analysis (edited in CAE, kept as is)'), ext: '.' + n.split('.').slice(-2).join('.'), dirty: false })),
+    files: () => [...KEEP].map(([n, u8]) => ({ key: 'keep:' + n, ext: '', file: n, u8 })),
+    saved: () => {},
+    loadAll: async L => keep(L),
+    load: async (name, u8) => keep([{ file: name, u8 }]) };
+  let kreg = false; const kTry = () => { if (kreg) return true; if (window.SWAnalysis) return (kreg = true); if (window.swAsmFiles && swAsmFiles.register) { swAsmFiles.register(KEEPER); return (kreg = true); } return false; };
+  if (!kTry()) { const t = setInterval(() => { if (kTry()) clearInterval(t); }, 300); setTimeout(() => clearInterval(t), 60000); }
+  window.SWCadGate = { list: () => CAE_CMDS.map(c => c[0]).concat('mesh'), keep, kept: () => [...KEEP.keys()] };
 
   /* 위 단추: [트리 −] [트리 +] [CAE ▸] — fem.js 가 없는 CAD 판에서만 */
   function treeLevel(dir) {
