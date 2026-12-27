@@ -9,7 +9,7 @@
   "aiConnection": {
     "what": "Connects AI apps (Claude, Codex, Gemini CLI, Cursor) to Star CAD Craft CAD through MCP",
     "guide": "https://starworks-korea.github.io/tools/starcad-mcp/AI-INSTALL.md",
-    "note": "After installing cad or all, the install line asks y/N. Add \"ai\" to connect without asking or \"noai\" to skip (Windows: & ([scriptblock]::Create((irm https://starworks-korea.github.io/install.ps1))) StarCAD-CAD ai)."
+    "note": "After installing all, the install line asks y/N. Add \"ai\" to connect without asking or \"noai\" to skip (Windows: & ([scriptblock]::Create((irm https://starworks-korea.github.io/install.ps1))) all ai)."
   },
   "programs": [
     {
@@ -43,41 +43,6 @@
           "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarWorks-Offline-Linux.run",
           "check": "~/.local/share/StarWorksOffline/www/__installed/all   (apt: /opt/starworks/www/__installed/all)",
           "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh --everything   (apt: sudo apt remove 'starcad-*' 'starworks-*')"
-        }
-      }
-    },
-    {
-      "id": "cad",
-      "name": "Star CAD Craft CAD",
-      "nameKo": "스타캐드 크래프트 CAD",
-      "use": "3D modelling and analysis. Only AI chat needs internet",
-      "useKo": "3D 모델링, 해석. AI 대화만 인터넷이 필요합니다",
-      "opens": "/tools/cadpro/index.html",
-      "commands": {
-        "windows": {
-          "install": "powershell -c \"irm https://starworks-korea.github.io/i/cad.ps1|iex\"",
-          "installNote": "Works in Command Prompt, PowerShell and the Run box (Win+R). No admin rights. Same line updates to the newest edition.",
-          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAD-Windows.exe",
-          "silentInstall": "\"StarCAD-CAD-Windows.exe\" /S",
-          "check": "%LOCALAPPDATA%\\Programs\\StarWorksOffline\\www\\__installed\\cad",
-          "uninstall": "\"%LOCALAPPDATA%\\Programs\\StarWorksOffline\\uninstall-cad.exe\" /S"
-        },
-        "macos": {
-          "install": "curl -fsSL https://starworks-korea.github.io/i/cad.sh | bash",
-          "installNote": "Asks for the Mac login password once (installs into /Applications). Same line updates.",
-          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAD-Mac.pkg",
-          "silentInstall": "sudo installer -pkg <file> -target /",
-          "check": "/Library/Application Support/StarWorksOffline/www/__installed/cad",
-          "uninstall": "Move the app to the Trash, or remove everything: sh \"/Library/Application Support/StarWorksOffline/uninstall.command\""
-        },
-        "linux": {
-          "install": "curl -fsSL https://starworks-korea.github.io/i/cad.sh | bash",
-          "installNote": "No root, installs for this user (x86-64). For automatic updates with apt use the apt lines instead.",
-          "apt": "curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh | sudo sh && sudo apt install -y starcad-cad",
-          "update": "run the same install line again, or with apt: sudo apt update && sudo apt upgrade",
-          "file": "https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/StarCAD-CAD-Linux.run",
-          "check": "~/.local/share/StarWorksOffline/www/__installed/cad   (apt: /opt/starworks/www/__installed/cad)",
-          "uninstall": "sh ~/.local/share/StarWorksOffline/uninstall.sh cad   (apt: sudo apt remove starcad-cad)"
         }
       }
     },

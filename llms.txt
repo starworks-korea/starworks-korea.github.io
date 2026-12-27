@@ -11,7 +11,6 @@
 ## Programs
 
 - [Tools page](https://starworks-korea.github.io/tools.html): open each program in the browser or download installers
-- Star CAD Craft CAD: 3D modelling and analysis. Only AI chat needs internet (id `cad`)
 - Doosan A0509 robot simulator: Cobot practice and review (id `robot-a0509`)
 - EPSON T6-B602S robot simulator: SCARA practice and review (id `robot-t6b602s`)
 - Star CAD Craft 2D CAD CAM: Draw and edit DWG · DXF, toolpaths and NC (id `2d-cam`)

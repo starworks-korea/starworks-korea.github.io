@@ -13,9 +13,13 @@ export function makeDocs(root) {
   const id = (file) => apt(file).replace(/^starcad-/, '');
   const list = [
     { id: 'all', key: 'all', file: null, name: '스타웍스 프로그램 전체', en: 'All STAR Works programs', apt: 'starworks-all', note: '아래 프로그램 전부', noteEn: 'Every program below, one install' },
-    ...programs.map((p) => ({ id: id(p.file), key: p.key, file: p.file, name: p.name, en: p.en, apt: apt(p.file), url: p.url,
+    ...programs.map((p) => ({ id: id(p.file), key: p.key, file: p.file, name: p.name, en: p.en, apt: apt(p.file), url: p.url, hidden: !!p.hidden,
       note: note.get(p.url)?.note || '', noteEn: note.get(p.url)?.noteEn || '' })),
   ];
+  // "hidden": true 인 프로그램은 안내(install.json·install.md·llms.txt)에서 뺍니다. 이미 설치한 분이 새 판을 받도록 i/<id> 줄은 그대로 만듭니다.
+  const pub = list.filter((x) => !x.hidden);
+  const cadOn = pub.some((x) => x.key === 'cad');
+  const ex = pub.find((x) => x.key === 'cad') || pub.find((x) => x.key === 'viewer') || pub[1];
   const W = '%LOCALAPPDATA%\\Programs\\StarWorksOffline', M = '/Library/Application Support/StarWorksOffline', L = '~/.local/share/StarWorksOffline';
   const cmd = (x) => {
     const arg = x.file || '', win = x.file ? `${x.file}-Windows.exe` : 'StarWorks-Offline-Windows.exe';
@@ -68,13 +72,13 @@ export function makeDocs(root) {
     checksums: `${REL}/SHA256SUMS.txt`,
     updates: 'Rebuilt automatically every day at 03:00 KST when a program changes. Installed programs update themselves: opening one checks GitHub in the background, downloads only what changed without a password, and the next open uses it (apt installs update through apt). Running an install line again installs the newest edition over the old one; user files are kept.',
     aiConnection: { what: 'Connects AI apps (Claude, Codex, Gemini CLI, Cursor) to Star CAD Craft CAD through MCP', guide: `${H}/tools/starcad-mcp/AI-INSTALL.md`,
-      note: 'After installing cad or all, the install line asks y/N. Add "ai" to connect without asking or "noai" to skip (Windows: & ([scriptblock]::Create((irm ' + H + '/install.ps1))) StarCAD-CAD ai).' },
-    programs: list.map((x) => ({ id: x.id, name: x.en, nameKo: x.name, use: x.noteEn, useKo: x.note, ...(x.url ? { opens: x.url } : {}), commands: (({ arg, ...c }) => c)(cmd(x)) })),
+      note: (cadOn ? 'After installing cad or all' : 'After installing all') + ', the install line asks'+' y/N. Add "ai" to connect without asking or "noai" to skip (Windows: & ([scriptblock]::Create((irm ' + H + '/install.ps1))) ' + (cadOn ? 'StarCAD-CAD' : 'all') + ' ai).' },
+    programs: pub.map((x) => ({ id: x.id, name: x.en, nameKo: x.name, use: x.noteEn, useKo: x.note, ...(x.url ? { opens: x.url } : {}), commands: (({ arg, ...c }) => c)(cmd(x)) })),
   };
   fs.writeFileSync(path.join(root, 'install.json'), JSON.stringify(json, null, 2) + '\n');
 
   // 3. 사람·AI 가 읽는 안내
-  const rows = list.map((x) => `| \`${x.id}\` | ${x.en} — ${x.noteEn || ''} | ${x.name} |`).join('\n');
+  const rows = pub.map((x) => `| \`${x.id}\` | ${x.en} — ${x.noteEn || ''} | ${x.name} |`).join('\n');
   const md = `# Install STAR Works programs (Star CAD Craft)
 
 For people and AI assistants. Pick a program id from the table, then run the line for the computer's OS.
@@ -97,7 +101,7 @@ ${rows}
 | Linux x86-64 (no root) | \`curl -fsSL ${H}/i/<id>.sh \\| bash\` |
 | Linux with apt (auto updates) | \`curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh \\| sudo sh && sudo apt install -y starcad-<id>\` (all: \`starworks-all\`) |
 
-Example, Star CAD Craft CAD on Windows: \`powershell -c "irm ${H}/i/cad.ps1|iex"\`
+Example, ${ex.en} on Windows: \`powershell -c "irm ${H}/i/${ex.id}.ps1|iex"\`
 
 What the line does: downloads the newest edition from GitHub Releases, checks it against ${REL}/SHA256SUMS.txt, and installs silently.
 Windows needs no admin rights and does not change execution policy or antivirus settings. macOS asks for the login password once.
@@ -112,12 +116,12 @@ Required parts (Node.js runtime, launcher) are inside the installer; nothing els
 | uninstall one | \`"${W}\\uninstall-<key>.exe" /S\` | move the app to the Trash | \`sh ${L}/uninstall.sh <key>\` / \`sudo apt remove starcad-<id>\` |
 | uninstall all | \`"${W}\\uninstall.exe" /S\` | \`sh "${M}/uninstall.command"\` | \`sh ${L}/uninstall.sh --everything\` / \`sudo apt remove 'starcad-*' 'starworks-*'\` |
 
-\`<key>\` per id: ${list.map((x) => `${x.id} → ${x.key}`).join(', ')}.
+\`<key>\` per id: ${pub.map((x) => `${x.id} → ${x.key}`).join(', ')}.
 
 ## Connect AI apps to the CAD (optional)
 
-After installing \`cad\` or \`all\`, the line asks: connect AI apps (Claude, Codex, Gemini CLI, Cursor)? y/N. Default is no.
-To decide in advance on Windows: \`powershell -c "& ([scriptblock]::Create((irm ${H}/install.ps1))) StarCAD-CAD ai"\` (or \`noai\`); macOS/Linux: \`curl -fsSL ${H}/install.sh | bash -s StarCAD-CAD ai\`.
+After installing ${cadOn ? '\`cad\` or \`all\`' : '\`all\`'}, the line asks: connect AI apps (Claude, Codex, Gemini CLI, Cursor)? y/N. Default is no.
+To decide in advance on Windows: \`powershell -c "& ([scriptblock]::Create((irm ${H}/install.ps1))) ${cadOn ? 'StarCAD-CAD' : 'all'} ai"\` (or \`noai\`); macOS/Linux: \`curl -fsSL ${H}/install.sh | bash -s ${cadOn ? 'StarCAD-CAD' : 'all'} ai\`.
 Details: ${H}/tools/starcad-mcp/AI-INSTALL.md
 
 ## Notes for AI assistants
@@ -141,7 +145,7 @@ Details: ${H}/tools/starcad-mcp/AI-INSTALL.md
 ## Programs
 
 - [Tools page](${H}/tools.html): open each program in the browser or download installers
-${list.slice(1).map((x) => `- ${x.en}: ${x.noteEn} (id \`${x.id}\`)`).join('\n')}
+${pub.slice(1).map((x) => `- ${x.en}: ${x.noteEn} (id \`${x.id}\`)`).join('\n')}
 `;
   fs.writeFileSync(path.join(root, 'llms.txt'), llms);
   return list.length;

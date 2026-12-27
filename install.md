@@ -10,7 +10,6 @@ Machine-readable version: https://starworks-korea.github.io/install.json
 | id | program | 이름 |
 |---|---|---|
 | `all` | All STAR Works programs — Every program below, one install | 스타웍스 프로그램 전체 |
-| `cad` | Star CAD Craft CAD — 3D modelling and analysis. Only AI chat needs internet | 스타캐드 크래프트 CAD |
 | `robot-a0509` | Doosan A0509 robot simulator — Cobot practice and review | 두산 A0509 로봇 시뮬레이터 |
 | `robot-t6b602s` | EPSON T6-B602S robot simulator — SCARA practice and review | 엡손 T6-B602S 로봇 시뮬레이터 |
 | `2d-cam` | Star CAD Craft 2D CAD CAM — Draw and edit DWG · DXF, toolpaths and NC | 스타캐드 크래프트 2D CAD CAM |
@@ -32,7 +31,7 @@ Machine-readable version: https://starworks-korea.github.io/install.json
 | Linux x86-64 (no root) | `curl -fsSL https://starworks-korea.github.io/i/<id>.sh \| bash` |
 | Linux with apt (auto updates) | `curl -fsSL https://github.com/starworks-korea/starworks-korea.github.io/releases/download/apt/setup.sh \| sudo sh && sudo apt install -y starcad-<id>` (all: `starworks-all`) |
 
-Example, Star CAD Craft CAD on Windows: `powershell -c "irm https://starworks-korea.github.io/i/cad.ps1|iex"`
+Example, Star CAD Craft viewer on Windows: `powershell -c "irm https://starworks-korea.github.io/i/viewer.ps1|iex"`
 
 What the line does: downloads the newest edition from GitHub Releases, checks it against https://github.com/starworks-korea/starworks-korea.github.io/releases/latest/download/SHA256SUMS.txt, and installs silently.
 Windows needs no admin rights and does not change execution policy or antivirus settings. macOS asks for the login password once.
@@ -47,12 +46,12 @@ Required parts (Node.js runtime, launcher) are inside the installer; nothing els
 | uninstall one | `"%LOCALAPPDATA%\Programs\StarWorksOffline\uninstall-<key>.exe" /S` | move the app to the Trash | `sh ~/.local/share/StarWorksOffline/uninstall.sh <key>` / `sudo apt remove starcad-<id>` |
 | uninstall all | `"%LOCALAPPDATA%\Programs\StarWorksOffline\uninstall.exe" /S` | `sh "/Library/Application Support/StarWorksOffline/uninstall.command"` | `sh ~/.local/share/StarWorksOffline/uninstall.sh --everything` / `sudo apt remove 'starcad-*' 'starworks-*'` |
 
-`<key>` per id: all → all, cad → cad, robot-a0509 → a0509, robot-t6b602s → t6b602s, 2d-cam → cad2d, cam-engraver → cam, viewer → viewer, office-viewer → docview, word-to-hwpx → convert, hwp-editor → hwp, word-editor → word, excel-editor → excel, powerpoint-editor → ppt.
+`<key>` per id: all → all, robot-a0509 → a0509, robot-t6b602s → t6b602s, 2d-cam → cad2d, cam-engraver → cam, viewer → viewer, office-viewer → docview, word-to-hwpx → convert, hwp-editor → hwp, word-editor → word, excel-editor → excel, powerpoint-editor → ppt.
 
 ## Connect AI apps to the CAD (optional)
 
-After installing `cad` or `all`, the line asks: connect AI apps (Claude, Codex, Gemini CLI, Cursor)? y/N. Default is no.
-To decide in advance on Windows: `powershell -c "& ([scriptblock]::Create((irm https://starworks-korea.github.io/install.ps1))) StarCAD-CAD ai"` (or `noai`); macOS/Linux: `curl -fsSL https://starworks-korea.github.io/install.sh | bash -s StarCAD-CAD ai`.
+After installing `all`, the line asks: connect AI apps (Claude, Codex, Gemini CLI, Cursor)? y/N. Default is no.
+To decide in advance on Windows: `powershell -c "& ([scriptblock]::Create((irm https://starworks-korea.github.io/install.ps1))) all ai"` (or `noai`); macOS/Linux: `curl -fsSL https://starworks-korea.github.io/install.sh | bash -s all ai`.
 Details: https://starworks-korea.github.io/tools/starcad-mcp/AI-INSTALL.md
 
 ## Notes for AI assistants
