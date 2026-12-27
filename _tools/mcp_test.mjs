@@ -76,7 +76,9 @@ await step('PC 솔버', async () => {
       for (let n = 0; n < 16 && id && /still running/.test(r.text); n++) r = await tool('cae_solver', { command: 'status', id: +id, wait_s: 50 }); return r; };
     const g = await tool('cae_solver', { command: 'start', solver: 'rdcup', args: ['RC01.k'], folder: out }); const f = await longRun({ solver: 'swform', args: ['--run', 'RC01.k', 'rc'] });
     let peak = 0; if (existsSync(join(out, 'rc', 'rcforc'))) for (const l of readFileSync(join(out, 'rc', 'rcforc'), 'latin1').split('\n')) { const m = l.match(/^\s*master\s+1\s+time\s+\S+\s+x\s+\S+\s+y\s+\S+\s+z\s+(\S+)/); if (m) peak = Math.max(peak, Math.abs(+m[1]) * 4 / 1000); }
-    test('둥근 펀치 성형(rdcup → swform) 최대 힘 13~19 kN: ' + peak.toFixed(2), !g.bad && !f.bad && /exit 0/.test(f.text) && peak > 13 && peak < 19, g.text + f.text);
+    let sm = 0; const gc = join(out, 'rc', 'glstat.csv'); if (existsSync(gc)) { const t = readFileSync(gc, 'utf8').trim().split('\n'); const c = t[0].split(',').findIndex(x => /blank-punch/.test(x)); const v = t.slice(1).map(l => Math.abs(+l.split(',')[c]) * 4 / 1000); for (let i = 4; i < v.length - 4; i++) { let q = 0; for (let j = -4; j <= 4; j++) q += v[i + j]; sm = Math.max(sm, q / 9); } }
+    // 접촉 힘은 시점마다 흔들림: 한 시점 최댓값(rcforc)은 17 kN 안팎, 9개 시점 이동 평균 최댓값(glstat.csv)이 보고값 14.7 kN
+    test('둥근 펀치 성형(rdcup → swform) 최대 힘: 다듬은 값 ' + sm.toFixed(2) + ' kN(13.7~15.7), 한 시점 ' + peak.toFixed(2) + ' kN(15~19)', !g.bad && !f.bad && /exit 0/.test(f.text) && sm > 13.7 && sm < 15.7 && peak > 15 && peak < 19, g.text + f.text);
     const dr = await longRun({ solver: 'swdrape', args: ['drape', '--mesh', '6'] }); const rf = join(out, 'drape', '결과_반구드레이핑.md'); const sh = existsSync(rf) ? (readFileSync(rf, 'utf8').match(/최대 전단각 \*\*([0-9.]+)/) || [])[1] : '';
     test('PCM 반구 드레이핑(평직) 최대 전단각 30~36°: ' + sh, !dr.bad && /exit 0/.test(dr.text) && +sh > 30 && +sh < 36, dr.text);
   });
