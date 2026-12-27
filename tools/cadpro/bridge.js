@@ -89,7 +89,7 @@
       strokeSegs(EDGES.sel, 'rgba(255,232,140,0.68)', 4.8);
       strokeSegs(EDGES.sel, '#ff5500', 3.0);
       drawPts(EDGES.selPts, EDGES.hovPt);
-      axes(W - 54, 54, 24, true);
+      if (!(window.SWCube && SWCube.on)) axes(W - 54, 54, 24, true);   // 뷰 큐브(ext/view/viewcube.js)를 켜면 옛 나침반 대신
       axes(W - 40, H - 40, 20, false);
     }
   };

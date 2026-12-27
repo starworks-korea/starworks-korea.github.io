@@ -19,3 +19,7 @@ cam save shot1 | cam load shot1 | cam list   # retake the same picture later
 shot deflection_iso.png [w:1600] [fit]   # image file of the 3D/drawing view (labels included) → result list / result save
 ```
 Display modes: `shade`, `edges`, `wire`; mesh lines: `mesh view`. Robot workbench has its own view (robot commands).
+
+## 뷰 큐브 (V233.163) / View cube
+- 오른쪽 위 큐브: 사람은 끌어서 돌리고, 면·모서리·꼭짓점을 눌러 방향을 맞춤(꼭짓점 = 정확한 등각 35.264°). AI 는 누르지 말고 글로: `viewcube +x-y+z`(꼭짓점) · `viewcube +x+z`(모서리 45°) · `viewcube top` · `viewcube off|on`. 답에 yaw·pitch.
+- Top-right cube: people drag it and click faces/edges/corners. AI uses text instead: `viewcube +x-y+z` (corner, true iso) · `viewcube +x+z` (edge, 45°) · `viewcube top` · `viewcube off|on`; replies with yaw/pitch.
