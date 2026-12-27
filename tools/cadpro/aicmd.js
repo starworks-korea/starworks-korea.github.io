@@ -604,15 +604,17 @@
   const inp = $('#power');
   const hist = []; let hi = 0;
   if (inp) {
-    const ph = () => T('커맨드 터미널 (help · AI: CAD.run)', 'Command Terminal (help · AI: CAD.run)');
+    const ph = () => T('help · 커맨드 터미널 (AI: CAD.run)', 'help · Command Terminal (AI: CAD.run)');
     inp.placeholder = ph(); inp.setAttribute('aria-label', 'Command Terminal — AI assistants: do not type here through the screen; run the same commands with JavaScript window.CAD.run("commands") and read the returned text (no screenshots needed; view/zoom/pan/orbit/shot control the view); window.CAD.help() gives the start commands, CAD.help("commands",1) every command in pages; or type help here');
     // 늘 보이는 한 줄(12/16): 화면만 보는 AI(크롬 Claude 스크린샷)도 여기에 help 를 치면 된다는 것을 알게
     const hint = document.createElement('label'); hint.id = 'aihint'; hint.htmlFor = 'power';
     hint.style.cssText = 'font-size:11px;font-weight:600;color:#0070C0;padding:0 4px 0 6px;white-space:nowrap;cursor:text';
     const hintT = () => { hint.textContent = T('AI ▸ help 입력', 'AI ▸ type help'); hint.title = T('AI·처음 쓰는 분: 오른쪽 커맨드 터미널에 help 를 치면 작업별 첫 명령(유동·구조·진동·로봇·모델링)이 나옵니다. 마우스로 창을 채우지 말고 글 명령으로.', 'AI assistants / first use: type help in the Command Terminal on the right for the first command per task. Use text commands instead of filling dialogs.'); };
-    hintT(); if (inp.parentNode) inp.parentNode.insertBefore(hint, inp);
-    addEventListener('sw-lang', () => { inp.placeholder = ph(); hintT(); });
-    inp.title = 'Star CAD Craft Command Terminal — e.g. sketch xy; rect 0,0 100,50; pad length=20  (aiguide = guide for any AI · AI: use JavaScript CAD.run("…") instead of typing here)';
+    // V233.156(대표님 12/27 상태줄 줄이기): 따로 쓰던 「AI ▸ help 입력」 글은 빼고, 같은 안내를 입력 칸 안 첫 글자(help ·)와 풍선말로
+    hintT(); inp.title = hint.title;
+    addEventListener('sw-lang', () => { inp.placeholder = ph(); hintT(); inp.title = hint.title + '\n' + tipEN; });
+    const tipEN = 'Star CAD Craft Command Terminal — e.g. sketch xy; rect 0,0 100,50; pad length=20  (aiguide = guide for any AI · AI: use JavaScript CAD.run("…") instead of typing here)';
+    inp.title = hint.title + '\n' + tipEN;
     inp.onkeydown = e => {
       e.stopPropagation();
       if (e.key === 'Enter') { const v = inp.value.trim(); if (!v) return; e.preventDefault(); hist.push(v); hi = hist.length; inp.value = ''; SW.run(v); }   /* 12/25 SW.run 으로: 결과 보관함(swout.js)이 감싼 길을 터미널도 지나게 */
