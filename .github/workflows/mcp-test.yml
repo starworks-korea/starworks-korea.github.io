@@ -4,7 +4,7 @@ name: 외부 AI 연결 시험
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["tools/starcad-mcp/**", "_tools/mcp_test.mjs", ".github/workflows/mcp-test.yml"]
+    paths: ["tools/starcad-mcp/**", "tools/starcad-cae/**", "_tools/mcp_test.mjs", ".github/workflows/mcp-test.yml"]
 
 permissions:
   contents: read
