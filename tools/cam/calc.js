@@ -12,8 +12,18 @@ globalThis.CamCalc = {
       return cam.computeExt(p, id, mv);
     }
     if (t.kind !== 'flat') throw new Error('동적 포켓은 평 엔드밀을 골라 주십시오.');
-    const depth = o.top - o.depth; if (!(depth > 0)) throw new Error('깊이가 윗면보다 높습니다.');
-    const mv = getOFC().dynamic(JSON.parse(cam.rooms(JSON.stringify(o))), { method: o.method, d: t.d, fl: t.fl, depth, step: Math.min(o.step, depth), over: o.over, leave: o.leave + o.finish, s: o.s, f: o.f, fp: o.fp, angle: o.angle, up: o.retract, top: o.top });
-    return cam.computeExt(p, id, mv);
+    const depth = o.top - o.depth - (o.leave_z || 0); if (!(depth > 0)) throw new Error('깊이가 윗면보다 높습니다.');
+    const leave = o.leave + o.finish, q = { method: o.method, d: t.d, fl: t.fl, depth, step: Math.min(o.step, depth), over: o.over, leave, s: o.s, f: o.f, fp: o.fp, angle: o.angle, up: o.retract, top: o.top };
+    const go = (...r) => getOFC().dynamic(JSON.parse(cam.rooms(JSON.stringify(o), ...r)), q);
+    let mv, extra = 0;
+    try { mv = go(); } catch (e) {
+      // 옆 간격이 좁으면 엔진이 공구 반지름만 한 모서리를 못 채운다. 모서리를 조금 둥글려 다시 한다
+      const base = t.d / 2 + leave, rho = base + t.d * .1;
+      try { mv = go(base, rho); } catch { throw e; }
+      extra = (rho - base) * (Math.SQRT2 - 1);
+    }
+    const r = cam.computeExt(p, id, mv); if (!extra) return r;
+    const j = JSON.parse(r); j.warn.push(`좁은 모서리는 둥글려 비웠습니다. 직각 모서리에 약 ${extra.toFixed(2)} mm 가 더 남${o.finish > 0 ? '아 벽 정삭이 함께 깎습니다.' : '으니 작은 공구로 한 번 더 도십시오.'}`);
+    return JSON.stringify(j);
   },
 };
