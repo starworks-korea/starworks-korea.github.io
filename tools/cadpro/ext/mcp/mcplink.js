@@ -1,4 +1,5 @@
 /* 외부 AI 연결(MCP) — 스타 CAD 크래프트 (V233.67, 대표님 12/16 "외부 MCP 가 붙을 수 있는 통로")
+   - V233.151(대표님 12/27 "덮어서 설치해도 되나?"): 받기 창에 새 판으로 바꾸는 순서, 연결된 starcad-mcp 판(허브 hello.version)이 공개판(tools/starcad-mcp/version.txt)보다 옛 것이면 알림
    - V233.150(대표님 12/27 "아래쪽에 mcp on 버튼, mcp 다운받기"): 상태줄에 [MCP 켜기]·[MCP 받기] 늘 보임, 받기 창에 Claude 데스크톱·윈도우·맥 설치 순서
    - 대표님 PC 의 starcad-mcp(Rust, 한 번 설치)가 MCP 서버. Claude Code·Claude 데스크톱·Gemini CLI·Codex·Cursor 가 그것을 켬(VS Code 는 확장 사용, MCP 불필요 — 대표님 12/16)
    - 이 파일은 CAD 페이지 쪽: ws://127.0.0.1:47820/cad 로 붙어 도구 요청을 받아 글 명령(SW.run)·window.CAD·SWClaude 화면 도구로 실행하고 답을 보냄
@@ -59,13 +60,20 @@
   }
 
   // ------------------------------------------------------------------ 연결 (끊기면 조용히 다시)
+  // 판 비교: 허브가 붙자마자 보내는 {hello:'starcad-mcp',version} 과 홈페이지 version.txt
+  let mcpVer = '', latest = '', latestP = null, oldTold = false;
+  const vnum = v => String(v || '').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  const older = (a, b) => { const x = vnum(a), y = vnum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
+  const isOld = () => !!(mcpVer && latest && older(mcpVer, latest));
+  const getLatest = () => (latestP = latestP || fetch(DOWNLOAD + 'version.txt', { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').then(t => { t = String(t || '').trim(); if (/^\d+\.\d+\.\d+$/.test(t)) latest = t; return latest; }).catch(() => ''));
+  function checkOld() { getLatest().then(() => { paint(); if (isOld() && !oldTold) { oldTold = true; say(T('연결된 starcad-mcp 는 ' + mcpVer + ', 새 판 ' + latest + ' 이 나왔습니다 — 상태줄 [MCP 받기]에서 바꾸는 순서를 보세요', 'starcad-mcp ' + mcpVer + ' is linked; ' + latest + ' is out — see [Get MCP]')); } }); }
   let ws = null, connected = false, busy = false, timer = 0, wait = 2000, calls = 0, firstMsg = true;
   const st = () => connected ? 'on' : (isOn() ? (busy ? 'busy' : 'wait') : 'off');
   function paint() {
     const e = document.getElementById('swmcp-chip'); if (!e) return;
     const s = st();
-    e.textContent = s === 'on' ? T('외부 AI 연결됨', 'External AI linked') : s === 'busy' ? T('외부 AI: 다른 탭', 'External AI: other tab') : s === 'wait' ? T('MCP 켜짐 · 대기', 'MCP on · waiting') : T('MCP 켜기', 'MCP on');
-    e.style.background = s === 'on' ? '#16a34a' : s === 'off' ? '#475569' : '#94a3b8';
+    e.textContent = s === 'on' ? (isOld() ? T('외부 AI 연결됨 · 새 판 있음', 'External AI linked · update') : T('외부 AI 연결됨', 'External AI linked')) : s === 'busy' ? T('외부 AI: 다른 탭', 'External AI: other tab') : s === 'wait' ? T('MCP 켜짐 · 대기', 'MCP on · waiting') : T('MCP 켜기', 'MCP on');
+    e.style.background = s === 'on' ? (isOld() ? '#d97706' : '#16a34a') : s === 'off' ? '#475569' : '#94a3b8';
     e.title = s === 'on' ? T('starcad-mcp 와 연결됨 — AI 앱(Claude 데스크톱 등)이 이 CAD 를 글 명령으로 다룹니다. 누르면 설정', 'Linked to starcad-mcp. Click for settings')
       : s === 'off' ? T('누르면 외부 AI 연결을 켭니다(커맨드 "mcp on" 과 같음). 내 PC 에 starcad-mcp 가 깔려 있어야 합니다 — 옆 [MCP 받기]', 'Turn on the external AI link (same as "mcp on"). Needs starcad-mcp on this PC — see [Get MCP]')
       : T('켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙습니다). 누르면 설정', 'On — waiting for starcad-mcp on this PC. Click for settings');
@@ -95,6 +103,7 @@
     s.onmessage = async ev => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m.busy) { busy = true; paint(); return; }
+      if (m.hello === 'starcad-mcp') { mcpVer = String(m.version || ''); checkOld(); return; }
       if (m.id == null || !m.tool) return;
       calls++;
       let rep;
@@ -102,7 +111,7 @@
       catch (e) { rep = { id: m.id, ok: false, error: String((e && e.message) || e) }; }
       try { if (s.readyState === 1) s.send(JSON.stringify(rep)); } catch (e) {}
     };
-    s.onclose = () => { if (ws === s) ws = null; connected = false; paint(); schedule(); };
+    s.onclose = () => { if (ws === s) ws = null; connected = false; mcpVer = ''; paint(); schedule(); };
     s.onerror = () => {};
   }
   function setOn(v) { LS.set('on', v ? '1' : null); if (v) { wait = 500; connect(); } else { clearTimeout(timer); if (ws) try { ws.close(); } catch (e) {} } paint(); }
@@ -139,7 +148,11 @@
 
     // ① 연결 상태 + 켜기
     const stl = mk('div', '', 'margin:8px 0 4px;padding:6px 8px;border-radius:6px;background:#f1f5f9');
-    const upd = () => { const s = st(); stl.textContent = s === 'on' ? T('● 연결됨 — 요청 ' + calls + '건 처리', '● Linked — ' + calls + ' calls') : s === 'busy' ? T('● 다른 CAD 탭이 연결돼 있습니다(그 탭을 닫으면 이 탭이 이어받음)', '● Another CAD tab is linked') : s === 'wait' ? T('● 켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙음)', '● On — waiting for starcad-mcp on this PC') : T('○ 꺼짐 — 아래 [연결 켜기] 또는 커맨드 mcp on', '○ Off — press [Turn on] or type mcp on'); stl.style.background = s === 'on' ? '#dcfce7' : '#f1f5f9'; };
+    const upd = () => { const s = st(); stl.textContent = s === 'on' ? T('● 연결됨 — 요청 ' + calls + '건 처리', '● Linked — ' + calls + ' calls') : s === 'busy' ? T('● 다른 CAD 탭이 연결돼 있습니다(그 탭을 닫으면 이 탭이 이어받음)', '● Another CAD tab is linked') : s === 'wait' ? T('● 켜짐 — 내 PC 의 starcad-mcp 를 기다리는 중(AI 앱을 켜면 저절로 붙음)', '● On — waiting for starcad-mcp on this PC') : T('○ 꺼짐 — 아래 [연결 켜기] 또는 커맨드 mcp on', '○ Off — press [Turn on] or type mcp on'); stl.style.background = s === 'on' ? (isOld() ? '#fef3c7' : '#dcfce7') : '#f1f5f9';
+      vl.textContent = (mcpVer ? T('연결된 starcad-mcp ' + mcpVer, 'Linked starcad-mcp ' + mcpVer) + ' · ' : '') + (latest ? T('공개판 ' + latest, 'Latest ' + latest) : '') + (isOld() ? T(' — 새 판으로 바꾸세요(아래 순서)', ' — please update (steps below)') : (mcpVer && latest ? T(' — 최신', ' — up to date') : ''));
+      vl.style.color = isOld() ? '#b45309' : '#64748b'; };
+    const vl = mk('div', '', 'font-size:11px;margin:-2px 0 4px');
+    getLatest().then(() => upd());
     upd();
     const row = mk('div', null, 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 10px');
     const b1 = mk('button', '', null, row); b1.type = 'button';
@@ -177,6 +190,16 @@
           [txt(T('이 CAD 아래 단추가 ', 'Make sure the CAD status button shows ')), strong(T('「MCP 켜짐」', '"MCP on"')), txt(T(' 인지 보고(아니면 위 [연결 켜기]), Claude 에게 할 일을 말씀하세요.', ' (else press [Turn on] above), then tell Claude what to do.'))],
           T('크롬이 "이 기기의 다른 앱 및 서비스에 액세스" 를 물으면 [허용].', 'If Chrome asks to access apps and services on this device, press Allow.'),
         ]);
+        const up = mk('div', null, 'margin-top:8px;padding:6px 8px;border:1px solid #fdba74;background:#fff7ed;border-radius:6px', body);
+        mk('b', T('이미 설치하셨다면 — 새 판으로 바꾸는 순서', 'Already installed? Updating to a new version'), 'font-size:12px;display:block', up);
+        const ol2 = mk('ol', null, 'margin:4px 0 0;padding-left:20px;font-size:12px;color:#1e293b', up);
+        [
+          T('Claude 데스크톱 설정 › 데스크톱 앱 › 확장 프로그램 › [관리] 에서 Star CAD Craft(starcad) 를 [제거] 합니다.', 'In Claude Desktop Settings › Desktop app › Extensions › [Manage], remove Star CAD Craft (starcad).'),
+          T('Claude 데스크톱을 완전히 껐다 켭니다(트레이·메뉴에서 종료). 쓰던 프로그램이 남아 있으면 새 파일로 안 바뀔 수 있습니다.', 'Quit Claude Desktop completely and start it again, so the old program is not in use.'),
+          T('새로 받은 starcad.mcpb 를 위 순서대로 끌어다 놓고 [설치] 합니다.', 'Drag the newly downloaded starcad.mcpb in and press [Install], as above.'),
+          T('확장 프로그램 목록의 버전이 공개판' + (latest ? ' ' + latest : '') + ' 인지 봅니다. 연결되면 이 창 위에도 「연결된 starcad-mcp」 판이 나옵니다.', 'Check the version in the extension list matches the latest' + (latest ? ' ' + latest : '') + '; once linked, this window shows the linked version too.'),
+        ].forEach(t => mk('li', t, 'margin:2px 0', ol2));
+        mk('div', T('덮어 설치해도 대개 되지만, 위처럼 지우고 다시 넣는 쪽이 확실합니다.', 'Installing over it usually works, but removing first is the sure way.'), 'font-size:11px;color:#64748b;margin-top:3px', up);
       } else if (k === 'win') {
         body.append(dl(T('starcad-mcp.exe 받기 (윈도우)', 'Download starcad-mcp.exe (Windows)'), 'starcad-mcp.exe'));
         steps([
@@ -215,7 +238,8 @@
   if (SW.defCommand) SW.defCommand('mcp', '외부AI', 'on|off|status', ['외부 AI 앱(MCP, starcad-mcp) 연결 켜기·끄기·상태', 'External AI app link (MCP, starcad-mcp): on/off/status'], async o => {
     const k = String((o.pos && o.pos[0]) || 'status').toLowerCase();
     if (k === 'on' || k === 'off') { setOn(k === 'on'); return { text: k === 'on' ? T('외부 AI 연결을 켰습니다(내 PC 의 starcad-mcp 를 기다림)', 'External AI link on') : T('외부 AI 연결을 껐습니다', 'External AI link off') }; }
-    return { text: 'mcp: ' + st() + (connected ? ' · calls ' + calls : '') };
+    await getLatest();
+    return { text: 'mcp: ' + st() + (connected ? ' · calls ' + calls : '') + (mcpVer ? ' · starcad-mcp ' + mcpVer : '') + (latest ? ' · latest ' + latest : '') + (isOld() ? T(' · 새 판으로 바꾸세요([MCP 받기])', ' · update via [Get MCP]') : '') };
   }, { read: true });
 
   // AI 안내 조각(이 폴더를 빼면 안내서에서도 빠짐)
