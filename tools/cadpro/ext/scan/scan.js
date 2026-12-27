@@ -27,6 +27,7 @@ const ICONS = {
   sc_show_ref: ['기준 모델 보기 (보임·반투명·숨김)', 'Reference Display (Shown · Transparent · Hidden)'],
   sc_datum: ['데이텀 A·B·C (면 맞춤 → 3-2-1 정렬)', 'Datums A·B·C (plane fit → 3-2-1 alignment)'], sc_move: ['스캔 옮기기 (Manipulation)', 'Move Scan (Manipulation)'],
   sc_inspect: ['검사 보고서 (편차 분포·합격 판정)', 'Inspection Report (distribution · pass/fail)'],
+  sc_moldscan: ['몰드 스캔 파일 — 목형 기준 정렬·정합 보정 → 5 mm 메쉬 → 스캔 영역만 잘라 STL', 'Mold Scan File — align & correct on the mold → 5 mm mesh → keep the scanned region as STL'],
   sc_compare: ['모델 비교 — 기준 찍기 → 비교 찍기 → 색 편차 (하위 조립 통째로도)', 'Compare Models — pick reference → pick compared → colour deviation (sub-assemblies too)'],
   sc_report: ['보고서 저장 (CSV)', 'Save Report (CSV)'], sc_export: ['정렬된 스캔 저장 (STL·점구름은 PLY)', 'Save Aligned Scan (STL, point cloud as PLY)'],
 };
@@ -40,7 +41,7 @@ const SCAN_DOC = 'Product1.CATProduct';
 /* 12/25 대표님 "간섭(편차) 비교·보고서 두 묶음을 하나로 줄이고, 기준 찍고 비교 찍으면 색이 나오게(어셈블리 하위 조립째로)":
    편차·검사 두 묶음 → 「편차 비교」 한 묶음(모델 비교 · 찍어서 편차 값 · 검사 보고서). 자동 비교(sc_deviation)는 모델 비교 ◢ 펼침 안,
    기준 보기(sc_show_ref)·CSV(sc_report)·정렬된 스캔 저장(sc_export)은 막대에서 빼고 비교 창·검사 창 단추와 메뉴로 */
-const SCAN_TB = 'sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_compare sc_probe sc_inspect';
+const SCAN_TB = 'sc_align sc_align_rough sc_align_best sc_datum sc_move sc_align_reset | sc_compare sc_probe sc_inspect sc_moldscan';
 const SCAN_TBN = ['Scan Alignment', 'Deviation Compare'];
 if (typeof FLY !== 'undefined') FLY.sc_compare = ['sc_compare', 'sc_deviation'];
 if (typeof GNAME !== 'undefined') GNAME.sc_compare = 'Deviation Compare';
@@ -52,6 +53,7 @@ function applyTb() {   // 12/14: 스캔 묶음은 Assembly 도구 막대에 늘 
   if (typeof TBNAME !== 'undefined' && TBNAME.asm) { const n0 = TBNAME.asm.filter(x => !SCAN_TBN.includes(x) && x !== 'Deviation' && x !== 'Inspection'); TBNAME.asm = n0.concat(SCAN_TBN); }
 }
 applyTb();
+if (typeof GNAME !== 'undefined' && !GNAME.sc_moldscan) GNAME.sc_moldscan = '3D Scan';
 if (typeof LABEL !== 'undefined') Object.keys(ICONS).forEach(k => { LABEL[k] = ICONS[k][1]; });
 ACT.sc_open_ref = () => openStl(0); ACT.sc_open_scan = () => openStl(1); ACT.sc_from_cad = () => fromCad(); ACT.sc_swap = () => swapRoles();
 
@@ -61,7 +63,7 @@ ACT.sc_datum = () => { toggleWin('datum'); if (WINS.datum.open) ensure2(); }; AC
 ACT.sc_report = () => saveReport(); ACT.sc_export = () => exportScan();
 ACT.sc_compare = () => { if (WINS.compare.open && PICK) { closeWin('compare'); return; } openWin('compare'); startPick(RC != null && SCC == null ? 'scan' : 'ref'); };
 /* Insert 메뉴(Assembly)에 3D Scan 줄 묶음 — 도구 막대와 같은 명령 */
-const MENU_SC = [null,
+const MENU_SC = [['sc_moldscan', '몰드 스캔 파일 (목형 기준)...', 'Mold Scan File (mold-based)...'], null,
   ['sc_align', '정렬...', 'Alignment...'], ['sc_align_rough', '자동 대략 맞춤', 'Auto Rough Alignment'], ['sc_align_best', 'Best-fit 정렬', 'Best-fit Alignment'], ['sc_datum', '데이텀 A·B·C...', 'Datums A·B·C...'], ['sc_move', '스캔 옮기기', 'Move Scan'], ['sc_align_reset', '정렬 되돌리기', 'Undo Alignment Step'], null,
   ['sc_compare', '모델 비교 (기준 찍기 → 비교 찍기)...', 'Compare Models (pick reference → compared)...'], ['sc_deviation', '자동 비교 (이름으로 기준·스캔 찾기)', 'Auto Compare (find reference and scan by name)'], ['sc_probe', '찍어서 편차 값', 'Probe Deviation'], ['sc_show_ref', '기준 모델 보기 바꾸기', 'Reference Display'], null,
   ['sc_inspect', '검사 보고서...', 'Inspection Report...'], ['sc_report', '보고서 저장 (CSV)', 'Save Report (CSV)'], ['sc_export', '정렬된 스캔 저장', 'Save Aligned Scan']];
@@ -89,7 +91,7 @@ function scanOn() {
 function scanOff(quiet) { if (!SCAN_ON) return; SCAN_ON = false; setTool(null); if (!quiet && typeof bars === 'function') bars(); syncWB(); if (!quiet) tell(T('스캔 편차 표시를 껐습니다 (스캔 도구를 누르면 다시 켜집니다)', 'Scan overlay off (press any scan tool to turn it on again)')); }
 function markBars() {
   document.querySelectorAll('.ib').forEach(b => { const n = b.dataset.n; if (!ICONS[n]) return;
-    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_compare' && WINS.compare.open));
+    b.classList.toggle('on', (n === 'sc_align' && WINS.align.open) || (n === 'sc_moldscan' && WINS.msf && WINS.msf.open) || (n === 'sc_probe' && TOOL === 'probe') || (n === 'sc_show_ref' && REFVIS !== 0) || (n === 'sc_deviation' && !!DEV && BARVIS) || (n === 'sc_datum' && WINS.datum.open) || (n === 'sc_move' && WINS.move.open) || (n === 'sc_inspect' && WINS.inspect.open) || (n === 'sc_compare' && WINS.compare.open));
     b.setAttribute('aria-label', T(ICONS[n][0], ICONS[n][1]));
     b.onpointerenter = e => { if (e.pointerType !== 'mouse') return; const tp = document.querySelector('#tip'); if (!tp) return; const r = b.getBoundingClientRect(); tp.textContent = T(ICONS[n][0], ICONS[n][1]); tp.hidden = false;
       const w2 = tp.offsetWidth; tp.style.left = Math.max(4, Math.min(innerWidth - w2 - 4, r.left - w2 - 6)) + 'px'; tp.style.top = (r.top > innerHeight - 80 ? r.top - 26 : r.top + 6) + 'px'; }; });
@@ -206,12 +208,13 @@ function wcall(op, a, tr) { return new Promise(res => { const id = ++WSEQ; WCB.s
 async function call(op, a) {
   await calcInit();
   if (CALC) { try {
-    switch (op) { case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'fit': return CALC.fit(a); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': case 'snap': case 'crown': case 'pattern': case 'align': case 'judge': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); case 'cloudxf': return CALC.cloudxf(a); case 'cmp': return CALC.cmp(a); case 'feat': return CALC.feat(a); case 'fpick': return CALC.fpick(a); case 'pfit': case 'flatp': case 'xfm': return CALC[op](a); }
+    switch (op) { case 'ms': return CALC.ms(a); case 'load': return CALC.load(a.slot, new Uint8Array(a.buf)); case 'clear': return CALC.clear(a.slot); case 'dev': return CALC.dev(a.maxd); case 'pairs': return CALC.pairs(a.list); case 'icp': return CALC.icp(a); case 'rough': return CALC.rough(); case 'fit': return CALC.fit(a); case 'setx': return CALC.setx(a.x); case 'getx': return CALC.getx(); case 'pick': return CALC.pick(a.slot, a.o, a.d); case 'pdev': return CALC.pdev(a.p); case 'plane': return CALC.plane(a.slot, a.p, a.radius, a.ang); case 'edit': return CALC.edit(a); case 'markers': return CALC.markers(a.slot, a.rmin, a.rmax); case 'malign': return CALC.malign(a.tol); case 'mesh': return CALC.mesh(a.slot); case 'dec': return CALC.dec(a.slot, a.target); case 'loopclose': return CALC.loopclose(a); case 'holes': return CALC.holes(a.slot); case 'selplane': return CALC.selplane(a.slot); case 'flatten': return CALC.flatten(a.slot); case 'fill': case 'rectcut': case 'obox': case 'planes': case 'cover': case 'fillplane': case 'probe': case 'walls': case 'solid': case 'solid2': case 'edges': case 'deform': case 'snap': case 'crown': case 'pattern': case 'align': case 'judge': return CALC[op](a); case 'cloudload': return CALC.cloudload(new Uint8Array(a.buf)); case 'cloudthin': return CALC.cloudthin(a.max); case 'cloudxf': return CALC.cloudxf(a); case 'cmp': return CALC.cmp(a); case 'feat': return CALC.feat(a); case 'fpick': return CALC.fpick(a); case 'pfit': case 'flatp': case 'xfm': return CALC[op](a); }
   } catch (e) { return { ok: false, error: e.message }; } }
   if (!WK) return { ok: false, error: 'no-calc' };
   return wcall(op, a, a && a.buf ? [a.buf] : []);
 }
 let busyN = 0;
+function busyMsg(msg) { const b = $id('scbusy'); if (b) b.textContent = msg; }   // 켜진 알림의 글만 바꿈(busy 는 켜고 끈 횟수를 셈)
 function busy(on, msg) { const b = $id('scbusy'); busyN = Math.max(0, busyN + (on ? 1 : -1)); if (!b) return; if (on && msg) b.textContent = msg; b.style.display = busyN > 0 ? 'block' : 'none'; }
 const tick = () => new Promise(r => setTimeout(r, 30));
 
@@ -874,7 +877,7 @@ function verdict() {
   VC = { dev: DEV, band: G.tolBand, mean: G.tolMean, v }; return v;
 }
 function alignText() { if (!XLAST) return XH.length ? T('직접 바꿈', 'changed by hand') : T('정렬 안 함', 'not aligned');
-  return ({ rough: T('자동 대략 맞춤', 'Auto rough'), feature: T('평면 특징 맞춤', 'Plane features'), best: T('Best-fit (점–면 ICP)', 'Best-fit (point-to-plane ICP)'), pairs: T('점 쌍 맞춤', 'Point pairs'), datum: T('데이텀 3-2-1 (', 'Datum 3-2-1 (') + XLAST.used + ')', move: T('직접 옮김', 'Moved by hand'), place: T('지금 자리 그대로 (어셈블리 배치)', 'As placed (assembly)'), undo: T('되돌림', 'Undo'), reset: T('처음 자리', 'Reset') }[XLAST.kind] || XLAST.kind)
+  return ({ rough: T('자동 대략 맞춤', 'Auto rough'), feature: T('평면 특징 맞춤', 'Plane features'), best: T('Best-fit (점–면 ICP)', 'Best-fit (point-to-plane ICP)'), pairs: T('점 쌍 맞춤', 'Point pairs'), datum: T('데이텀 3-2-1 (', 'Datum 3-2-1 (') + XLAST.used + ')', move: T('직접 옮김', 'Moved by hand'), place: T('지금 자리 그대로 (어셈블리 배치)', 'As placed (assembly)'), msf: T('몰드 스캔 파일 (목형 좌표)', 'Mold scan file (mold coordinates)'), undo: T('되돌림', 'Undo'), reset: T('처음 자리', 'Reset') }[XLAST.kind] || XLAST.kind)
     + (isFinite(XLAST.rms) ? ' · RMS ' + fx(XLAST.rms, 4) + ' mm' : ''); }
 /* 분포 그래프: 위 = 부호 있는 편차 히스토그램(색 = 편차 막대 색), 아래 = |편차| 누적 % */
 function drawDist(x, X0, Y0, W, H) {
@@ -1242,7 +1245,7 @@ function dragHead(w, hd) { hd.onpointerdown = e => { if (e.target.closest('butto
   hd.onpointerup = () => { hd.onpointermove = null; }; }; }
 function buildWin(k) {
   const w = WINS[k]; if (!w || !w.el || !w.open) return;
-  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'compare') return buildCompareWin(w);
+  if (k === 'datum') return buildDatumWin(w); if (k === 'move') return buildMoveWin(w); if (k === 'inspect') return buildInspectWin(w); if (k === 'compare') return buildCompareWin(w); if (k === 'msf') return buildMsfWin(w);
   if (k !== 'align') return;
   G.icpIt = G.icpIt == null ? 50 : G.icpIt; G.icpN = G.icpN == null ? 30000 : G.icpN; G.icpKeep = G.icpKeep == null ? 90 : G.icpKeep; G.icpMax = G.icpMax == null ? 0 : G.icpMax;
   const full = PAIRS.filter(p => p.s && p.r).length;
@@ -1414,6 +1417,124 @@ function saveReport() {
 }
 
 /* 12/15 대표님: 설계 대비 비교·Creality to Claude·스캔 프로젝트 폴더·스캔 넣기·기준 찍기·메쉬 고치기·형상 찍기 기능은 지움 (카드 "기능까지 모두 지우기") */
+/* ───── V234 몰드 스캔 파일(12/14 대표님 이관: 파이썬 scan_region·dense_fit·align_mold·finalize_mold → Rust devcalc moldscan.rs) ─────
+   ① 목형(금형 모델, STL·STEP) = 기준 ② 스캔 점구름(법선 있는 PLY, 여러 개) ③ 처음 자리(지금 정렬 X·자동 평면 특징·이미 목형 좌표) → 정렬(ICP) → 덩어리 정합 보정
+   ④ 목형 위 h mm 메쉬 → 꼭짓점마다 스캔 거리(중앙값) → 스캔이 닿은 영역만 남기고 테두리는 스캔 점 경계에서 자름 → STL(스캔 역생성·모델 기준)·편차 PLY·덩어리 CSV·요약 JSON.
+   결과 STL 은 Product 부품(스캔)으로 넣어 목형과 편차 색으로 바로 봄. 원본 파일은 고치지 않음. */
+WINS.msf = { open: false, el: null, x: -1, y: 40 };
+const MSF = { files: [], start: 'auto', align: true, correct: true, h: 5, mb: 0, rings: 2, island: 1, cut: 0.5, smooth: 0, busy: false, res: null, sec: 0, log: [] };
+const MSF_ACCEPT = '.ply,.PLY';
+const MSF_MOLD = '.stl,.STL,.stp,.step,.STP,.STEP';
+function msfPick1(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = async () => { const f = i.files && i.files[0]; res(f ? { name: f.name, u8: new Uint8Array(await f.arrayBuffer()) } : null); }; i.click(); }); }
+/* 파일을 Product 부품으로 넣고 새 부품(몸통이 여럿이면 가장 큰 것)을 돌려줌 */
+async function msfComp(f) {
+  if (!f || !(window.SW && SW.send && SW.b64)) return null; if (!inScan()) scanOn(); onEngineState(false);
+  const before = new Set(CMP.map(c => c.id));
+  busy(true, T('부품으로 넣는 중… ', 'Inserting… ') + f.name);
+  try { SW.send({ t: 'file', op: 'component', name: f.name, b64: SW.b64(f.u8) });
+    for (let k = 0; k < 100; k++) { await new Promise(r => setTimeout(r, 150)); onEngineState(false); const add = CMP.filter(q => !before.has(q.id)); if (add.length) { await new Promise(r => setTimeout(r, 300)); onEngineState(false); const a2 = CMP.filter(q => !before.has(q.id)); return a2.reduce((m, q) => ((q.nt || 0) > (m.nt || 0) ? q : m), a2[0]); } }
+  } finally { busy(false); }
+  tell(T('부품으로 넣지 못했습니다: ', 'Could not insert: ') + f.name); return null;
+}
+
+function msfName() { const rc = compOf(RC); return ((rc && rc.name) || 'mold').replace(/\s*\(.*\)\s*$/, '').replace(/\.[A-Za-z0-9]+$/, '').replace(/[_ ]?(목형|금형모델|mold)$/i, '').replace(/[\\/:*?"<>|\s()]+/g, '_'); }
+async function msfPickFiles() { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = MSF_ACCEPT; i.multiple = true; i.onchange = async () => { const o = []; for (const f of i.files) o.push({ name: f.name, u8: new Uint8Array(await f.arrayBuffer()) }); res(o); }; i.click(); }); }
+async function msfRef() {
+  if (!inScan()) scanOn();
+  onEngineState(false);
+  if (RC == null) { const g = guessRoles(); if (g) RC = g.rc; }
+  if (RC == null) { tell(T('목형(기준) 부품이 없습니다 — "목형 파일 고르기"로 넣거나 트리에서 고른 부품을 "스캔 기준으로" 정하십시오', 'No mold (reference) component — choose the mold file or set a component as the scan reference')); return false; }
+  if (!(M[0] && LOADED[0] === RC)) await loadRoles();
+  return !!M[0];
+}
+async function msfRun() {
+  if (MSF.busy) return null;
+  const list = MSF.files.slice();
+  if (!list.length) { tell(T('스캔 점구름(법선 있는 PLY)을 고르십시오', 'Choose scan point clouds (PLY with normals)')); return null; }
+  if (!(await msfRef())) return null;
+  MSF.busy = true; MSF.res = null; MSF.log = []; buildWin('msf'); const t0 = Date.now();
+  try {
+    busy(true, T('목형 준비 중…', 'Preparing the mold…')); await tick();
+    const r0 = await call('ms', { k: 'ref' }); if (!r0 || !r0.ok) { tell(T('목형을 준비하지 못했습니다', 'Could not prepare the mold')); return null; }
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      busyMsg( T('스캔 ', 'Scan ') + (i + 1) + '/' + list.length + T(' 맞추는 중… ', ' aligning… ') + f.name); await tick();
+      let flags = (MSF.align ? 1 : 0) | (MSF.correct ? 2 : 0);
+      if (f.x) flags |= 8; else if (MSF.start === 'auto') flags |= 4;
+      const r = await call('ms', { k: 'add', buf: f.u8.slice().buffer, flags, x: f.x || [] });
+      if (!r || !r.ok) { tell(T('스캔을 읽지 못했습니다: ', 'Could not read the scan: ') + f.name + (r && r.error === 'no-normals' ? T(' (법선이 없습니다 — model.ply 처럼 nx·ny·nz 가 든 점구름이 필요합니다)', ' (no normals — a point cloud with nx/ny/nz such as model.ply is needed)') : '')); return null; }
+      MSF.log.push(Object.assign({ name: f.name }, r.info || {}));
+      buildWin('msf');
+    }
+    busyMsg( T('메쉬 만들고 영역 자르는 중…', 'Building the mesh and trimming…')); await tick();
+    const b = await call('ms', { k: 'build', h: MSF.h, mb: MSF.mb, rings: MSF.rings, island: MSF.island / 100, cut: MSF.cut, smooth: MSF.smooth });
+    if (!b || !b.ok) { tell(T('스캔 파일을 만들지 못했습니다 (스캔이 목형에 닿지 않음?)', 'Could not build the scan file (scan not on the mold?)')); return null; }
+    MSF.res = b; MSF.sec = (Date.now() - t0) / 1000;
+    tell(T('몰드 스캔 파일: ', 'Mold scan file: ') + b.faces.toLocaleString() + T(' 삼각형 · ', ' triangles · ') + fx(b.mb, 1) + ' MB · ' + fx(b.area, 2) + ' m² · ' + fx(MSF.sec, 1) + T(' 초', ' s'));
+    return b;
+  } finally { MSF.busy = false; busy(false); buildWin('msf'); }
+}
+async function msfGet(what) { const r = await call('ms', { k: 'get', what }); return r && r.ok ? (r.text != null ? r.text : r.u8) : null; }
+async function msfSave(what) {
+  const nm = msfName(), h = MSF.res ? fx(MSF.res.h, 1).replace(/\.0$/, '') : '5';
+  const map = { 0: [nm + '_스캔파일_스캔역생성_' + h + 'mm.stl', 'model/stl'], 1: [nm + '_스캔파일_모델기준_' + h + 'mm.stl', 'model/stl'], 2: [nm + '_스캔파일_편차_' + h + 'mm.ply', 'application/octet-stream'], 3: [nm + '_정합보정_덩어리표.csv', 'text/csv'], 4: [nm + '_스캔파일_' + h + 'mm_요약.json', 'application/json'] };
+  const v = await msfGet(what); if (v == null) return tell(T('먼저 스캔 파일을 만드십시오', 'Build the scan file first'));
+  const u8 = typeof v === 'string' ? new TextEncoder().encode(what === 3 ? '﻿' + v : v) : v;
+  dl(map[what][0], map[what][1], u8); tell(T('저장: ', 'Saved: ') + map[what][0] + T(' (브라우저 내려받기 폴더)', ' (browser downloads folder)'));
+}
+/* 결과(스캔 역생성 STL)를 Product 부품으로 넣고 스캔으로 정함 — 결과는 이미 목형 좌표라 X = 단위 */
+async function msfInsert() {
+  const u8 = await msfGet(0); if (!u8) return tell(T('먼저 스캔 파일을 만드십시오', 'Build the scan file first'));
+  const nm = msfName() + '_스캔파일_' + fx(MSF.res.h, 1).replace(/\.0$/, '') + 'mm.stl';
+  const c = await msfComp({ name: nm, u8 }); if (!c) return;
+  await setRole('scan', c.id);
+  X = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]; XH.length = 0; XLAST = { kind: 'msf', rms: NaN }; await call('setx', { x: X }); pushEngine();
+  BARVIS = true; DEVVIS = 1; await computeDev(true); markBars(); draw();
+  tell(T('스캔 파일을 부품으로 넣고 목형과 편차 색을 그렸습니다: ', 'Inserted the scan file and coloured the deviation against the mold: ') + nm + (DEVST ? ' · ' + T('평균 ', 'mean ') + sg(DEVST.mean, 2) + ' mm' : ''));
+}
+function buildMsfWin(w) {
+  const rc = compOf(RC), r = MSF.res, B = r && r.report && r.report.build, pc = v => (isFinite(v) ? (v * 100).toFixed(1) + '%' : '—');
+  const files = MSF.files.map((f, i) => '<tr><td style="text-align:left">' + esc(f.name) + '</td><td>' + (f.u8.length / 1e6).toFixed(1) + ' MB</td><td><button class="b" data-del="' + i + '">×</button></td></tr>').join('');
+  const logs = MSF.log.map(q => { const a = q.align || {}, c = q.correct || {};
+    return '<tr><td style="text-align:left">' + esc(q.name) + '</td><td>' + (q.points || 0).toLocaleString() + '</td><td>' + (a.rms != null ? fx(a.rms, 3) : '—') + '</td><td>' + (a.frac != null ? pc(a.frac) : '—') + '</td><td>' + (c.chunks != null ? c.accepted + '/' + c.chunks + (c.remain && c.remain.length ? T(' (남음 ', ' (left ') + c.remain.length + ')' : '') : '—') + '</td><td>' + (c.before ? fx(c.before.mabs, 3) + '→' + fx(c.after.mabs, 3) : '—') + '</td></tr>'; }).join('');
+  w.el.innerHTML = '<div class="hd"><span>' + T('몰드 스캔 파일 (목형 기준)', 'Mold Scan File (mold-based)') + '</span><button data-x title="' + esc(T('닫기', 'Close')) + '">×</button></div><div class="bd" style="max-height:74vh;overflow:auto">'
+    + '<fieldset><legend>① ' + T('목형(금형 모델)', 'Mold model') + '</legend>' + (rc ? '<b>' + esc(rc.name) + '</b> ' : '<span class="muted">' + T('없음', 'none') + '</span> ') + '<button class="b" data-a="ref">' + T('목형 파일 고르기 (STL·STEP)…', 'Choose mold (STL/STEP)…') + '</button></fieldset>'
+    + '<fieldset><legend>② ' + T('스캔 점구름 (법선 있는 PLY, 여러 개)', 'Scan point clouds (PLY with normals, several)') + '</legend>'
+    + (files ? '<table>' + files + '</table>' : '') + '<button class="b" data-a="add">' + T('점구름 더하기 (model.ply·정합보정 PLY)…', 'Add point clouds (model.ply / corrected PLY)…') + '</button>'
+    + '<div class="g"><span>' + T('처음 자리', 'Start position') + '</span><select data-s="start"><option value="auto"' + (MSF.start === 'auto' ? ' selected' : '') + '>' + T('자동 (평면 특징)', 'Auto (plane features)') + '</option><option value="none"' + (MSF.start === 'none' ? ' selected' : '') + '>' + T('이미 목형 좌표', 'Already in mold coordinates') + '</option></select></div>'
+    + '<label><input type="checkbox" data-c="align"' + (MSF.align ? ' checked' : '') + '> ' + T('목형에 맞추기 (Best-fit)', 'Fit to the mold (Best-fit)') + '</label><br>'
+    + '<label title="' + esc(T('1 mm 넘게 떨어진 스캔 덩어리(이음매 단차·조각 어긋남)를 덩어리마다 다시 맞춤. 실제 형상 차이도 덩어리로 크면 맞춰질 수 있으니 결과 표를 확인하십시오', 'Re-fits scan chunks farther than 1 mm (seam steps, shifted pieces). A large real shape difference can also be fitted away — check the table')) + '"><input type="checkbox" data-c="correct"' + (MSF.correct ? ' checked' : '') + '> ' + T('덩어리 정합 보정', 'Chunk registration correction') + '</label></fieldset>'
+    + '<fieldset><legend>③ ' + T('메쉬·영역', 'Mesh & region') + '</legend><div class="g">'
+    + '<span>' + T('메쉬 간격 mm', 'Mesh spacing mm') + '</span><input type="number" min="2" max="20" step="0.5" data-n="h" value="' + MSF.h + '">'
+    + '<span title="' + esc(T('0 = 간격 그대로. 값을 넣으면 이 크기에 맞게 간격을 고름', '0 = keep spacing. Otherwise the spacing is chosen to hit this size')) + '">' + T('목표 크기 MB (0 = 끔)', 'Target size MB (0 = off)') + '</span><input type="number" min="0" max="200" step="1" data-n="mb" value="' + MSF.mb + '">'
+    + '<span title="' + esc(T('영역 닫기 고리 수 — 스캔 틈을 메우는 정도', 'Closing rings — how much scan gaps are bridged')) + '">' + T('영역 닫기 고리', 'Closing rings') + '</span><input type="number" min="0" max="6" step="1" data-n="rings" value="' + MSF.rings + '">'
+    + '<span>' + T('섬 지우기 % (넓이)', 'Remove islands % (area)') + '</span><input type="number" min="0" max="20" step="0.5" data-n="island" value="' + MSF.island + '">'
+    + '<span title="' + esc(T('테두리를 스캔 점 끝에서 이만큼 바깥에 자름', 'Cut the edge this far beyond the last scan point')) + '">' + T('테두리 여유 mm', 'Edge margin mm') + '</span><input type="number" min="0" max="5" step="0.1" data-n="cut" value="' + MSF.cut + '">'
+    + '<span title="' + esc(T('테두리 점 고르기 횟수 (0 = 스캔 경계 그대로)', 'Edge smoothing passes (0 = follow the scan edge)')) + '">' + T('테두리 고르기', 'Edge smoothing') + '</span><input type="number" min="0" max="5" step="1" data-n="smooth" value="' + MSF.smooth + '">'
+    + '</div><button class="b pri" data-a="run"' + (MSF.busy ? ' disabled' : '') + '>' + (MSF.busy ? T('계산 중…', 'Working…') : T('스캔 파일 만들기', 'Build scan file')) + '</button></fieldset>'
+    + (logs ? '<fieldset><legend>' + T('정렬·정합 보정', 'Alignment & correction') + '</legend><table><tr><th>' + T('스캔', 'Scan') + '</th><th>' + T('점', 'Pts') + '</th><th>RMS</th><th>' + T('맞은 점', 'Inliers') + '</th><th>' + T('보정 덩어리', 'Chunks') + '</th><th>' + T('|편차| 평균 전→후', '|dev| before→after') + '</th></tr>' + logs + '</table></fieldset>' : '')
+    + (r ? '<fieldset><legend>' + T('결과', 'Result') + '</legend><div class="res">' + T('간격 ', 'Spacing ') + fx(r.h, 2) + ' mm · ' + r.faces.toLocaleString() + T(' 삼각형 · ', ' triangles · ') + fx(r.mb, 1) + ' MB · ' + fx(r.area, 3) + ' m²'
+        + (B && B.dev ? '<br>' + T('편차 평균 ', 'Mean ') + sg(B.dev.mean, 3) + ' · |' + T('편차', 'dev') + '| ' + fx(B.dev.mabs, 3) + ' · 95% ' + fx(B.dev.p95, 2) + ' mm · ±1 mm ' + pc(B.dev.in1) + ' · ±2 mm ' + pc(B.dev.in2)
+          + '<br>' + T('목형 덮음 ', 'Mold coverage ') + pc(B.dense.cov) + ' · ' + T('메운 꼭짓점 ', 'Filled vertices ') + (B.filled_vertices || 0).toLocaleString() + ' · ' + T('지운 섬 ', 'islands removed ') + (B.islands_removed || 0) + ' · ' + T('테두리 ', 'edge ') + fx(B.boundary_mm / 1000, 2) + ' m (' + T('계단식이면 ', 'staircase ') + fx(B.boundary_step_mm / 1000, 2) + ' m)' : '')
+        + '<br>' + fx(MSF.sec, 1) + T(' 초', ' s') + '</div>'
+      + '<button class="b pri" data-a="ins">' + T('부품으로 넣고 편차 색', 'Insert & colour deviation') + '</button>'
+      + '<button class="b" data-a="s0">' + T('STL 저장 (스캔 역생성)', 'Save STL (scan)') + '</button><button class="b" data-a="s1">' + T('STL 저장 (모델 기준)', 'Save STL (model)') + '</button>'
+      + '<button class="b" data-a="s2">' + T('편차 PLY', 'Deviation PLY') + '</button>' + (MSF.correct ? '<button class="b" data-a="s3">' + T('덩어리 표 CSV', 'Chunks CSV') + '</button>' : '') + '<button class="b" data-a="s4">' + T('요약 JSON', 'Summary JSON') + '</button></fieldset>' : '')
+    + '<div class="muted" style="font-size:10px">' + T('원본 파일은 고치지 않습니다. 고객 스캔 파일은 외부(GitHub·홈페이지)에 올리지 마십시오.', 'Source files are not modified. Do not upload customer scans anywhere public.') + '</div></div>';
+  if (w.x < 0 && view) { w.x = Math.max(0, view.clientWidth - 540); w.el.style.left = w.x + 'px'; }
+  dragHead(w, w.el.querySelector('.hd'));
+  w.el.querySelector('[data-x]').onclick = () => closeWin('msf');
+  w.el.querySelectorAll('[data-c]').forEach(i => { i.onchange = () => { MSF[i.dataset.c] = i.checked; }; });
+  w.el.querySelectorAll('[data-s]').forEach(i => { i.onchange = () => { MSF[i.dataset.s] = i.value; }; });
+  w.el.querySelectorAll('[data-n]').forEach(i => { i.onchange = () => { MSF[i.dataset.n] = num(i.value, MSF[i.dataset.n]); }; });
+  w.el.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => { MSF.files.splice(+b.dataset.del, 1); buildWin('msf'); }; });
+  w.el.querySelectorAll('[data-a]').forEach(b => { b.onclick = async () => { const a = b.dataset.a;
+    if (a === 'ref') { const c = await msfComp(await msfPick1(MSF_MOLD)); if (c) { await setRole('ref', c.id); MSF.res = null; } buildWin('msf'); }
+    else if (a === 'add') { const L = await msfPickFiles(); if (L && L.length) { MSF.files.push(...L); MSF.res = null; buildWin('msf'); } }
+    else if (a === 'run') msfRun(); else if (a === 'ins') msfInsert(); else if (a[0] === 's') msfSave(+a.slice(1)); }; });
+}
+ACT.sc_moldscan = async () => { if (WINS.msf.open) { closeWin('msf'); return; } openWin('msf'); onEngineState(false); if (RC == null) { const g = guessRoles(); if (g) { RC = g.rc; SCC = g.sc; await loadRoles(); } } buildWin('msf'); };
+
 /* ───── AI·다른 모듈 창구 ───── */
 window.SWScan = {
   enter: () => scanOn(), off: () => scanOff(), role: (r, id) => setRole(r, id), roles: () => ({ ref: RC, scan: SCC }), comps: () => CMP.slice(),
@@ -1436,6 +1557,7 @@ window.SWScan = {
   verdict: () => verdict(), tol: (mean, band) => { if (mean != null) G.tolMean = +mean; if (band != null) G.tolBand = +band; saveLS(); refreshUI(); buildWin('inspect'); },
   reportPng: () => reportCanvas().toDataURL('image/png'), savePng: () => savePng(), saveReport: () => saveReport(),
   rowItems: (id, n) => rowItems(id, n),
+  moldscan: { open: () => openWin('msf'), files: L => { if (L) { MSF.files = L.slice(); MSF.res = null; buildWin('msf'); } return MSF.files.map(f => f.name); }, opts: o => { if (o) Object.assign(MSF, o); buildWin('msf'); return { start: MSF.start, align: MSF.align, correct: MSF.correct, h: MSF.h, mb: MSF.mb, rings: MSF.rings, island: MSF.island, cut: MSF.cut, smooth: MSF.smooth }; }, run: () => msfRun(), result: () => MSF.res, log: () => MSF.log.slice(), insert: () => msfInsert(), get: what => msfGet(what), save: what => msfSave(what) },
   compare: { pick: step => { if (!WINS.compare.open) openWin('compare'); startPick(step); }, stop: () => stopPick(), run: () => runCompare(), set: (ref, scan) => { if (ref !== undefined) { RC = ref; LOADED[0] = null; } if (scan !== undefined) { SCC = scan; LOADED[1] = null; } XH.length = 0; XLAST = null; DEV = null; }, opt: o => Object.assign(CMPOPT, o || {}), picking: () => PICK && PICK.step, groups: () => [...GRPS.values()].map(g => Object.assign({}, g)), promote: (id, other) => promote(id, other) },
 };
 /* 12/14: 스캔 도구는 어디서 눌러도 먼저 Assembly·스캔 겹 화면을 켠다 (따로 된 3D Scan 작업대 없음) */

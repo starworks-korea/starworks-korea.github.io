@@ -72,6 +72,21 @@ function makeCalc(inst) {
       inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0, +p.rim || 0, +p.floor || 0, +p.rc_top || 0, +p.rc_bot || 0]).flat(), ...B.flat(), ...R.map(r => [r[0], r[1], r[2], r[3], r[4] || 0]).flat()]);
       const nt = E.dc_solid2(P.length, K.length, B.length, R.length, +o.fillet || 0); const q = out(8); const nv = q[1];
       return { ok: nt > 0, nt, nv, open: q[2], liters: q[3], multi: q[4], fold: q[5], cut: q[6], minang: q[7], pos: new Float32Array(mem(), E.dc_rec_pos(), nv * 3).slice(), idx: new Uint32Array(mem(), E.dc_rec_idx(), nt * 3).slice() }; },
+    /* V234 몰드 스캔 파일(12/14 이관): 목형 기준 정렬·덩어리 정합 보정·h mm 메쉬·스캔 영역 자르기. k: ref·add·clear·build·get */
+    ms(o) {
+      switch (o.k) {
+        case 'ref': { const n = E.dc_ms_ref(); return { ok: n > 0, faces: n }; }
+        case 'clear': E.dc_ms_clear(); return { ok: true };
+        case 'add': { const u8 = new Uint8Array(o.buf); inp(o.x || []); const p = E.dc_alloc(u8.length); new Uint8Array(mem(), p, u8.length).set(u8);
+          const n = E.dc_ms_add(p, u8.length, o.flags >>> 0); E.dc_free(p, u8.length); if (n < 0) return { ok: false, code: n, error: n === -1 ? 'no-ref' : n === -3 ? 'no-normals' : 'read' };
+          let info = null; try { info = JSON.parse(this.txt()); } catch (e) { } return { ok: true, total: n, info }; }
+        case 'build': { const n = E.dc_ms_build(+o.h || 5, +o.mb || 0, o.rings == null ? 2 : o.rings >>> 0, o.island == null ? 0.01 : +o.island, o.cut == null ? 0.5 : +o.cut, o.smooth >>> 0); if (!n) return { ok: false, error: 'build' };
+          const q = out(5); let report = null; try { report = JSON.parse(this.txt()); } catch (e) { } return { ok: true, h: q[0], faces: q[1], verts: q[2], mb: q[3], area: q[4], report }; }
+        case 'get': { const n = E.dc_ms_get(o.what >>> 0); if (o.what === 3 || o.what === 4) return { ok: true, text: this.txt() }; if (!n) return { ok: false };
+          return { ok: true, u8: new Uint8Array(mem(), E.dc_rec_bytes(), n).slice() }; }
+      }
+      return { ok: false, error: 'k?' };
+    },
     txt() { const n = E.dc_txt_len(); return new TextDecoder().decode(new Uint8Array(mem(), E.dc_txt_ptr(), n)); },
     edges(o) { const P = o.planes || [], K = o.pockets || [], B = o.base || [];
       inp([...P.flat(), ...K.map(p => [p.face | 0, ...p.hint, ...p.rect, +p.depth, +p.taper || 0, +p.rim || 0, +p.floor || 0, +p.rc_top || 0, +p.rc_bot || 0]).flat(), ...B.flat()]);
@@ -180,13 +195,14 @@ if (isWorker) {
           case 'pattern': r = C.pattern(m); break;
           case 'align': r = C.align(m); break;
           case 'judge': r = C.judge(m); break;
+          case 'ms': r = C.ms(m); break;
           case 'pfit': r = C.pfit(m); break; case 'flatp': r = C.flatp(m); break; case 'xfm': r = C.xfm(m); break;
           default: r = { ok: false, error: 'op?' };
         }
       } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
       r.id = m.id;
       const tr = [];
-      ['pos', 'nrm', 'idx', 'dev', 'sel', 'list', 'grid', 'cls', 'flat'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
+      ['pos', 'nrm', 'idx', 'dev', 'sel', 'list', 'grid', 'cls', 'flat', 'u8'].forEach(k => { if (r[k] && r[k].buffer) tr.push(r[k].buffer); });
       self.postMessage(r, tr);
     }, e => self.postMessage({ id: m.id, ok: false, error: String(e && e.message || e) }));
   };
