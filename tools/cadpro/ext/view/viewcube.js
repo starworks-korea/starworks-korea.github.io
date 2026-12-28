@@ -26,6 +26,8 @@
   // ── 화면 자리
   const lvOff = () => { const lv = document.getElementById('swlive'); return lv && !lv.hidden && innerWidth > 820 ? lv.offsetWidth : 0; };   // AI 작업 창(swlive.js)이 열려 있으면 그 왼쪽에
   const geo = () => { const w = ((typeof W === 'number' && W) || cvEl.clientWidth) - lvOff(), h = (typeof H === 'number' && H) || cvEl.clientHeight;
+    const q = window.SWQuad && SWQuad.on && is3d() && SWQuad.rect(SWQuad.active);   // V233.164 4화면: 고른 칸의 오른쪽 위에 (그 칸의 카메라를 돌림)
+    if (q) { const qr = Math.min(q.x + q.w, w); return { cx: qr - 66, cy: q.y + 70, S: 21, R: 1.8, w: qr, h }; }
     return { cx: w - 80, cy: 82, S: 25, R: 1.8, w, h }; };
   const basis = (c = CAM) => { const [y, p] = c, cp = Math.cos(p), sp = Math.sin(p), cy = Math.cos(y), sy = Math.sin(y);
     return { r: [-sy, cy, 0], u: [-sp * cy, -sp * sy, cp], d: [cp * cy, cp * sy, sp] }; };
