@@ -23,3 +23,9 @@ Display modes: `shade`, `edges`, `wire`; mesh lines: `mesh view`. Robot workbenc
 ## 뷰 큐브 (V233.163) / View cube
 - 오른쪽 위 큐브: 사람은 끌어서 돌리고, 면·모서리·꼭짓점을 눌러 방향을 맞춤(꼭짓점 = 정확한 등각 35.264°). AI 는 누르지 말고 글로: `viewcube +x-y+z`(꼭짓점) · `viewcube +x+z`(모서리 45°) · `viewcube top` · `viewcube off|on`. 답에 yaw·pitch.
 - Top-right cube: people drag it and click faces/edges/corners. AI uses text instead: `viewcube +x-y+z` (corner, true iso) · `viewcube +x+z` (edge, 45°) · `viewcube top` · `viewcube off|on`; replies with yaw/pitch.
+
+## 한 화면 · 4화면 보기 (V233.164) / Single · four views
+- 아래 막대 단추 둘: 한 화면(view_single)·4화면(view_quad). 4칸 = 왼쪽 위 상면 · 오른쪽 위 등각 · 왼쪽 아래 정면 · 오른쪽 아래 우측면(3각법). 칸을 누르면 그 칸이 고른 칸(파란 테두리) — 끌기 회전·찍기·뷰 큐브·view/orbit/viewcube 명령이 그 칸에만 듦. 돌림은 칸마다 따로, 확대·이동·맞춤은 네 칸 함께.
+- 글로: `quad on` · `quad off` · `quad tl|tr|bl|br`(또는 1~4, top|iso|front|right) 칸 고르기 · `quad`(상태: 고른 칸·칸마다 방향 이름).
+- Two buttons on the bottom bar: Single View and Four Views (top-left Top, top-right Iso, bottom-left Front, bottom-right Right). Click a cell to make it active (blue frame); orbit, picking, the view cube and view/orbit/viewcube commands then act on that cell only. Rotation is per cell; zoom/pan/fit are shared.
+- By text: `quad on` · `quad off` · `quad tl|tr|bl|br` (or 1–4) · `quad` (status).
