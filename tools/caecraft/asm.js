@@ -259,9 +259,31 @@
   const treePath = () => { const t = A.tree, sid = A.sel && A.sel.id; const k = sid == null ? '' : String(sid); if (k === pathKey) return; pathKey = k; pathIds = new Set(); if (!t || sid == null) return;
     const find = (n, up) => { if ((n.k === 'inst' || n.k === 'grp') && +n.comp === +sid) return up; for (const c of n.c || []) { const r = find(c, up.concat([n])); if (r) return r; } return null; };
     const up = find(t, []); if (!up) return; up.forEach(n => { pathIds.add(n.id); delete S.closed[n.id]; }); pathScroll = true; };
-  { const st = document.createElement('style'); st.textContent = '#tree .row.onpath>.nm{color:#ff4d4d!important;font-weight:600}'; document.head.append(st); }
+  { const st = document.createElement('style'); st.textContent = '#tree .row.onpath>.nm{color:#ff4d4d!important;font-weight:600}' +
+      // 활성 위치 (대표 12/28 "어느 구조에 들어와 있는지 굵은 글씨·밑줄로 분명히"): 고른 색(주황)과 다른 하늘색 띠 + 굵은 밑줄 + 「활성」 꼬리표, 트리 맨 위 경로 줄
+      '#tree .row.actv{box-shadow:inset 4px 0 0 #38bdf8;background:rgba(8,24,64,.62)}#tree .row.actv.sel{background:var(--orange)}' +
+      '#tree .row.actv>.nm{font-weight:800;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;color:#fff!important}' +
+      '#tree .actbadge{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;background:#38bdf8;color:#0f172a;font-size:10px;font-weight:700;line-height:15px;text-decoration:none;vertical-align:1px}' +
+      '#tree .actbar{display:flex;align-items:center;gap:6px;margin:0 0 4px;padding:3px 8px;border-radius:4px;background:rgba(15,23,42,.78);border-left:4px solid #38bdf8;color:#fff;font-size:12px;cursor:pointer;max-width:520px;overflow:hidden;text-overflow:ellipsis}' +
+      '#tree .actbar b{color:#7dd3fc;font-weight:700}#tree .actbar .sep{opacity:.6}#tree .actbar .cur{font-weight:800;text-decoration:underline;text-underline-offset:3px}';
+    document.head.append(st); }
+  // 활성 묶음(하위 Product·Component): 두 번 누르면 그 묶음이 활성 — 새 부품·Existing Component 가 그 안으로 들어감. 맨 위 Product 를 두 번 누르면 전체로
+  let actGrp = null, actDoc = '', clickT = 0;
+  const prodKey = () => (A.ctx && A.ctx.product) || (N && N.docs && N.docs[N.active]) || '';
+  const findGrp = (n, id, up) => { if (!n) return null; if (n.k === 'grp' && +n.comp === id) return up.concat([n]); for (const c of n.c || []) { const r = findGrp(c, id, up.concat([n])); if (r) return r; } return null; };
+  const findAct = (n, up) => { if (!n) return null; if (n.act) return up.concat([n]); for (const c of n.c || []) { const r = findAct(c, up.concat([n])); if (r) return r; } return null; };
+  // 지금 활성 위치: 맨 위부터 활성 줄까지의 줄 목록 (제자리 편집 중이면 고치는 부품, 아니면 활성 묶음, 없으면 맨 위 Product)
+  const actPath = () => { const t = A.tree; if (!t) return [];
+    if (inCtx()) return findAct(t, []) || [t];
+    if (actGrp != null && (actDoc !== prodKey() || !findGrp(t, actGrp, []))) actGrp = null;
+    return actGrp != null ? findGrp(t, actGrp, []) : [t]; };
+  const activateGrp = n => { actGrp = n ? +n.comp : null; actDoc = prodKey(); drawTree();
+    const root = A.tree ? A.tree.label : 'Product';
+    say(n ? n.label + ' 활성 — 이제 New Part·Existing Component 는 이 안으로 들어갑니다 (전체로 돌아가려면 맨 위 ' + root + ' 를 두 번 누르세요)' : root + ' 활성 — 전체 조립'); };
+  window.SWAsmActive = { path: () => { pull(); return actPath().map(n => n.label); }, grp: () => actGrp, set: id => { pull(); const p = id == null ? null : findGrp(A.tree, +id, []); activateGrp(p ? p[p.length - 1] : null); return !!p || id == null; } };
   const drawTree = () => {
     const boxEl = $('#tree'); boxEl.hidden = !S.treeOn; boxEl.innerHTML = ''; treeFold(); treePath();
+    const AP = actPath(), actId = AP.length ? AP[AP.length - 1].id : null;
     const ctxMode = inCtx(), picked = SW.selection ? SW.selection() : [];
     // 지금 고치는 부품의 안쪽은 공용 트리의 자료(N.tree)를 그대로 그린다 — 불리언 아래의 바디, Boolean 메뉴, 여러 개 고르기가 단독 파트와 같아짐 (파트 검수 16판)
     const walk = (n, common) => {
@@ -282,22 +304,24 @@
         r.ondrop = e => { if (!dragComp || dragComp.id === gid) return; e.preventDefault(); r.classList.remove('dropok'); const d = dragComp; dragComp = null; asm('moveInto', { comp: d.id, group: gid }); }; }
       if (picked.some(m => m.id === n.id)) r.classList.add('sel');
       if (pathIds.has(n.id) && n.k !== 'prod') r.classList.add('onpath');
+      if (n.id === actId && !common) { r.classList.add('actv'); r.title = '지금 활성 위치'; const nm = r.querySelector('.nm'); if (nm) nm.insertAdjacentHTML('beforeend', '<span class="actbadge">' + (ctxMode ? '고치는 중' : '활성') + '</span>'); }
       r.onclick = e => { if (n.k === 'con' && !ctxMode) { gRow = null; lastRow = null; conSel = n.con; localSel = null; if (picked.length) setSel([]);
           cmd('SelectFeatures', { ids: (n.comps || []).map(Number) }); drawTree();
           return say(n.label + (n.bad ? ' — 지금 자리에서 맞지 않습니다. Update(Ctrl+U)를 누르면 구속 자리로 돌아갑니다' : '') + ' · Delete 키로 지웁니다'); }
         if (conSel != null) { conSel = null; }
         if (e.altKey || e.ctrlKey || e.metaKey) { e.preventDefault(); return toggleSel(n); } gRow = n; const wasProd = prodPick; prodPick = false; const wasInst = ctxPick; ctxPick = null; lastRow = n; lastAt = JSON.stringify(N && N.sel); if (picked.length) { setSel([]); if (!real) drawTree(); }
-        if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) return pickProd(n);
+        // Product·묶음 줄은 한 번 누름을 잠깐 미룸: 두 번 누르면(활성화) 아래 부품 전체가 선택 색으로 물들지 않게 (대표 12/28)
+        if (!ctxMode && (n.k === 'prod' || n.k === 'grp')) { clearTimeout(clickT); if (e.detail > 1) return; clickT = setTimeout(() => pickProd(n), 280); return; }
         if (ctxMode && n.k === 'prod') { prodPick = true; asm('pickProduct'); drawTree(); return say(n.label + ' 선택 — 조립 전체 (두 번 누르면 조립으로 돌아갑니다)'); }   // 부품을 제자리에서 고치는 중에도 Product 줄이 선택 색으로 (대표 12/02)
         if (wasProd) { cmd('ContextTintAll', { on: false }); drawTree(); }
         if (ctxMode && n.k === 'inst' && !n.act && n.comp != null) { ctxPick = n.id; asm('pickInst', { inst: +n.comp }); drawTree(); return say(n.label + ' 선택 — 두 번 누르면 이 부품을 그 자리에서 활성화합니다'); }   // 제자리 편집 중 다른 부품 줄: 트리·3D 강조 (검수 AF 12-02)
         if (wasInst != null) { asm('pickInst', { inst: 0 }); drawTree(); }
         localSel = null;
         if (real) cmd('SelectFeature', n.id); else say(n.label + (n.k === 'part' || (ctxMode && n.k === 'inst') ? (n.act ? ' : 지금 고치는 부품' : ' : 두 번 누르면 이 부품을 그 자리에서 활성화합니다') : '')); };
-      r.ondblclick = () => {
-        if (n.k === 'prod') return ctxMode ? cmd('AsmBack') : cmd('SetWorkbench', 'Assembly');
+      r.ondblclick = () => { clearTimeout(clickT);
+        if (n.k === 'prod') { if (ctxMode) return cmd('AsmBack'); activateGrp(null); return cmd('SetWorkbench', 'Assembly'); }
         if (n.k === 'inst' || n.k === 'part') return n.act ? say(n.label + ' : 지금 고치는 부품입니다') : actPart(n.comp);
-        if (n.k === 'grp') return say(n.label + ' (묶음) : 이 묶음을 고른 채 New Part·Existing Component 를 하면 안으로 들어갑니다');
+        if (n.k === 'grp') { if (ctxMode) return say(n.label + ' (묶음) : 맨 위 Product 를 두 번 눌러 조립으로 돌아간 뒤 이 묶음을 두 번 누르면 활성이 됩니다'); if (picked.length) setSel([]); cmd('SelectFeatures', { ids: [] }); return activateGrp(actGrp === +n.comp ? null : n); }
         if (real) return cmd('EditFeature', n.id);
         if (n.k === 'con' && n.val != null && !ctxMode) return editCon(n);
         if (n.k === 'con') return say(n.label + (n.bad ? ' : 지금 자리에서 맞지 않는 구속입니다. Update All 을 눌러 보세요' : ''));
@@ -317,7 +341,12 @@
       if (kids.length && open) { const ul = el('ul'); kids.forEach(c => ul.append(walk(c, inner))); li.append(ul); }
       return li;
     };
-    const ul = el('ul'); ul.append(walk(A.tree)); boxEl.append(ul);
+    const ul = el('ul'); ul.append(walk(A.tree));
+    // 트리 맨 위 경로 줄: 지금 들어와 있는 곳 (누르면 그 줄로 굴림)
+    if (AP.length) { const bar = el('div', 'actbar', '<b>' + (ctxMode ? '고치는 중' : '활성') + '</b> ' + AP.map((n, i) => i === AP.length - 1 ? '<span class="cur">' + esc(n.label) + '</span>' : esc(n.label)).join(' <span class="sep">›</span> '));
+      bar.title = '지금 활성 위치 — 누르면 트리에서 그 줄로'; bar.onclick = e => { e.stopPropagation(); const r = boxEl.querySelector('.row.actv'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' }); };
+      boxEl.append(bar); }
+    boxEl.append(ul);
     if (pathScroll) { pathScroll = false; const r = boxEl.querySelector('.row.sel'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' }); }
   };
   // 따로 연 부품(자기만 보임): 트리 맨 위에 그 Product 로 돌아가는 줄
@@ -795,7 +824,12 @@
   // Product 에서 Part Design·GSD·Sketcher 를 고르면 부품을 그 자리에서 활성화한다 (다른 부품과 트리가 그대로 보임)
   // 모두 보이기(Shift+Space 등): 엔진은 지금 문서만 살리므로, 조립이면 다른 부품 문서에서 감춘 것도 같이 살린다 (asm.rs showAll)
   const cmd0 = SW.cmd;
-  SW.cmd = function (c, a) { const r = cmd0.apply(this, arguments); if ((c === 'SetAllVisible' || c === 'AsmSetAllVisible') && a === true && (inCtx() || isProd())) asm('showAll'); return r; };
+  // 활성 묶음이 있으면 새 부품·묶음·Existing Component 를 넣기 직전에 그 묶음을 골라 둠 → 엔진 current_group 이 그 안으로 넣음 (대표 12/28)
+  const toAct = () => { if (actGrp == null || inCtx() || !isProd()) return; pull(); if (actDoc !== prodKey() || !findGrp(A.tree, actGrp, [])) { actGrp = null; return; } cmd0.call(SW, 'SelectFeature', actGrp); };
+  { const of0 = SW.openFile; if (typeof of0 === 'function') SW.openFile = function (op) { if (op === 'component') toAct(); return of0.apply(this, arguments); };
+    const ic0 = SW.insertComponents; if (typeof ic0 === 'function') SW.insertComponents = function () { toAct(); return ic0.apply(this, arguments); }; }
+  { const send0 = SW.send; SW.send = function (m) { if (m && ((m.t === 'asm' && m.op === 'newIn') || (m.t === 'file' && m.op === 'component'))) toAct(); return send0.apply(this, arguments); }; }
+  SW.cmd = function (c, a) { if (c === 'AsmNewPart' || c === 'AsmNewGroup') toAct(); const r = cmd0.apply(this, arguments); if ((c === 'SetAllVisible' || c === 'AsmSetAllVisible') && a === true && (inCtx() || isProd())) asm('showAll'); return r; };
   const setWB0 = window.setWB;
   window.setWB = (k, m) => { pull(); if (inCtx() && k === 'asm') return cmd('AsmBack');   // 제자리 편집 중 Assembly Design = 그 Product 로 돌아감(새 Product 를 만들지 않음)
     if (isProd() && (k === 'pd' || k === 'gsd' || k === 'sk')) return asm('enterPart', { wb: k === 'gsd' ? 'Gsd' : 'PartDesign', new: k === 'pd' && (!(A.sel && !A.sel.group) || !!(gRow && gRow.k === 'prod')) });   // Part Design: 고른 부품이 있으면 그 부품, 없으면 새 부품 (대표 11/30·12/03)
