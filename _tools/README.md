@@ -39,7 +39,7 @@
   - 옛 가칭 「한눈뷰어」 → 대표 지시로 스타웍스 이름. 설치 이름 「스타웍스 오피스 뷰어」·짧은 이름 「스타웍스 OFFICE」
   - 반드시 `tools/office/` 폴더: 서비스 워커 범위를 `/tools/office/`로 따로 둠(CAD 뷰어의 `/tools/`와 같으면 서로 덮어써 카톡 공유 받기가 깨짐)
   - `tools/office/web/manifest.webmanifest` 경로는 모두 `/tools/office/…`, PDF 엔진은 `tools/pdfjs/` 함께 씀(뷰어가 주소로 찾아감)
-  - 원본(대표 PC): `D:\\Dropbox\\00-유투브제작\\doc_viewer\\` (`src/` 수정 → `node build.js` → `doc_viewer.html`을 `tools/office/`로 복사)
+  - 원본(개발 저장소, 비공개): `tools/doc_viewer/` (`src/` 수정 → `node build.js` → `doc_viewer.html`을 `tools/office/`로 복사)
   - 2026-12-25 대표 지시: 편집기로 오해하지 않게 이름·설명에 「뷰어 (보기 전용)」 표시. 홈페이지 쪽 `doc_viewer.html`·`manifest.webmanifest`를 직접 고침 → 원본 `src/shell.html`에도 같은 문구를 넣은 뒤 다시 빌드할 것(그냥 덮어쓰면 표시가 사라짐)
   - 새 창으로 엶(`"launch": True`), 여는 화면 형식 줄은 `"fmt"`
 - 툴 페이지 분류(2026-12-25 대표 지시): 3D CAD(`g-cad`) · 2D CAD(`g-cad2d`: 2D CAD · RichAuto CAM) · 뷰어(`g-view`: CAD 뷰어 · 오피스 뷰어 · 워드→한글 변환) · 오피스 편집기(`g-office`: 한글 · 워드 · 엑셀 · 파워포인트) · 시편 주문
@@ -60,7 +60,7 @@
   - 문서는 기기 안에서만 처리(외부 글꼴 서버·AI 기능 뺌). 서비스 워커 범위는 `/tools/hwp/`
   - 주의: `tools.html`·`ko/tools.html` 은 지금 `make_tools.py` 보다 새 내용이라, 이 항목은 두 HTML 에 직접 넣음. `make_tools.py` 를 그대로 실행하면 최근 변경이 사라짐
 - OFFICE: 워드→한글 변환기(`tools/convert/docx2hwpx.html` + `docx_to_hwpx.py`) — 2026-11-28
-  - 원본: 대표 PC `D:\\Dropbox\\00-유투브제작\\docx_hwpx_converter\\` — 변환 엔진 `docx_to_hwpx.py`만 공개(브라우저 안 Pyodide + lxml·Pillow)
+  - 원본: 개발 저장소(비공개) `tools/docx_hwpx_converter/` — 변환 엔진 `docx_to_hwpx.py`만 공개(브라우저 안 Pyodide + lxml·Pillow)
   - 키 보관함(`secret_vault.py`)·AI 보정(`ai_surgeon.py`)·워드/한글 연동 분석기(`office_render`·`parity_analyzer`·`auto_calibrator`·`local_ui`)는 PC 전용, 올리지 않음
   - 엔진을 고치면 원본 폴더와 `tools/convert/docx_to_hwpx.py`를 같이 바꾸고, 화면의 `ENGINE = 'docx_to_hwpx.py?v=날짜'` 숫자를 올림
   - `tools/office/` 밖에 둠(오피스 뷰어 서비스 워커 범위 밖). 기획서: `_tools/홈페이지_워드한글변환기_v1.md`
@@ -70,7 +70,7 @@
 - 주소: `tools.html#viewer` · `#office` · `#coupon` · `#cam` (옛 `#dxf` · `#cad3d` 는 `#viewer` 로), 해시가 없으면 이 브라우저에서 마지막으로 쓴 프로그램
 - 시편 설계는 툴 안에서 `coupon-tool.html?embed=1`로 열려 사이트 머리글을 숨김 (`make_tools.py`가 넣음)
 - 생성: `python3 _tools/make_tools.py` (프로그램 추가 = `PROGRAMS`에 한 줄)
-- 뷰어 원본(대표 PC): `D:\\Dropbox\\00-유투브제작\\sw_viewer\\` (`src/` 수정 → `node build.js` → `sw_viewer.html`)
+- 뷰어 원본(개발 저장소, 비공개): `tools/sw_viewer/` (`src/` 수정 → `node build.js` → `sw_viewer.html`)
   - 원본이 바뀌면 `tools/sw_viewer.html`로 그대로 복사해 push
 - 기획서: `_tools/홈페이지_플레이리스트·툴_재구성_v1.md`, `_tools/홈페이지_툴_새창열기·3분류_v1.md`
 
