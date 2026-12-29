@@ -2,8 +2,7 @@
 
 1. Oficina CAM (MIT)
    쓰는 곳: 동적 포켓과 V카브의 경로 계산(고치지 않은 원본). T홈·더브테일의 진입 조건도 참고했습니다. 구멍 넓히기와 나사 밀링은 이 코드를 참고해 Rust 로 다시 썼습니다.
-   https://github.com/gitalexcampos/oficina-cam 0.100.0 02d9690959093448c96f247ae51f852cfa39414b
-   0.100.0 은 원저작자가 정식으로 내놓기 전의 소스입니다(2026-12-27 기준).
+   https://github.com/gitalexcampos/oficina-cam 0.100.2 ee68d0efc3df7c69b64684ade1867ebfc0416a40
 
 MIT License
 
