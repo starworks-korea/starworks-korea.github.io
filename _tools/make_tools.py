@@ -5,7 +5,7 @@
 #   시편 주문: 시편 설계·견적(coupon-tool.html, 따로 둔 페이지)
 #   CAM: 조각기 CAM(coupon-tool/cam.html)
 #   2026-11-28 OFFICE 추가: STAR Works 오피스 뷰어(tools/office/doc_viewer.html, 한글·워드·엑셀·PPT·PDF) — CAD 처럼 새 창으로 엶
-#        서비스 워커 범위를 /tools/office/ 로 따로 둠(CAD 뷰어 /tools/ 와 겹치면 서로 덮어씀). 원본: 대표 PC 00-유투브제작\doc_viewer
+#        서비스 워커 범위를 /tools/office/ 로 따로 둠(CAD 뷰어 /tools/ 와 겹치면 서로 덮어씀). 원본: 개발 저장소 tools/doc_viewer
 #   2026-11-28 OFFICE 에 워드→한글 변환기(tools/convert/docx2hwpx.html) — Pyodide 로 docx_to_hwpx.py 를 브라우저에서 실행, 아래 창에 바로 띄움
 #        tools/office/ 밖에 둠(오피스 뷰어 서비스 워커가 파일을 붙잡지 않게). 기획서: _tools/홈페이지_워드한글변환기_v1.md
 #   시편 주문·CAM 은 위에서 누르면 아래 창에서 바로 실행 — 한 번 연 프로그램은 바꿔도 그대로 남음
@@ -15,7 +15,7 @@
 # 사용: python3 _tools/make_tools.py
 #   - tools.html · ko/tools.html 생성
 #   - coupon-tool.html · ko/coupon-tool.html 메뉴(툴 굵게)와 embed 모드(툴 페이지 안에서는 사이트 머리글 숨김) 맞춤
-# 뷰어 원본이 바뀌면: D:\Dropbox\00-유투브제작\sw_viewer\sw_viewer.html → tools/sw_viewer.html 로 복사 후 push
+# 뷰어 원본(개발 저장소 tools/sw_viewer)이 바뀌면: sw_viewer.html → tools/sw_viewer.html 로 복사 후 push
 #   (옛 tools/dxf_viewer.html · tools/cad_viewer.html 은 sw_viewer.html 로 가는 이동 페이지)
 import os, re, sys, json, html
 HERE = os.path.dirname(os.path.abspath(__file__))

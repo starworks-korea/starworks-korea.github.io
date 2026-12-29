@@ -14,9 +14,9 @@
 | 이 저장소에 없음 (주소 `/starworks-2dcad/`) | 2D CAD | [starworks-2dcad](https://github.com/starworks-korea/starworks-2dcad) (공개), [Open CAD Studio](https://github.com/HakanSeven12/OpenCADStudio) 기반. 그 저장소가 매주 원본을 합쳐 직접 게시 |
 | `tools/cam/` | 2D CAD CAM | 개발 저장소 (비공개) `wasm-tools/cam`. 여기서 직접 고치지 않고 `node build.mjs --web`으로 다시 냄 |
 | `tools/office-editor/` | 워드 · 엑셀 · 파워포인트 편집기 | ibisOffice 배포판 그대로. 갱신은 `_tools/make_office_editor.py` |
-| `tools/sw_viewer.html` | CAD 뷰어 (보기 전용) | 개발 PC |
-| `tools/office/` | 오피스 뷰어 (보기 전용) | 개발 PC |
-| `tools/convert/` | 워드 → 한글 변환 | 개발 PC |
+| `tools/sw_viewer.html` | CAD 뷰어 (보기 전용) | 개발 저장소 (비공개) `tools/sw_viewer` |
+| `tools/office/` | 오피스 뷰어 (보기 전용) | 개발 저장소 (비공개) `tools/doc_viewer` |
+| `tools/convert/` | 워드 → 한글 변환 | 개발 저장소 (비공개) `tools/docx_hwpx_converter` |
 | `tools/epson-link/` | 엡손 로봇 연결 도우미 | 이 폴더의 `source/` |
 | `tools/dwg/`, `tools/pdfjs/` | 뷰어가 쓰는 공개 라이브러리 | 외부 공개본 그대로 |
 
