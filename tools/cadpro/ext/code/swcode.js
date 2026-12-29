@@ -11,7 +11,8 @@ const ko = () => !(window.SWLang && SWLang.lang === 'en') && !(window.SWLang && 
 const T = (k, e) => (ko() ? k : e);
 const tell = t => { if (typeof say === 'function') say(t); else { const m = document.getElementById('msg'); if (m) m.textContent = t; } };
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
-const EXT = /\.swcad$/i;
+// 12/29 대표님 "다른 데서 만들어 준 파일을 열었는데 안 열린다": 맥·채팅에서 받으면 head.swcad.txt 처럼 .txt 가 붙는 일이 많아 그것도 .swcad 로 읽는다
+const EXT = /\.swcad(\.txt)?$/i;
 
 /* ───────── 1. 식 계산기 (eval 없음) ───────── */
 const FN = { sin: x => Math.sin(x * Math.PI / 180), cos: x => Math.cos(x * Math.PI / 180), tan: x => Math.tan(x * Math.PI / 180),
@@ -88,6 +89,18 @@ const readFile = async name => { if (!S.dir) return null; const tryAt = async (d
   try { const od = outDir(); return { text: await tryAt(await S.dir.getDirectoryHandle(od), parts), path: S.dir.name + '/' + od + '/' + parts.join('/') }; } catch (e) { } return null; };
 const exists = async name => { try { await S.dir.getFileHandle(name); return true; } catch (e) { return false; } };
 const listSw = async () => { const o = []; for await (const [nm, h] of S.dir.entries()) if (h.kind === 'file' && EXT.test(nm)) { const f = await h.getFile(); o.push({ nm, t: f.lastModified, size: f.size, f }); } return o; };
+// 12/29: 맨 위에 .swcad 가 없을 때 — 압축을 풀면 하위 폴더 안에 들어가는 일이 잦다. 두 단계 아래까지 찾아 .swcad 가 든 폴더를 돌려준다(가장 최근 것)
+const SKIP = /^(\.|node_modules$|__MACOSX$|.*_results$)/;
+const findSub = async (dir, depth) => { let best = null;
+  for await (const [nm, h] of dir.entries()) { if (h.kind !== 'directory' || SKIP.test(nm)) continue;
+    let t = 0; try { for await (const [n2, h2] of h.entries()) if (h2.kind === 'file' && EXT.test(n2)) t = Math.max(t, (await h2.getFile()).lastModified); } catch (e) { continue; }
+    if (t && (!best || t > best.t)) best = { h, t, path: nm };
+    if (!t && depth > 1) { const b = await findSub(h, depth - 1).catch(() => null); if (b && (!best || b.t > best.t)) best = { h: b.h, t: b.t, path: nm + '/' + b.path }; } }
+  return best; };
+// .swcad 가 끝내 없으면: 폴더에 무엇이 있는지 알려 준다(AI 안내 파일·결과 파일은 빼고)
+const OURS = /^(SWCAD_GUIDE\.md|SWCAD_RULES\.md|CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.DS_Store)$|\.result\.json$/i;
+const CADF = /\.(stl|stp|step|igs|iges|obj|ply|3mf|glb|catpart|catproduct|catdrawing|part_sw|product_sw|drawing_sw|dxf|dwg)$/i;
+const others = async () => { const o = []; try { for await (const [nm, h] of S.dir.entries()) if (h.kind === 'file' && !OURS.test(nm)) o.push(nm); } catch (e) {} return o.sort(); };
 
 const EXAMPLE = `# ★ 예제입니다 — 판 + 구멍 2개 + 필렛. 지우고 새로 쓰셔도 됩니다.
 # 3D 는 Product(조립) 안의 Part 로 그려집니다(조립·FEM·로봇을 같은 문서에서 이어서).
@@ -295,8 +308,26 @@ async function runFile(force) {
   try {
     do {
       S.again = false;
-      const files = await listSw();
-      if (!files.length) { chip('none'); break; }
+      let files = await listSw();
+      if (!files.length) {
+        const sub = await findSub(S.dir, 2).catch(() => null);
+        if (sub) {   // 하위 폴더에 있으면 그 폴더를 작업 폴더로 옮겨 잇는다
+          const from = S.dir.name; S.dir = sub.h; S.stamp = {}; S.file = null; useSink(); try { await idb('readwrite', st => st.put(sub.h, 'dir')); } catch (e) {} watch();
+          tell(T(`"${from}" 맨 위에는 .swcad 가 없고 하위 폴더 "${sub.path}" 안에 있어 그 폴더로 옮겨 이었습니다`, `No .swcad at the top of "${from}" — found one in subfolder "${sub.path}", so that folder is now connected`));
+          files = await listSw(); force = true;
+        }
+      }
+      if (!files.length) {
+        const L = await others(); S.others = L;
+        if (S.noneFor !== S.dir) { S.noneFor = S.dir;   // 칩만으로는 놓치기 쉬워 한 번은 알림으로
+          const cad = L.filter(n => CADF.test(n)), txt = L.filter(n => /\.(txt|md|py|js|scad)$/i.test(n) || !/\./.test(n));
+          const list = L.length ? L.slice(0, 8).join(', ') + (L.length > 8 ? ` … (${L.length})` : '') : T('(빈 폴더)', '(empty)');
+          const how = cad.length ? T(`3D·도면 파일(${cad.slice(0, 3).join(', ')})은 코드가 아니라서 파일 > 열기로 엽니다.`, `3D/drawing files (${cad.slice(0, 3).join(', ')}) are not code — open them with File > Open.`)
+            : txt.length ? T(`글 파일이면 이름 끝을 .swcad 로 바꿔 주세요 (예: ${txt[0].replace(/\.[^.]*$/, '')}.swcad).`, `If it is a text model, rename it to end in .swcad (e.g. ${txt[0].replace(/\.[^.]*$/, '')}.swcad).`)
+            : T('코드 모델은 이름이 .swcad 로 끝나야 합니다.', 'A code model must end in .swcad.');
+          if (typeof notice === 'function') notice(T(`작업 폴더 "${S.dir.name}" 에 .swcad 파일이 없습니다`, `No .swcad file in work folder "${S.dir.name}"`), T('폴더에 있는 것: ', 'In the folder: ') + list + ' — ' + how);
+          else tell(how); }
+        chip('none'); break; }
       // 고른 파일이 없거나 사라졌으면 가장 최근에 바뀐 .swcad
       let f = files.find(x => x.nm === S.file);
       const changed = files.filter(x => S.stamp[x.nm] !== x.t + ':' + x.size);
@@ -422,7 +453,7 @@ const chipEl = document.createElement('span'); chipEl.id = 'swcode-chip'; chipEl
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function chip(k) {
   const f = esc(S.file || ''), r = S.last;
-  const m = { off: '', none: T(`작업 폴더 ${esc((S.dir && S.dir.name) || '')} (.swcad 없음)`, `Work folder ${esc((S.dir && S.dir.name) || '')} (no .swcad)`), run: T(`코드 ${f} … 실행 중`, `Code ${f} … running`),
+  const m = { off: '', none: T(`작업 폴더 ${esc((S.dir && S.dir.name) || '')} (.swcad 없음${S.others && S.others.length ? ' · 다른 파일 ' + S.others.length + '개' : ''})`, `Work folder ${esc((S.dir && S.dir.name) || '')} (no .swcad${S.others && S.others.length ? ' · ' + S.others.length + ' other file(s)' : ''})`), run: T(`코드 ${f} … 실행 중`, `Code ${f} … running`),
     ok: r ? T(`코드 ${f} <b class="ok">✓</b> ${r.lines.length}줄 ${(r.ms / 1000).toFixed(1)}초`, `Code ${f} <b class="ok">✓</b> ${r.lines.length} lines ${(r.ms / 1000).toFixed(1)} s`) : '',
     err: r && r.error ? T(`코드 ${f} <b class="er">✗ ${r.error.line}째 줄</b> ${esc(r.error.msg)}`, `Code ${f} <b class="er">✗ line ${r.error.line}</b> ${esc(r.error.msg)}`) : '',
     perm: T('코드 폴더: <b>다시 연결</b> (눌러서 허락)', 'Code folder: <b>reconnect</b> (click to allow)') }[k] || '';
