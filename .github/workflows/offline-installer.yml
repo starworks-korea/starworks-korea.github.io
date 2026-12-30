@@ -520,7 +520,13 @@ jobs:
 
   release:
     name: Releases 에 올리기
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    # 맥 러너를 못 받아 맥 작업이 취소·실패해도(12/28~30 사흘 연속) 윈도우·리눅스가 통과하면 올림.
+    # 그때 맥 설치 파일은 지난 Release 것을 그대로 옮기고, 맥 실행기 업데이트 줄만 빠짐(깔린 맥 판도 화면 묶음은 새로 받음).
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+      && needs.bundle.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success'
+      && needs.mac.result != 'skipped'
     needs: [bundle, windows, mac, linux]
     runs-on: ubuntu-latest
     permissions:
@@ -532,6 +538,15 @@ jobs:
         with: { pattern: "updates*", path: updates, merge-multiple: true }
       - uses: actions/download-artifact@v4
         with: { pattern: "{windows,mac,linux,windows-programs,mac-programs,linux-programs}", merge-multiple: true }
+      - name: 맥 파일이 없으면 지난 Release 것을 옮김
+        if: needs.mac.result != 'success'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          rm -f StarWorks-Offline-Mac.pkg StarCAD-*-Mac.pkg updates/launcher-mac.txt updates/update-launcher-mac-*
+          gh release download --repo "$GITHUB_REPOSITORY" -p 'StarWorks-Offline-Mac.pkg' -p 'StarCAD-*-Mac.pkg' || echo "::warning::지난 Release 에서 맥 파일을 받지 못했습니다"
+          ls -l *-Mac.pkg || true
+          echo "::warning::맥 작업이 ${{ needs.mac.result }} — 맥 설치 파일은 지난 판 그대로입니다(설치한 맥은 화면 묶음을 스스로 새로 받음)"
+          echo "MAC_OLD=1" >> "$GITHUB_ENV"
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: offline-${{ needs.bundle.outputs.version }}
@@ -553,6 +568,7 @@ jobs:
 
           라이선스와 소스 주소는 설치한 프로그램 첫 화면의 「라이선스와 소스」에 있습니다.
           N
+          if [ "${MAC_OLD:-}" = 1 ]; then printf '\n이번 판은 맥 빌드 러너를 받지 못해 맥 설치 파일(.pkg)이 지난 판 그대로입니다. 이미 설치한 맥은 열 때 새 화면 파일을 스스로 받습니다.\n' >> notes.md; fi
           gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "오프라인 설치판 $VERSION" --notes-file notes.md --latest StarWorks-Offline-* StarCAD-* SHA256SUMS.txt updates/update.txt updates/update-*.gz
 
