@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-27 23:42",
+ "updated": "2026-12-31 00:26",
  "pages": [
   {
    "key": "tech",
@@ -29,12 +29,28 @@
      "key": "fem",
      "name": "오픈소스 해석",
      "color": "#2f855a",
-     "desc": "FreeCAD FEM · 복합재 · 2재료",
+     "desc": "FreeCAD FEM · 복합재 · 2재료 · 유도가열",
      "name_en": "Open-Source Analysis",
-     "desc_en": "FreeCAD FEM · composites · two materials"
+     "desc_en": "FreeCAD FEM · composites · two materials · induction heating"
     }
    ],
    "videos": [
+    {
+     "field": "fem",
+     "id": "sUGXsmovc6k",
+     "vis": "일부 공개",
+     "date": "2026-12-31",
+     "dur": "7:32",
+     "lang": {
+      "ko": "더빙",
+      "en": "원본",
+      "ja": "",
+      "es": "",
+      "etc": {}
+     },
+     "title": "100 kHz 코일이 강재를 데우는 원리 — 유도가열 해석과 수정 이야기",
+     "title_en": "How a 100 kHz Induction Coil Heats Steel"
+    },
     {
      "field": "product",
      "id": "ruXelHUi79s",
