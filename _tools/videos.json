@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-31 00:26",
+ "updated": "2026-12-31 00:48",
  "pages": [
   {
    "key": "tech",
@@ -21,24 +21,24 @@
      "key": "product",
      "name": "제품 개발",
      "color": "#1f5fa8",
-     "desc": "스타웍스크래프트 CAD · 휴대폰 CAD 뷰어 · 휴머노이드 구동기 · 복합재 판스프링 · 면도기 · CFRP 소재분리기",
+     "desc": "스타웍스크래프트 CAD · 로봇 구동 · 휴대폰 CAD 뷰어 · 휴머노이드 구동기 · 복합재 판스프링 · 면도기 · CFRP 소재분리기",
      "name_en": "Product Development",
-     "desc_en": "Starworks Craft CAD · Phone CAD viewer · Humanoid actuators · composite leaf springs · razor · CFRP material separator"
+     "desc_en": "Starworks Craft CAD · Robot control · Phone CAD viewer · Humanoid actuators · composite leaf springs · razor · CFRP material separator"
     },
     {
      "key": "fem",
      "name": "오픈소스 해석",
      "color": "#2f855a",
-     "desc": "FreeCAD FEM · 복합재 · 2재료 · 유도가열",
+     "desc": "FreeCAD FEM · 복합재 · 2재료 · 유도가열 · 외팔보 쉘",
      "name_en": "Open-Source Analysis",
-     "desc_en": "FreeCAD FEM · composites · two materials · induction heating"
+     "desc_en": "FreeCAD FEM · composites · two materials · induction heating · cantilever shell"
     }
    ],
    "videos": [
     {
      "field": "fem",
      "id": "sUGXsmovc6k",
-     "vis": "일부 공개",
+     "vis": "공개",
      "date": "2026-12-31",
      "dur": "7:32",
      "lang": {
@@ -77,6 +77,102 @@
      },
      "title": "스타캐드 크래프트에 Claude 연결하는 방법 + 딥드로잉 성형 해석",
      "title_en": "Connect Claude to Star CAD Craft: Install Guide + Deep Drawing Demo"
+    },
+    {
+     "field": "fem",
+     "id": "OpWAb6k9PYI",
+     "vis": "공개",
+     "date": "2026-12-25",
+     "dur": "5:48",
+     "lang": {
+      "ko": "더빙",
+      "en": "원본",
+      "ja": "자동",
+      "es": "자동",
+      "etc": {
+       "자동": [
+        "아랍어",
+        "벵골어",
+        "독일어",
+        "프랑스어",
+        "힌디어",
+        "인도네시아어",
+        "이탈리아어",
+        "히브리어",
+        "말라얄람어",
+        "네덜란드어",
+        "펀자브어",
+        "폴란드어",
+        "포르투갈어",
+        "러시아어",
+        "타밀어",
+        "텔루구어",
+        "우크라이나어"
+       ]
+      }
+     },
+     "title": "홈페이지에서 Claude로 외팔보 해석 — 모델링부터 보고서까지",
+     "title_en": "Run CAE in the Browser with Claude: Cantilever Shell FEM"
+    },
+    {
+     "field": "fem",
+     "id": "CXmbMFl8Pdk",
+     "vis": "공개",
+     "date": "2026-12-25",
+     "dur": "5:11",
+     "lang": {
+      "ko": "더빙",
+      "en": "원본",
+      "ja": "자동",
+      "es": "자동",
+      "etc": {
+       "자동": [
+        "아랍어",
+        "벵골어",
+        "독일어",
+        "프랑스어",
+        "힌디어",
+        "인도네시아어",
+        "이탈리아어",
+        "히브리어",
+        "말라얄람어",
+        "네덜란드어",
+        "펀자브어",
+        "폴란드어",
+        "포르투갈어",
+        "러시아어",
+        "타밀어",
+        "텔루구어",
+        "우크라이나어"
+       ]
+      }
+     },
+     "title": "브라우저에서 푸는 외팔보 쉘 해석",
+     "title_en": "Cantilever Shell FEM in the Browser with AI"
+    },
+    {
+     "field": "product",
+     "id": "RoXZUDlZ2KE",
+     "vis": "공개",
+     "date": "2026-12-21",
+     "dur": "0:30",
+     "lang": {
+      "none": true
+     },
+     "title": "스타CAD로 실제 로봇 구동 (EPSON 스카라)",
+     "title_en": "Real EPSON SCARA Robot Driven from Star CAD"
+    },
+    {
+     "field": "product",
+     "id": "v3kjm8Rw4W0",
+     "vis": "공개",
+     "date": "2026-12-21",
+     "dur": "0:24",
+     "lang": {
+      "none": true
+     },
+     "title": "스타CAD 로봇 동작 시뮬레이션 (EPSON 스카라)",
+     "title_en": "SCARA Robot Motion Simulated in Star CAD (VS Code)"
     },
     {
      "field": "machining",
@@ -315,7 +411,7 @@
      "ko_card": true,
      "vis": "공개",
      "date": "2026-11-28",
-     "dur": "3:15",
+     "dur": "3:16",
      "dur_ko": "3:24",
      "lang": {
       "ko": "",
