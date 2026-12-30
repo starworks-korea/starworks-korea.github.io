@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-31 00:48",
+ "updated": "2026-12-31 00:56",
  "pages": [
   {
    "key": "tech",
@@ -29,9 +29,9 @@
      "key": "fem",
      "name": "오픈소스 해석",
      "color": "#2f855a",
-     "desc": "FreeCAD FEM · 복합재 · 2재료 · 유도가열 · 외팔보 쉘",
+     "desc": "FreeCAD FEM · 복합재 · 2재료 · 유도가열 · 외팔보 쉘 · 엔코더 자기장",
      "name_en": "Open-Source Analysis",
-     "desc_en": "FreeCAD FEM · composites · two materials · induction heating · cantilever shell"
+     "desc_en": "FreeCAD FEM · composites · two materials · induction heating · cantilever shell · encoder magnetics"
     }
    ],
    "videos": [
@@ -173,6 +173,26 @@
      },
      "title": "스타CAD 로봇 동작 시뮬레이션 (EPSON 스카라)",
      "title_en": "SCARA Robot Motion Simulated in Star CAD (VS Code)"
+    },
+    {
+     "field": "fem",
+     "id": "IjJSgSEDi9s",
+     "vis": "공개",
+     "date": "2026-11-24",
+     "dur": "7:24",
+     "lang": {
+      "ko": "원본",
+      "en": "자동",
+      "ja": "",
+      "es": "",
+      "etc": {
+       "자동": [
+        "인도네시아어"
+       ]
+      }
+     },
+     "title": "듀얼 엔코더 착자 고무 전자기장 해석 1차 결과 | 128·126극 Nonius",
+     "title_en": "Magnetic Field Analysis of a Dual-Encoder Magnetized Rubber Ring: First Results | 128/126-Pole Nonius"
     },
     {
      "field": "machining",
