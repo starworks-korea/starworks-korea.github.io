@@ -84,7 +84,9 @@ const SAVED = new Map();                         // 문서 이름 → 마지막�
 /* 자체 파일 저장 (.Part_SW / .Product_SW). Product 는 부품 파일을 따로(링크) — pack 이면 한 파일 */
 async function saveNative(o) {
   const d = activeDoc(); if (!d || !(st().docs || []).length) throw new Error(T('열린 문서가 없습니다 — new part 또는 file open', 'no open document — new part or file open'));
-  if (/dr|draw/.test(d.kind)) throw new Error(T('도면은 draft export 로 저장하세요', 'save drawings with draft export'));
+  if (/dr|draw/.test(d.kind)) {   // 12/31: 도면에서 file save 가 「draft export 로」 라며 멈췄음 → 자체 도면 파일(.Drawing_SW)로 저장
+    if (!window.SWDraft || !SWDraft.cmd) throw new Error(T('도면은 draft save swd 로 저장하세요', 'save drawings with draft save swd'));
+    return SWDraft.cmd({ pos: ['save', 'swd'], kv: {}, raw: 'draft save swd' }); }
   const rows = await saveRows(); if (!rows.length) throw new Error(T('저장할 문서를 찾지 못했습니다', 'nothing to save'));
   const prod = rows.find(r => r.kind === 'prod');
   const want = o.name ? String(o.name).replace(/\.(part|product)_sw$/i, '') : null;

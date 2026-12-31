@@ -3355,7 +3355,9 @@
     }
     async function section(o) {
       await ensure(); const vi = takeView(o), g = geom(vi), k = K();
-      const ori = (take(o, /^(h|v|horiz|vert|가로|세로)$/i) || 'v').toLowerCase()[0];
+      // 12/31: 「draft section V2 y:30」 은 「모르는 값 y」 라면서 가운데에 단면을 넣어 버렸음 → y: = 가로 절단(그 높이), x: = 세로 절단
+      const yk = o.kv.y, xk = o.kv.x; if (o.kv.at == null && (yk != null || xk != null)) o.kv.at = yk != null ? yk : xk;
+      const ori = (take(o, /^(h|v|horiz|vert|가로|세로)$/i) || (yk != null ? 'h' : 'v')).toLowerCase()[0];
       const horiz = ori === 'h' || ori === '가';
       const c = o.kv.at != null ? numv(o.kv.at, 'at') : (horiz ? (g.hi[1] - g.lo[1]) / 2 / g.sc : (g.hi[0] - g.lo[0]) / 2 / g.sc);
       const ext = 3 * k, gap = (o.kv.gap != null ? numv(o.kv.gap, 'gap') : 30) * k, w = g.hi[0] - g.lo[0], h = g.hi[1] - g.lo[1];
