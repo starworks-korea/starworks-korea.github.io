@@ -22,7 +22,7 @@ const feed = s => {
 };
 const pump = () => {
   if (!app || busy) return; busy = true;
-  try { while (q.length) feed(q.shift()); const out = app.frame(); if (out) postMessage({ t: 'out', s: out }); }
+  try { let n = 0; while (q.length) { n++; feed(q.shift()); } const out = app.frame(); if (out) postMessage({ t: 'out', s: out }); if (n) postMessage({ t: 'ack', n }); }   // 12/31 ack: 화면이 「엔진이 아직 계산 중」을 알게(글 명령이 무거운 필렛·대칭을 기다리지 않고 지난 답을 돌려주던 것)
   catch (e) { console.error(e); fail(String(e && e.message || e)); } finally { busy = false; }
 };
 const raf = typeof self.requestAnimationFrame === 'function' ? f => self.requestAnimationFrame(f) : f => setTimeout(f, 16);
