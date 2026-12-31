@@ -3622,7 +3622,11 @@
         case 'weld': case '용접': await ensure(); return { text: await weld(o) };
         case 'datum': case '데이텀': await ensure(); return { text: await datum(o) };
         case 'leader': case '지시선': await ensure(); return { text: await leader(o) };
-        case 'text': case '글': { await ensure(); const qm = /"([^"]*)"/.exec(o.raw || ''), s = need1(qm ? qm[1] : (o.pos.join(' ') || o.kv.s), T('글', 'text')); return { text: engOk(await go({ c: 'text', p: ptv(need1(o.kv.at, 'at:x,y'), 'at'), s, h: o.kv.h != null ? numv(o.kv.h, 'h') * K() : undefined }), 'text') }; }
+        case 'text': case '글': { await ensure(); const qm = /"([^"]*)"/.exec(o.raw || '');
+          // 12/31: 「draft text 50,10 "글"」 처럼 자리를 앞에 주면 at: 이 없다고 멈추던 것 → 따옴표 밖 x,y 를 자리로
+          if (qm) (qm[1].match(/[^\s:=]+(?=[:=])/g) || []).forEach(k => void o.kv[k.toLowerCase()]);   // 따옴표 안 「주의:」 는 값 이름이 아님
+          const posAt = ((o.raw || '').replace(/"[^"]*"/g, ' ').match(/(?:^|\s)(-?[\d.]+,-?[\d.]+)(?=\s|$)/) || [])[1];
+          const s = need1(qm ? qm[1] : (o.pos.filter(q => q !== posAt).join(' ') || o.kv.s), T('글', 'text')); return { text: engOk(await go({ c: 'text', p: ptv(need1(o.kv.at || posAt, 'at:x,y'), 'at'), s, h: o.kv.h != null ? numv(o.kv.h, 'h') * K() : undefined }), 'text') }; }
         case 'frame': case '틀': case '표제란': return { text: await frame(o) };
         case 'sheet': case '시트': { await ensure(); const a = (o.pos.shift() || '').toLowerCase();
           if (a === 'add' || a === '추가' || a === 'new' || a === '새') { const sh = D.sheet || {}; const r = await go({ c: 'sheet_add', paper: sh.paper || PREF.paper || 'A3', landscape: sh.landscape !== false, third: sh.third !== false, title: { title: o.pos.join(' ') || 'Drawing' } }); engOk(r, 'sheet_add'); if (o.pos.length) await go({ c: 'sheet_ren', i: D.page || 0, name: o.pos.join(' ') }); return { text: list() }; }
