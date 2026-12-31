@@ -53,12 +53,13 @@
     if (workerOk()) { try { if (await startWorker(gpuOk)) return; } catch (e) { console.warn('엔진 일꾼을 켜지 못해 화면 스레드에서 켭니다', e); } }
     await startMain(mod);
   };
-  const VER = '233.164';  // V233.164 엔진 다시 빌드(4화면 보기 quad) · 앞: V233.130 엔진 다시 빌드(트리 이름 바꾸기 rename·맨 위 새 문서 + V233.122 사진 깔기 평면) — 옛 wasm 캐시를 쓰지 않게
+  const VER = '233.168';  // V233.168 일꾼 ack(엔진 계산 중 알기) · 앞: V233.164 V233.164 엔진 다시 빌드(4화면 보기 quad) · 앞: V233.130 엔진 다시 빌드(트리 이름 바꾸기 rename·맨 위 새 문서 + V233.122 사진 깔기 평면) — 옛 wasm 캐시를 쓰지 않게
   const noWorker = () => { try { return localStorage.getItem('swcad.noworker') === '1'; } catch (e) { return false; } };
   const workerOk = () => !noWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.transferControlToOffscreen);
   const isolated = () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function';
   window.SWWEB.cores = navigator.hardwareConcurrency || 1;
   // 엔진 일꾼 켜기. 켜지기 전에 실패하면 false (새 캔버스로 화면 스레드판을 켠다)
+  let SENT = 0, ACK = 0;
   const startWorker = gpuOk => new Promise(done => {
     const mod = isolated() ? 'cadpro_mt' : (gpuOk ? 'cadpro' : 'cadpro_gl'), t0 = performance.now();
     window.SWWEB.mod = mod;
@@ -72,10 +73,12 @@
     w.onmessage = e => {
       const m = e.data || {};
       if (m.t === 'out') { m.s.split('\u0001').forEach(run); return; }
+      if (m.t === 'ack') { ACK += m.n; return; }
       if (m.t === 'ready') {
         settled = true; app = { worker: w };
-        window.ipc.postMessage = s => w.postMessage({ t: 'ipc', s });
-        while (q.length) w.postMessage({ t: 'ipc', s: q.shift() });
+        window.ipc.postMessage = s => { SENT++; w.postMessage({ t: 'ipc', s }); };
+        while (q.length) { SENT++; w.postMessage({ t: 'ipc', s: q.shift() }); }
+        window.SWWEB.pending = () => Math.max(0, SENT - ACK);   // 12/31: 일꾼이 아직 처리하지 않은 엔진 명령 수(0 = 한가함)
         Object.assign(window.SWWEB, { ready: true, backend: m.backend, ms: performance.now() - t0, worker: true, threads: m.threads || 1, mt: !!m.mt });
         done(true); return;
       }

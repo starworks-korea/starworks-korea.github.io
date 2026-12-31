@@ -130,6 +130,11 @@
     SW.defCommand('asm', '조립', 'list|faces|insert|move|rotate|snap|coincide|contact|offset|angle|quick|fix|unfix|cons|setcon|delcon|update|hide|show|measure|check|explode …',
       ['조립을 글로 (마우스 없이): 넣기 → 옮기기 → 구속 → 확인. 면 = <부품>:top|bottom|left|right|front|back|xy|cyl|face12. 예) asm move Part2 z:50; asm contact Part1:top Part2:bottom; asm cons',
         'Assembly by text (no mouse): insert → move → constrain → check. Face = <comp>:top|bottom|left|right|front|back|xy|cyl|face12. e.g. asm move Part2 z:50; asm contact Part1:top Part2:bottom; asm cons'], async o => {
+      // 12/31: 「Part1:top」 은 공용 글 읽기가 key:value(part1=top)로 먹어 P 에서 빠졌음(도움말 예 asm contact Part1:top Part2:bottom 이 안 됨, Part1.1:top 만 됨).
+      //        값이 면 이름이면 원래 자리 그대로 부품:면 으로 되돌림
+      const FACEV = /^(top|bottom|left|right|front|back|[xyz](max|min)|xy|yz|zx|cyl\d*|face\d+|near=.*)$/i, KV = /^([A-Za-z_가-힣][A-Za-z0-9_가-힣]*)(?:=|:(?![\\/]))(.*)$/;
+      const pos = []; ((o.raw || '').trim().match(/"[^"]*"|\S+/g) || []).slice(1).forEach(t => { t = t.replace(/^"|"$/g, ''); const m = KV.exec(t); if (!m) pos.push(t); else if (FACEV.test(m[2])) { pos.push(t); void o.kv[m[1].toLowerCase()]; /* 읽어 두어 「모르는 값 이름」으로 안 잡히게 */ } });
+      if (o.raw) o.pos = pos;
       const sub0 = String(o.pos[0] || 'list').toLowerCase(); const P = o.pos.slice(1);
       const r = await body(sub0, P, o); if (r && r.text !== undefined && !/^(list|ls|목록|faces|면|cons|constraints|구속|measure|재기|check|확인)$/.test(sub0) && !(/^(explode|분해)$/.test(sub0) && /^(list|목록)$/i.test(P[0] || ''))) r.keep = true; return r;
     });

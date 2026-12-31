@@ -74,7 +74,8 @@
   def('export', '내보내기', '3mf|stl|stp|stpz|native [부품 …] [own]', ['지금 문서를 3MF·STL·STEP·자체 파일로 저장(조립은 부품 이름으로 골라서)', 'Save the document as 3MF / STL / STEP / native (in a Product, name components to save only those)'], async o => {
     const f = String(o.pos[0] || '').toLowerCase().replace(/^\./, '').replace(/^step$/, 'stp');
     if (!/^(3mf|stl|stp|stpz|native)$/.test(f)) throw new Error(T('export 3mf|stl|stp|stpz|native — 예: export 3mf, (조립) export 3mf Part2.1 own', 'export 3mf|stl|stp|stpz|native — e.g. export 3mf, (Product) export 3mf Part2.1 own'));
-    if (f === 'native') { SW.saveNative(); } else if (isProd()) {
+    if (f === 'native') { if (window.SWProj && SWProj.saveNative) return SWProj.saveNative({ pack: true });   // 12/31: 조립에서 export native 가 저장 관리 창만 띄우고 답은 지난 글(파일 안 나옴) → 창 없이 한 파일(부품 포함)
+      SW.saveNative(); } else if (isProd()) {
       const names = o.pos.slice(1).filter(p => !/^own$/i.test(p)); const ids = names.map(compId);
       SW.send(Object.assign({ t: 'asm', op: 'exportSel', ext: f }, ids.length ? { ids, own: flag(o, 'own') } : {}));
     } else SW.send({ t: 'save', ext: f });
@@ -529,6 +530,8 @@
     if (un.length) { await settle(150, 3000); const did = [...names()].filter(n => !before.has(n) && !/^(연속선|Chain)/.test(n));
       return { ok: false, msg: T(`${o.verb}: 모르는 값 이름 ${un.map(k => '"' + k + '"').join(', ')} — 쓰지 않았습니다${did.length ? ' (그 값 없이 ' + did.join(', ') + ' 을(를) 만들었으니 undo 후 고쳐서 다시)' : ''}. 값 이름은 help ${o.verb}`,
         `${o.verb}: unknown value name ${un.map(k => '"' + k + '"').join(', ')} — not used${did.length ? ' (' + did.join(', ') + ' was made without it: undo, fix and run again)' : ''}. See help ${o.verb}`), created: did, line }; }
+    // 12/31: 엔진(일꾼)이 아직 계산 중이면(무거운 필렛·대칭·불리언) 끝날 때까지 기다린 뒤 답 — 전에는 0.5초 만에 「했습니다」 하고, 다음 명령이 앞 명령의 답을 받았음
+    if (window.SWWEB && SWWEB.pending) { const tw = performance.now(); while (SWWEB.pending() > 0 && performance.now() - tw < lim) await sleep(40); }
     if (r && r.text !== undefined) return { ok: true, msg: r.text, line, read: !r.keep };   // keep: 글을 돌려주지만 모델을 바꾼 명령(asm move 등) → 매크로·.swcad 에 기록
     await settle(150, 3000);
     const created = [...names()].filter(n => !before.has(n) && !/^(연속선|Chain)/.test(n));

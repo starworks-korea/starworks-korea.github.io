@@ -3293,6 +3293,8 @@
       const nm = o.kv.doc || o.kv.src; if (nm) { s = srcs.find(x => low(x.name) === low(nm)); if (!s) fail(T(`3D 문서 "${nm}" 가 없습니다 — draft sources 로 보세요`, `no 3D document "${nm}" — see draft sources`)); }
       else { const j = o.pos.findIndex(p => srcs.some(x => low(x.name) === low(p))); if (j >= 0) { const p = o.pos.splice(j, 1)[0]; s = srcs.find(x => low(x.name) === low(p)); } }
       s = s || srcs.find(x => x.i === SRC.last) || srcs[srcs.length - 1];
+      // 12/31: draft front Part2 처럼 조립 안 부품 이름만 쓰면(그 부품이 따로 열린 문서가 아니면) 조립 전체를 그리던 것 → 그 부품만(scope)
+      if (!o.kv.scope && !o.kv.doc && !o.kv.src) { const j = o.pos.findIndex(p => (s.parts || []).some(q => low(q[1]) === low(p) || low(String(q[1]).replace(/\.\d+$/, '')) === low(p))); if (j >= 0) o.kv.scope = (s.parts.find(q => low(q[1]) === low(o.pos[j])) || s.parts.find(q => low(String(q[1]).replace(/\.\d+$/, '')) === low(o.pos[j])))[1], o.pos.splice(j, 1); }
       let scope = null; if (o.kv.scope) { const p = (s.parts || []).find(q => low(q[1]) === low(o.kv.scope)); if (!p) fail(T(`범위 "${o.kv.scope}" 가 ${s.name} 에 없습니다 (있는 것: ${(s.parts || []).map(q => q[1]).join(', ') || '없음'})`, `scope "${o.kv.scope}" not in ${s.name}`)); scope = p[0]; }
       return { s, scope };
     }
