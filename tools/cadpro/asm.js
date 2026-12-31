@@ -251,7 +251,13 @@
   // 부품을 고르면 그 부품이 든 줄들을 펼치고 붉은 글씨로, 고른 줄이 보이게 굴림 (같은 말씀 "어느 트리에 있는지")
   const seenProd = new Set(); let pathKey = '', pathIds = new Set(), pathScroll = false;
   let foldMsg = '';
+  // 12/31: Multi Instantiation·여러 부품 넣기처럼 한 번에 부품이 2개 넘게 새로 생기면 새 부품 줄은 닫힌 채로(147부품이 부품 속 평면·피처까지 다 펼쳐져 1,000줄 넘던 것)
+  const seenInst = new Map();
+  const foldNewInst = (t, nm) => { const known = seenInst.get(nm), now = new Set(), fresh = [];
+    const walk = n => (n.c || []).forEach(k => { if (k.k === 'inst' || k.k === 'grp') { now.add(k.id); if (known && !known.has(k.id) && (k.c || []).length) fresh.push(k.id); } walk(k); }); walk(t);
+    seenInst.set(nm, now); if (fresh.length > 1) fresh.forEach(id => { S.closed[id] = true; }); };
   const treeFold = () => { const t = A.tree; if (!t || t.k !== 'prod' || inCtx()) return; const nm = (N && N.docs && N.docs[N.active]) || t.label, m = (N && N.msg) || '';
+    foldNewInst(t, nm);
     // 파일에서 막 연 조립(열기 알림이 새로 뜸)이거나, 처음 보는 조립에 부품이 여럿이면
     const justOpened = /^(열기|읽|불러|Open)/.test(m) && m + '|' + nm !== foldMsg, fresh = !seenProd.has(nm) && (A.comps || []).length > 1;
     seenProd.add(nm); if (!justOpened && !fresh) return; foldMsg = m + '|' + nm;
