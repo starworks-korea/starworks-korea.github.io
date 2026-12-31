@@ -95,7 +95,10 @@
     if (v === 'next' || v === '다음') T2.cycle(); else if (/^(auto|자동|[1234])$/.test(v)) T2.set(v === '자동' ? 'auto' : v); else throw new Error(T('아이콘줄수: auto·1·2·3·4·next 중 하나', 'iconcols: one of auto, 1, 2, 3, 4, next'));
     if (window.SWLang && SWLang.tbcPaint) SWLang.tbcPaint(); return { text: T(`아이콘 줄 수: ${T2.get() === 'auto' ? '자동' : T2.get()} (지금 ${T2.cols()}줄)`, `Icon columns: ${T2.get()} (now ${T2.cols()})`) }; });
   def('wire', '선', '', ['와이어프레임', 'Wireframe'], () => SW.cmd('SetDisplayMode', 'Wireframe'));
-  def('workbench', '작업대', 'part|gsd|assembly|drafting', ['작업대 바꾸기', 'Switch workbench'], o => { const k = (o.pos[0] || '').toLowerCase(); const m = { part: 'pd', partdesign: 'pd', gsd: 'gsd', assembly: 'asm', asm: 'asm', drafting: 'drw', drawing: 'drw' }[k]; if (!m) throw new Error('workbench: part | gsd | assembly | drafting'); window.setWB(m); });
+  def('workbench', '작업대', 'part|gsd|assembly|drafting', ['작업대 바꾸기', 'Switch workbench'], o => { const k = (o.pos[0] || '').toLowerCase(); const m = { part: 'pd', partdesign: 'pd', gsd: 'gsd', assembly: 'asm', asm: 'asm', drafting: 'drw', drawing: 'drw' }[k]; if (!m) throw new Error('workbench: part | gsd | assembly | drafting');
+    { const N = SW.state() || {}, K = N.docKinds || [], pi = K.indexOf('prod'); if ((m === 'pd' || m === 'gsd') && K[N.active] === 'drw') { const D = (N.docs || []).filter((d, i) => K[i] !== 'drw'); throw new Error(T(`workbench: 도면(${N.docs[N.active]}) 문서에서는 Drafting 만 씁니다 — doc <이름> 으로 Part·Product 문서로 간 뒤 하세요${D.length ? ' (열린 문서: ' + D.join(', ') + ')' : ''}`, `workbench: a Drawing only uses Drafting — switch with doc <name> first`)); }
+    if (m === 'asm' && pi >= 0 && K[N.active] !== 'prod' && !(N.ext && N.ext.asm && N.ext.asm.ctx)) { SW.cmd('ActivateDocument', pi); return { text: T(`문서: ${N.docs[pi]} (열려 있던 조립으로)`, `document: ${N.docs[pi]} (the open assembly)`), keep: true }; } }   // 12/31: 도면에서 workbench assembly 가 Product2 를 새로 만들던 것
+    window.setWB(m); });
 
   def('select', '고르기', '<이름>', ['트리에서 고르기', 'Select a tree item'], o => SW.cmd('SelectFeature', featId(need(o.pos[0], T('이름', 'name')))));
   def('hide', '숨기기', '<이름>', ['감추기/보이기 바꾸기', 'Toggle visibility'], o => SW.cmd('ToggleFeatureVisibility', featId(need(o.pos[0], T('이름', 'name')))));
@@ -134,10 +137,10 @@
     const L = need(firstNum(o, ['length', 'l', '길이'], 'length'), 'length'); if (!(L > 0)) throw new Error(T('pad: 길이는 0보다 커야 합니다', 'pad: length must be > 0'));
     SW.cmd('CommitPad', { length: L, mirrored: flag(o, 'mirrored'), reverse: flag(o, 'reverse') });
   });
-  def('pocket', '포켓', '[Sketch.N] depth=mm [through] [reverse]', ['스케치로 파내기', 'Cut with a sketch'], async o => {
+  def('pocket', '포켓', '[Sketch.N] depth=mm(length=mm 도 됨) [through] [reverse]', ['스케치로 파내기', 'Cut with a sketch'], async o => {
     if (inSketch()) { SW.cmd('ExitSketcher'); await settle(120, 2000); }
     const skn = o.pos.find(p => /^sketch/i.test(p)); const through = flag(o, 'through');
-    const d = through ? 0 : need(firstNum(o, ['depth', 'd', '깊이'], 'depth'), 'depth');
+    const d = through ? 0 : need(firstNum(o, ['depth', 'd', '깊이', 'length', 'l', '길이'], 'depth'), 'depth');
     SW.cmd('ApplyPocket', { sketch: skn ? featId(skn, /^Sketch/i) : null, depth: d, reverse: flag(o, 'reverse'), mirrored: flag(o, 'mirrored'), through });
   });
   def('hole', '구멍', 'd=지름 depth=mm [x=..] [y=..] [four]', ['바디 윗면에 구멍', 'Hole on the active body'], o => {
@@ -157,14 +160,27 @@
   // ---- 어셈블리 (53번, 12/11 대표님 "어셈블리에서도 글로"). Product 문서에서만. 면을 찍어야 하는 구속(Contact·Coincidence·Offset·Angle)은 아직 글로 못 함
   const asmOp = (op, o) => SW.send(Object.assign({ t: 'asm', op }, o || {}));
   const isProd = () => { const s = st(); const k = (s.docKinds || {})[s.active]; return k ? k === 'prod' : /^Product/.test(String((s.tree || {}).label || '')); };
-  const needProd = v => { if (!isProd()) throw new Error(T(`${v}: Product(조립) 문서에서 쓰는 명령입니다 — back 으로 조립으로 돌아가거나 new product`, `${v}: works in a Product (assembly) — use back or new product`)); };
+  const needProd = v => { if (!isProd()) throw new Error(T(`${v}: Product(조립) 문서에서 쓰는 명령입니다 — back(부품 편집 끝)·doc <Product 이름>(다른 문서에서) 또는 new product`, `${v}: works in a Product (assembly) — use back or new product`)); };
   const findComp = nm => { const s = String(nm).toLowerCase(); return find(nm) || flat().find(n => { const m = /^(.*?) \((.*)\)$/.exec(String(n.label)); return m && (m[1].toLowerCase() === s || m[2].toLowerCase() === s); }) || null; };
   const compId = nm => { const n = findComp(nm); if (!n) throw new Error(T(`트리에 "${nm}" 이(가) 없습니다 — tree 로 이름을 확인하세요`, `"${nm}" is not in the tree — use "tree"`)); const id = n.comp != null ? +n.comp : typeof n.id === 'number' ? n.id : +String(n.id).replace(/\D/g, ''); if (!isFinite(id)) throw new Error(T(`"${nm}" 은(는) 부품이 아닙니다`, `"${nm}" is not a component`)); return id; };
   const pickComp = nm => { const id = compId(nm); SW.cmd('SelectFeature', id); asmOp('pickInst', { inst: id }); return id; };
   const compArg = o => need(o.pos[0], T('부품 이름', 'component name'));
   def('newpart', '새부품', '[enter]', ['조립 안에 새 Part (enter = 바로 고치기)', 'New Part inside the Product (enter = edit it now)'], o => { needProd('newpart'); asmOp('newIn', { enter: flag(o, 'enter') || flag(o, '편집') }); });
   def('editpart', '부품편집', '<부품이름>', ['조립 안 부품을 제자리에서 고치기(Part Design)', 'Edit a component in place (Part Design)'], o => { needProd('editpart'); pickComp(compArg(o)); asmOp('enterPart', { wb: 'PartDesign' }); });
-  def('back', '조립으로', '', ['부품 편집을 마치고 조립(Product)으로', 'Return from part editing to the Product'], () => SW.cmd('AsmBack'));
+  def('back', '조립으로', '', ['부품 편집을 마치고 조립(Product)으로', 'Return from part editing to the Product'], () => { const N = SW.state() || {}, K = N.docKinds || [];
+    if (N.ext && N.ext.asm && N.ext.asm.ctx) return SW.cmd('AsmBack');
+    if (K[N.active] === 'prod') return { text: T('이미 조립(Product) 문서입니다', 'already in the Product') };
+    const pi = K.indexOf('prod'); throw new Error(T(`back: 부품 편집 중이 아닙니다(따로 연 ${N.docs[N.active]} 문서) — ${pi >= 0 ? 'doc ' + N.docs[pi] + ' 로 조립 문서로 가세요' : 'new product'}`, `back: not editing a part in place — ${pi >= 0 ? 'use doc ' + N.docs[pi] : 'new product'}`)); });
+  // 12/31 doc: 열린 문서(창 탭) 목록·바꾸기 — 글 명령만으로 Drawing·따로 연 Part 에서 조립으로 돌아갈 길이 없었음
+  def('doc', '문서', '[이름|번호]', ['열린 문서 목록, 이름·번호로 그 문서로', 'List open documents, or switch by name/number'], async o => { const N = SW.state() || {}, D = N.docs || [], K = N.docKinds || [], a = o.pos.join(' ').trim();
+    const ctx = N.ext && N.ext.asm && N.ext.asm.ctx;
+    if (!a) return { text: D.map((d, i) => `${i + 1}. ${d} (${({ prod: 'Product', part: 'Part', drw: 'Drawing' })[K[i]] || K[i] || '?'})${i === N.active ? (ctx ? ' ← 지금(부품 편집 중)' : ' ← 지금') : ''}`).join('\n') || T('열린 문서 없음', 'no documents') };
+    let i = /^\d+$/.test(a) ? +a - 1 : D.findIndex(d => d.toLowerCase() === a.toLowerCase()); if (i < 0) i = D.findIndex(d => d.toLowerCase().startsWith(a.toLowerCase()));
+    if (i < 0 || i >= D.length) throw new Error(T(`doc: "${a}" 문서가 없습니다 — 있는 것: ${D.join(', ')}`, `doc: no document "${a}" — open: ${D.join(', ')}`));
+    if (ctx) { SW.cmd('AsmBack'); await new Promise(ok => setTimeout(ok, 200)); }
+    const M = SW.state() || {}; if (M.active !== i) SW.cmd('ActivateDocument', i);
+    for (let t = 0; t < 40 && (SW.state() || {}).active !== i; t++) await new Promise(ok => setTimeout(ok, 50));
+    return { text: T(`문서: ${D[i]}`, `document: ${D[i]}`), keep: true }; });
   def('fix', '고정', '<부품이름>', ['부품 고정(Fix)', 'Fix a component'], o => { needProd('fix'); pickComp(compArg(o)); SW.cmd('AsmStartCommand', 'Fix'); });
   def('fixtogether', '함께고정', '<부품> <부품> …', ['부품들을 지금 자리 그대로 묶기', 'Fix components together as they are'], o => { needProd('fixtogether'); if (o.pos.length < 2) throw new Error(T('부품을 둘 이상 쓰세요', 'name two or more components')); SW.cmd('AsmFixTogether', o.pos.map(compId)); });
   def('multi', '여러개', '<부품> count=N spacing=mm axis=x|y|z', ['부품을 같은 간격으로 여러 개(Multi Instantiation)', 'Copy a component N times at a spacing'], o => { needProd('multi'); pickComp(compArg(o));

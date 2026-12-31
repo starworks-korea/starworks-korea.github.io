@@ -55,13 +55,13 @@ self.onmessage = async e => {
     let mt = false, threads = 1;
     if (d.mod === 'cadpro_mt') {
       // 여러 스레드판: 모듈을 한 번 컴파일해 계산 스레드들과 같은 공유 메모리로 나눠 쓴다
-      const module = await WebAssembly.compileStreaming(fetch(d.mod + '_bg.wasm?v=' + VER));
+      const module = d.module || await WebAssembly.compileStreaming(fetch(d.mod + '_bg.wasm?v=' + VER));
       const ex = await M({ module_or_path: module });
       const n = d.threads > 0 ? Math.min(32, d.threads) : Math.max(1, Math.min(16, (d.cores || 2) - 1));     // 화면 스레드 몫으로 하나 남김 (localStorage swcad.threads 로 바꿔 볼 수 있음)
       try { mt = !!(await startPool(js, module, ex.memory, n)); } catch (err) { console.error(err); mt = false; }
       threads = M.mt_threads();
     } else {
-      await M({ module_or_path: d.mod + '_bg.wasm?v=' + VER });
+      await M({ module_or_path: d.module || (d.mod + '_bg.wasm?v=' + VER) });   // 12/31: 화면이 컴파일해 넘긴 모듈이 있으면 그것(다시 받지 않음)
     }
     oc = d.canvas;
     app = await M.App.create_offscreen(oc, !!d.gl);

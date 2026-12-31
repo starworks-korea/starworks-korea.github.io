@@ -22,7 +22,7 @@
     const num = (v, what) => { const x = Number(String(v).replace(/mm$|°$|deg$/i, '')); if (!isFinite(x)) throw new Error(T(`${what}: 숫자가 아닙니다 (${v})`, `${what}: not a number (${v})`)); return x; };
     const kvn = (o, ks) => { for (const k of ks) if (o.kv[k] !== undefined) return num(o.kv[k], k); return undefined; };
     const isProd = () => { const s = st(); const k = (s.docKinds || {})[s.active]; return k ? k === 'prod' : A().kind === 'prod' || /^Product/.test(String((s.tree || {}).label || '')); };
-    const needProd = () => { if (!isProd()) throw new Error(T('Product(조립) 문서에서 쓰는 명령입니다 — back(부품 편집 끝) 또는 new product', 'works in a Product (assembly) — use back or new product')); };
+    const needProd = () => { if (!isProd()) throw new Error(T('Product(조립) 문서에서 쓰는 명령입니다 — back(부품 편집 끝)·doc <Product 이름>(다른 문서에서) 또는 new product', 'works in a Product (assembly) — use back, doc <Product> or new product')); };
     let seq = Date.now() % 100000;
     const ask = async (op, o) => { const s = ++seq; asm(op, Object.assign({ seq: s }, o || {}));
       for (let i = 0; i < 120; i++) { await sleep(25); const a = A().ask; if (a && a.seq === s) return a.data; }
@@ -70,6 +70,7 @@
       : f.kind === 'cyl' ? `face${f.face} ${T('원통', 'cylinder')} R${f.r} ${T('축', 'axis')} ${fmt(f.p)}→${fmt(f.d)} ${T('넓이', 'area')} ${f.area}` : `face${f.face} ${T('곡면', 'curved')} ${fmt(f.c)} ${T('넓이', 'area')} ${f.area}`;
     // ---- 구속: 도구를 켜고 면 둘을 차례로 (둘째 면의 부품이 움직임 — CATIA 와 같음)
     const conTool = { coincide: 'Coincidence', coincidence: 'Coincidence', 일치: 'Coincidence', contact: 'Contact', 접촉: 'Contact', offset: 'Offset', 거리: 'Offset', angle: 'Angle', 각도: 'Angle', quick: 'Quick', 빠른구속: 'Quick', snap: 'Snap', 붙이기: 'Snap' };
+    const CONMEMO = new Map();   // 글 명령으로 만든 구속: 종류|면|면 → 구속 번호
     const consList = () => { const o = []; const k = n => { if (!n) return; if (n.k === 'con') o.push(n); (n.c || []).forEach(k); }; k(A().tree); return o; };
     const conText = c => `${c.name}  ${c.ctype}  (${c.who})${c.val != null ? ' = ' + (+c.val).toFixed(3) + (c.unit === 'deg' ? '°' : ' mm') : ''}  ${c.bad ? T('안 맞음', 'NOT met') : T('맞음', 'ok')}`;
     const pickTwo = async (tool, a, b) => {
@@ -171,7 +172,10 @@
         const c2 = (await comps()).find(x => x.id === c.id) || c; return { text: `${c2.name} ${T('원점', 'origin')} ${fmt(c2.pos)} ${T('회전', 'rot')} ${fmt(c2.rot)}°` + (respect ? ' · ' + m : '') };
       }
       if (conTool[sub0]) { const tool = conTool[sub0]; if (P.length < 2) throw new Error(T(`asm ${sub0} <부품>:<면> <부품>:<면> — 둘째 면의 부품이 움직입니다`, `asm ${sub0} <comp>:<face> <comp>:<face> — the second one moves`));
-        const r = await pickTwo(tool, P[0], P[1]); return { text: await after(tool, r, o) }; }
+        // 12/31: 같은 두 면에 같은 구속을 또 주면 겹쳐 생기던 것(Surface contact.2·.3) → 있던 것을 알려 주고 새로 만들지 않음. value 가 다르면 asm setcon
+        const ck = [tool, ...[P[0], P[1]].map(x => String(x).toLowerCase().replace(/\.1(?=:|$)/, '')).sort()].join('|'), had = CONMEMO.get(ck), L0 = consList();
+        if (had != null) { const c = L0.find(x => x.con === had); if (c) return { text: T(`${c.name} 이(가) 이미 같은 두 면에 있습니다 — 새로 만들지 않았습니다(값 바꾸기: asm setcon "${c.name}" value:…, 지우기: asm delcon "${c.name}")`, `${c.name} already joins these faces — not added again (asm setcon / delcon)`) }; }
+        const r = await pickTwo(tool, P[0], P[1]); const txt = await after(tool, r, o); const nw = consList().find(x => !L0.some(y => y.con === x.con) && x.ctype !== 'Fix'); if (nw) CONMEMO.set(ck, nw.con); return { text: txt }; }
       if (sub0 === 'fix' || sub0 === '고정') { const c = await findComp(P[0]); if (c.fixed) return { text: T(`${c.name} 은(는) 이미 고정입니다`, `${c.name} is already fixed`) };
         SW.cmd('SelectFeature', c.id); await settle(1000); SW.cmd('AsmStartCommand', 'Fix'); await settle(1500); if (A().cmd) { asm('facePick', { inst: c.id, face: REF0 }); await settle(2000); }
         const c2 = (await comps()).find(x => x.id === c.id); if (!c2 || !c2.fixed) throw new Error(msg() || T('고정하지 못했습니다', 'could not fix')); return { text: T(`${c.name} 고정`, `${c.name} fixed`) }; }
