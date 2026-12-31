@@ -128,7 +128,7 @@
       throw new Error(T('asm explode [coef:1.2] [name:<이름>] | new <이름> [empty] | list | on <이름> | off | auto | coef <배율> | lines on|off | move <부품> x: y: z: | move <부품> along:mm | reset <부품> | rename <이름> <새> | delete <이름>',
         'asm explode [coef:1.2] [name:<n>] | new <n> [empty] | list | on <n> | off | auto | coef <k> | lines on|off | move <part> x: y: z: | move <part> along:mm | reset <part> | rename <n> <new> | delete <n>'));
     };
-    const USE = 'asm list | faces <부품> | insert file|url:<주소>|<열린 Part> | move <부품> [x:] [y:] [z:] [to] [respect] | rotate <부품> axis:x|y|z angle:<도> | snap <면> <면> | coincide|contact|offset|angle|quick <면> <면> [value:] | fix|unfix <부품> | cons | setcon <구속> value: | delcon <구속> | update | hide|show <부품>|all | measure <면> <면> | check | explode [list|on|off|auto|coef|lines|move|reset|rename|delete]';
+    const USE = 'asm list | faces <부품> | insert file|url:<주소>|<열린 Part> | delete <부품> | move <부품> [x:] [y:] [z:] [to] [respect] | rotate <부품> axis:x|y|z angle:<도> | snap <면> <면> | coincide|contact|offset|angle|quick <면> <면> [value:] | fix|unfix <부품> | cons | setcon <구속> value: | delcon <구속> | update | hide|show <부품>|all | measure <면> <면> | check | explode [list|on|off|auto|coef|lines|move|reset|rename|delete]';
 
     SW.defCommand('asm', '조립', 'list|faces|insert|move|rotate|snap|coincide|contact|offset|angle|quick|fix|unfix|cons|setcon|delcon|update|hide|show|measure|check|explode …',
       ['조립을 글로 (마우스 없이): 넣기 → 옮기기 → 구속 → 확인. 면 = <부품>:top|bottom|left|right|front|back|xy|cyl|face12. 예) asm move Part2 z:50; asm contact Part1:top Part2:bottom; asm cons',
@@ -181,6 +181,10 @@
       if (sub0 === 'fix' || sub0 === '고정') { const c = await findComp(P[0]); if (c.fixed) return { text: T(`${c.name} 은(는) 이미 고정입니다`, `${c.name} is already fixed`) };
         SW.cmd('SelectFeature', c.id); await settle(1000); SW.cmd('AsmStartCommand', 'Fix'); await settle(1500); if (A().cmd) { asm('facePick', { inst: c.id, face: REF0 }); await settle(2000); }
         const c2 = (await comps()).find(x => x.id === c.id); if (!c2 || !c2.fixed) throw new Error(msg() || T('고정하지 못했습니다', 'could not fix')); return { text: T(`${c.name} 고정`, `${c.name} fixed`) }; }
+      if (sub0 === 'delete' || sub0 === 'remove' || sub0 === 'del' || sub0 === '지우기') {   // 12/31: 글로 부품을 뺄 길이 없었음(delete Part1.2 는 트리 이름이 달라 못 찾음)
+        if (!P[0]) throw new Error(T('asm delete <부품> (예 Part1.2)', 'asm delete <component>')); const c = await findComp(P[0]); const n0 = (await comps()).length; SW.cmd('DeleteFeature', c.id); await settle(2000);
+        if ((await comps()).some(x => x.id === c.id)) throw new Error(msg() || T(`${c.name} 을(를) 지우지 못했습니다`, `could not delete ${c.name}`));
+        return { text: T(`${c.name} 지움 (부품 ${n0} → ${(await comps()).length}개, 되돌리기 undo)`, `${c.name} deleted (undo to restore)`) }; }
       if (sub0 === 'unfix' || sub0 === '고정풀기') { const c = await findComp(P[0]); const k = consList().find(x => x.ctype === 'Fix' && (x.comps || []).includes(c.id)); if (!k) return { text: T(`${c.name} 은(는) 고정이 아닙니다`, `${c.name} is not fixed`) };
         SW.cmd('AsmDeleteConstraint', k.con); await settle(2000); return { text: T(`${c.name} 고정 풂 (${k.name} 지움)`, `${c.name} unfixed`) }; }
       const conBy = nm => { const s = String(nm || '').toLowerCase(); const L = consList(); const c = L.find(x => String(x.name).toLowerCase() === s || String(x.con) === s.replace(/\D/g, '') && /^\d+$/.test(s)); if (!c) throw new Error(T(`구속 "${nm}" 이(가) 없습니다 — asm cons`, `no constraint "${nm}" — asm cons`)); return c; };
