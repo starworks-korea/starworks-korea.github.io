@@ -94,8 +94,12 @@ async function saveNative(o) {
   if (prod && !o.pack) items = rows.filter(r => r.kind === 'prod' || /^(new|modified|saved)$/.test(r.state)).map(r => r === main ? { name: r.name, file } : { name: r.name });
   else items = [{ name: main.name, file }];
   const skipped = rows.filter(r => !items.some(i => i.name === r.name) && !(o.pack && prod)).map(r => `${r.name} (${r.state})`);
-  const got = await capture(() => SW.send(Object.assign({ t: 'asm', op: 'saveDocs', items }, o.pack ? { pack: true, single: true } : {})), 30000);
+  // 12/31: 해석 조건(.Analysis_SW)·로봇 셀 같은 곁들이 파일도 함께 — 전에는 file save·export native 가 Product·Part 만 써서 다시 열면 소재·구속·하중이 없었음(저장 관리 창 Ctrl+S 는 썼음)
+  let extras = []; if (prod && window.swAsmFiles && swAsmFiles.extraFiles) { try { extras = await swAsmFiles.extraFiles(prod.name, file.replace(/\.Product_SW$/i, '')) || []; } catch (e) { extras = []; } }
+  const got = await capture(() => SW.send(Object.assign({ t: 'asm', op: 'saveDocs', items }, o.pack ? { pack: true, single: true } : {}, o.pack && extras.length ? { extras } : {})), 30000);
   if (!got.length) throw new Error(msg() || T('엔진이 파일을 내놓지 않았습니다', 'the engine produced no file'));
+  if (!o.pack) extras.forEach(x => { try { got.push({ name: x.file, u8: Uint8Array.from(atob(x.b64), c => c.charCodeAt(0)) }); } catch (e) {} });
+  if (extras.length) try { swAsmFiles.markSaved && swAsmFiles.markSaved(prod.name); } catch (e) {}
   const out = await putFiles(got);
   out.forEach(p => { const nm = p.path.split('/').pop(); const r = rows.find(x => nm.replace(/\.(part|product)_sw$/i, '').toLowerCase() === String((items.find(i => i.name === x.name) || {}).file || x.file || x.name).replace(/\.(part|product)_sw$/i, '').toLowerCase()); if (r) SAVED.set(r.name, p.path); });
   return { text: T('저장했습니다:\n', 'Saved:\n') + out.map(p => `  ${p.path}  ${kb(p.size)}`).join('\n') + (skipped.length ? T('\n(저장 안 함: ', '\n(not saved: ') + skipped.join(', ') + ')' : '') + (root() ? '' : T('\n(작업 폴더 없음 → 결과 폴더·내려받기)', '\n(no work folder → results folder / downloads)')) };
