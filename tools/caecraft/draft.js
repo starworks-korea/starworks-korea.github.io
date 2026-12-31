@@ -3216,7 +3216,8 @@
     async function dim(o) {
       const sub = (o.pos[0] || '').toLowerCase();
       if (sub === 'auto' || sub === '자동') { o.pos.shift(); const r = await go({ c: 'gen_dims' }); return engOk(r, 'gen_dims'); }
-      const vi = takeView(o), g = geom(vi), out = [];
+      const explicitV = o.kv.view != null || o.pos.some(q => findView(q) >= 0);
+      let vi = takeView(o), g = geom(vi); const out = [];
       const kind = (o.pos[0] || '').toLowerCase();
       if (/^(overall|전체|size)$/.test(kind)) {
         o.pos.shift(); const both = !flag(o, 'width') && !flag(o, 'height');
@@ -3228,7 +3229,8 @@
         o.pos.shift(); const dia = /^(dia|지름)$/.test(kind);
         const what = (o.pos[0] || (dia ? 'all' : '')).toLowerCase();
         if (what === 'all' || what === '모두') {   // 지름이 다른 원마다 하나 (같은 지름은 엔진이 N×Ø 로 셈)
-          const list = (dia ? g.C : g.A).filter(c => !c.hid), seen = [];
+          let list = (dia ? g.C : g.A).filter(c => !c.hid); const seen = [];
+          if (!list.length && !explicitV) { for (let j = 0; j < views().length; j++) { if (j === vi || views()[j].name === '등각도') continue; const gj = geom(j), lj = (dia ? gj.C : gj.A).filter(c => !c.hid); if (lj.length) { vi = j; g = gj; list = lj; lastV = j; break; } } }   // 12/31: 뷰를 안 주면 원이 보이는 뷰에(정면도엔 구멍이 안 보여 「원이 없습니다」)
           list.forEach(c => { if (!seen.some(s => Math.abs(s.r - c.r) < 1e-3)) seen.push(c); });
           if (!seen.length) fail(T(`${g.w.name} 에 ${dia ? '원' : '호'}이 없습니다`, `no ${dia ? 'circles' : 'arcs'} in ${g.w.name}`));
           for (const c of seen) out.push(await dimRound(geom(vi), c, dia, o));
@@ -3315,7 +3317,9 @@
       lastV = views().length - 1; V.fit = true;
       if (!o.kv.at && box0) { const w = views()[lastV].r, d = [box0[2] + 20 * K() - w[0], box0[3] - w[3]]; await go({ c: 'vmove', v: lastV, d, n: D.n }); }   // 놓인 뷰들 오른쪽, 위 끝 맞춤
       let msg = r.msg; if (o.kv.scale) msg += ' · ' + (await scaleView(lastV, o.kv.scale));
-      return msg + ' → ' + vinfo(lastV);
+      const out = msg + ' → ' + vinfo(lastV);
+      if (ax.iso) { const fi = views().findIndex(w => w.ax && w.kind === 0 && w.name !== '등각도'); if (fi >= 0 && fi !== lastV) lastV = fi; }   // 12/31: 등각도를 넣은 뒤 뷰를 안 준 draft dim·centerline 이 등각도에 붙던 것 → 정면도로
+      return out;
     }
     async function proj(o) {
       await ensure();
@@ -3619,8 +3623,9 @@
         case 'text': case '글': { await ensure(); const qm = /"([^"]*)"/.exec(o.raw || ''), s = need1(qm ? qm[1] : (o.pos.join(' ') || o.kv.s), T('글', 'text')); return { text: engOk(await go({ c: 'text', p: ptv(need1(o.kv.at, 'at:x,y'), 'at'), s, h: o.kv.h != null ? numv(o.kv.h, 'h') * K() : undefined }), 'text') }; }
         case 'frame': case '틀': case '표제란': return { text: await frame(o) };
         case 'sheet': case '시트': { await ensure(); const a = (o.pos.shift() || '').toLowerCase();
-          if (a === 'add' || a === '추가') { const sh = D.sheet || {}; const r = await go({ c: 'sheet_add', paper: sh.paper || PREF.paper || 'A3', landscape: sh.landscape !== false, third: sh.third !== false, title: { title: o.pos.join(' ') || 'Drawing' } }); engOk(r, 'sheet_add'); if (o.pos.length) await go({ c: 'sheet_ren', i: D.page || 0, name: o.pos.join(' ') }); return { text: list() }; }
+          if (a === 'add' || a === '추가' || a === 'new' || a === '새') { const sh = D.sheet || {}; const r = await go({ c: 'sheet_add', paper: sh.paper || PREF.paper || 'A3', landscape: sh.landscape !== false, third: sh.third !== false, title: { title: o.pos.join(' ') || 'Drawing' } }); engOk(r, 'sheet_add'); if (o.pos.length) await go({ c: 'sheet_ren', i: D.page || 0, name: o.pos.join(' ') }); return { text: list() }; }
           if (a === 'go' || a === '열기') { const i = (+o.pos[0] || 1) - 1; await go({ c: 'sheet_go', i }); lastV = null; return { text: list() }; }
+          if (a && a !== 'list' && a !== '목록') fail(T(`draft sheet ${a}: 모르는 말 — draft sheet add [이름] | go <번호> | list`, `draft sheet ${a}: unknown — draft sheet add [name] | go <n> | list`));
           return { text: list() }; }
         case 'update': case '갱신': await ensure(); return { text: engOk(await go({ c: 'update' }, 60000), 'update') };
         case 'undo': case '되돌리기': await ensure(); return { text: engOk(await go({ c: 'undo' }), 'undo') };
