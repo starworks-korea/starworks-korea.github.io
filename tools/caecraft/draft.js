@@ -3597,6 +3597,8 @@
         case 'exploded': case 'explode': case '분해도': return { text: await exploded(o) };
         case 'scene': case '장면': return { text: await sceneView(o) };
         case 'proj': case 'projection': case '투영': return { text: await proj(o) };
+        case 'top': case 'bottom': case 'left': case 'right': case '평면': case '윗면': case '우측': case '좌측': { await ensure(); if (o.kv.of == null && o.kv.view == null && !o.pos.some(q => findView(q) >= 0)) { const fi = views().findIndex(w => w.ax && w.kind === 0); if (fi >= 0) o.kv.view = 'V' + (fi + 1); } }   // 부모를 안 주면 정면도에서(마지막 뷰가 아니라)
+          o.pos.unshift({ 평면: 'top', 윗면: 'top', 우측: 'right', 좌측: 'left' }[sub] || sub); return { text: await proj(o) };   // 12/31: draft front 처럼 draft top·right 로도 투영도(전에는 「모르는 하위 명령」)
         case 'section': case '단면': return { text: await section(o) };
         case 'detail': case '상세': return { text: await detail(o) };
         case 'scale': case '척도': { await ensure(); const vi = takeView(o); return { text: (await scaleView(vi, need1(o.kv.scale || o.pos[0], T('척도 (예 2:1)', 'scale (e.g. 2:1)')))) + ' → ' + vinfo(vi) }; }

@@ -53,7 +53,7 @@
     if (workerOk()) { try { if (await startWorker(gpuOk)) return; } catch (e) { console.warn('엔진 일꾼을 켜지 못해 화면 스레드에서 켭니다', e); } }
     await startMain(mod);
   };
-  const VER = '233.168';  // V233.168 일꾼 ack(엔진 계산 중 알기) · 앞: V233.164 V233.164 엔진 다시 빌드(4화면 보기 quad) · 앞: V233.130 엔진 다시 빌드(트리 이름 바꾸기 rename·맨 위 새 문서 + V233.122 사진 깔기 평면) — 옛 wasm 캐시를 쓰지 않게
+  const VER = '233.171';  // V233.171 화면이 컴파일한 wasm 을 일꾼에 넘김(두 번 받지 않음) · V233.168 일꾼 ack(엔진 계산 중 알기) · 앞: V233.164 V233.164 엔진 다시 빌드(4화면 보기 quad) · 앞: V233.130 엔진 다시 빌드(트리 이름 바꾸기 rename·맨 위 새 문서 + V233.122 사진 깔기 평면) — 옛 wasm 캐시를 쓰지 않게
   const noWorker = () => { try { return localStorage.getItem('swcad.noworker') === '1'; } catch (e) { return false; } };
   const workerOk = () => !noWorker() && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!(window.HTMLCanvasElement && HTMLCanvasElement.prototype.transferControlToOffscreen);
   const isolated = () => self.crossOriginIsolated === true && typeof SharedArrayBuffer === 'function';
@@ -84,7 +84,10 @@
       }
       if (m.t === 'fail') { if (!m.started && !settled) return giveUp(m.m); panicText = m.m || panicText; fail(m.m); }
     };
-    w.postMessage({ t: 'start', mod, v: VER, gl: glOnly() || !gpuOk, canvas: off, cores: window.SWWEB.cores, threads: (() => { try { return +localStorage.getItem('swcad.threads') || 0; } catch (e) { return 0; } })() }, [off]);
+    // 12/31: 화면이 미리 받아 둔(preload) wasm 을 여기서 컴파일해 일꾼에 넘김 — 전에는 일꾼이 같은 6.7 MB 를 한 번 더 받았음(서버 기록 2번, 「preload 를 안 씀」 경고)
+    const pre = WebAssembly.compileStreaming(fetch(mod + '_bg.wasm?v=' + VER)).catch(() => null);
+    pre.then(module => { if (settled) return; let sent = false; if (module) try { w.postMessage({ t: 'start', module, mod, v: VER, gl: glOnly() || !gpuOk, canvas: off, cores: window.SWWEB.cores, threads: (() => { try { return +localStorage.getItem('swcad.threads') || 0; } catch (e) { return 0; } })() }, [off]); sent = true; } catch (e) { sent = false; }
+    if (!sent) w.postMessage({ t: 'start', mod, v: VER, gl: glOnly() || !gpuOk, canvas: off, cores: window.SWWEB.cores, threads: (() => { try { return +localStorage.getItem('swcad.threads') || 0; } catch (e) { return 0; } })() }, [off]); });
     setTimeout(() => { if (!settled) giveUp('90초 안에 켜지지 않음'); }, 90000);
   });
   // B-rep 묶음은 23.6 MB 라 게시판(아티팩트) 한 파일 한도를 넘음 → gzip 으로 묶은 _bg.z.wasm(게시판이 .gz 를 안 받아 .wasm 이름)으로 올리고 여기서 푼다. 서버가 이미 풀어 보냈으면(앞 2바이트가 1f 8b 아님) 그대로. .z.wasm 이 없으면 .wasm
