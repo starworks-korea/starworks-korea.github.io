@@ -1592,6 +1592,7 @@ function compByName(nm) {
 }
 /* 메쉬 명령은 스캔 하나만 있어도 됨: 스캔 역할이 없으면 이름 점수가 가장 스캔다운 부품 */
 async function ensureScan(nm) {
+  standaloneGuard();
   if (!inScan()) scanOn();
   onEngineState(false);
   if (nm) { const c = compByName(nm); if (!c) throw new Error(T(`"${nm}" 부품이 Product 에 없습니다 — scan roles 로 이름을 보십시오`, `No component "${nm}" — see scan roles`)); if (SCC !== c.id) await setRole('scan', c.id); }
@@ -1723,10 +1724,17 @@ async function meshCmd(o) {
   throw new Error(T('scan mesh 다음에: info | holes | fill | clean | box | sphere | keep | rect | flat | plane | block | flatten | align | move | undo | apply | new | reduce | save', 'after scan mesh: info | holes | fill | clean | box | sphere | keep | rect | flat | undo | apply | new | reduce | save'));
 }
 function pjPly2(pos, idx, nv, nt) { return plyOf({ pos, idx, nv, nt }); }
+function standaloneGuard() {
+  // 12/31: 따로 연 STL(Part 문서)에서 scan·mesh 글 명령을 치면 빈 Product2 를 새로 만들고 「스캔 부품이 없습니다」 로 끝났음 → 무엇을 할지 먼저 알림
+    const st0 = window.SW && SW.state ? SW.state() : null, a0 = st0 && st0.ext && st0.ext.asm;
+    if (a0 && a0.kind !== 'prod' && !a0.parent) { const D0 = st0.docs || [], K0 = st0.docKinds || [], nm = (typeof st0.active === 'number' ? D0[st0.active] : st0.active) || 'Part'; const prods = D0.filter((d, i) => K0[i] === 'prod');
+      throw new Error(prods.length ? T(`지금 문서 「${nm}」 는 따로 연 Part 입니다 — 스캔은 Product 안에서: doc ${prods[0]} → asm insert ${nm} → scan …`, `"${nm}" is a stand-alone Part — scans work inside a Product: doc ${prods[0]} → asm insert ${nm} → scan …`) : T(`지금 문서 「${nm}」 는 따로 연 Part 입니다 — new product → asm insert ${nm} → scan …`, `"${nm}" is a stand-alone Part — new product → asm insert ${nm} → scan …`)); }
+}
 async function cmd(o) {
   o = o || {}; o.pos = o.pos || []; o.kv = o.kv || {};
   const sub = String(o.pos[0] || 'help').toLowerCase();
   if (sub === 'help' || sub === '?') return { text: HELP() };
+  if (sub !== 'state') standaloneGuard();
   if (sub === 'state') { onEngineState(false); const v = DEV ? verdict() : null;
     return { text: JSON.stringify({ reference: cname(RC), scan: cname(SCC), ref_mesh: M[0] && { triangles: M[0].nt }, scan_mesh: M[1] && { triangles: M[1].nt, points: M[1].nv, edited: !!CMDQ.dirty }, align: alignJson(), scan_move: M[1] ? moveText() : null, deviation_mm: devText(), verdict: v && !v.none ? { pass: v.pass, abs_mean: r3(v.absMean), tol_mean: v.tolMean, band: v.tolBand, in_band_pct: r2(v.inBand) } : null, range: { min: G.min, max: G.max, steps: G.steps } }) }; }
   if (sub === 'roles') { if (!inScan()) scanOn(); onEngineState(false);
