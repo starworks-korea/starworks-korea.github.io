@@ -111,7 +111,7 @@
     const d = [p[1][0] - p[0][0], p[1][1] - p[0][1]], L = Math.hypot(d[0], d[1]) || 1; return shape('slot', 'slot', [p[0], p[1], [p[1][0] - d[1] / L * r, p[1][1] + d[0] / L * r]]);
   });
   defCommand('axis', '축', 'x,y x,y', ['스케치 축 선(Shaft·Groove 회전축)', 'Sketch axis line (for Shaft/Groove)'], async o => {
-    needSk('axis'); const p = pts(o, 'axis'); if (p.length !== 2) throw ERR('axis: 점 2개', 'axis: 2 points'); skTool('Line'); click(p[0], { axis: true }); click(p[1], { axis: true }); skTool('Select'); return hintOk('axis'); });
+    needSk('axis'); const p = pts(o, 'axis'); if (p.length !== 2) throw ERR('axis: 점 2개', 'axis: 2 points'); skTool('Line'); click(p[0], { axis: true }); click(p[1], { axis: true }); skTool('Select'); const r = await hintOk('axis'); if (/다음 점|next point/i.test(r.text || '')) r.text = T(`축 선 ${p[0].join(',')} → ${p[1].join(',')}`, `axis line ${p[0].join(',')} → ${p[1].join(',')}`); return r; });   // 12/31: 선 도구가 남긴 「다음 점을 찍으세요」를 답으로 돌려주던 것
 
   // ---- 구속·치수
   defCommand('dim', '치수', 'x,y [x,y] [value:mm]  | dim D3 value:mm', ['스케치 치수(선 길이·두 요소 거리·원 지름) 넣고 값 바꾸기, D번호 로 있는 치수 값 고치기', 'Sketch dimension (line length, distance, circle) and set its value; or change dimension D<n>'], async o => {
