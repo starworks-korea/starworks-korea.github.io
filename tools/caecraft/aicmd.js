@@ -160,7 +160,7 @@
   const xyz = (v, what) => { const m = /^(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)$/.exec(String(v || '')); if (!m) throw new Error(T(`${what}: x,y,z 꼴로 쓰세요 (예 10,20,30)`, `${what}: write x,y,z (e.g. 10,20,30)`)); return [+m[1], +m[2], +m[3]]; };
   def('point', '점', 'x,y,z | (스케치 안) x,y [fix]', ['3D 점(GSD), 스케치 안에서는 스케치 점', '3D point (GSD); inside a sketch, a sketch point'], o => { if (inSketch() && window.SWModelCmd && /^-?[\d.]+,-?[\d.]+$/.test(o.pos[0] || '')) return SWModelCmd.skPoint(pt(o.pos[0], 'point'), flag(o, 'fix')); const p = xyz(o.pos[0], 'point'); gsd('GsdPoint', { type: 0, x: p[0], y: p[1], z: p[2] }); });
   def('line3d', '선3d', 'Point.A Point.B', ['두 점을 잇는 3D 선(GSD)', '3D line through two points (GSD)'], o => gsd('GsdLine', { type: 0, i1: featId(need(o.pos[0], T('첫 점', 'point 1'))), i2: featId(need(o.pos[1], T('둘째 점', 'point 2'))), start: 0, end: 0 }));
-  def('plane', '평면', 'xy|yz|zx|Plane.N offset=mm', ['띄운 평면(GSD)', 'Offset plane (GSD)'], o => { const r = need(o.pos[0], T('기준 평면', 'reference plane')); const off = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['offset', '거리'], 'offset'), 'offset');
+  def('plane', '평면', 'xy|yz|zx|Plane.N offset=mm', ['띄운 평면(GSD)', 'Offset plane (GSD)'], o => { if (/^(offset|띄움|오프셋)$/i.test(o.pos[0] || '')) o.pos = o.pos.slice(1); /* 12/31: plane offset xy 20 */ const r = need(o.pos[0], T('기준 평면', 'reference plane')); const off = need(firstNum({ kv: o.kv, pos: o.pos.slice(1) }, ['offset', '거리'], 'offset'), 'offset');
     gsd('GsdPlane', { type: 0, ref: /^(xy|yz|zx)$/i.test(r) ? r.toLowerCase() : featId(r), offset: Math.abs(off), reverse: off < 0 }); });
 
   // ---- 어셈블리 (53번, 12/11 대표님 "어셈블리에서도 글로"). Product 문서에서만. 면을 찍어야 하는 구속(Contact·Coincidence·Offset·Angle)은 아직 글로 못 함
