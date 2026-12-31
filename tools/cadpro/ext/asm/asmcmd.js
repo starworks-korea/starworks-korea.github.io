@@ -84,6 +84,8 @@
       return { fa, fb, n0 };
     };
     const after = async (tool, r, o) => {
+      // 12/31: 「asm offset A:top B:bottom 5」 처럼 값을 셋째 자리에 주면 버리고 0 으로 두던 것
+      const posV = (o.pos || []).slice(3).find(q => /^-?[\d.]+(mm|°|deg)?$/i.test(q)); if (posV !== undefined && kvn(o, ['value', 'v']) === undefined) o = { ...o, kv: { ...(o.kv || {}), value: String(parseFloat(posV)) } };
       const L = consList();
       if (tool === 'Snap') return T(`${r.fb.c.name} 을(를) ${r.fa.label} 에 맞붙여 옮겼습니다 (구속 없음)`, `moved ${r.fb.c.name} onto ${r.fa.label} (no constraint)`);
       if (tool === 'Offset') {
@@ -134,7 +136,7 @@
       // 12/31: 「Part1:top」 은 공용 글 읽기가 key:value(part1=top)로 먹어 P 에서 빠졌음(도움말 예 asm contact Part1:top Part2:bottom 이 안 됨, Part1.1:top 만 됨).
       //        값이 면 이름이면 원래 자리 그대로 부품:면 으로 되돌림
       const FACEV = /^(top|bottom|left|right|front|back|[xyz](max|min)|xy|yz|zx|cyl\d*|face\d+|near=.*)$/i, KV = /^([A-Za-z_가-힣][A-Za-z0-9_가-힣]*)(?:=|:(?![\\/]))(.*)$/;
-      const pos = []; ((o.raw || '').trim().match(/"[^"]*"|\S+/g) || []).slice(1).forEach(t => { t = t.replace(/^"|"$/g, ''); const m = KV.exec(t); if (!m) pos.push(t); else if (FACEV.test(m[2])) { pos.push(t); void o.kv[m[1].toLowerCase()]; /* 읽어 두어 「모르는 값 이름」으로 안 잡히게 */ } });
+      const pos = []; ((o.raw || '').trim().match(/"[^"]*"|\S+/g) || []).slice(1).forEach(t => { t = t.replace(/^"|"$/g, ''); const m = KV.exec(t); if (!m) pos.push(t); else if (FACEV.test(m[2]) || /^(part|product|부품)\d*$/i.test(m[1]) && !/^-?[\d.]+$/.test(m[2])) {   /* 12/31: Part2:side 처럼 틀린 면 이름도 자리에 남겨 「모르는 면」 으로 알림(전에는 쓰는 법만) */ pos.push(t); void o.kv[m[1].toLowerCase()]; /* 읽어 두어 「모르는 값 이름」으로 안 잡히게 */ } });
       if (o.raw) o.pos = pos;
       const sub0 = String(o.pos[0] || 'list').toLowerCase(); const P = o.pos.slice(1);
       const r = await body(sub0, P, o); if (r && r.text !== undefined && !/^(list|ls|목록|faces|면|cons|constraints|구속|measure|재기|check|확인)$/.test(sub0) && !(/^(explode|분해)$/.test(sub0) && /^(list|목록)$/i.test(P[0] || ''))) r.keep = true; return r;
