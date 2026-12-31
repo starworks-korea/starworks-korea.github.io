@@ -101,8 +101,11 @@
     window.setWB(m); });
 
   def('select', '고르기', '<이름>', ['트리에서 고르기', 'Select a tree item'], o => SW.cmd('SelectFeature', featId(need(o.pos[0], T('이름', 'name')))));
-  def('hide', '숨기기', '<이름>', ['감추기/보이기 바꾸기', 'Toggle visibility'], o => SW.cmd('ToggleFeatureVisibility', featId(need(o.pos[0], T('이름', 'name')))));
-  def('show', '보이기', 'all', ['모두 보이기', 'Show all'], () => SW.cmd('SetAllVisible'));
+  // 12/31: hide 는 감추기만, show <이름> 은 그것만 보이기(전: hide 두 번 = 다시 보임, show Pad.1 = 일부러 감춘 스케치까지 모두 보임)
+  const hidOf = id => { let h = null; const w = n => { if (!n || h !== null) return; if (n.id === id) { h = !!n.hid; return; } (n.c || []).forEach(w); }; w((SW.state() || {}).tree); return h; };
+  def('hide', '숨기기', '<이름>', ['감추기', 'Hide'], o => { const nm = need(o.pos[0], T('이름', 'name')), id = featId(nm); if (hidOf(id) === true) return { text: T(`${nm} 은(는) 이미 감춰져 있습니다`, `${nm} is already hidden`) }; SW.cmd('ToggleFeatureVisibility', id); });
+  def('show', '보이기', '[이름|all]', ['이름을 주면 그것만, 없거나 all 이면 모두 보이기', 'Show one (by name) or all'], o => { const nm = o.pos[0]; if (!nm || /^(all|모두)$/i.test(nm)) return SW.cmd('SetAllVisible');
+    const id = featId(nm); if (hidOf(id) === false) return { text: T(`${nm} 은(는) 이미 보입니다`, `${nm} is already shown`) }; SW.cmd('ToggleFeatureVisibility', id); });
   def('delete', '지우기', '<이름>', ['트리 항목 지우기', 'Delete a feature'], o => SW.cmd('DeleteFeature', featId(need(o.pos[0], T('이름', 'name')))));
   def('edit', '수정', '<이름>', ['피처 수정 창 열기', 'Open the feature edit dialog'], o => SW.cmd('EditFeature', featId(need(o.pos[0], T('이름', 'name')))));
 
