@@ -146,11 +146,14 @@
     const d = through ? 0 : need(firstNum(o, ['depth', 'd', '깊이', 'length', 'l', '길이'], 'depth'), 'depth');
     SW.cmd('ApplyPocket', { sketch: skn ? featId(skn, /^Sketch/i) : null, depth: d, reverse: flag(o, 'reverse'), mirrored: flag(o, 'mirrored'), through });
   });
-  def('hole', '구멍', 'd=지름 depth=mm [x=..] [y=..] [four]', ['바디 윗면에 구멍', 'Hole on the active body'], o => {
+  def('hole', '구멍', 'd=지름 depth=mm [x,y | x,y,z] [x=..] [y=..] [four]', ['바디 윗면에 구멍 (x,y = 그 자리 위에서 내려다본 첫 면, x=/y= 는 윗면 가운데 기준)', 'Hole on the active body (x,y = the first face seen from above at that spot; x=/y= are offsets from the top-face center)'], o => {
+    // 12/31: 「hole 20,25 d:8」 처럼 자리를 앞에 주면 그 자리를 버리고 늘 윗면 가운데에 뚫던 것(두 번째 구멍은 「살이 없습니다」)
+    const at = o.pos.map(q => String(q).split(',').map(Number)).find(v => (v.length === 2 || v.length === 3) && v.every(Number.isFinite));
+    if (at) return SW.cmd('ApplyHole', { diameter: need(firstNum({ kv: o.kv, pos: [] }, ['d', 'diameter', '지름'], 'd'), 'd'), depth: need(firstNum({ kv: o.kv, pos: [] }, ['depth', '깊이'], 'depth'), 'depth'), at: at.length === 3 ? at : [at[0], at[1], 1e4], sketch: null });
     SW.cmd('ApplyHoleToActive', { diameter: need(firstNum(o, ['d', 'diameter', '지름'], 'd'), 'd'), depth: need(firstNum({ kv: o.kv, pos: [] }, ['depth', '깊이'], 'depth'), 'depth'), x: o.kv.x !== undefined ? num(o.kv.x, 'x') : 0, y: o.kv.y !== undefined ? num(o.kv.y, 'y') : 0, four_corners: flag(o, 'four') });
   });
   def('fillet', '필렛', 'r=mm | (스케치 안) x,y x,y r:mm', ['바디 모서리 둥글리기, 스케치 안에서는 두 선 꼭짓점 Corner', 'Fillet the active body edges; inside a sketch, Corner of two lines'], o => inSketch() && window.SWModelCmd ? SWModelCmd.skCorner(o) : SW.cmd('ApplyFilletToActive', { radius: need(firstNum(o, ['r', 'radius', '반지름'], 'r'), 'r') }));
-  def('chamfer', '챔퍼', 'size=mm | (스케치 안) x,y [x,y] size:mm', ['바디 모서리 모따기, 스케치 안에서는 꼭짓점(또는 두 선) 모따기', 'Chamfer the active body edges; inside a sketch, chamfer a vertex (or two lines)'], o => inSketch() && window.SWModelCmd ? SWModelCmd.skChamfer(o) : SW.cmd('ApplyChamferToActive', { size: need(firstNum(o, ['size', 's', '크기'], 'size'), 'size') }));
+  def('chamfer', '챔퍼', 'size=mm | (스케치 안) x,y [x,y] size:mm', ['바디 모서리 모따기, 스케치 안에서는 꼭짓점(또는 두 선) 모따기', 'Chamfer the active body edges; inside a sketch, chamfer a vertex (or two lines)'], o => inSketch() && window.SWModelCmd ? SWModelCmd.skChamfer(o) : SW.cmd('ApplyChamferToActive', { size: need(firstNum(o, ['size', 's', 'd', 'length', 'l', '크기', '길이'], 'size'), 'size') }));
   def('shell', '쉘', 't=mm', ['바디 속 비우기', 'Shell the active body'], o => SW.cmd('ApplyShellToActive', { thickness: need(firstNum(o, ['t', 'thickness', '두께'], 't'), 't') }));
 
   const gsd = (c, a) => { SW.send({ t: 'gsd', c, a }); SW.cmd(c, a); };

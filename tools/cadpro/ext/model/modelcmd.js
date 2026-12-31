@@ -133,7 +133,16 @@
   });
   defCommand('con', '구속', 'fix|h|v|coincidence|distance|length|radius|angle|midpoint|parallel|perpendicular|tangent|concentric|equal|symmetry x,y [x,y …]', ['고른 요소(그 위의 점 x,y)에 스케치 구속 넣기 (symmetry: 두 요소 + 마지막에 축)', 'Add a sketch constraint to the elements at x,y (symmetry: two elements, then the axis last)'], async o => {
     needSk('con'); const k = CONK[String(o.pos[0] || '').toLowerCase()]; if (!k) throw ERR('con: 종류 — fix h v coincidence distance length radius angle midpoint parallel perpendicular tangent concentric equal symmetry', 'con: kind — fix h v coincidence distance length radius angle midpoint parallel perpendicular tangent concentric equal symmetry');
-    await skSelect(pts(o, 'con')); sk('condlg', { on: { [k]: true } }); const r = await hintOk('con'); skTool('Select'); return r;
+    const cp = pts(o, 'con'); await skSelect(cp); sk('condlg', { on: { [k]: true } });
+    let r; try { r = await hintOk('con'); } catch (e) {
+      // 12/31: 엔진 답은 어떤 구속이든 「Symmetry 는 …」 안내를 붙여 헷갈렸음 → 고른 것과 그 구속에 맞는 고르기를 알려 줌
+      if (k === 'symmetry' || !/넣을 수 있는 구속이 없|no constraint can be applied/i.test(e.message)) throw e;
+      const s0 = SKN() || {}, got = [...(s0.geos || []).filter(g => g.sel).map(g => g.k === 'L' ? T('선', 'line') : g.k === 'C' ? T('원', 'circle') : g.k === 'A' ? T('호', 'arc') : g.k === 'P' ? T('점', 'point') : g.k), ...(s0.pts || []).filter(q => q.sel).map(() => T('점', 'point'))];
+      const need = { coincidence: T('점 + 점, 또는 점 + 선·원', 'point + point, or point + curve'), tangent: T('선·원 + 원·호', 'line/circle + circle/arc'), concentric: T('원·호 2개', '2 circles/arcs'), parallel: T('선 2개', '2 lines'), perpendicular: T('선 2개', '2 lines'), midpoint: T('점 + 선', 'point + line'), equal: T('같은 종류 2개', '2 of the same kind'), radius: T('원·호', 'circle/arc'), length: T('선', 'line'), angle: T('선 2개', '2 lines'), horizontal: T('선 또는 점 2개', 'line or 2 points'), vertical: T('선 또는 점 2개', 'line or 2 points') }[k];
+      skTool('Select');
+      throw ERR(`con: ${o.pos[0]} 를 넣을 수 없는 선택입니다 — 고른 것: ${got.join(', ') || '없음'}${got.length < cp.length ? ` (좌표 ${cp.length}개 중 ${got.length}개만 잡힘)` : ''}${need ? ' · 필요한 것: ' + need : ''} (끝점은 skinfo 좌표 그대로)`, `con: ${o.pos[0]} can't be applied — picked: ${got.join(', ') || 'none'}${need ? ' · needs: ' + need : ''} (use exact end points from skinfo)`);
+    }
+    skTool('Select'); return r;
   });
   defCommand('autocon', '자동구속', '', ['스케치 자동 구속(Auto Constraint)', 'Sketch Auto Constraint'], async () => { needSk('autocon'); SW.cmd('SketchApplyAutoConstraint'); return hintOk('autocon'); });
   defCommand('construction', '보조선', 'x,y [x,y …]', ['요소를 보조선 ↔ 보통 선으로 바꾸기', 'Toggle elements construction/standard'], async o => { needSk('construction'); await skSelect(pts(o, 'construction')); sk('construction'); return hintOk('construction'); });
@@ -160,7 +169,7 @@
   };
   defCommand('corner', '코너', 'x,y x,y r:mm', ['스케치 두 선 꼭짓점을 둥글게(Corner)', 'Sketch Corner (round two meeting lines)'], async o => { needSk('corner'); return corner(o); });
   defCommand('mirror', '대칭', '(스케치) x,y … axis:x,y [move]  | (파트) plane:yz|zx|xy', ['스케치: 고른 요소를 축 선(그 위 점)에 대칭 복사(move = 옮김). 파트: 솔리드 대칭', 'Sketch: mirror elements about the axis line (move = Symmetry). Part: mirror the solid'], async o => {
-    if (!inSketch()) { const pl = String(o.kv.plane || o.pos[0] || 'yz').toUpperCase(); if (!/^(XY|YZ|ZX)$/.test(pl)) throw ERR('mirror: plane:yz|zx|xy', 'mirror: plane:yz|zx|xy'); return pdRun('mirror', 'pd_mirror', { kv: {}, pos: [] }, {}, { plane: pl }); }
+    if (!inSketch()) { const pl = String(o.kv.plane || o.pos.find(q => /^(xy|yz|zx)$/i.test(q)) || o.pos[0] || 'yz').toUpperCase(); /* 12/31: mirror Pad.1 yz 처럼 이름이 앞에 와도 */ if (!/^(XY|YZ|ZX)$/.test(pl)) throw ERR('mirror: plane:yz|zx|xy', 'mirror: plane:yz|zx|xy'); return pdRun('mirror', 'pd_mirror', { kv: {}, pos: [] }, {}, { plane: pl }); }
     const ax = need(o.kv.axis, 'axis'); const a = pt(ax, 'axis'); await skSelect(pts(o, 'mirror'));
     sk('mirror', { x: a[0], y: a[1], tol: PICK(), copy: !flag(o, 'move') }); return hintOk('mirror');
   });
@@ -213,6 +222,9 @@
     const k = String(o.pos[0] || '').toLowerCase(); const circ = /^(circ|circular|원형)$/.test(k); if (!circ && !/^(rect|rectangular|사각)$/.test(k)) throw ERR('pattern rect … | pattern circ …', 'pattern rect … | pattern circ …');
     const dir = s => ({ ax: String(s).toLowerCase().replace(/[^xyz]/g, '') || 'x', name: String(s).toUpperCase() + ' 축' });
     const kv = Object.assign({}, o.kv), keys = { dir1: dir, dir2: dir, axis: dir, objects: s => s.split(',').filter(Boolean).map(x => ({ id: featId(x), name: x })) };
+    // 12/31: pattern rect Hole.1 dx:20 처럼 — 피처 이름을 앞에 주면 objects, 흔한 다른 이름(n·dx·dy·count) 받기
+    const posObj = o.pos.slice(1).filter(q => /\.\d+$/.test(q)); if (posObj.length && kv.objects === undefined) kv.objects = posObj.join(',');
+    if (!circ) Object.assign(keys, { n: 'nx', n1: 'nx', n2: 'ny', count: 'nx', dx: 'sx', dy: 'sy', spacing: 'sx', step: 'sx' });
     if (circ && (kv.step !== undefined || kv.total !== undefined)) kv.mode = kv.step !== undefined ? 'step' : 'total';
     return pdRun('pattern', circ ? 'pd_circ_pattern' : 'pd_rect_pattern', { kv, pos: [] }, keys);
   });
