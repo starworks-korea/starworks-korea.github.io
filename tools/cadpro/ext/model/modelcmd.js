@@ -74,6 +74,13 @@
     const ps = pts(o, T('요소 위의 점', 'point on element'));
     if (!ps.length || ps.length > 2) throw ERR(`${v}: 요소 위의 점을 1~2개 주세요 (예 dim 20,0 value:40)`, `${v}: give 1–2 points on elements (e.g. dim 20,0 value:40)`);
     const before = new Set((SKN().cons || []).filter(c => c.t === 'dim').map(c => c.i));
+    // 12/31: 이미 길이 치수가 있는 선에 dim x,y value: 를 주면 새 치수를 겹쳐 넣어 과구속(빨강)·모양이 일그러졌음 → 그 치수 값을 고침
+    const v0 = kn(o, ['value', 'v', 'd', '값']);
+    if (ps.length === 1 && v0 !== null) { const q = ps[0], tol = Math.max(PICK(), 1e-6), segD = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2)); return Math.hypot(a[0] + t * dx - q[0], a[1] + t * dy - q[1]); };
+      const ex = (SKN().cons || []).find(c => c.t === 'dim' && c.label === 'Length' && c.a && c.b && segD(c.a, c.b) <= tol);
+      if (ex) { sk('setdim', { ci: ex.i, v: v0 }); await skWait(); skTool('Select'); await skWait(); const d = (SKN().cons || []).find(c => c.i === ex.i);
+        if ((SKN().cons || []).some(c => c.st === 'bad') || /풀 수 없|cannot be solved/i.test(hint())) { sk('undo'); await skWait(); throw ERR(`${v}: D${ex.i} 을(를) ${v0} 으로 하면 풀 수 없어 되돌렸습니다`, `${v}: D${ex.i} = ${v0} cannot be solved — reverted`); }
+        return { text: T(`D${ex.i} ${d ? d.text : v0} — 이 선에 있던 치수 값을 고쳤습니다(새 치수를 겹쳐 넣지 않음)`, `D${ex.i} ${d ? d.text : v0} — changed the existing dimension on this line`) }; } }
     await skSelect(ps); sk('tool', { name: 'Constraint', sticky: false }); await skWait();
     const nu = (SKN().cons || []).filter(c => c.t === 'dim' && !before.has(c.i));
     if (!nu.length) { skTool('Select'); throw new Error(`${v}: ${hint() || T('치수를 만들 수 없습니다', 'cannot make a dimension here')}`); }
@@ -81,7 +88,10 @@
     if (val !== null) { sk('setdim', { ci: nu[nu.length - 1].i, v: val }); await skWait(); }
     skTool('Select'); await skWait();
     const d = (SKN().cons || []).find(c => c.i === nu[nu.length - 1].i);
-    return { text: `D${d ? d.i : '?'} ${d ? d.text : ''} — ${hint()}` };
+    const hh = hint(); if ((SKN().cons || []).some(c => c.st === 'bad') || /풀 수 없|cannot be solved/i.test(hh)) { const ni = nu[nu.length - 1].i;   // 풀 수 없는 치수는 되돌려 스케치를 그 전 모양으로(전: 빨강 치수가 남고 모양이 일그러짐)
+      for (let k = 0; k < 4 && (SKN().cons || []).some(c => c.t === 'dim' && c.i === ni); k++) { sk('undo'); await skWait(); }
+      throw ERR(`${v}: ${val !== null ? val + ' (으)로 ' : ''}치수를 넣으면 풀 수 없어(과구속) 넣지 않고 되돌렸습니다 — 있는 치수는 dim D번호 value:… 로 고치세요 (skinfo)`, `${v}: that dimension over-constrains the sketch — not added (change an existing one: dim D<n> value:…)`); }
+    return { text: `D${d ? d.i : '?'} ${d ? d.text : ''} — ${hh}` };
   };
   const CONK = { fix: 'fix', h: 'horizontal', horizontal: 'horizontal', v: 'vertical', vertical: 'vertical', coincidence: 'coincidence', coincident: 'coincidence', on: 'coincidence',
     distance: 'distance', length: 'length', radius: 'radius', diameter: 'radius', angle: 'angle', midpoint: 'midpoint', mid: 'midpoint', parallel: 'parallelism', parallelism: 'parallelism',
@@ -116,7 +126,9 @@
   // ---- 구속·치수
   defCommand('dim', '치수', 'x,y [x,y] [value:mm]  | dim D3 value:mm', ['스케치 치수(선 길이·두 요소 거리·원 지름) 넣고 값 바꾸기, D번호 로 있는 치수 값 고치기', 'Sketch dimension (line length, distance, circle) and set its value; or change dimension D<n>'], async o => {
     needSk('dim'); const di = o.pos.find(p => /^D\d+$/i.test(p));
-    if (di) { const ci = +di.slice(1), val = need(kn(o, ['value', 'v', '값']) ?? (o.pos.find(p => /^-?[\d.]+$/.test(p)) !== undefined ? num(o.pos.find(p => /^-?[\d.]+$/.test(p)), 'value') : null), 'value'); sk('setdim', { ci, v: val }); return hintOk('dim'); }
+    if (di) { const ci = +di.slice(1), val = need(kn(o, ['value', 'v', '값']) ?? (o.pos.find(p => /^-?[\d.]+$/.test(p)) !== undefined ? num(o.pos.find(p => /^-?[\d.]+$/.test(p)), 'value') : null), 'value'); sk('setdim', { ci, v: val }); await skWait();
+      if ((SKN().cons || []).some(c => c.st === 'bad') || /풀 수 없|cannot be solved/i.test(hint())) { sk('undo'); await skWait(); throw ERR(`dim: D${ci} 을(를) ${val} 으로 하면 풀 수 없어(모양이 깨짐) 되돌렸습니다`, `dim: D${ci} = ${val} cannot be solved — reverted`); }   // 12/31: 전에는 「OK」 하고 윤곽이 끊긴 채 남았음
+      const dd = (SKN().cons || []).find(c => c.i === ci); return { text: `D${ci} ${dd ? dd.text : val}` + (hint() ? ' — ' + hint() : '') }; }
     return dimNow(o, 'dim');
   });
   defCommand('con', '구속', 'fix|h|v|coincidence|distance|length|radius|angle|midpoint|parallel|perpendicular|tangent|concentric|equal|symmetry x,y [x,y …]', ['고른 요소(그 위의 점 x,y)에 스케치 구속 넣기 (symmetry: 두 요소 + 마지막에 축)', 'Add a sketch constraint to the elements at x,y (symmetry: two elements, then the axis last)'], async o => {
@@ -153,7 +165,7 @@
     sk('mirror', { x: a[0], y: a[1], tol: PICK(), copy: !flag(o, 'move') }); return hintOk('mirror');
   });
   defCommand('offset', '오프셋', '(스케치) x,y(방향 쪽 점) dist:mm [sel:x,y;x,y]  | (GSD) surf:Surface.1 offset:mm', ['스케치: 선·원(sel, 없으면 전체 윤곽)을 dist 만큼 띄워 복사. 밖: GSD Offset 곡면', 'Sketch: offset elements (sel, or the whole profile) by dist toward x,y. Outside: GSD offset surface'], async o => {
-    if (!inSketch()) return gsdRun('offset', 'gsd_offset', o);
+    if (!inSketch()) { if (o.kv.offset == null) for (const k of ['d', 'dist', 'distance']) if (o.kv[k] != null) { o.kv.offset = o.kv[k]; delete o.kv[k]; break; } if (o.kv.surf == null) { const sn = o.pos.find(q => /^[A-Za-z가-힣][\w가-힣]*\.\d+$/.test(q)); if (sn) { o.kv.surf = sn; o.pos = o.pos.filter(q => q !== sn); } } return gsdRun('offset', 'gsd_offset', o); }   // 12/31: offset Extrude.1 d:2 도
     const p = pts(o, 'offset'); if (p.length !== 1) throw ERR('offset: 방향 쪽 점 하나 x,y', 'offset: one point x,y on the side to offset toward');
     const sel = kvPts(o, 'sel'); if (sel.length) await skSelect(sel); else { skTool('Select'); sk('click', { x: 1e6, y: 1e6, tol: PICK(), ctrl: false, shift: false }); }
     sk('offset', { x: p[0][0], y: p[0][1], tol: PICK(), dist: kn(o, ['dist', 'd', '거리']) || 0 }); return hintOk('offset');
@@ -273,17 +285,18 @@
   // 많이 쓰는 GSD 는 이름만으로 (값 이름은 gsd fields <이름>)
   const G1 = (name, id, alias, pre) => o => { if (pre) pre(o); return gsdRun(name, id, o, alias); };
   const prof0 = k => o => { if (o.pos[0] && !o.kv[k]) o.kv[k] = o.pos[0]; };
+  const profN = k => o => { if (o.kv[k]) return; const ns = o.pos.filter(q => /^[A-Za-z가-힣][\w가-힣]*\.\d+$/.test(q)); if (ns.length) { o.kv[k] = ns.join(','); o.pos = o.pos.filter(q => !ns.includes(q)); } };   // 12/31: join Extrude.1 Offset.1 처럼 이름을 여러 개 늘어놓아도(전: 첫 이름만 받아 「2개 이상」)
   defCommand('extrude', '돌출곡면', 'profile:Sketch.1 [l1:20] [l2:0] [ax:x|y|z] [dir:Line.1] [mirrored]', ['곡선·스케치를 밀어 곡면(Extrude)', 'Extruded surface from a curve/sketch'], G1('extrude', 'gsd_extrude', { length: 'l1', ax: 'ax' }, o => { prof0('profile')(o); if (o.kv.ax && /^[xyz]$/i.test(o.kv.ax)) o.kv.ax = String(' xyz'.indexOf(o.kv.ax.toLowerCase())); if (o.kv.mirrored === undefined && o.pos.includes('mirrored')) o.kv.mirrored = '1'; }));
   defCommand('revolve', '회전곡면', 'profile:Sketch.1 [a1:360] [a2:0] [ax:x|y|z] [axis:Line.1]', ['곡선을 축으로 돌려 곡면(Revolve)', 'Revolution surface'], G1('revolve', 'gsd_revolve', { angle: 'a1' }, o => { prof0('profile')(o); if (o.kv.ax && /^[xyz]$/i.test(o.kv.ax)) o.kv.ax = String('xyz'.indexOf(o.kv.ax.toLowerCase())); }));
   defCommand('sweep', '스윕', 'profile:Sketch.1 guide:Helix.1 [ctrl:keep|pull] [position]  | type:circle center:Spline.1 radius:5', ['프로파일을 가이드 곡선 따라 곡면(Sweep, 스프링 = 원 + Helix)', 'Swept surface (spring = circle + Helix)'], G1('sweep', 'gsd_sweep', {}, o => { if (o.kv.ctrl) o.kv.ctrl = /^p/i.test(o.kv.ctrl) ? '1' : /^r|^s/i.test(o.kv.ctrl) ? '2' : '0'; if (o.pos.includes('position')) o.kv.position = '1'; }));
-  defCommand('fill', '채우기', 'curves:Sketch.1[,Line.2…]', ['닫힌 둘레를 곡면으로 채우기(Fill)', 'Fill surface inside a closed boundary'], G1('fill', 'gsd_fill', {}, prof0('curves')));
-  defCommand('loft', '멀티섹션', 'secs:Sketch.1,Sketch.2[,…] [guides:…] [closed]', ['여러 단면을 잇는 곡면(Multi-Sections)', 'Multi-sections surface through sections'], G1('loft', 'gsd_multi_sections', { sections: 'secs' }, o => { if (o.pos.includes('closed')) o.kv.closed = '1'; }));
-  defCommand('join', '합치기', 'els:Extrude.1,Extrude.2[,…] [merge:0.001]', ['곡면·곡선 합치기(Join)', 'Join surfaces/curves'], G1('join', 'gsd_join', { elements: 'els' }, prof0('els')));
+  defCommand('fill', '채우기', 'curves:Sketch.1[,Line.2…]', ['닫힌 둘레를 곡면으로 채우기(Fill)', 'Fill surface inside a closed boundary'], G1('fill', 'gsd_fill', {}, profN('curves')));
+  defCommand('loft', '멀티섹션', 'secs:Sketch.1,Sketch.2[,…] [guides:…] [closed]', ['여러 단면을 잇는 곡면(Multi-Sections)', 'Multi-sections surface through sections'], G1('loft', 'gsd_multi_sections', { sections: 'secs' }, o => { if (o.pos.includes('closed')) o.kv.closed = '1'; profN('secs')(o); }));
+  defCommand('join', '합치기', 'els:Extrude.1,Extrude.2[,…] [merge:0.001]', ['곡면·곡선 합치기(Join)', 'Join surfaces/curves'], G1('join', 'gsd_join', { elements: 'els' }, profN('els')));
   defCommand('helix', '나선', 'pt:Point.1 [axis:Line.1|ax:x|y|z] pitch:5 height:30 [orient:clockwise] [taper:0]', ['나선(Helix): 시작점 + 축, 반지름 = 점과 축 거리', 'Helix: start point + axis; radius = distance from the axis'], G1('helix', 'gsd_helix', { point: 'pt' }, o => { if (o.kv.ax && /^[xyz]$/i.test(o.kv.ax)) o.kv.ax = String('xyz'.indexOf(o.kv.ax.toLowerCase())); }));
-  defCommand('spline3d', '3D스플라인', 'pts:Point.1,Point.2,Point.3 [closed]', ['3D 점을 지나는 Spline(GSD)', '3D spline through points (GSD)'], G1('spline3d', 'gsd_spline', { points: 'pts' }, o => { if (o.pos.includes('closed')) o.kv.closed = '1'; }));
+  defCommand('spline3d', '3D스플라인', 'pts:Point.1,Point.2,Point.3 [closed]', ['3D 점을 지나는 Spline(GSD)', '3D spline through points (GSD)'], G1('spline3d', 'gsd_spline', { points: 'pts' }, o => { if (o.pos.includes('closed')) o.kv.closed = '1'; const ps = o.pos.filter(q => /^Point\.\d+$/i.test(q)); if (o.kv.pts == null && o.kv.points == null && ps.length) { o.kv.pts = ps.join(','); o.pos = o.pos.filter(q => !ps.includes(q)); } })   /* 12/31: line3d 처럼 spline3d Point.1 Point.2 Point.3 도 */);
   defCommand('circle3d', '3D원', 'center:Point.1 radius:20 [support:xy] | type:2 a1:Point.1 a2:Point.2 a3:Point.3', ['3D 원(GSD)', '3D circle (GSD)'], G1('circle3d', 'gsd_circle_3d', { r: 'radius' }));
   defCommand('sphere', '구', '[c:0,0,0] radius:20', ['구 곡면', 'Sphere surface'], G1('sphere', 'gsd_sphere', { r: 'radius', center: 'center' }));
-  defCommand('cylinder', '원통', '[c:0,0,0] radius:10 height:30 [ax:x|y|z]', ['원통 곡면', 'Cylinder surface'], G1('cylinder', 'gsd_cylinder', { r: 'radius', length: 'height' }, o => { if (o.kv.ax && /^[xyz]$/i.test(o.kv.ax)) o.kv.ax = String('xyz'.indexOf(o.kv.ax.toLowerCase())); }));
+  defCommand('cylinder', '원통', '[c:0,0,0] radius:10 height:30 [ax:x|y|z]', ['원통 곡면', 'Cylinder surface'], G1('cylinder', 'gsd_cylinder', { r: 'radius', length: 'height', h: 'height' }, o => { if (o.kv.ax && /^[xyz]$/i.test(o.kv.ax)) o.kv.ax = String('xyz'.indexOf(o.kv.ax.toLowerCase())); }));
   defCommand('projection', '투영곡선', 'what:Sketch.1 support:Extrude.1 [type:1 dx:0 dy:0 dz:-1]', ['곡선·점을 곡면에 투영', 'Project a curve/point onto a surface'], G1('projection', 'gsd_projection', {}));
   defCommand('intersection', '교선', 'a:Extrude.1 b:Plane.1', ['두 형상의 교선', 'Intersection of two elements'], G1('intersection', 'gsd_intersection', {}));
   defCommand('boundary', '경계', 'surf:Extrude.1', ['곡면 둘레 곡선', 'Boundary curve of a surface'], G1('boundary', 'gsd_boundary', {}, prof0('surf')));
