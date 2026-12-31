@@ -3328,9 +3328,11 @@
       if (!sd) fail(T('draft proj top|bottom|left|right [of:정면도] [gap:20]', 'draft proj top|bottom|left|right [of:Front view] [gap:20]'));
       if (o.kv.of != null) o.kv.view = o.kv.of;
       let vi = takeView(o); if (!views()[vi].ax) { vi = views().findIndex(w => w.ax && w.kind === 0); if (vi < 0) fail(T('3D 에서 만든 뷰가 없습니다', 'no view made from 3D')); }
+      { const pn = views()[vi].name, dup = views().findIndex(w => SIDES[D.name + '|' + w.name] === sd && SIDES[D.name + '|' + w.name + '|of'] === pn);   // 12/31: 같은 부모·같은 쪽 투영도를 또 넣으면 같은 자리에 겹쳤음(DXF 선 겹침)
+        if (dup >= 0 && !flag(o, 'force')) fail(T(`${pn} 의 ${({ top: '평면도', bottom: '저면도', left: '좌측면도', right: '우측면도' })[sd] || sd} 는 이미 있습니다 — ${vlabel(dup)} (또 넣으려면 force)`, `${pn} already has a ${sd} projection — ${vlabel(dup)} (add force to place another)`)); }
       const n0 = views().length, r = await go({ c: 'view1', parent: vi, side: sd, gap: (o.kv.gap != null ? numv(o.kv.gap, 'gap') : 20) * K(), hidden: !(o.kv.hidden != null && !flag(o, 'hidden')) });
       if (views().length === n0) fail(r.msg || T('뷰를 넣지 못했습니다', 'view not placed'));
-      lastV = views().length - 1; SIDES[D.name + '|' + views()[lastV].name] = sd; V.fit = true; return r.msg + ' → ' + vinfo(lastV);
+      lastV = views().length - 1; SIDES[D.name + '|' + views()[lastV].name] = sd; SIDES[D.name + '|' + views()[lastV].name + '|of'] = views()[vi].name; V.fit = true; return r.msg + ' → ' + vinfo(lastV);
     }
     async function std(o) {   // 정면도 + 둘레 뷰 한 번에 (View From 3D)
       await ensure();
