@@ -427,20 +427,48 @@
   const regrant = async (b, r) => { if ((await perm(r)) === 'granted') return true;
     if (!(await askClick(b, T('기억해 둔 폴더 "' + r.name + '" 를 다시 읽도록 허용해 주세요.', 'Allow reading the remembered folder "' + r.name + '" again.'), T('"' + r.name + '" 열기', 'Open "' + r.name + '"')))) return false;
     try { return (await r.h.requestPermission({ mode: 'read' })) === 'granted'; } catch (e) { return false; } };
+  // 크롬이 showDirectoryPicker 로는 못 여는 폴더(대표님 2027-01-02: "다운로드 폴더를 고르라는데 안 된다 — 안 되는 명령은 프로그램이 알고 있어야").
+  //   크롬 원본(chrome_file_system_access_permission_context.cc)의 막는 목록: 홈·바탕 화면·문서·다운로드 폴더 "자체"와 드라이브 맨 위(그 안 하위 폴더는 됨),
+  //   Windows·Program Files·AppData 는 하위까지. 이름으로만 알 수 있으므로 흔한 이름만 미리 가려내고, 나머지는 실패한 뒤에 같은 길로 돌린다.
+  const BLOCKED_RE = /^(downloads?|다운로드|desktop|바탕 ?화면|documents?|my documents|문서|내 ?문서|home|홈|users?|사용자|[a-z]:|windows|program files( \(x86\))?|appdata)$/i;
+  const blockedName = n => BLOCKED_RE.test(String(n || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop().trim());
+  const LIMITS = 'BROWSER LIMITS (this CAD is a web page; these are refused by Chrome, not by the CAD — do not retry them, use the listed way instead):\n' +
+    '1. Folders: Chrome refuses to connect the Downloads, Desktop, Documents and home folders themselves and a drive root (C:\\), and anything under Windows, Program Files or AppData. Any subfolder of Downloads/Desktop/Documents works. When the user names one of the refused folders, files still works: the CAD reads it as a one-time read-only file list (Chrome words its prompt as "upload"; nothing leaves the PC), up to 1500 files, not remembered after a reload. For repeated work suggest a subfolder (e.g. Downloads/cad).\n' +
+    '2. Every new folder needs one click by the user on the button the CAD shows; wait for it, do not ask twice. After a browser restart a remembered folder needs one click again.\n' +
+    '3. The page cannot open a file by an absolute path (C:\\...): use files with the folder NAME the user says, then use_files. The user can also drag files onto the CAD window.\n' +
+    '4. Saving and exporting from CAD commands open Chrome\'s Save dialog: the USER picks the folder and file name there (one click), you cannot set the path. Saving the same name again in this session overwrites that file without asking. Where the Save dialog is not available the file goes to the Downloads folder. So: say which file name you are saving, wait for the user, and report the name — do not claim a full path you did not get back.\n' +
+    '5. A CAD tab in the background or a minimised window is paused by Chrome: if a call times out, ask the user to bring the tab to the front instead of repeating the call.\n' +
+    '6. Through starcad-mcp only: draft_/cam_/office_ open and save tools and cae_solver run on the PC itself and DO take full paths; the limits above are for cad_* tools.';
+  window.SWBrowserLimits = LIMITS;
+  const pickByList = () => new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.style.display = 'none'; document.body.append(i);
+    i.onchange = () => { const fs = [...i.files]; i.remove(); if (!fs.length) return ok(null); const r = { name: (fs[0].webkitRelativePath || '').split('/')[0] || 'folder', files: fs }; ROOTS.push(r); ok(r); };
+    i.oncancel = () => { i.remove(); ok(null); }; fileInputClick.call(i); });
+  let LASTPICK = '';   // 마지막 폴더 고르기가 어떻게 끝났는지(도구 답에 붙임): '' | 'list' | 'cancel'
   // 새 폴더 고르기: 대화 창에 단추를 띄움(브라우저 보안상 사람이 한 번 눌러야 함). hint = 찾는 폴더 이름
   const addRoot = async (b, hint) => {
-    await loadRoots();
+    await loadRoots(); LASTPICK = '';
+    if (hint && blockedName(hint)) {   // 크롬이 막는 폴더: 「폴더 연결」을 시도하지 않고 바로 파일 목록 읽기로
+      const m = T('크롬은 "' + hint + '" 폴더 자체는 연결해 주지 않습니다(그 안의 하위 폴더는 됩니다). 대신 읽기 전용으로 엽니다 — 아래 단추를 누르고 "' + hint + '" 폴더를 고르면 크롬이 "업로드"라고 묻는데, 파일은 이 PC 밖으로 나가지 않습니다.',
+        'Chrome will not connect the "' + hint + '" folder itself (its subfolders are fine). It will be opened read-only instead — press the button and choose "' + hint + '"; Chrome words its prompt as "upload", but nothing leaves this PC.');
+      if (!(await askClick(b, m, T('"' + hint + '" 읽기 전용으로 열기', 'Open "' + hint + '" read-only')))) { LASTPICK = 'cancel'; return null; }
+      const r = await pickByList(); LASTPICK = r ? 'list' : 'cancel'; return r;
+    }
     const msg = hint ? T('"' + hint + '" 폴더가 기억한 폴더에 없습니다. 여기서 "' + hint + '" 폴더(또는 그 폴더가 들어 있는 상위 폴더)를 골라 주세요.', 'Folder "' + hint + '" is not among the remembered folders. Please choose it (or a folder that contains it) here.') : T('읽을 폴더를 골라 주세요.', 'Choose the folder to read files from.');
     if (!(await askClick(b, msg, hint ? T('"' + hint + '" 폴더 고르기', 'Choose "' + hint + '"') : T('폴더 고르기', 'Choose folder')))) return null;
     if (FSOK) {
       try { const o = { id: 'swai', mode: 'read' }; const last = ROOTS.filter(r => r.h).slice(-1)[0]; if (last) o.startIn = last.h;
         const h = await window.showDirectoryPicker(o); let same = null; for (const r of ROOTS) if (r.h && typeof r.h.isSameEntry === 'function' && await r.h.isSameEntry(h).catch(() => false)) same = r;
         if (same) return same; const r = { name: h.name, h }; ROOTS.push(r); saveRoots(); return r;
-      } catch (e) { if (e && e.name === 'AbortError') return null; }
+      } catch (e) {
+        if (e && e.name === 'AbortError') {   // 취소했거나, 크롬이 "이 폴더를 열 수 없음"으로 막았거나(둘을 구분해 주지 않음) → 한 번만 다른 길을 권함
+          const m = T('폴더가 열리지 않았습니다. 크롬이 "이 폴더를 열 수 없음"이라고 했다면(다운로드·바탕 화면·문서 폴더 자체, 드라이브 맨 위) 읽기 전용으로는 열 수 있습니다. 크롬이 "업로드"라고 묻지만 파일은 이 PC 밖으로 나가지 않습니다.',
+            'The folder was not opened. If Chrome said it cannot open this folder (Downloads, Desktop, Documents themselves, or a drive root), it can still be opened read-only. Chrome words its prompt as "upload", but nothing leaves this PC.');
+          if (!(await askClick(b, m, T('읽기 전용으로 열기', 'Open read-only')))) { LASTPICK = 'cancel'; return null; }
+          const r = await pickByList(); LASTPICK = r ? 'list' : 'cancel'; return r;
+        }
+      }
     }
-    return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.style.display = 'none'; document.body.append(i);
-      i.onchange = () => { const fs = [...i.files]; i.remove(); if (!fs.length) return ok(null); const r = { name: (fs[0].webkitRelativePath || '').split('/')[0] || 'folder', files: fs }; ROOTS.push(r); ok(r); };
-      i.oncancel = () => { i.remove(); ok(null); }; fileInputClick.call(i); });
+    const r = await pickByList(); LASTPICK = r ? 'list' : 'cancel'; return r;
   };
   const extRe = filter => filter ? new RegExp('\\.(' + String(filter).replace(/[^a-z0-9_,|]/gi, '').split(/[,|]/).filter(Boolean).join('|') + ')$', 'i') : null;
   // 한 뿌리 아래 파일 목록. path 는 뿌리 기준 상대 경로, 파일에는 webkitRelativePath = 뿌리이름/경로 를 붙임
@@ -512,13 +540,14 @@
       const act = i.action || 'list';
       if (act === 'folders') { await loadRoots(); const rows = []; for (const r of ROOTS) rows.push(r.name + ' (' + (await perm(r)) + ')'); return 'Remembered folders: ' + (rows.join(', ') || 'none') + (CUR ? '\nCurrent: ' + CUR.root.name + (CUR.under ? '/' + CUR.under : '') : ''); }
       let loc;
-      if (act === 'choose_folder') { const nr = await addRoot(b, i.folder || ''); if (!nr) return 'The user did not choose a folder.'; loc = (i.folder && await findFolder(b, i.folder, false)) || { root: nr, under: '' }; }
-      else if (i.folder) { loc = await findFolder(b, i.folder, true); if (!loc) return 'The user did not choose the folder "' + i.folder + '". Ask them which folder to use.'; }
+      if (act === 'choose_folder') { const nr = await addRoot(b, i.folder || ''); if (!nr) return 'The user did not choose a folder.' + ' Do not ask for the same folder again. Chrome cannot connect Downloads, Desktop, Documents, the home folder or a drive root with the folder button (subfolders are fine); for those the CAD offers a read-only open instead. Other ways: ask the user for a subfolder name, or have them drag the files onto the CAD window.'; loc = (i.folder && await findFolder(b, i.folder, false)) || { root: nr, under: '' }; }
+      else if (i.folder) { loc = await findFolder(b, i.folder, true); if (!loc) return 'The user did not choose the folder "' + i.folder + '".' + ' Do not ask for the same folder again. Chrome cannot connect Downloads, Desktop, Documents, the home folder or a drive root with the folder button (subfolders are fine); for those the CAD offers a read-only open instead. Other ways: ask the user for a subfolder name, or have them drag the files onto the CAD window.'; }
       else { loc = await curOrPick(b); if (!loc) return 'The user did not choose a folder.'; }
       CUR = loc;
       const list = await walkRoot(loc.root, i.filter, i.depth, loc.under);
       const label = loc.root.name + (loc.under ? '/' + loc.under : '');
-      return 'Folder "' + label + '": ' + list.length + ' files' + (list.length >= 1500 ? ' (first 1500)' : '') + '. Paths below are relative to the root folder "' + loc.root.name + '"; pass them to use_files as shown.\n' + list.map(x => x.path + '  (' + (x.size / 1024).toFixed(0) + ' KB)').join('\n').slice(0, 20000);
+      const how = loc.root.files ? ' [read-only file list: Chrome does not connect this folder itself; it is not remembered after a reload and new files need the user to open it again]' : '';
+      return 'Folder "' + label + '"' + how + ': ' + list.length + ' files' + (list.length >= 1500 ? ' (first 1500)' : '') + '. Paths below are relative to the root folder "' + loc.root.name + '"; pass them to use_files as shown.\n' + list.map(x => x.path + '  (' + (x.size / 1024).toFixed(0) + ' KB)').join('\n').slice(0, 20000);
     }
     if (name === 'use_files') {
       let got;
@@ -551,7 +580,7 @@
     { name: 'menu', description: 'Choose a menu command by its path in the top menu bar, e.g. ["File","Open..."], ["Insert","Existing Component..."], ["Insert","Constraints","Contact Constraint"]. English menu names work in either language.',
       input_schema: { type: 'object', properties: { path: { type: 'array', items: { type: 'string' } } }, required: ['path'], additionalProperties: false } },
     { name: 'wait', description: 'Wait for something to finish (ms, max 15000), then report status.', input_schema: { type: 'object', properties: { ms: { type: 'integer' } }, additionalProperties: false } },
-    { name: 'files', description: 'List files in folders on the user\'s computer. Several folders are remembered. Give folder = a folder name or path the user mentions (e.g. "Sample-01", "스캔/Sample-01"): it is searched in all remembered folders and their subfolders; if not found, the user is shown a button in the chat to choose that folder, and the listing continues after they pick it. Never tell the user you cannot reach a folder — call this with folder set instead. action folders = list remembered folders; choose_folder = always ask for a new folder. filter = extensions like "stl,ply,stp".',
+    { name: 'files', description: 'List files in folders on the user\'s computer. Several folders are remembered. Give folder = a folder name or path the user mentions (e.g. "Sample-01", "스캔/Sample-01"): it is searched in all remembered folders and their subfolders; if not found, the user is shown a button in the chat to choose that folder, and the listing continues after they pick it. Never tell the user you cannot reach a folder — call this with folder set instead. Chrome refuses to connect Downloads, Desktop, Documents, the home folder and drive roots themselves: for those the CAD opens a one-time read-only file list (the user presses one button; do not ask them to pick the folder by hand or to retry), and subfolders of them connect normally. Absolute paths (C:\\...) cannot be opened: give the folder name. action folders = list remembered folders; choose_folder = always ask for a new folder. filter = extensions like "stl,ply,stp".',
       input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'choose_folder', 'folders'] }, folder: { type: 'string' }, filter: { type: 'string' }, depth: { type: 'integer' } }, additionalProperties: false } },
     { name: 'use_files', description: 'Use files from the chosen folder. Give paths (files), or folder (a subfolder path, "" = the whole chosen folder; filter default "ply,stl,obj") to hand over a whole folder. mode next_dialog (default): queue them so the next file dialog the CAD opens receives them (then click the menu/button that opens the dialog, e.g. Insert > Existing Component to add STL scans to the current Product). mode open: open them directly as if dropped on the window.',
       input_schema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, folder: { type: 'string' }, filter: { type: 'string' }, mode: { type: 'string', enum: ['next_dialog', 'open'] } }, additionalProperties: false } },
