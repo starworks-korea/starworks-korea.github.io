@@ -116,14 +116,16 @@ function boxCam(c, lo, hi, margin) {
 /* ── 명령 */
 async function cmdView(o) {   // aicmd.js 의 view 가 넘겨줌
   const w = String(o.pos[0] || '').toLowerCase();
-  const KOV = { 정면: 'front', 뒤: 'back', 윗면: 'top', 위: 'top', 아래: 'bottom', 오른쪽: 'right', 왼쪽: 'left', 등각: 'iso' };
+  const KOV = { 정면: 'front', 앞: 'front', 뒤: 'back', 배면: 'back', 윗면: 'top', 위: 'top', 평면: 'top', 아래: 'bottom', 아랫면: 'bottom', 저면: 'bottom', 오른쪽: 'right', 우측: 'right', 왼쪽: 'left', 좌측: 'left', 등각: 'iso', 등각도: 'iso',
+    isometric: 'iso', isom: 'iso', axo: 'iso', '3d': 'iso', home: 'iso', default: 'iso', rear: 'back', behind: 'back', up: 'top', above: 'top', plan: 'top', down: 'bottom', below: 'bottom', under: 'bottom', side: 'right' };   // AI 가 자주 쓰는 다른 말(2027-01-02)
+  if (/^(fit|맞춤|all)$/.test(w) && o.pos.length === 1) return cmdFit();   // view fit = zoom fit
   const yaw = kvn(o, 'yaw'), pitch = kvn(o, 'pitch');
   if (!w || w === 'state' || w === '상태') {
     if (yaw == null && pitch == null) { if (!is3d()) return { text: T(`2D 화면(${wb()}) — 확대·이동은 zoom in|out, pan x:·y:, zoom fit`, `2D view (${wb()}) — use zoom in|out, pan x: y:, zoom fit`) }; return { text: camText(await fresh()) }; }
     need3d('view'); return { text: camText(await setCam({ yaw: yaw != null ? yaw * D2R : null, pitch: pitch != null ? pitch * D2R : null })) };
   }
   const key = KOV[w] || w;
-  if (!PRESET[key]) throw new Error(T('view: iso·front·back·top·bottom·left·right, 또는 view yaw:<도> pitch:<도>, 그냥 view = 지금 카메라', 'view: iso|front|back|top|bottom|left|right, or view yaw:<deg> pitch:<deg>; plain view = current camera'));
+  if (!PRESET[key]) throw new Error(T(`view: "${o.pos[0]}" 는 모르는 방향입니다 — iso·front·back·top·bottom·left·right 중 하나, 또는 view yaw:<도> pitch:<도>, 그냥 view = 지금 카메라. 특정 형상을 보려면 zoom <트리 이름>`, `view: unknown direction "${o.pos[0]}" — use one of iso|front|back|top|bottom|left|right, or view yaw:<deg> pitch:<deg>; plain view = current camera. To look at one shape: zoom <tree name>`));
   SW.cmd('SetViewPreset', key[0].toUpperCase() + key.slice(1));
   if (!is3d()) return { text: T('2D 화면 — 카메라 값 없음', '2D view — no camera values') };
   await sleep(60); let c = await fresh();
