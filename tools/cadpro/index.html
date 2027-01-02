@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><script>window.SW_APP={"id":"cad","ko":"스타캐드 크래프트","en":"Star CAD Craft","short":"CAD","color":"#1E3A8A","ver":"V233.184","dirs":{"cad":"cadpro","cae":"caecraft"},"names":{"cad":{"ko":"스타캐드 크래프트","en":"Star CAD Craft","color":"#1E3A8A"},"cae":{"ko":"스타CAE 크래프트","en":"Star CAE Craft","color":"#B45309"}}}</script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1E3A8A"><script src="swapp.js"></script><meta charset=utf8><title>스타 CAD 크래프트 · Star CAD Craft — 글 명령으로 모델링·해석 (AI: 커맨드 터미널 help)</title><meta name="description" content="스타 CAD 크래프트 (Star CAD Craft) — 브라우저에서 도는 3D CAD."><link rel="icon" href="../icons/cadpro-192.png"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="ko"><head><script>window.SW_APP={"id":"cad","ko":"스타캐드 크래프트","en":"Star CAD Craft","short":"CAD","color":"#1E3A8A","ver":"V233.185","dirs":{"cad":"cadpro","cae":"caecraft"},"names":{"cad":{"ko":"스타캐드 크래프트","en":"Star CAD Craft","color":"#1E3A8A"},"cae":{"ko":"스타CAE 크래프트","en":"Star CAE Craft","color":"#B45309"}}}</script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1E3A8A"><script src="swapp.js"></script><meta charset=utf8><title>스타 CAD 크래프트 · Star CAD Craft — 글 명령으로 모델링·해석 (AI: 커맨드 터미널 help)</title><meta name="description" content="스타 CAD 크래프트 (Star CAD Craft) — 브라우저에서 도는 3D CAD."><link rel="icon" href="../icons/cadpro-192.png"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&display=swap">
 <style>
@@ -205,7 +205,7 @@ pre.tr{margin:5px 0 0;font:12px var(--mono);background:#fff;border:1px solid var
     <div id="rtb" role="toolbar" aria-label="작업대 도구 막대"></div>
   </div>
   <div class="bar" id="btb" role="toolbar" aria-label="표준 도구 막대"></div>
-  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.184</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
+  <div class="bar" id="status"><span id="msg">준비됨</span><span id="brand" title="Star CAD Craft (스타 CAD 크래프트)" style="margin-left:auto;font-size:11px;font-weight:600;padding:0 2px 0 6px;white-space:nowrap">Star CAD Craft</span><span id="ver" title="게시 판 번호" style="opacity:.6;font-size:11px;padding:0 6px">V233.185</span><button id="env" title="실행 환경 점검 결과 보기">환경 점검 중…</button><input id="power" placeholder="c:pad / c:pocket" aria-label="Power Input"></div>
 </div>
 <div id="layer"></div><div id="tip" hidden></div>
 
@@ -368,7 +368,13 @@ try{if(localStorage.getItem('swcad.tb151')!=='1'){localStorage.setItem('swcad.tb
 const tbSave=()=>{try{localStorage.setItem('swcad.toolbars',JSON.stringify(TB))}catch(e){}};
 /* 트리 자리·글자 크기 (44번). TR={x,y,s} */
 let TR={x:0,y:0,s:1};try{Object.assign(TR,JSON.parse(localStorage.getItem('swcad.tree')||'{}'))}catch(e){}
-function trApply(){const t=$('#tree');t.style.transform=`translate(${TR.x}px,${TR.y}px)`;t.style.setProperty('--tscale',TR.s);try{localStorage.setItem('swcad.tree',JSON.stringify(TR))}catch(e){}}
+/* V233.185 대표님 1/2 "왼쪽 트리가 안 보인다"(초기화하면 보임): 트리 자리(TR)는 브라우저에 기억되는데, 긴 트리를 아래로 넘기거나(휠·줄 따라가기로 #view 가 굴러 TR.y 가 크게 음수)
+   옮긴 뒤 트리가 짧아지면(문서 닫기·새 문서·접기) 트리 전체가 화면 위·옆 밖에 남았다. 늘 화면 안에 일부가 보이게 잡아 둔다(위는 짧은 트리면 0 까지, 옆·아래는 60 px 남김) */
+function trClamp(){const v=$('#view'),t=$('#tree');if(!v||!t)return false;const vw=v.clientWidth,vh=v.clientHeight;if(vw<80||vh<80)return false;
+  const w=t.offsetWidth,h=t.offsetHeight;if(!w&&!h)return false;
+  const x=Math.max(Math.min(0,60-w),Math.min(vw-60,TR.x)),y=Math.max(Math.min(0,vh-h-24),Math.min(vh-60,TR.y));
+  if(!isFinite(x)||!isFinite(y))return false;if(x===TR.x&&y===TR.y)return false;TR.x=x;TR.y=y;return true}
+function trApply(){trClamp();const t=$('#tree');t.style.transform=`translate(${TR.x}px,${TR.y}px)`;t.style.setProperty('--tscale',TR.s);try{localStorage.setItem('swcad.tree',JSON.stringify(TR))}catch(e){}}
 const trZoom=d=>{TR.s=Math.max(.5,Math.min(3,TR.s*(d<0?1.1:1/1.1)));trApply()};
 /* V233.167 대표님 12/30 "위아래 배경이 깨짐": #view 는 overflow:hidden 이라도 스크립트로는 굴러감 — 긴 조립 트리에서 줄로 굴리기(scrollIntoView: Center graph·경로 줄·고른 줄 따라가기)를 하면
    #view 자체가 굴러 3D 캔버스가 위로 밀리고 아래에 바탕색만 남았다. 3D 화면은 늘 제자리(0,0)에 두고, 굴린 만큼은 트리 자리(TR)를 옮겨 그 줄이 보이게 한다 */
@@ -852,7 +858,8 @@ bars();refresh();probe().then(()=>startGpu());
  t.addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();if(e.ctrlKey||e.metaKey){trZoom(e.deltaY);trBar();return}
    const vh=$('#view').clientHeight,th=t.getBoundingClientRect().height+24,d=e.deltaMode===1?e.deltaY*24:e.deltaY;
    TR.y=Math.max(Math.min(0,vh-th,TR.y),Math.min(Math.max(0,TR.y),TR.y-d));trApply();trBar()},{passive:false});
- try{new ResizeObserver(trBar).observe(t)}catch(_){}
+ try{const ro=new ResizeObserver(()=>{if(trClamp())trApply();trBar()});ro.observe(t);ro.observe($('#view'))}catch(_){}
+ addEventListener('resize',()=>{if(trClamp())trApply()});
  t.addEventListener('click',e=>{if(e.target.closest('.row')||performance.now()-(t._drag||0)<250)return;treeMode(!S.treeMode)});}
 fetch('dialogs.json?v=233').then(r=>r.json()).then(j=>{CAT=j;bars();say('준비됨. 메뉴·아이콘·트리를 눌러 보세요. 뷰는 끌어서 돌리고 휠이나 두 손가락으로 확대합니다')})
   .catch(()=>say('대화상자 자료(dialogs.json)를 읽지 못했습니다. 메뉴와 대화상자는 비어 보입니다'));
